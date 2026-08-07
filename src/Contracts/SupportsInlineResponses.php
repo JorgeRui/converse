@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Contracts;
+
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+interface SupportsInlineResponses extends Driver
+{
+    public function respond(Request $request): ?Response;
+}

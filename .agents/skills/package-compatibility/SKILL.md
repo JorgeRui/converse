@@ -23,7 +23,7 @@ Keep package code, dependencies, and workflows compatible with the supported Lar
 ## Support Matrix
 
 - PHP: `^8.4` (CI runs 8.4 and 8.5).
-- Laravel: `^13.0` on the `illuminate/console`, `illuminate/contracts`, `illuminate/routing`, and `illuminate/support` components.
+- Laravel: `^13.0` on the `illuminate/bus`, `illuminate/console`, `illuminate/contracts`, `illuminate/http`, `illuminate/queue`, `illuminate/routing`, and `illuminate/support` components.
 - Testbench: `^11.0`, which is the Laravel 13 lane.
 - Widening support to an older Laravel release means widening every `illuminate/*` constraint, the Testbench constraint, and the CI matrix together.
 

@@ -1,33 +1,19 @@
 laravel: '@testbench'
 
 providers:
-  - Laravel\Package\LaravelPackageServiceProvider
-  # - Workbench\App\Providers\WorkbenchServiceProvider
-
-migrations:
-  - workbench/database/migrations
-
-seeders:
-  - Workbench\Database\Seeders\DatabaseSeeder
+  - Laravel\Converse\ConverseServiceProvider
+  - Workbench\App\Providers\WorkbenchServiceProvider
 
 workbench:
-  start: '/laravel-package'
   install: true
   health: false
   discovers:
     web: true
-    api: true
+    api: false
     commands: true
     components: false
-    factories: true
+    factories: false
     views: false
-  build:
-    - asset-publish
-    - create-sqlite-db
-    - db-wipe
-    - migrate-fresh
-  assets:
-    - laravel-package-assets
   sync:
     - from: storage
       to: workbench/storage

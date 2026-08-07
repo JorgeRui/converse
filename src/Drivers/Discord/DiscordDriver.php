@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Drivers\Discord;
+
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Action;
+use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\SupportsHistory;
+use Laravel\Converse\Contracts\SupportsInlineResponses;
+use Laravel\Converse\Contracts\SupportsReactions;
+use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Message;
+use Laravel\Converse\Reaction;
+use Laravel\Converse\SentMessage;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+{
+    protected const int PING = 1;
+
+    protected const int APPLICATION_COMMAND = 2;
+
+    protected const int MESSAGE_COMPONENT = 3;
+
+    protected ?string $pendingInteractionToken = null;
+
+    public function handles(Request $request): bool
+    {
+        return $request->hasHeader('X-Signature-Ed25519');
+    }
+
+    public function verify(Request $request): bool
+    {
+        try {
+            $signature = (string) hex2bin((string) $request->header('X-Signature-Ed25519'));
+            $publicKey = (string) hex2bin((string) ($this->config['public_key'] ?? ''));
+
+            if ($signature === '' || $publicKey === '') {
+                return false;
+            }
+
+            return sodium_crypto_sign_verify_detached(
+                $signature,
+                $request->header('X-Signature-Timestamp').$request->getContent(),
+                $publicKey,
+            );
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    public function respond(Request $request): ?Response
+    {
+        return match ((int) $request->input('type')) {
+            self::PING => response()->json(['type' => 1]),
+            self::APPLICATION_COMMAND => response()->json(['type' => 5]),
+            self::MESSAGE_COMPONENT => response()->json(['type' => 6]),
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return iterable<int, Message|Action|Reaction|Command>
+     */
+    public function events(array $payload): iterable
+    {
+        // Driver instances are cached; a token left by a handler that never replied would resolve the wrong interaction.
+        $this->pendingInteractionToken = null;
+
+        $type = (int) ($payload['type'] ?? 0);
+        $data = (array) ($payload['data'] ?? []);
+
+        if ($type === self::APPLICATION_COMMAND) {
+            // The deferred "thinking" response is resolved by the handler's first send().
+            $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
+
+            yield new Command(
+                key: $this->key($payload),
+                command: (string) ($data['name'] ?? ''),
+                author: $this->author($payload),
+                text: collect((array) ($data['options'] ?? []))
+                    ->map(fn (array $option): string => (string) ($option['value'] ?? ''))
+                    ->implode(' '),
+                id: (string) ($payload['id'] ?? ''),
+                raw: $payload,
+            );
+        }
+
+        if ($type === self::MESSAGE_COMPONENT) {
+            [$actionId, $value] = array_pad(explode('|', (string) ($data['custom_id'] ?? ''), 2), 2, null);
+
+            yield new Action(
+                key: $this->key($payload),
+                actionId: (string) $actionId,
+                author: $this->author($payload),
+                value: $value,
+                messageId: isset($payload['message']['id']) ? (string) $payload['message']['id'] : null,
+                id: (string) ($payload['id'] ?? ''),
+                raw: $payload,
+            );
+        }
+    }
+
+    public function send(ConversationKey $key, Card|string $content): SentMessage
+    {
+        $payload = $this->payload($content);
+
+        if ($this->pendingInteractionToken !== null) {
+            $application = (string) ($this->config['application_id'] ?? '');
+            $token = $this->pendingInteractionToken;
+
+            $this->pendingInteractionToken = null;
+
+            $result = $this->http()
+                ->patch("webhooks/{$application}/{$token}/messages/@original", $payload)
+                ->throw()
+                ->json();
+        } else {
+            $result = $this->http()
+                ->post("channels/{$key->channel}/messages", $payload)
+                ->throw()
+                ->json();
+        }
+
+        return new SentMessage($key, (string) ($result['id'] ?? ''), (array) $result);
+    }
+
+    public function edit(SentMessage $message, Card|string $content): SentMessage
+    {
+        $result = $this->http()
+            ->patch("channels/{$message->key->channel}/messages/{$message->id}", $this->payload($content))
+            ->throw()
+            ->json();
+
+        return new SentMessage($message->key, $message->id, (array) $result);
+    }
+
+    public function react(SentMessage $message, string $emoji): void
+    {
+        $this->http()
+            ->put("channels/{$message->key->channel}/messages/{$message->id}/reactions/".rawurlencode($emoji).'/@me')
+            ->throw();
+    }
+
+    public function typing(ConversationKey $key): void
+    {
+        $this->http()->post("channels/{$key->channel}/typing")->throw();
+    }
+
+    /**
+     * @return iterable<int, Message>
+     */
+    public function messages(ConversationKey $key): iterable
+    {
+        $result = (array) $this->http()
+            ->get("channels/{$key->channel}/messages", ['limit' => 100])
+            ->throw()
+            ->json();
+
+        foreach (array_reverse($result) as $message) {
+            yield new Message(
+                key: $key,
+                text: (string) ($message['content'] ?? ''),
+                author: new Author(
+                    id: (string) ($message['author']['id'] ?? ''),
+                    username: $message['author']['username'] ?? null,
+                    isBot: (bool) ($message['author']['bot'] ?? false),
+                ),
+                id: $message['id'] ?? null,
+                raw: $message,
+            );
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function payload(Card|string $content): array
+    {
+        return $content instanceof Card
+            ? (new ComponentRenderer)->render($content)
+            : ['content' => $content];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function key(array $payload): ConversationKey
+    {
+        return new ConversationKey($this->connection(), (string) ($payload['channel_id'] ?? ''));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function author(array $payload): Author
+    {
+        $user = (array) ($payload['member']['user'] ?? $payload['user'] ?? []);
+
+        return new Author(
+            id: (string) ($user['id'] ?? ''),
+            name: $user['global_name'] ?? null,
+            username: $user['username'] ?? null,
+            isBot: (bool) ($user['bot'] ?? false),
+            raw: $user,
+        );
+    }
+
+    protected function http(): PendingRequest
+    {
+        return Http::baseUrl('https://discord.com/api/v10')
+            ->withHeaders(['Authorization' => 'Bot '.$this->token('bot_token')])
+            ->asJson();
+    }
+}

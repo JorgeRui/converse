@@ -1,0 +1,18 @@
+{
+    "type": 3,
+    "id": "1234567891",
+    "token": "interaction-token-2",
+    "application_id": "app-1",
+    "channel_id": "CH1",
+    "user": {
+        "id": "u1",
+        "username": "jane"
+    },
+    "message": {
+        "id": "m1"
+    },
+    "data": {
+        "component_type": 2,
+        "custom_id": "approve-refund|1042"
+    }
+}

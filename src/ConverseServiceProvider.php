@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse;
+
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Console\PollCommand;
+use Laravel\Converse\Http\Controllers\WebhookController;
+
+class ConverseServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(
+            __DIR__.'/../config/converse.php', 'converse',
+        );
+
+        $this->app->singleton(ConverseManager::class, fn (Application $app) => new ConverseManager($app));
+
+        $this->app->singleton(BotRegistrar::class);
+        $this->app->singleton(AgentContext::class);
+    }
+
+    public function boot(): void
+    {
+        $this->registerRoutes();
+        $this->registerBots();
+
+        if ($this->app->runningInConsole()) {
+            $this->registerPublishing();
+            $this->registerCommands();
+        }
+    }
+
+    protected function registerRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        Route::post('/converse/{bot}/{connection?}', WebhookController::class)->name('converse.webhook');
+    }
+
+    protected function registerBots(): void
+    {
+        if (file_exists($bots = $this->app->basePath('routes/converse.php'))) {
+            require $bots;
+        }
+    }
+
+    protected function registerPublishing(): void
+    {
+        $this->publishes([
+            __DIR__.'/../config/converse.php' => config_path('converse.php'),
+        ], 'converse-config');
+
+        $this->publishes([
+            __DIR__.'/../routes/converse.php' => base_path('routes/converse.php'),
+        ], 'converse-routes');
+    }
+
+    protected function registerCommands(): void
+    {
+        $this->commands([
+            PollCommand::class,
+        ]);
+    }
+}

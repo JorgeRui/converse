@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse;
+
+use Closure;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\Agent;
+use RuntimeException;
+
+class Bot
+{
+    /**
+     * @var array<int, string>
+     */
+    protected array $connections = [];
+
+    protected Closure|string|null $onMention = null;
+
+    protected Closure|string|null $onDirectMessage = null;
+
+    protected Closure|string|null $onSubscribedMessage = null;
+
+    /** @var class-string<Agent>|Closure|null */
+    protected Closure|string|null $agent = null;
+
+    protected bool $subscribeToMentions = true;
+
+    protected Closure|string|null $fallback = null;
+
+    /**
+     * @var array<string, Closure|string>
+     */
+    protected array $onMessage = [];
+
+    /**
+     * @var array<string, Closure|string>
+     */
+    protected array $onAction = [];
+
+    /**
+     * @var array<string, Closure|string>
+     */
+    protected array $onReaction = [];
+
+    /**
+     * @var array<string, Closure|string>
+     */
+    protected array $onCommand = [];
+
+    public function __construct(public string $name) {}
+
+    /**
+     * @param  string|array<int, string>  $connections
+     */
+    public function connection(string|array $connections, string ...$additionalConnections): static
+    {
+        $this->connections = collect([...$this->connections, ...Arr::wrap($connections), ...$additionalConnections])
+            ->unique()
+            ->values()
+            ->all();
+
+        return $this;
+    }
+
+    /**
+     * @param  class-string<Agent>|Closure  $agent
+     */
+    public function agent(string|Closure $agent, bool $subscribe = true): static
+    {
+        $this->agent = $agent;
+        $this->subscribeToMentions = $subscribe;
+
+        return $this;
+    }
+
+    /**
+     * @return class-string<Agent>|Closure|null
+     */
+    public function agentResolver(): string|Closure|null
+    {
+        return $this->agent;
+    }
+
+    public function subscribesToMentions(): bool
+    {
+        return $this->subscribeToMentions;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function connectionNames(): array
+    {
+        return $this->connections !== []
+            ? $this->connections
+            : throw new RuntimeException("Bot [{$this->name}] has no connection. Call connection() when defining the bot.");
+    }
+
+    public function onMention(Closure|string $handler): static
+    {
+        $this->onMention = $handler;
+
+        return $this;
+    }
+
+    public function onDirectMessage(Closure|string $handler): static
+    {
+        $this->onDirectMessage = $handler;
+
+        return $this;
+    }
+
+    public function onSubscribedMessage(Closure|string $handler): static
+    {
+        $this->onSubscribedMessage = $handler;
+
+        return $this;
+    }
+
+    public function onMessage(string $pattern, Closure|string $handler): static
+    {
+        $this->onMessage[$pattern] = $handler;
+
+        return $this;
+    }
+
+    /**
+     * @param  string|array<int, string>  $actionId
+     */
+    public function onAction(string|array $actionId, Closure|string $handler): static
+    {
+        foreach (Arr::wrap($actionId) as $id) {
+            $this->onAction[$id] = $handler;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param  string|array<int, string>  $emoji
+     */
+    public function onReaction(string|array $emoji, Closure|string $handler): static
+    {
+        foreach (Arr::wrap($emoji) as $name) {
+            $this->onReaction[$name] = $handler;
+        }
+
+        return $this;
+    }
+
+    public function onCommand(string $command, Closure|string $handler): static
+    {
+        $this->onCommand[Str::ltrim($command, '/')] = $handler;
+
+        return $this;
+    }
+
+    public function fallback(Closure|string $handler): static
+    {
+        $this->fallback = $handler;
+
+        return $this;
+    }
+
+    public function mentionHandler(): Closure|string|null
+    {
+        return $this->onMention;
+    }
+
+    public function directMessageHandler(): Closure|string|null
+    {
+        return $this->onDirectMessage;
+    }
+
+    public function subscribedMessageHandler(): Closure|string|null
+    {
+        return $this->onSubscribedMessage;
+    }
+
+    /**
+     * @return array<string, Closure|string>
+     */
+    public function messageHandlers(): array
+    {
+        return $this->onMessage;
+    }
+
+    public function actionHandler(string $actionId): Closure|string|null
+    {
+        return $this->onAction[$actionId] ?? null;
+    }
+
+    public function reactionHandler(string $emoji): Closure|string|null
+    {
+        return $this->onReaction[$emoji] ?? null;
+    }
+
+    public function commandHandler(string $command): Closure|string|null
+    {
+        return $this->onCommand[Str::ltrim($command, '/')] ?? null;
+    }
+
+    public function fallbackHandler(): Closure|string|null
+    {
+        return $this->fallback;
+    }
+}

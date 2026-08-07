@@ -1,7 +1,4 @@
 /build
-/node_modules
-/public/build
-/public/hot
 /vendor
 composer.lock
 /phpunit.xml

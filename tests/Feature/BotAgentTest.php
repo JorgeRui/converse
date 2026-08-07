@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Auth\User;
+use Laravel\Converse\Action;
+use Laravel\Converse\Ai\AgentRunner;
+use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Conversation;
+use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Message;
+use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
+use Laravel\Converse\Tests\Fixtures\MemoryAgent;
+use Laravel\Converse\Tests\Fixtures\SupportAgent;
+
+function agentMessage(array $overrides = []): Message
+{
+    return new Message(
+        key: $overrides['key'] ?? new ConversationKey('telegram', 'C1', 'T1'),
+        text: $overrides['text'] ?? 'hello',
+        author: $overrides['author'] ?? new Author('U1'),
+        isMention: $overrides['isMention'] ?? false,
+        isDirectMessage: $overrides['isDirectMessage'] ?? false,
+    );
+}
+
+beforeEach(function () {
+    SupportAgent::$instances = 0;
+    SupportAgent::fake(['Hello!', 'Welcome back!']);
+
+    $this->converse = Converse::fake();
+});
+
+it('accepts multiple drivers and routes direct messages to a fresh agent', function () {
+    Converse::bot('support')
+        ->connection('slack', 'telegram', 'discord')
+        ->agent(SupportAgent::class);
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));
+
+    SupportAgent::assertPrompted('hello');
+    SupportAgent::assertPrompted('again');
+
+    $this->converse->assertStreamed('Hello!');
+
+    expect(SupportAgent::$instances)->toBe(2);
+});
+
+it('routes mentions to the agent and subscribes subsequent messages', function () {
+    $key = new ConversationKey('telegram', 'C1', 'T1');
+
+    Converse::bot('support')->connection('telegram')->agent(SupportAgent::class);
+
+    Converse::incoming('support', agentMessage(['key' => $key, 'isMention' => true]));
+    Converse::incoming('support', agentMessage(['key' => $key, 'text' => 'follow up']));
+
+    SupportAgent::assertPrompted('hello');
+    SupportAgent::assertPrompted('follow up');
+
+    expect(app(ConversationStore::class)->isSubscribed($key))->toBeTrue();
+});
+
+it('allows automatic mention subscriptions to be disabled', function () {
+    $key = new ConversationKey('telegram', 'C1', 'T1');
+
+    Converse::bot('support')->connection('telegram')->agent(SupportAgent::class, subscribe: false);
+
+    Converse::incoming('support', agentMessage(['key' => $key, 'isMention' => true]));
+
+    expect(app(ConversationStore::class)->isSubscribed($key))->toBeFalse();
+});
+
+it('prefers explicit handlers over the agent fallback', function () {
+    $handled = false;
+
+    Converse::bot('support')
+        ->connection('telegram')
+        ->agent(SupportAgent::class)
+        ->onDirectMessage(function (Message $message, Conversation $conversation) use (&$handled): void {
+            $handled = true;
+        });
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    expect($handled)->toBeTrue();
+
+    SupportAgent::assertNeverPrompted();
+});
+
+it('runs the fallback only when the agent does not handle the message', function () {
+    $handled = false;
+
+    Converse::bot('support')
+        ->connection('telegram')
+        ->agent(SupportAgent::class)
+        ->fallback(function () use (&$handled): void {
+            $handled = true;
+        });
+
+    Converse::incoming('support', agentMessage());
+
+    expect($handled)->toBeTrue();
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    SupportAgent::assertPrompted('hello');
+});
+
+it('resolves tenant-specific agents from a closure', function () {
+    Converse::bot('support')
+        ->connection('telegram')
+        ->agent(fn (Message $message, Conversation $conversation): SupportAgent => new SupportAgent);
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    SupportAgent::assertPrompted('hello');
+});
+
+it('starts memory once and continues the mapped AI conversation', function () {
+    MemoryAgent::$started = 0;
+    MemoryAgent::$continued = [];
+
+    Converse::identifyUsing(fn () => new User);
+    Converse::bot('support')->connection('telegram')->agent(MemoryAgent::class);
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));
+
+    expect(MemoryAgent::$started)->toBe(1)
+        ->and(MemoryAgent::$continued)->toBe(['conversation-one']);
+});
+
+it('requests approval and resumes it only for the original participant', function () {
+    Converse::identifyUsing(fn () => new User);
+    Converse::bot('support')->connection('telegram')->agent(ApprovalAgent::class);
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    $card = $this->converse->sent[0]['content'];
+
+    expect($card)->toBeInstanceOf(Card::class);
+
+    Converse::incoming('support', new Action(
+        key: new ConversationKey('telegram', 'C1', 'T1'),
+        actionId: AgentRunner::APPROVE_ACTION,
+        author: new Author('U1'),
+        value: $card->actions[0]->value,
+    ));
+
+    $this->converse->assertStreamed('Deployment deleted.');
+
+    expect($this->converse->edited)->toHaveCount(1)
+        ->and($this->converse->edited[0]['content'])->toBeInstanceOf(Card::class)
+        ->and($this->converse->edited[0]['content']->title)->toBe('Approved tool request');
+});

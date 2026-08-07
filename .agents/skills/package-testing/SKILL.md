@@ -1,6 +1,6 @@
 ---
 name: package-testing
-description: "Use this skill when writing, editing, fixing, or reviewing package tests with Pest 5 and Orchestra Testbench, including TDD, feature tests, unit tests, type coverage, arch tests, workbench behavior, commands, routes, config, migrations, and publishable resources."
+description: "Use this skill when writing, editing, fixing, or reviewing package tests with Pest 5 and Orchestra Testbench, including TDD, feature tests, unit tests, type coverage, arch tests, workbench behavior, commands, routes, config, and publishable resources."
 license: MIT
 metadata:
   author: laravel
@@ -20,12 +20,13 @@ Prove package behavior with Pest 5, Orchestra Testbench, and the local `tests/Te
 4. Use `composer test:unit -- --filter ...` while iterating, `composer test:types` when type-sensitive code changed, and `composer test` before finishing.
 5. Keep real package tests in the suite and remove only throwaway tests created for local scaffolding experiments.
 
-## Template Specifics
+## Package Specifics
 
-- `tests/TestCase.php` registers `LaravelPackageServiceProvider`, calls `withoutVite()` so dashboard tests do not need a built manifest, and forces `LaravelPackage::$authUsing` to allow access. Reset that property in a test when asserting the unauthorized path.
-- `tests/Pest.php` binds the base test case to both `Feature` and `Unit`; `tests/ArchTest.php` runs in its own suite without it.
+- `tests/TestCase.php` registers `ConverseServiceProvider` and points the app at the `array` cache store and `sync` queue so state, locks, and jobs run in-process.
+- `tests/Pest.php` binds the base test case to both `Feature` and `Unit`, and exposes a `payload('slack/app_mention')` helper that loads the webhook fixtures under `tests/Fixtures/`; `tests/ArchTest.php` runs in its own suite without it.
+- Drive routing tests through `Converse::fake()` plus `Converse::incoming(...)`, and driver tests through `Http::fake()` with fixture payloads — never real platform APIs.
 - Type coverage is gated at 100% by `composer test:types`, so every new `src` symbol needs native types. Command `$signature` and `$description` properties keep their `@var string` docblocks for this reason.
-- Arch tests require `declare(strict_types=1)` in every `Laravel\Package` class and forbid `env()` outside config files.
+- Arch tests require `declare(strict_types=1)` in every `Laravel\Converse` class and forbid `env()` outside config files.
 - Assert publish wiring through `ServiceProvider::$publishGroups` rather than running `vendor:publish`, which writes real files into the Testbench skeleton.
 
 ## References
@@ -41,8 +42,7 @@ Prove package behavior with Pest 5, Orchestra Testbench, and the local `tests/Te
 ## Examples
 
 - Test config merge and config override by asserting the default package config, then overriding the host config value in the Testbench app.
-- Test routes with Testbench HTTP requests, commands with `$this->artisan(...)` assertions, and migrations against the SQLite test database.
-- Test workbench behavior after `npm run build && composer build` when the assertion depends on published assets.
+- Test the webhook with Testbench HTTP requests and `Bus::fake()`, commands with `$this->artisan(...)` assertions, and drivers by asserting the normalized events produced from `tests/Fixtures/` payloads.
 
 ## Anti-Patterns
 

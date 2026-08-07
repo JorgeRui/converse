@@ -11,9 +11,9 @@ arch('it does not leave debugging helpers behind')
     ->each->not->toBeUsed();
 
 arch('the package source declares strict types')
-    ->expect('Laravel\Package')
+    ->expect('Laravel\Converse')
     ->toUseStrictTypes();
 
 arch('the package does not call env() outside of the config files')
-    ->expect('Laravel\Package')
+    ->expect('Laravel\Converse')
     ->not->toUse('env');

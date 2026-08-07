@@ -1,0 +1,24 @@
+{
+    "type": 2,
+    "id": "1234567890",
+    "token": "interaction-token",
+    "application_id": "app-1",
+    "channel_id": "CH1",
+    "member": {
+        "user": {
+            "id": "u1",
+            "username": "jane",
+            "global_name": "Jane"
+        }
+    },
+    "data": {
+        "name": "status",
+        "options": [
+            {
+                "name": "environment",
+                "type": 3,
+                "value": "production"
+            }
+        ]
+    }
+}

@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Action;
+use Laravel\Converse\Command;
+use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Facades\Converse;
+
+function signedDiscordRequest(string $content, string $secretKey, string $timestamp = '1700000000'): Request
+{
+    $request = Request::create('/converse/demo', 'POST', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+    ], $content);
+
+    $request->headers->set('X-Signature-Timestamp', $timestamp);
+    $request->headers->set('X-Signature-Ed25519', bin2hex(sodium_crypto_sign_detached($timestamp.$content, $secretKey)));
+
+    return $request;
+}
+
+beforeEach(function () {
+    $keypair = sodium_crypto_sign_keypair();
+
+    $this->secretKey = sodium_crypto_sign_secretkey($keypair);
+
+    config()->set('converse.connections.discord.bot_token', 'discord-token');
+    config()->set('converse.connections.discord.application_id', 'app-1');
+    config()->set('converse.connections.discord.public_key', bin2hex(sodium_crypto_sign_publickey($keypair)));
+
+    $this->driver = Converse::connection('discord');
+});
+
+it('verifies Ed25519 signatures', function () {
+    $content = (string) json_encode(payload('discord/command'));
+
+    expect($this->driver->verify(signedDiscordRequest($content, $this->secretKey)))->toBeTrue();
+
+    $tampered = signedDiscordRequest($content, $this->secretKey);
+    $tampered->headers->set('X-Signature-Ed25519', bin2hex(str_repeat('a', 64)));
+
+    expect($this->driver->verify($tampered))->toBeFalse();
+
+    $garbage = signedDiscordRequest($content, $this->secretKey);
+    $garbage->headers->set('X-Signature-Ed25519', 'not-hex');
+
+    expect($this->driver->verify($garbage))->toBeFalse();
+});
+
+it('answers pings and defers interactions inline', function () {
+    $ping = Request::create('/converse/demo', 'POST', ['type' => 1]);
+    $command = Request::create('/converse/demo', 'POST', ['type' => 2]);
+    $component = Request::create('/converse/demo', 'POST', ['type' => 3]);
+
+    expect($this->driver->respond($ping)?->getContent())->toBe('{"type":1}')
+        ->and($this->driver->respond($command)?->getContent())->toBe('{"type":5}')
+        ->and($this->driver->respond($component)?->getContent())->toBe('{"type":6}');
+});
+
+it('normalizes slash command interactions', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('discord/command')));
+
+    expect($event)->toBeInstanceOf(Command::class)
+        ->and($event->command)->toBe('status')
+        ->and($event->text)->toBe('production')
+        ->and($event->author->username)->toBe('jane')
+        ->and($event->key->channel)->toBe('CH1');
+});
+
+it('normalizes component interactions into actions', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('discord/component')));
+
+    expect($event)->toBeInstanceOf(Action::class)
+        ->and($event->actionId)->toBe('approve-refund')
+        ->and($event->value)->toBe('1042')
+        ->and($event->messageId)->toBe('m1');
+});
+
+it('resolves a deferred command via the interaction follow-up webhook', function () {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm2', 'channel_id' => 'CH1'])]);
+
+    iterator_to_array($this->driver->events(payload('discord/command')));
+
+    $key = new ConversationKey('discord', 'CH1');
+
+    $first = $this->driver->send($key, 'Deploy status: green');
+    $second = $this->driver->send($key, 'Anything else?');
+
+    expect($first->id)->toBe('m2');
+
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
+        && str_contains($request->url(), 'webhooks/app-1/interaction-token/messages/@original'));
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_contains($request->url(), 'channels/CH1/messages')
+        && $request['content'] === 'Anything else?');
+});
+
+it('does not carry a deferred interaction token into the next event', function () {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm4'])]);
+
+    // A command whose handler never replied leaves the interaction unresolved.
+    iterator_to_array($this->driver->events(payload('discord/command')));
+
+    iterator_to_array($this->driver->events(payload('discord/component')));
+
+    $this->driver->send(new ConversationKey('discord', 'CH1'), 'Hello');
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_contains($request->url(), 'channels/CH1/messages'));
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'interaction-token'));
+});
+
+it('sends channel messages with the bot token', function () {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
+
+    $sent = $this->driver->send(new ConversationKey('discord', 'CH1'), 'Hello');
+
+    expect($sent->id)->toBe('m3');
+
+    Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bot discord-token')
+        && str_contains($request->url(), 'channels/CH1/messages'));
+});

@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Action;
+use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Command;
+use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Message;
+use Laravel\Converse\Reaction;
+
+beforeEach(function () {
+    config()->set('converse.connections.slack.bot_token', 'xoxb-test');
+    config()->set('converse.connections.slack.signing_secret', 'secret');
+
+    $this->driver = Converse::connection('slack');
+});
+
+function signedSlackRequest(string $content, ?string $secret = 'secret', ?int $timestamp = null): Request
+{
+    $timestamp ??= time();
+
+    $request = Request::create('/converse/demo', 'POST', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+    ], $content);
+
+    $request->headers->set('X-Slack-Request-Timestamp', (string) $timestamp);
+    $request->headers->set('X-Slack-Signature', 'v0='.hash_hmac('sha256', "v0:{$timestamp}:{$content}", (string) $secret));
+
+    return $request;
+}
+
+it('verifies v0 signatures and rejects stale timestamps', function () {
+    $content = (string) json_encode(payload('slack/app_mention'));
+
+    expect($this->driver->verify(signedSlackRequest($content)))->toBeTrue()
+        ->and($this->driver->verify(signedSlackRequest($content, 'wrong-secret')))->toBeFalse()
+        ->and($this->driver->verify(signedSlackRequest($content, timestamp: time() - 301)))->toBeFalse();
+});
+
+it('answers the url_verification challenge inline', function () {
+    $request = Request::create('/converse/demo', 'POST', [
+        'type' => 'url_verification',
+        'challenge' => 'ch4113ng3',
+    ]);
+
+    expect($this->driver->respond($request)?->getContent())->toBe('{"challenge":"ch4113ng3"}');
+});
+
+it('normalizes an app_mention into a mention message threaded on the mention', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/app_mention')));
+
+    expect($event)->toBeInstanceOf(Message::class)
+        ->and($event->isMention)->toBeTrue()
+        ->and($event->key->channel)->toBe('C123')
+        ->and($event->key->thread)->toBe('1700000000.000100')
+        ->and($event->id)->toBe('C123:1700000000.000100');
+});
+
+it('normalizes an im message into a direct message', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/direct_message')));
+
+    expect($event->isDirectMessage)->toBeTrue()
+        ->and($event->isMention)->toBeFalse();
+});
+
+it('skips channel messages that duplicate an app_mention', function () {
+    $payload = payload('slack/channel_message');
+
+    $payload['event']['text'] = '<@UBOT> deploy api';
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+});
+
+it('normalizes plain channel messages for subscribed and pattern routing', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/channel_message')));
+
+    expect($event->text)->toBe('deploy api to production')
+        ->and($event->isMention)->toBeFalse()
+        ->and($event->key->thread)->toBe('1700000000.000100');
+});
+
+it('normalizes block_actions interactivity payloads into actions', function () {
+    $payload = ['payload' => (string) json_encode(payload('slack/block_actions'))];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(Action::class)
+        ->and($event->actionId)->toBe('approve-refund')
+        ->and($event->value)->toBe('1042')
+        ->and($event->messageId)->toBe('1700000000.000400')
+        ->and($event->author->id)->toBe('U123');
+});
+
+it('normalizes slash commands', function () {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/slash_command')));
+
+    expect($event)->toBeInstanceOf(Command::class)
+        ->and($event->command)->toBe('status')
+        ->and($event->text)->toBe('production');
+});
+
+it('normalizes reactions', function () {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'event' => [
+            'type' => 'reaction_added',
+            'user' => 'U123',
+            'reaction' => 'thumbsup',
+            'item' => ['channel' => 'C123', 'ts' => '1700000000.000100'],
+            'event_ts' => '1700000001.000000',
+        ],
+    ]));
+
+    expect($event)->toBeInstanceOf(Reaction::class)
+        ->and($event->emoji)->toBe('thumbsup')
+        ->and($event->messageId)->toBe('1700000000.000100');
+});
+
+it('posts messages into the conversation thread', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $sent = $this->driver->send(new ConversationKey('slack', 'C123', '1700.0'), 'Hello');
+
+    expect($sent->id)->toBe('1700.1');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
+        && $request['channel'] === 'C123'
+        && $request['thread_ts'] === '1700.0'
+        && $request['text'] === 'Hello');
+});
+
+it('posts cards as Block Kit with a fallback text', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
+
+    $this->driver->send(
+        new ConversationKey('slack', 'C123'),
+        Card::make('Hi')->actions(Button::make('go')->label('Go')),
+    );
+
+    Http::assertSent(fn ($request) => isset($request['blocks']) && $request['text'] === 'Hi');
+});
+
+it('throws when Slack reports an API error', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
+
+    $this->driver->send(new ConversationKey('slack', 'nope'), 'Hello');
+})->throws(RuntimeException::class, 'channel_not_found');
+
+it('streams natively via chat.startStream when available', function () {
+    config()->set('converse.streaming.interval', 0);
+
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.3'])]);
+
+    $sent = $this->driver->stream(new ConversationKey('slack', 'C123'), ['Hel', 'lo']);
+
+    expect($sent->id)->toBe('1700.3');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.startStream'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.appendStream') && $request['markdown_text'] === 'Hel');
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.stopStream'));
+});
+
+it('falls back to throttled edits when native streaming is unavailable', function () {
+    config()->set('converse.streaming.interval', 0);
+
+    Http::fake([
+        'slack.com/api/chat.startStream' => Http::response(['ok' => false, 'error' => 'method_not_supported']),
+        'slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.4']),
+    ]);
+
+    $sent = $this->driver->stream(new ConversationKey('slack', 'C123'), ['Hel', 'lo']);
+
+    expect($sent->id)->toBe('1700.4');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.update') && $request['text'] === 'Hello');
+});
+
+it('fetches thread history from conversations.replies', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'messages' => [
+        ['ts' => '1700.0', 'user' => 'U123', 'text' => 'question'],
+        ['ts' => '1700.1', 'bot_id' => 'B1', 'text' => 'answer'],
+    ]])]);
+
+    $messages = iterator_to_array($this->driver->messages(new ConversationKey('slack', 'C123', '1700.0')));
+
+    expect($messages)->toHaveCount(2)
+        ->and($messages[1]->author->isBot)->toBeTrue();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'conversations.replies'));
+});

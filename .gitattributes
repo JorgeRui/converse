@@ -1,8 +1,5 @@
 * text=auto
 
-*.blade.php diff=html
-*.css diff=css
-*.html diff=html
 *.md diff=markdown
 *.php diff=php
 
@@ -18,12 +15,7 @@
 AGENTS.md export-ignore
 CHANGELOG.md export-ignore
 CLAUDE.md export-ignore
-package.json export-ignore
-package-lock.json export-ignore
-phpstan-bootstrap.php export-ignore
 phpstan.neon.dist export-ignore
 phpunit.xml.dist export-ignore
 pint.json export-ignore
 testbench.yaml export-ignore
-UPGRADE.md export-ignore
-vite.config.js export-ignore
