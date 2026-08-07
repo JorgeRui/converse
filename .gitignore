@@ -1,0 +1,12 @@
+/build
+/node_modules
+/public/build
+/public/hot
+/vendor
+composer.lock
+/phpunit.xml
+.phpunit.cache
+.phpunit.result.cache
+.DS_Store
+.idea
+.vscode
