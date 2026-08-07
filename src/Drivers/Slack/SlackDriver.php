@@ -15,6 +15,7 @@ use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
+use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Message;
@@ -24,7 +25,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions
+class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
     public function handles(Request $request): bool
     {
@@ -241,6 +242,19 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
         ]);
 
         return new SentMessage($message->key, $message->id, $result);
+    }
+
+    public function typing(ConversationKey $key): void
+    {
+        if ($key->thread === null) {
+            return;
+        }
+
+        $this->api('assistant.threads.setStatus', [
+            'channel_id' => $key->channel,
+            'thread_ts' => $key->thread,
+            'status' => 'is thinking...',
+        ]);
     }
 
     /**

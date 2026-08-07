@@ -429,7 +429,7 @@ Optional platform capabilities are represented by contracts in the `Laravel\Conv
 
 The `handles` method may be overridden when the platform can be identified from the incoming request. This allows bots serving several different platforms to share one webhook URL.
 
-For example, Slack does not implement `SupportsTyping` because Slack does not provide a Web API for typing indicators. Calling `$conversation->typing()` therefore has no effect on Slack, while Telegram and Discord send a typing indicator.
+Slack implements `SupportsTyping` through its AI assistant status API. Calling `$conversation->typing()` in a threaded Slack conversation displays "is thinking..." until the bot replies. Telegram and Discord display their native typing indicators.
 
 ## Contributing
 

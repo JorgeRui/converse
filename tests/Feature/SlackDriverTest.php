@@ -145,6 +145,25 @@ it('posts cards as Block Kit with a fallback text', function () {
     Http::assertSent(fn ($request) => isset($request['blocks']) && $request['text'] === 'Hi');
 });
 
+it('sets an assistant status while typing in a thread', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+    $this->driver->typing(new ConversationKey('slack', 'C123', '1700.0'));
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'assistant.threads.setStatus')
+        && $request['channel_id'] === 'C123'
+        && $request['thread_ts'] === '1700.0'
+        && $request['status'] === 'is thinking...');
+});
+
+it('does not set an assistant status without a thread', function () {
+    Http::fake();
+
+    $this->driver->typing(new ConversationKey('slack', 'C123'));
+
+    Http::assertNothingSent();
+});
+
 it('throws when Slack reports an API error', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
 
