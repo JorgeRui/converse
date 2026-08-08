@@ -15,8 +15,8 @@ use Laravel\Converse\Facades\Converse;
 
 // Converse::bot('support')
 //     ->connection('slack')
-//     ->onMention(function (Message $message, Conversation $conversation) {
-//         $conversation->subscribe();
+//     ->onMention(function (Message $message, Thread $thread) {
+//         $thread->subscribe();
 //
-//         $conversation->send('Hello! How can I help?');
+//         $thread->post('Hello! How can I help?');
 //     });

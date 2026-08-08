@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Laravel\Converse\Streaming;
 
 use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 
 class StreamRelay
 {
     public function __construct(
         protected Driver $driver,
-        protected ConversationKey $key,
+        protected ThreadId $threadId,
         protected int $intervalMs,
     ) {}
 
@@ -21,7 +21,7 @@ class StreamRelay
      */
     public function relay(iterable $deltas): SentMessage
     {
-        $message = $this->driver->send($this->key, '…');
+        $message = $this->driver->send($this->threadId, '…');
 
         $buffer = '';
         $lastEdit = microtime(true);

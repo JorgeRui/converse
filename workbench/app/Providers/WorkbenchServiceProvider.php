@@ -13,6 +13,6 @@ class WorkbenchServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        require __DIR__.'/../../routes/converse.php';
+        require __DIR__.'/../../routes/bots.php';
     }
 }

@@ -10,7 +10,7 @@ use Laravel\Converse\Ai\Tools\React;
 use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Facades\Converse;
 
-it('builds explicit current-conversation tools with safe approval defaults', function () {
+it('builds explicit current-thread tools with safe approval defaults', function () {
     $tools = iterator_to_array(Converse::tools()->messages()->send()->react(requireApproval: false));
 
     expect($tools)->toHaveCount(3)

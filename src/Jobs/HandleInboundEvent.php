@@ -9,9 +9,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Conversation;
-use Laravel\Converse\Routing\EventRouter;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Message;
 
 class HandleInboundEvent implements ShouldQueue
 {
@@ -26,26 +25,16 @@ class HandleInboundEvent implements ShouldQueue
         $this->onQueue(config('converse.queue.queue'));
     }
 
-    public function handle(BotRegistrar $registrar, ConversationStore $store, EventRouter $router): void
+    public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency): void
     {
         $bot = $registrar->bot($this->bot);
 
         $driver = $registrar->connection($this->chatConnection);
 
         foreach ($driver->events($this->payload) as $event) {
-            $lock = $store->lock($event->key);
-
-            $lock->block((int) config('converse.processing.wait_seconds'), function () use ($bot, $driver, $event, $router, $store): void {
-                if ($event->id !== null && $store->wasProcessed($driver->connection(), $event->id)) {
-                    return;
-                }
-
-                $router->route($bot, $event, new Conversation($event->key, $driver, $store, $event->author));
-
-                if ($event->id !== null) {
-                    $store->markProcessed($driver->connection(), $event->id);
-                }
-            });
+            $event instanceof Message
+                ? $concurrency->enqueue($bot, $driver, $event)
+                : $concurrency->process($bot, $driver, $event);
         }
     }
 }

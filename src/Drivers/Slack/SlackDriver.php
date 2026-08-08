@@ -8,24 +8,27 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsTyping;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
     public function handles(Request $request): bool
     {
@@ -129,14 +132,36 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
         $ts = (string) ($event['ts'] ?? '');
 
         return new Message(
-            key: new ConversationKey($this->connection(), $channel, $event['thread_ts'] ?? ($ts !== '' ? $ts : null)),
+            threadId: new ThreadId($this->connection(), $channel, $event['thread_ts'] ?? ($ts !== '' ? $ts : null)),
             text: (string) ($event['text'] ?? ''),
             author: new Author(id: (string) ($event['user'] ?? ''), isBot: isset($event['bot_id'])),
             isMention: $isMention,
             isDirectMessage: ($event['channel_type'] ?? null) === 'im',
             id: "{$channel}:{$ts}",
             raw: $event,
+            attachments: $this->attachments($event),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $event): array
+    {
+        return collect((array) ($event['files'] ?? []))
+            ->filter(fn (mixed $file): bool => is_array($file) && isset($file['url_private']))
+            ->map(fn (array $file): Attachment => Attachment::fromConnection(
+                connection: $this->connection(),
+                reference: (string) $file['url_private'],
+                name: $file['name'] ?? null,
+                mimeType: $file['mimetype'] ?? null,
+                size: isset($file['size']) ? (int) $file['size'] : null,
+                width: isset($file['original_w']) ? (int) $file['original_w'] : null,
+                height: isset($file['original_h']) ? (int) $file['original_h'] : null,
+            ))
+            ->values()
+            ->all();
     }
 
     /**
@@ -147,7 +172,7 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
         $item = (array) ($event['item'] ?? []);
 
         return new Reaction(
-            key: new ConversationKey($this->connection(), (string) ($item['channel'] ?? '')),
+            threadId: new ThreadId($this->connection(), (string) ($item['channel'] ?? '')),
             emoji: (string) ($event['reaction'] ?? ''),
             author: new Author(id: (string) ($event['user'] ?? '')),
             messageId: $item['ts'] ?? null,
@@ -168,7 +193,7 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
 
         foreach ($payload['actions'] ?? [] as $action) {
             yield new Action(
-                key: new ConversationKey($this->connection(), $channel, $message['thread_ts'] ?? $message['ts'] ?? null),
+                threadId: new ThreadId($this->connection(), $channel, $message['thread_ts'] ?? $message['ts'] ?? null),
                 actionId: (string) ($action['action_id'] ?? ''),
                 author: $author,
                 value: $action['value'] ?? null,
@@ -185,7 +210,7 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
     protected function commandEvent(array $payload): Command
     {
         return new Command(
-            key: new ConversationKey($this->connection(), (string) ($payload['channel_id'] ?? '')),
+            threadId: new ThreadId($this->connection(), (string) ($payload['channel_id'] ?? '')),
             command: Str::ltrim((string) $payload['command'], '/'),
             author: new Author(
                 id: (string) ($payload['user_id'] ?? ''),
@@ -212,47 +237,99 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
         );
     }
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|string $content): SentMessage
     {
-        $result = $this->api('chat.postMessage', $this->payload($key->channel, $content) + array_filter([
-            'thread_ts' => $key->thread,
+        $result = $this->api('chat.postMessage', $this->payload($threadId->channel, $content) + array_filter([
+            'thread_ts' => $threadId->thread,
         ]));
 
-        return new SentMessage($key, (string) ($result['ts'] ?? ''), $result);
+        return new SentMessage($threadId, (string) ($result['ts'] ?? ''), $result);
     }
 
-    public function sendEphemeral(ConversationKey $key, Card|string $content, ?Author $to = null): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|string $content, ?Author $to = null): SentMessage
     {
         if ($to === null) {
-            return $this->send($key, $content);
+            return $this->send($threadId, $content);
         }
 
-        $result = $this->api('chat.postEphemeral', $this->payload($key->channel, $content) + array_filter([
-            'thread_ts' => $key->thread,
+        $result = $this->api('chat.postEphemeral', $this->payload($threadId->channel, $content) + array_filter([
+            'thread_ts' => $threadId->thread,
             'user' => $to->id,
         ]));
 
-        return new SentMessage($key, (string) ($result['message_ts'] ?? ''), $result);
+        return new SentMessage($threadId, (string) ($result['message_ts'] ?? ''), $result);
+    }
+
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    {
+        $files = [];
+
+        foreach ($attachments as $attachment) {
+            $files[] = $this->upload($attachment);
+        }
+
+        $result = $this->api('files.completeUploadExternal', array_filter([
+            'files' => json_encode($files),
+            'channel_id' => $threadId->channel,
+            'thread_ts' => $threadId->thread,
+            'initial_comment' => $content instanceof Card ? null : ($content ?: null),
+        ]), asForm: true);
+
+        return $content instanceof Card
+            ? $this->send($threadId, $content)
+            : new SentMessage($threadId, (string) ($result['files'][0]['id'] ?? ''), $result);
+    }
+
+    /**
+     * @return array{url: string, headers: array<string, string>}
+     */
+    public function attachment(string $reference): array
+    {
+        return ['url' => $reference, 'headers' => ['Authorization' => 'Bearer '.$this->token('bot_token')]];
+    }
+
+    /**
+     * @return array{id: string, title: string}
+     */
+    protected function upload(Attachment $attachment): array
+    {
+        $contents = $attachment->contents();
+        $name = $attachment->name ?? 'file';
+
+        $ticket = $this->api('files.getUploadURLExternal', [
+            'filename' => $name,
+            'length' => strlen($contents),
+        ], asForm: true);
+
+        Http::timeout((int) config('converse.attachments.timeout'))
+            ->attach('file', $contents, $name)
+            ->post((string) ($ticket['upload_url'] ?? ''))
+            ->throw();
+
+        return ['id' => (string) ($ticket['file_id'] ?? ''), 'title' => $name];
     }
 
     public function edit(SentMessage $message, Card|string $content): SentMessage
     {
-        $result = $this->api('chat.update', $this->payload($message->key->channel, $content) + [
+        $result = $this->api('chat.update', $this->payload($message->threadId->channel, $content) + [
             'ts' => $message->id,
         ]);
 
-        return new SentMessage($message->key, $message->id, $result);
+        return new SentMessage($message->threadId, $message->id, $result);
     }
 
-    public function typing(ConversationKey $key): void
+    public function typing(ThreadId $threadId): void
     {
-        if ($key->thread === null) {
+        if ($threadId->thread === null) {
             return;
         }
 
         $this->api('assistant.threads.setStatus', [
-            'channel_id' => $key->channel,
-            'thread_ts' => $key->thread,
+            'channel_id' => $threadId->channel,
+            'thread_ts' => $threadId->thread,
             'status' => 'is thinking...',
         ]);
     }
@@ -260,15 +337,15 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
     /**
      * @param  iterable<int, string>  $deltas
      */
-    public function stream(ConversationKey $key, iterable $deltas): SentMessage
+    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
         try {
             $stream = $this->api('chat.startStream', array_filter([
-                'channel' => $key->channel,
-                'thread_ts' => $key->thread,
+                'channel' => $threadId->channel,
+                'thread_ts' => $threadId->thread,
             ]));
         } catch (Throwable) {
-            return parent::stream($key, $deltas);
+            return parent::stream($threadId, $deltas);
         }
 
         $ts = (string) ($stream['ts'] ?? '');
@@ -283,46 +360,47 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
                 continue;
             }
 
-            $this->api('chat.appendStream', ['channel' => $key->channel, 'ts' => $ts, 'markdown_text' => $buffer]);
+            $this->api('chat.appendStream', ['channel' => $threadId->channel, 'ts' => $ts, 'markdown_text' => $buffer]);
 
             $buffer = '';
             $lastAppend = microtime(true);
         }
 
         $result = $this->api('chat.stopStream', array_filter([
-            'channel' => $key->channel,
+            'channel' => $threadId->channel,
             'ts' => $ts,
             'markdown_text' => $buffer,
         ]));
 
-        return new SentMessage($key, $ts, $result);
+        return new SentMessage($threadId, $ts, $result);
     }
 
-    public function react(SentMessage $message, string $emoji): void
+    public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
-            'channel' => $message->key->channel,
+            'channel' => $message->threadId->channel,
             'timestamp' => $message->id,
-            'name' => Str::trim($emoji, ':'),
+            'name' => Emoji::shortcode($emoji),
         ]);
     }
 
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ConversationKey $key): iterable
+    public function messages(ThreadId $threadId): iterable
     {
-        $result = $key->thread !== null
-            ? $this->api('conversations.replies', ['channel' => $key->channel, 'ts' => $key->thread])
-            : $this->api('conversations.history', ['channel' => $key->channel]);
+        $result = $threadId->thread !== null
+            ? $this->api('conversations.replies', ['channel' => $threadId->channel, 'ts' => $threadId->thread])
+            : $this->api('conversations.history', ['channel' => $threadId->channel]);
 
         foreach ($result['messages'] ?? [] as $message) {
             yield new Message(
-                key: $key,
+                threadId: $threadId,
                 text: (string) ($message['text'] ?? ''),
                 author: new Author(id: (string) ($message['user'] ?? $message['bot_id'] ?? ''), isBot: isset($message['bot_id'])),
                 id: $message['ts'] ?? null,
                 raw: $message,
+                attachments: $this->attachments($message),
             );
         }
     }
@@ -343,10 +421,11 @@ class SlackDriver extends Driver implements SupportsEphemeralMessages, SupportsH
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    protected function api(string $method, array $params): array
+    protected function api(string $method, array $params, bool $asForm = false): array
     {
-        $response = Http::withToken($this->token('bot_token'))
-            ->asJson()
+        $request = Http::withToken($this->token('bot_token'));
+
+        $response = ($asForm ? $request->asForm() : $request->asJson())
             ->post("https://slack.com/api/{$method}", $params)
             ->throw()
             ->json();

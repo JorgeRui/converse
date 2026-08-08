@@ -7,9 +7,9 @@ namespace Laravel\Converse\Drivers;
 use Illuminate\Http\Request;
 use Laravel\Converse\Contracts\Driver as DriverContract;
 use Laravel\Converse\Contracts\SupportsStreaming;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Streaming\StreamRelay;
+use Laravel\Converse\ThreadId;
 
 abstract class Driver implements DriverContract, SupportsStreaming
 {
@@ -36,9 +36,9 @@ abstract class Driver implements DriverContract, SupportsStreaming
     /**
      * @param  iterable<int, string>  $deltas
      */
-    public function stream(ConversationKey $key, iterable $deltas): SentMessage
+    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
-        return (new StreamRelay($this, $key, (int) config('converse.streaming.interval')))->relay($deltas);
+        return (new StreamRelay($this, $threadId, (int) config('converse.streaming.interval')))->relay($deltas);
     }
 
     protected function token(string $configKey): string

@@ -47,7 +47,7 @@ class ConverseServiceProvider extends ServiceProvider
 
     protected function registerBots(): void
     {
-        if (file_exists($bots = $this->app->basePath('routes/converse.php'))) {
+        if (file_exists($bots = $this->app->basePath('routes/bots.php'))) {
             require $bots;
         }
     }
@@ -59,8 +59,8 @@ class ConverseServiceProvider extends ServiceProvider
         ], 'converse-config');
 
         $this->publishes([
-            __DIR__.'/../routes/converse.php' => base_path('routes/converse.php'),
-        ], 'converse-routes');
+            __DIR__.'/../routes/bots.php' => base_path('routes/bots.php'),
+        ], 'converse-bots');
     }
 
     protected function registerCommands(): void

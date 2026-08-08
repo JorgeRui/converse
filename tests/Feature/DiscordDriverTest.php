@@ -5,9 +5,10 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Command;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ThreadId;
 
 function signedDiscordRequest(string $content, string $secretKey, string $timestamp = '1700000000'): Request
 {
@@ -66,7 +67,7 @@ it('normalizes slash command interactions', function () {
         ->and($event->command)->toBe('status')
         ->and($event->text)->toBe('production')
         ->and($event->author->username)->toBe('jane')
-        ->and($event->key->channel)->toBe('CH1');
+        ->and($event->threadId->channel)->toBe('CH1');
 });
 
 it('normalizes component interactions into actions', function () {
@@ -83,10 +84,10 @@ it('resolves a deferred command via the interaction follow-up webhook', function
 
     iterator_to_array($this->driver->events(payload('discord/command')));
 
-    $key = new ConversationKey('discord', 'CH1');
+    $threadId = new ThreadId('discord', 'CH1');
 
-    $first = $this->driver->send($key, 'Deploy status: green');
-    $second = $this->driver->send($key, 'Anything else?');
+    $first = $this->driver->send($threadId, 'Deploy status: green');
+    $second = $this->driver->send($threadId, 'Anything else?');
 
     expect($first->id)->toBe('m2');
 
@@ -106,7 +107,7 @@ it('does not carry a deferred interaction token into the next event', function (
 
     iterator_to_array($this->driver->events(payload('discord/component')));
 
-    $this->driver->send(new ConversationKey('discord', 'CH1'), 'Hello');
+    $this->driver->send(new ThreadId('discord', 'CH1'), 'Hello');
 
     Http::assertSent(fn ($request) => $request->method() === 'POST'
         && str_contains($request->url(), 'channels/CH1/messages'));
@@ -117,10 +118,24 @@ it('does not carry a deferred interaction token into the next event', function (
 it('sends channel messages with the bot token', function () {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
 
-    $sent = $this->driver->send(new ConversationKey('discord', 'CH1'), 'Hello');
+    $sent = $this->driver->send(new ThreadId('discord', 'CH1'), 'Hello');
 
     expect($sent->id)->toBe('m3');
 
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bot discord-token')
         && str_contains($request->url(), 'channels/CH1/messages'));
+});
+
+it('sends text and attachments in a single multipart message', function () {
+    Http::fake(['discord.com/*' => Http::response(['id' => '999'])]);
+
+    $sent = Converse::thread('discord', 'C1')->post('Here is the report.', [
+        Attachment::fromContent('pdf-bytes', 'report.pdf'),
+    ]);
+
+    expect($sent->id)->toBe('999');
+
+    Http::assertSent(fn ($request) => str_contains($request->body(), 'name="files[0]"')
+        && str_contains($request->body(), 'pdf-bytes')
+        && str_contains($request->body(), 'Here is the report.'));
 });

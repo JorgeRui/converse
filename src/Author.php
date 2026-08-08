@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-final class Author
+class Author
 {
     /**
      * @param  array<string, mixed>  $raw

@@ -5,17 +5,17 @@ declare(strict_types=1);
 use Laravel\Converse\Action;
 use Laravel\Converse\Author;
 use Laravel\Converse\Command;
-use Laravel\Converse\Conversation;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadId;
 
 function message(array $overrides = []): Message
 {
     return new Message(
-        key: $overrides['key'] ?? new ConversationKey('telegram', 'C1', 'T1'),
+        threadId: $overrides['threadId'] ?? new ThreadId('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         author: $overrides['author'] ?? new Author('U1'),
         isMention: $overrides['isMention'] ?? false,
@@ -49,12 +49,12 @@ it('routes direct messages ahead of everything else', function () {
     expect($this->handled)->toBe(['dm']);
 });
 
-it('routes subscribed conversations ahead of mentions', function () {
-    $key = new ConversationKey('telegram', 'C1', 'T1');
+it('routes subscribed threads ahead of mentions', function () {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    app(ConversationStore::class)->subscribe($key);
+    app(ThreadStore::class)->subscribe($threadId);
 
-    Converse::incoming('support', message(['key' => $key, 'isMention' => true]));
+    Converse::incoming('support', message(['threadId' => $threadId, 'isMention' => true]));
 
     expect($this->handled)->toBe(['subscribed']);
 });
@@ -80,23 +80,23 @@ it('ignores unmatched messages', function () {
 it('routes every unhandled event to the fallback handler', function () {
     Converse::bot('fallback')
         ->connection('telegram')
-        ->fallback(function (Message|Action|Reaction|Command $event, Conversation $conversation): void {
+        ->fallback(function (Message|Action|Reaction|Command $event, Thread $thread): void {
             $this->handled[] = $event::class;
         });
 
     Converse::incoming('fallback', message());
     Converse::incoming('fallback', new Action(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         actionId: 'unknown',
         author: new Author('U1'),
     ));
     Converse::incoming('fallback', new Reaction(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         emoji: 'wave',
         author: new Author('U1'),
     ));
     Converse::incoming('fallback', new Command(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         command: 'unknown',
         author: new Author('U1'),
     ));
@@ -120,7 +120,7 @@ it('prefers explicit handlers over the fallback handler', function () {
         });
 
     Converse::incoming('fallback', new Action(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         actionId: 'approve-refund',
         author: new Author('U1'),
     ));
@@ -139,7 +139,7 @@ it('never dispatches the bot\'s own messages', function () {
 
 it('routes actions by identifier', function () {
     Converse::incoming('support', new Action(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         actionId: 'approve-refund',
         author: new Author('U1'),
         value: '1042',
@@ -150,7 +150,7 @@ it('routes actions by identifier', function () {
 
 it('routes reactions by emoji', function () {
     Converse::incoming('support', new Reaction(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         emoji: 'thumbs_up',
         author: new Author('U1'),
     ));
@@ -160,7 +160,7 @@ it('routes reactions by emoji', function () {
 
 it('routes commands by name, ignoring the leading slash', function () {
     Converse::incoming('support', new Command(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         command: 'status',
         author: new Author('U1'),
     ));
@@ -180,7 +180,7 @@ class RecordingHandler
 {
     public static bool $handled = false;
 
-    public function __invoke(Message $message, Conversation $conversation): void
+    public function __invoke(Message $message, Thread $thread): void
     {
         static::$handled = true;
     }

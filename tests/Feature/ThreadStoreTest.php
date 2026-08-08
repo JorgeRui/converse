@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\ThreadId;
+
+beforeEach(function () {
+    $this->store = app(ThreadStore::class);
+    $this->threadId = new ThreadId('telegram', 'C1', 'T1');
+});
+
+it('tracks thread subscriptions', function () {
+    expect($this->store->isSubscribed($this->threadId))->toBeFalse();
+
+    $this->store->subscribe($this->threadId);
+
+    expect($this->store->isSubscribed($this->threadId))->toBeTrue();
+
+    $this->store->unsubscribe($this->threadId);
+
+    expect($this->store->isSubscribed($this->threadId))->toBeFalse();
+});
+
+it('stores arbitrary thread state', function () {
+    $this->store->putState($this->threadId, 'step', 'awaiting-approval');
+    $this->store->putState($this->threadId, 'order', 1042);
+
+    expect($this->store->state($this->threadId))->toBe(['step' => 'awaiting-approval', 'order' => 1042]);
+
+    $this->store->forgetState($this->threadId, 'step');
+
+    expect($this->store->state($this->threadId))->toBe(['order' => 1042]);
+});
+
+it('deduplicates events by driver and event id', function () {
+    expect($this->store->dedupe('telegram', 'e1'))->toBeTrue()
+        ->and($this->store->dedupe('telegram', 'e1'))->toBeFalse()
+        ->and($this->store->dedupe('slack', 'e1'))->toBeTrue();
+});
+
+it('provides a per-thread lock for serialized work', function () {
+    $lock = $this->store->lock($this->threadId);
+
+    expect($lock->get())->toBeTrue()
+        ->and($this->store->lock($this->threadId)->get())->toBeFalse();
+
+    $lock->release();
+
+    expect($this->store->lock($this->threadId)->get())->toBeTrue();
+});
+
+it('binds approval continuations and consumes them once', function () {
+    $this->store->putApproval('secret', [
+        'bot' => 'support',
+        'threadId' => $this->threadId->encode(),
+        'author' => 'U1',
+        'conversation_id' => 'conversation-one',
+    ]);
+
+    expect($this->store->consumeApproval('secret', 'support', $this->threadId, 'U2'))->toBeNull()
+        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))
+        ->toMatchArray(['conversation_id' => 'conversation-one'])
+        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
+});
+
+it('caps cache-backed history at the retention limit', function () {
+    foreach (range(1, ThreadStore::HISTORY_LIMIT + 5) as $i) {
+        $this->store->pushHistory($this->threadId, ['id' => (string) $i]);
+    }
+
+    $history = $this->store->history($this->threadId);
+
+    expect($history)->toHaveCount(ThreadStore::HISTORY_LIMIT)
+        ->and($history[0]['id'])->toBe('6');
+});
+
+it('uses the configured cache store', function () {
+    config()->set('cache.stores.dedicated', ['driver' => 'array']);
+    config()->set('converse.cache.store', 'dedicated');
+
+    $this->store->subscribe($this->threadId);
+
+    expect(cache()->store('dedicated')->get("converse:sub:{$this->threadId}"))->toBeTrue()
+        ->and(cache()->store('array')->get("converse:sub:{$this->threadId}"))->toBeNull();
+});

@@ -1,7 +1,7 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
     "name": "laravel/converse",
-    "description": "Connect AI agents to Slack, Telegram, and Discord with Laravel.",
+    "description": "Build Slack, Telegram, and Discord bots with Laravel.",
     "keywords": ["laravel", "ai", "chat", "bot", "slack", "telegram", "discord"],
     "homepage": "https://github.com/laravel/converse",
     "license": "MIT",
@@ -24,11 +24,11 @@
         "illuminate/http": "^13.0",
         "illuminate/queue": "^13.0",
         "illuminate/routing": "^13.0",
-        "illuminate/support": "^13.0",
-        "laravel/ai": "^0.10.3"
+        "illuminate/support": "^13.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.9",
+        "laravel/ai": "^0.10.3",
         "laravel/pint": "^1.29",
         "mockery/mockery": "^1.6",
         "orchestra/testbench": "^11.0",
@@ -36,6 +36,9 @@
         "pestphp/pest-plugin-laravel": "^5.0",
         "pestphp/pest-plugin-type-coverage": "^5.0",
         "phpstan/extension-installer": "^1.4"
+    },
+    "suggest": {
+        "laravel/ai": "Required to attach AI agents and agent tools to a bot (^0.10.3)."
     },
     "autoload": {
         "psr-4": {

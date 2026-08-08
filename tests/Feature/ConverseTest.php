@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Discord\DiscordDriver;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
@@ -17,8 +16,9 @@ use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 
-it('merges the default driver, cache, queue, and streaming config', function () {
+it('merges the default driver, cache, queue, streaming, and concurrency config', function () {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('username', null)
@@ -26,8 +26,10 @@ it('merges the default driver, cache, queue, and streaming config', function () 
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
-        ->and(config('converse.processing.lock_seconds'))->toBe(90)
-        ->and(config('converse.processing.wait_seconds'))->toBe(60)
+        ->and(config('converse.processing.concurrency.strategy'))->toBe('queue')
+        ->and(config('converse.processing.concurrency.debounce'))->toBe(1500)
+        ->and(config('converse.processing.concurrency.lock_seconds'))->toBe(90)
+        ->and(config('converse.processing.concurrency.wait_seconds'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
 });
 
@@ -40,7 +42,7 @@ it('registers the webhook route', function () {
 });
 
 it('registers the publishable config and routes stub', function () {
-    expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-routes']);
+    expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-bots']);
 });
 
 it('resolves each built-in connection from the manager by name', function () {
@@ -79,7 +81,7 @@ it('resolves users through the identify resolver', function () {
     });
 
     $message = new Message(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1', username: 'janedoe'),
     );
@@ -89,7 +91,7 @@ it('resolves users through the identify resolver', function () {
 
 it('returns null from user() when no identify resolver is registered', function () {
     $message = new Message(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1'),
     );
@@ -105,6 +107,43 @@ it('binds bots to connections given as a string or an array', function () {
     expect(Converse::bot('by-string')->connection('slack')->connectionNames())->toBe(['slack'])
         ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames())->toBe(['slack', 'telegram']);
 });
+
+it('configures bot concurrency with a strategy string or options', function () {
+    $queued = Converse::bot('queued')->concurrency('queue');
+    $bursted = Converse::bot('bursted')->concurrency([
+        'strategy' => 'burst',
+        'debounce' => 750,
+    ]);
+
+    expect($queued->concurrencyOptions())->toBe([
+        'strategy' => 'queue',
+        'debounce' => 1500,
+        'lock_seconds' => 90,
+        'wait_seconds' => 60,
+    ])->and($bursted->concurrencyOptions())->toBe([
+        'strategy' => 'burst',
+        'debounce' => 750,
+        'lock_seconds' => 90,
+        'wait_seconds' => 60,
+    ]);
+});
+
+it('normalizes the configured concurrency debounce', function () {
+    config()->set('converse.processing.concurrency.debounce', '750');
+
+    expect(Converse::bot('configured')->concurrencyOptions()['debounce'])->toBe(750);
+});
+
+it('rejects unsupported concurrency strategies', function () {
+    Converse::bot('invalid')->concurrency('concurrent');
+})->throws(InvalidArgumentException::class, 'Unsupported concurrency strategy [concurrent]');
+
+it('requires a non-negative burst debounce', function () {
+    Converse::bot('invalid')->concurrency([
+        'strategy' => 'burst',
+        'debounce' => -1,
+    ]);
+})->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function () {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'discord'])->connection('slack');
@@ -136,10 +175,10 @@ it('rejects connections the bot is not bound to', function () {
     Converse::connectionFor('slack-only', 'telegram');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
 
-it('loads bot definitions from routes/converse.php broadcasting-style', function () {
+it('loads bot definitions from routes/bots.php broadcasting-style', function () {
     $provider = new ConverseServiceProvider(app());
 
-    file_put_contents(base_path('routes/converse.php'), <<<'PHP'
+    file_put_contents(base_path('routes/bots.php'), <<<'PHP'
     <?php
 
     Laravel\Converse\Facades\Converse::bot('from-routes-file')->connection('telegram');
@@ -150,7 +189,7 @@ it('loads bot definitions from routes/converse.php broadcasting-style', function
 
         expect(Converse::has('from-routes-file'))->toBeTrue();
     } finally {
-        unlink(base_path('routes/converse.php'));
+        unlink(base_path('routes/bots.php'));
     }
 });
 
@@ -166,9 +205,9 @@ class FakeWhatsAppDriver extends BaseDriver
         return [];
     }
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|string $content): SentMessage
     {
-        return new SentMessage($key, '1');
+        return new SentMessage($threadId, '1');
     }
 
     public function edit(SentMessage $message, Card|string $content): SentMessage

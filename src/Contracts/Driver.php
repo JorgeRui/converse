@@ -8,10 +8,10 @@ use Illuminate\Http\Request;
 use Laravel\Converse\Action;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 
 interface Driver
 {
@@ -29,7 +29,7 @@ interface Driver
      */
     public function events(array $payload): iterable;
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage;
+    public function send(ThreadId $threadId, Card|string $content): SentMessage;
 
     public function edit(SentMessage $message, Card|string $content): SentMessage;
 }

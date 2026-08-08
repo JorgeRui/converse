@@ -18,6 +18,8 @@ use Laravel\Converse\BotRegistrar;
  * @method static void extend(string $driver, Closure $callback)
  * @method static void identifyUsing(Closure $resolver)
  * @method static \Illuminate\Contracts\Auth\Authenticatable|null resolveUser(\Laravel\Converse\Author $author, string $driver)
+ * @method static \Laravel\Converse\Thread thread(string $connection, string $channel, ?string $thread = null)
+ * @method static \Laravel\Converse\Thread threadFor(\Laravel\Converse\ThreadId $threadId, ?\Laravel\Converse\Author $author = null)
  * @method static \Laravel\Converse\Testing\ConverseFake fake()
  * @method static \Laravel\Converse\Ai\Tools\ToolBuilder tools()
  * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command $event)

@@ -4,26 +4,26 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai;
 
-use Laravel\Converse\Conversation;
+use Laravel\Converse\Thread;
 use RuntimeException;
 
 class AgentContext
 {
-    protected ?Conversation $conversation = null;
+    protected ?Thread $thread = null;
 
-    public function enter(Conversation $conversation): void
+    public function enter(Thread $thread): void
     {
-        $this->conversation = $conversation;
+        $this->thread = $thread;
     }
 
     public function leave(): void
     {
-        $this->conversation = null;
+        $this->thread = null;
     }
 
-    public function conversation(): Conversation
+    public function thread(): Thread
     {
-        return $this->conversation
+        return $this->thread
             ?? throw new RuntimeException('Converse tools may only be used while handling a Converse agent event.');
     }
 }

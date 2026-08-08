@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Conversation;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\AssertionFailedError;
 
 function directMessage(string $text): Message
 {
     return new Message(
-        key: new ConversationKey('telegram', 'C1'),
+        threadId: new ThreadId('telegram', 'C1'),
         text: $text,
         author: new Author('U1'),
         isDirectMessage: true,
@@ -26,12 +26,12 @@ beforeEach(function () {
 
     Converse::bot('support')
         ->connection('telegram')
-        ->onDirectMessage(function (Message $message, Conversation $conversation) {
-            $conversation->subscribe();
+        ->onDirectMessage(function (Message $message, Thread $thread) {
+            $thread->subscribe();
 
-            $conversation->send('Hello '.$message->text);
-            $conversation->send(Card::make('A card')->fallback('card fallback'));
-            $conversation->stream(['chunk one ', 'chunk two']);
+            $thread->post('Hello '.$message->text);
+            $thread->post(Card::make('A card')->fallback('card fallback'));
+            $thread->stream(['chunk one ', 'chunk two']);
         });
 });
 
@@ -40,7 +40,7 @@ it('records sends and streams for assertions', function () {
 
     $this->fake->assertSent('Hello world');
     $this->fake->assertSent('card fallback');
-    $this->fake->assertSent(fn ($content, ConversationKey $key) => $key->channel === 'C1');
+    $this->fake->assertSent(fn ($content, ThreadId $threadId) => $threadId->channel === 'C1');
     $this->fake->assertStreamed('chunk one chunk two');
 });
 
@@ -58,14 +58,22 @@ it('asserts nothing was sent', function () {
     expect(fn () => $this->fake->assertNothingSent())->toThrow(AssertionFailedError::class);
 });
 
+it('posts into a thread without an inbound event', function () {
+    Converse::thread('telegram', 'C9', '42')->post('Deploy finished');
+
+    $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
+        && $threadId->channel === 'C9'
+        && $threadId->thread === '42');
+});
+
 it('keeps real side effects like subscriptions observable', function () {
     Converse::incoming('support', directMessage('world'));
 
-    $conversation = new Conversation(
-        new ConversationKey('telegram', 'C1'),
+    $thread = new Thread(
+        new ThreadId('telegram', 'C1'),
         $this->fake,
-        app(ConversationStore::class),
+        app(ThreadStore::class),
     );
 
-    expect($conversation->isSubscribed())->toBeTrue();
+    expect($thread->isSubscribed())->toBeTrue();
 });

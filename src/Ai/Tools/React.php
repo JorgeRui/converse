@@ -20,19 +20,19 @@ class React implements Approvable, Tool
 
     public function description(): string
     {
-        return 'React to a message in the active conversation.';
+        return 'React to a message in the active thread.';
     }
 
     public function handle(Request $request): string
     {
-        $conversation = $this->context->conversation();
+        $thread = $this->context->thread();
 
-        if (! $conversation->supportsReactions()) {
+        if (! $thread->supportsReactions()) {
             return 'The active platform does not support reactions.';
         }
 
-        $conversation->react(
-            new SentMessage($conversation->key, (string) $request->string('message_id')),
+        $thread->react(
+            new SentMessage($thread->threadId, (string) $request->string('message_id')),
             (string) $request->string('emoji'),
         );
 
@@ -42,8 +42,8 @@ class React implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The message ID in the active conversation.')->required(),
-            'emoji' => $schema->string()->description('The emoji to add.')->required(),
+            'message_id' => $schema->string()->description('The message ID in the active thread.')->required(),
+            'emoji' => $schema->string()->description('The emoji to add, as a unicode character or a shortcode name.')->required(),
         ];
     }
 }

@@ -16,12 +16,12 @@ class Messages implements Tool
 
     public function description(): string
     {
-        return 'Read messages from the active conversation.';
+        return 'Read messages from the active thread.';
     }
 
     public function handle(Request $request): string
     {
-        return collect($this->context->conversation()->messages())
+        return collect($this->context->thread()->messages())
             ->map(fn (Message $message): array => [
                 'id' => $message->id,
                 'text' => $message->text,

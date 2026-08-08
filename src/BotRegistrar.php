@@ -8,11 +8,12 @@ use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\Routing\EventRouter;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Testing\ConverseFake;
 use RuntimeException;
 
@@ -107,20 +108,37 @@ class BotRegistrar
 
     public function tools(): ToolBuilder
     {
+        if (! interface_exists(Tool::class)) {
+            throw new RuntimeException('Agent tools require the [laravel/ai] package. Run: composer require laravel/ai');
+        }
+
         return new ToolBuilder(Container::getInstance()->make(AgentContext::class));
+    }
+
+    public function thread(string $connection, string $channel, ?string $thread = null): Thread
+    {
+        return $this->threadFor(new ThreadId($connection, $channel, $thread));
+    }
+
+    public function threadFor(ThreadId $threadId, ?Author $author = null): Thread
+    {
+        return new Thread(
+            $threadId,
+            $this->connection($threadId->connection),
+            Container::getInstance()->make(ThreadStore::class),
+            $author,
+        );
     }
 
     public function incoming(string $bot, Message|Action|Reaction|Command $event): void
     {
         $container = Container::getInstance();
+        $registeredBot = $this->bot($bot);
+        $driver = $this->connection($event->threadId->connection);
+        $concurrency = $container->make(ConcurrencyManager::class);
 
-        $conversation = new Conversation(
-            $event->key,
-            $this->connection($event->key->connection),
-            $container->make(ConversationStore::class),
-            $event->author,
-        );
-
-        $container->make(EventRouter::class)->route($this->bot($bot), $event, $conversation);
+        $event instanceof Message
+            ? $concurrency->enqueue($registeredBot, $driver, $event)
+            : $concurrency->process($registeredBot, $driver, $event);
     }
 }

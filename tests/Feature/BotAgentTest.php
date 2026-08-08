@@ -7,19 +7,19 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Conversation;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadId;
 
 function agentMessage(array $overrides = []): Message
 {
     return new Message(
-        key: $overrides['key'] ?? new ConversationKey('telegram', 'C1', 'T1'),
+        threadId: $overrides['threadId'] ?? new ThreadId('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         author: $overrides['author'] ?? new Author('U1'),
         isMention: $overrides['isMention'] ?? false,
@@ -51,27 +51,27 @@ it('accepts multiple drivers and routes direct messages to a fresh agent', funct
 });
 
 it('routes mentions to the agent and subscribes subsequent messages', function () {
-    $key = new ConversationKey('telegram', 'C1', 'T1');
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
 
     Converse::bot('support')->connection('telegram')->agent(SupportAgent::class);
 
-    Converse::incoming('support', agentMessage(['key' => $key, 'isMention' => true]));
-    Converse::incoming('support', agentMessage(['key' => $key, 'text' => 'follow up']));
+    Converse::incoming('support', agentMessage(['threadId' => $threadId, 'isMention' => true]));
+    Converse::incoming('support', agentMessage(['threadId' => $threadId, 'text' => 'follow up']));
 
     SupportAgent::assertPrompted('hello');
     SupportAgent::assertPrompted('follow up');
 
-    expect(app(ConversationStore::class)->isSubscribed($key))->toBeTrue();
+    expect(app(ThreadStore::class)->isSubscribed($threadId))->toBeTrue();
 });
 
 it('allows automatic mention subscriptions to be disabled', function () {
-    $key = new ConversationKey('telegram', 'C1', 'T1');
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
 
     Converse::bot('support')->connection('telegram')->agent(SupportAgent::class, subscribe: false);
 
-    Converse::incoming('support', agentMessage(['key' => $key, 'isMention' => true]));
+    Converse::incoming('support', agentMessage(['threadId' => $threadId, 'isMention' => true]));
 
-    expect(app(ConversationStore::class)->isSubscribed($key))->toBeFalse();
+    expect(app(ThreadStore::class)->isSubscribed($threadId))->toBeFalse();
 });
 
 it('prefers explicit handlers over the agent fallback', function () {
@@ -80,7 +80,7 @@ it('prefers explicit handlers over the agent fallback', function () {
     Converse::bot('support')
         ->connection('telegram')
         ->agent(SupportAgent::class)
-        ->onDirectMessage(function (Message $message, Conversation $conversation) use (&$handled): void {
+        ->onDirectMessage(function (Message $message, Thread $thread) use (&$handled): void {
             $handled = true;
         });
 
@@ -113,7 +113,7 @@ it('runs the fallback only when the agent does not handle the message', function
 it('resolves tenant-specific agents from a closure', function () {
     Converse::bot('support')
         ->connection('telegram')
-        ->agent(fn (Message $message, Conversation $conversation): SupportAgent => new SupportAgent);
+        ->agent(fn (Message $message, Thread $thread): SupportAgent => new SupportAgent);
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -145,7 +145,7 @@ it('requests approval and resumes it only for the original participant', functio
     expect($card)->toBeInstanceOf(Card::class);
 
     Converse::incoming('support', new Action(
-        key: new ConversationKey('telegram', 'C1', 'T1'),
+        threadId: new ThreadId('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
         author: new Author('U1'),
         value: $card->actions[0]->value,

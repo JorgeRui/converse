@@ -19,12 +19,12 @@ class SendMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Send a message to the active conversation.';
+        return 'Send a message to the active thread.';
     }
 
     public function handle(Request $request): string
     {
-        $message = $this->context->conversation()->send((string) $request->string('text'));
+        $message = $this->context->thread()->post((string) $request->string('text'));
 
         return "Message [{$message->id}] sent.";
     }

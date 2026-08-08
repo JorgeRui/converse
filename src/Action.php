@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-final class Action
+class Action
 {
     /**
      * @param  array<string, mixed>  $raw
      */
     public function __construct(
-        public ConversationKey $key,
+        public ThreadId $threadId,
         public string $actionId,
         public Author $author,
         public ?string $value = null,

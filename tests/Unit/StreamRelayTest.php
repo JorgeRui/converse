@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Streaming\StreamRelay;
 use Laravel\Converse\Testing\ConverseFake;
+use Laravel\Converse\ThreadId;
 
 beforeEach(function () {
     $this->driver = new ConverseFake;
-    $this->key = new ConversationKey('fake', 'C1');
+    $this->threadId = new ThreadId('fake', 'C1');
 });
 
 it('posts a placeholder, edits, and flushes the final text', function () {
-    $relay = new StreamRelay($this->driver, $this->key, 0);
+    $relay = new StreamRelay($this->driver, $this->threadId, 0);
 
     $sent = $relay->relay(['Hello', ' ', 'world']);
 
@@ -23,7 +23,7 @@ it('posts a placeholder, edits, and flushes the final text', function () {
 });
 
 it('throttles intermediate edits but always sends the final text', function () {
-    $relay = new StreamRelay($this->driver, $this->key, 60_000);
+    $relay = new StreamRelay($this->driver, $this->threadId, 60_000);
 
     $relay->relay(['a', 'b', 'c']);
 
@@ -32,7 +32,7 @@ it('throttles intermediate edits but always sends the final text', function () {
 });
 
 it('repairs unclosed markdown mid-stream but not in the final text', function () {
-    $relay = new StreamRelay($this->driver, $this->key, 0);
+    $relay = new StreamRelay($this->driver, $this->threadId, 0);
 
     $relay->relay(['```php', "\necho 1;"]);
 
@@ -42,7 +42,7 @@ it('repairs unclosed markdown mid-stream but not in the final text', function ()
 });
 
 it('repairs unclosed bold and inline code', function () {
-    $relay = new StreamRelay($this->driver, $this->key, 0);
+    $relay = new StreamRelay($this->driver, $this->threadId, 0);
 
     $relay->relay(['**bold', ' and `code']);
 
@@ -51,7 +51,7 @@ it('repairs unclosed bold and inline code', function () {
 });
 
 it('leaves the placeholder when the stream is empty', function () {
-    $relay = new StreamRelay($this->driver, $this->key, 0);
+    $relay = new StreamRelay($this->driver, $this->threadId, 0);
 
     $sent = $relay->relay([]);
 

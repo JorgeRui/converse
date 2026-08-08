@@ -7,7 +7,7 @@ namespace Laravel\Converse;
 use InvalidArgumentException;
 use Stringable;
 
-final class ConversationKey implements Stringable
+class ThreadId implements Stringable
 {
     public function __construct(
         public string $connection,
@@ -25,7 +25,7 @@ final class ConversationKey implements Stringable
         $segments = explode(':', $encoded, 3);
 
         if (count($segments) !== 3) {
-            throw new InvalidArgumentException("Invalid conversation key [{$encoded}].");
+            throw new InvalidArgumentException("Invalid thread ID [{$encoded}].");
         }
 
         $thread = self::decodeSegment($segments[2]);
@@ -43,7 +43,7 @@ final class ConversationKey implements Stringable
         $decoded = base64_decode(strtr($segment, '-_', '+/'), true);
 
         if ($decoded === false) {
-            throw new InvalidArgumentException("Invalid conversation key segment [{$segment}].");
+            throw new InvalidArgumentException("Invalid thread ID segment [{$segment}].");
         }
 
         return $decoded;

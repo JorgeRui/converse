@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts;
 
-use Laravel\Converse\ConversationKey;
+use Laravel\Converse\ThreadId;
 
 interface SupportsTyping extends Driver
 {
-    public function typing(ConversationKey $key): void;
+    public function typing(ThreadId $threadId): void;
 }

@@ -7,29 +7,32 @@ namespace Laravel\Converse\Testing;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Driver;
+use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsStreaming;
 use Laravel\Converse\Contracts\SupportsTyping;
-use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
 
-class ConverseFake implements Driver, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsStreaming, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsStreaming, SupportsTyping
 {
     /**
-     * @var array<int, array{key: ConversationKey, content: Card|string}>
+     * @var array<int, array{threadId: ThreadId, content: Card|string, attachments: array<int, Attachment>}>
      */
     public array $sent = [];
 
     /**
-     * @var array<int, array{key: ConversationKey, text: string}>
+     * @var array<int, array{threadId: ThreadId, text: string}>
      */
     public array $streamed = [];
 
@@ -79,16 +82,32 @@ class ConverseFake implements Driver, SupportsEphemeralMessages, SupportsHistory
         return [];
     }
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|string $content): SentMessage
     {
-        $this->sent[] = ['key' => $key, 'content' => $content];
-
-        return new SentMessage($key, 'fake-'.++$this->nextId);
+        return $this->sendAttachments($threadId, $content, []);
     }
 
-    public function sendEphemeral(ConversationKey $key, Card|string $content, ?Author $to = null): SentMessage
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
     {
-        return $this->send($key, $content);
+        $this->sent[] = ['threadId' => $threadId, 'content' => $content, 'attachments' => $attachments];
+
+        return new SentMessage($threadId, 'fake-'.++$this->nextId);
+    }
+
+    /**
+     * @return array{url: string, headers: array<string, string>}
+     */
+    public function attachment(string $reference): array
+    {
+        return ['url' => $reference, 'headers' => []];
+    }
+
+    public function sendEphemeral(ThreadId $threadId, Card|string $content, ?Author $to = null): SentMessage
+    {
+        return $this->send($threadId, $content);
     }
 
     public function edit(SentMessage $message, Card|string $content): SentMessage
@@ -101,30 +120,30 @@ class ConverseFake implements Driver, SupportsEphemeralMessages, SupportsHistory
     /**
      * @param  iterable<int, string>  $deltas
      */
-    public function stream(ConversationKey $key, iterable $deltas): SentMessage
+    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
-        $this->streamed[] = ['key' => $key, 'text' => collect($deltas)->implode('')];
+        $this->streamed[] = ['threadId' => $threadId, 'text' => collect($deltas)->implode('')];
 
-        return new SentMessage($key, 'fake-'.++$this->nextId);
+        return new SentMessage($threadId, 'fake-'.++$this->nextId);
     }
 
-    public function react(SentMessage $message, string $emoji): void
+    public function react(SentMessage $message, Emoji|string $emoji): void
     {
-        $this->reactions[] = ['message' => $message, 'emoji' => $emoji];
+        $this->reactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
-    public function typing(ConversationKey $key): void {}
+    public function typing(ThreadId $threadId): void {}
 
     /**
      * @return iterable<int, never>
      */
-    public function messages(ConversationKey $key): iterable
+    public function messages(ThreadId $threadId): iterable
     {
         return [];
     }
 
     /**
-     * @param  Closure(Card|string, ConversationKey): bool|string|null  $expected
+     * @param  Closure(Card|string, ThreadId): bool|string|null  $expected
      */
     public function assertSent(Closure|string|null $expected = null): void
     {
@@ -140,7 +159,7 @@ class ConverseFake implements Driver, SupportsEphemeralMessages, SupportsHistory
     }
 
     /**
-     * @param  Closure(string, ConversationKey): bool|string|null  $expected
+     * @param  Closure(string, ThreadId): bool|string|null  $expected
      */
     public function assertStreamed(Closure|string|null $expected = null): void
     {
@@ -165,7 +184,7 @@ class ConverseFake implements Driver, SupportsEphemeralMessages, SupportsHistory
             $text = $value instanceof Card ? $value->fallbackText() : (string) $value;
 
             $matched = $expected instanceof Closure
-                ? $expected($value, $record['key'])
+                ? $expected($value, $record['threadId'])
                 : Str::contains($text, $expected);
 
             return $matched;

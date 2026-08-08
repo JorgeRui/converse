@@ -15,10 +15,11 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Conversation;
+use Laravel\Converse\Concurrency\MessageContext;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\Thread;
 use RuntimeException;
 
 class AgentRunner
@@ -29,17 +30,17 @@ class AgentRunner
 
     public function __construct(
         protected Container $container,
-        protected ConversationStore $store,
+        protected ThreadStore $store,
         protected AgentContext $context,
     ) {}
 
-    public function handle(Bot $bot, Message $message, Conversation $conversation): void
+    public function handle(Bot $bot, Message $message, Thread $thread, ?MessageContext $context = null): void
     {
-        $agent = $this->resolve($bot, $message, $conversation);
+        $agent = $this->resolve($bot, $message, $thread);
         $user = $message->user();
 
         if ($user !== null && $agent instanceof RemembersConversations) {
-            $conversationId = $this->store->agentConversation($bot->name, $message->key, $agent::class);
+            $conversationId = $this->store->agentConversation($bot->name, $message->threadId, $agent::class);
 
             $conversationId === null
                 ? $agent->forUser($user)
@@ -47,25 +48,30 @@ class AgentRunner
         }
 
         $completed = null;
-        $this->context->enter($conversation);
+        $this->context->enter($thread);
 
         try {
-            $response = $agent->stream($message->text)
+            $skipped = $context instanceof MessageContext ? $context->skipped : [];
+            $messages = collect([...$skipped, $message]);
+            $prompt = $messages->pluck('text')->implode("\n\n");
+            $attachments = $messages->flatMap(fn (Message $message): array => $message->attachments)->all();
+
+            $response = $agent->stream($prompt, Files::from($attachments))
                 ->then(function (StreamedAgentResponse $response) use (&$completed): void {
                     $completed = $response;
                 });
 
-            $conversation->stream($response);
+            $thread->stream($response);
         } finally {
             $this->context->leave();
         }
 
         if ($user !== null && $completed?->conversationId !== null) {
-            $this->store->putAgentConversation($bot->name, $message->key, $agent::class, $completed->conversationId);
+            $this->store->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
         }
 
         if ($completed?->pendingApprovals->isNotEmpty()) {
-            $this->requestApproval($bot, $message, $conversation, $completed);
+            $this->requestApproval($bot, $message, $thread, $completed);
         }
     }
 
@@ -74,34 +80,34 @@ class AgentRunner
         return in_array($action->actionId, [self::APPROVE_ACTION, self::REJECT_ACTION], true);
     }
 
-    public function resolveApproval(Bot $bot, Action $action, Conversation $conversation): void
+    public function resolveApproval(Bot $bot, Action $action, Thread $thread): void
     {
         $continuation = $this->store->consumeApproval(
             (string) $action->value,
             $bot->name,
-            $action->key,
+            $action->threadId,
             $action->author->id,
         );
 
         if ($continuation === null || ! $continuation['message'] instanceof Message) {
-            $conversation->sendEphemeral('This approval request is invalid or has expired.');
+            $thread->postEphemeral('This approval request is invalid or has expired.');
 
             return;
         }
 
-        $user = $conversation->user();
+        $user = $thread->user();
 
         if ($user === null) {
-            $conversation->sendEphemeral('Approval requires an identified application user.');
+            $thread->postEphemeral('Approval requires an identified application user.');
 
             return;
         }
 
         $message = $continuation['message'];
-        $agent = $this->resolve($bot, $message, $conversation);
+        $agent = $this->resolve($bot, $message, $thread);
 
         if (! $agent instanceof RemembersConversations || ! is_string($continuation['conversation_id'])) {
-            $conversation->sendEphemeral('This agent cannot resume approval requests.');
+            $thread->postEphemeral('This agent cannot resume approval requests.');
 
             return;
         }
@@ -113,7 +119,7 @@ class AgentRunner
         $agent->continue($continuation['conversation_id'], as: $user);
 
         $completed = null;
-        $this->context->enter($conversation);
+        $this->context->enter($thread);
 
         try {
             $response = $agent->stream(Decisions::from($ids))
@@ -121,32 +127,32 @@ class AgentRunner
                     $completed = $response;
                 });
 
-            $conversation->stream($response);
+            $thread->stream($response);
         } finally {
             $this->context->leave();
         }
 
         if ($completed?->conversationId !== null) {
-            $this->store->putAgentConversation($bot->name, $action->key, $agent::class, $completed->conversationId);
+            $this->store->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
         }
 
         if ($continuation['card'] instanceof SentMessage) {
             $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
 
-            $conversation->edit($continuation['card'], Card::make("{$decision} tool request"));
+            $thread->edit($continuation['card'], Card::make("{$decision} tool request"));
         }
 
         if ($completed?->pendingApprovals->isNotEmpty()) {
-            $this->requestApproval($bot, $message, $conversation, $completed);
+            $this->requestApproval($bot, $message, $thread, $completed);
         }
     }
 
-    protected function resolve(Bot $bot, Message $message, Conversation $conversation): Agent
+    protected function resolve(Bot $bot, Message $message, Thread $thread): Agent
     {
         $resolver = $bot->agentResolver();
 
         $agent = $resolver instanceof Closure
-            ? $this->container->call($resolver, compact('message', 'conversation'))
+            ? $this->container->call($resolver, compact('message', 'thread'))
             : $this->container->make($resolver ?? throw new RuntimeException("Bot [{$bot->name}] has no agent."));
 
         if (! $agent instanceof Agent) {
@@ -156,12 +162,12 @@ class AgentRunner
         return $agent;
     }
 
-    protected function requestApproval(Bot $bot, Message $message, Conversation $conversation, StreamedAgentResponse $response): void
+    protected function requestApproval(Bot $bot, Message $message, Thread $thread, StreamedAgentResponse $response): void
     {
         $user = $message->user();
 
         if ($user === null || $response->conversationId === null) {
-            $conversation->send('Tool approval requires an identified application user and durable Laravel AI memory.');
+            $thread->post('Tool approval requires an identified application user and durable Laravel AI memory.');
 
             return;
         }
@@ -171,7 +177,7 @@ class AgentRunner
 
         $continuation = [
             'bot' => $bot->name,
-            'key' => $message->key->encode(),
+            'threadId' => $message->threadId->encode(),
             'author' => $message->author->id,
             'message' => $message,
             'conversation_id' => $response->conversationId,
@@ -181,7 +187,7 @@ class AgentRunner
 
         $this->store->putApproval($token, $continuation);
 
-        $continuation['card'] = $conversation->send(
+        $continuation['card'] = $thread->post(
             Card::make('Approval required')
                 ->text("The agent wants to use: {$tools}")
                 ->actions(

@@ -5,14 +5,18 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\ThreadId;
 
 beforeEach(function () {
     config()->set('converse.connections.telegram.token', 'test-token');
@@ -29,7 +33,7 @@ it('normalizes a private message into a direct message event', function () {
         ->and($event->isDirectMessage)->toBeTrue()
         ->and($event->author->name)->toBe('Jane Doe')
         ->and($event->author->username)->toBe('janedoe')
-        ->and($event->key->channel)->toBe('12345')
+        ->and($event->threadId->channel)->toBe('12345')
         ->and($event->id)->toBe('100001');
 });
 
@@ -59,7 +63,7 @@ it('normalizes a callback query into an action and answers it', function () {
     expect($event)->toBeInstanceOf(Action::class)
         ->and($event->actionId)->toBe('approve-refund')
         ->and($event->value)->toBe('1042')
-        ->and($event->key->channel)->toBe('-1002001')
+        ->and($event->threadId->channel)->toBe('-1002001')
         ->and($event->messageId)->toBe('60');
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'answerCallbackQuery')
@@ -69,9 +73,9 @@ it('normalizes a callback query into an action and answers it', function () {
 it('sends messages with Markdown and records them in history', function () {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 
-    $key = new ConversationKey('telegram', '12345');
+    $threadId = new ThreadId('telegram', '12345');
 
-    $sent = $this->driver->send($key, 'Hello **you**');
+    $sent = $this->driver->send($threadId, 'Hello **you**');
 
     expect($sent->id)->toBe('7');
 
@@ -80,7 +84,7 @@ it('sends messages with Markdown and records them in history', function () {
         && $request['text'] === 'Hello **you**'
         && $request['parse_mode'] === 'Markdown');
 
-    $history = iterator_to_array($this->driver->messages($key));
+    $history = iterator_to_array($this->driver->messages($threadId));
 
     expect($history)->toHaveCount(1)
         ->and($history[0]->author->isBot)->toBeTrue();
@@ -93,7 +97,7 @@ it('falls back to plain text when Telegram rejects the Markdown', function () {
             ->push(['ok' => true, 'result' => ['message_id' => 8]]),
     ]);
 
-    $sent = $this->driver->send(new ConversationKey('telegram', '12345'), 'broken **markdown');
+    $sent = $this->driver->send(new ThreadId('telegram', '12345'), 'broken **markdown');
 
     expect($sent->id)->toBe('8');
 });
@@ -102,7 +106,7 @@ it('renders cards as inline keyboards', function () {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
 
     $this->driver->send(
-        new ConversationKey('telegram', '12345'),
+        new ThreadId('telegram', '12345'),
         Card::make('Hi')->actions(Button::make('go')->label('Go')),
     );
 
@@ -112,9 +116,18 @@ it('renders cards as inline keyboards', function () {
 it('accumulates inbound messages into cache-backed history', function () {
     iterator_to_array($this->driver->events(payload('telegram/message')));
 
-    $key = new ConversationKey('telegram', '12345');
+    $threadId = new ThreadId('telegram', '12345');
 
-    expect(iterator_to_array($this->driver->messages($key)))->toHaveCount(1);
+    expect(iterator_to_array($this->driver->messages($threadId)))->toHaveCount(1);
+});
+
+it('reacts with unicode emoji', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+
+    $this->driver->react(new SentMessage(new ThreadId('telegram', '99'), '5'), Emoji::ThumbsUp);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'setMessageReaction')
+        && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
 });
 
 it('opts in to reaction updates when polling, which Telegram excludes by default', function () {
@@ -129,7 +142,7 @@ it('opts in to reaction updates when polling, which Telegram excludes by default
 it('verifies the webhook secret with a timing-safe comparison', function () {
     $driver = new TelegramDriver(
         ['name' => 'telegram', 'webhook_secret' => 'shh'],
-        app(ConversationStore::class),
+        app(ThreadStore::class),
     );
 
     $good = Request::create('/converse/demo', 'POST');
@@ -137,4 +150,53 @@ it('verifies the webhook secret with a timing-safe comparison', function () {
 
     expect($driver->verify($good))->toBeTrue()
         ->and($driver->verify(Request::create('/converse/demo', 'POST')))->toBeFalse();
+});
+
+it('normalizes photo and document attachments on an incoming message', function () {
+    $payload = payload('telegram/message');
+    $payload['message']['photo'] = [
+        ['file_id' => 'small', 'file_size' => 100, 'width' => 90, 'height' => 60],
+        ['file_id' => 'large', 'file_size' => 900, 'width' => 1280, 'height' => 720],
+    ];
+    $payload['message']['document'] = [
+        'file_id' => 'doc-1',
+        'file_name' => 'annual.pdf',
+        'mime_type' => 'application/pdf',
+        'file_size' => 4096,
+    ];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->attachments)->toHaveCount(2)
+        ->and($event->attachments[0]->type)->toBe(AttachmentType::Image)
+        ->and($event->attachments[0]->width)->toBe(1280)
+        ->and($event->attachments[1]->type)->toBe(AttachmentType::File)
+        ->and($event->attachments[1]->name)->toBe('annual.pdf')
+        ->and($event->attachments[1]->size)->toBe(4096);
+});
+
+it('uploads an attachment as its own message', function () {
+    Http::fake([
+        'api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]]),
+        'api.telegram.org/*/sendDocument' => Http::response(['ok' => true, 'result' => ['message_id' => 2]]),
+    ]);
+
+    $sent = Converse::thread('telegram', '12345')->post('Here is the report.', [
+        Attachment::fromContent('pdf-bytes', 'report.pdf'),
+    ]);
+
+    expect($sent->id)->toBe('1');
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendDocument')
+        && str_contains($request->body(), 'name="document"')
+        && str_contains($request->body(), 'pdf-bytes'));
+});
+
+it('resolves a telegram file reference into a download url', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['file_path' => 'documents/1.pdf']])]);
+
+    expect($this->driver->attachment('doc-1'))->toBe([
+        'url' => 'https://api.telegram.org/file/bottest-token/documents/1.pdf',
+        'headers' => [],
+    ]);
 });

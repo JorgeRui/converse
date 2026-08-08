@@ -26,8 +26,8 @@ Add package features in the right place and wire them through the service provid
 1. Keep the `register()` / `boot()` split intact: container bindings and `mergeConfigFrom` in `register()`, route registration, bot-definition loading, and publishing in `boot()`.
 2. Keep the `registerRoutes()`, `registerBots()`, `registerPublishing()`, and `registerCommands()` methods as the seams for new wiring rather than inlining everything into `boot()`.
 3. Guard console-only publishing and command registration with an early `runningInConsole()` return before calling `publishes` or `commands`.
-4. Name publish tags with the `converse-*` convention so consumers can target individual resource groups (`converse-config`, `converse-routes`).
-5. `routes/converse.php` in the host app holds bot definitions, not HTTP routes; it is loaded broadcasting-style on every boot, even when routes are cached. The only HTTP route is the `POST /converse/{bot}` webhook.
+4. Name publish tags with the `converse-*` convention so consumers can target individual resource groups (`converse-config`, `converse-bots`).
+5. `routes/bots.php` in the host app holds bot definitions, not HTTP routes; it is loaded broadcasting-style on every boot, even when routes are cached. The only HTTP route is the `POST /converse/{bot}` webhook.
 6. New drivers live under `src/Drivers/{Platform}/`, extend `Laravel\Converse\Drivers\Driver`, declare the `Contracts\Supports*` capabilities their platform has, and are created by a `create{Platform}Driver` method on `ConverseManager` (built-in) or `Converse::extend` (third-party).
 7. Register new package service providers in `testbench.yaml` under `providers`. Testbench does not auto-discover the package under development, so a provider that is missing there will silently publish nothing in the workbench.
 8. Add tests for the observable provider behavior: merged config, loaded routes, publish tags, or command registration.
@@ -38,7 +38,7 @@ Provider wiring anti-patterns:
 - Calling `env()` outside config files; use config values after `mergeConfigFrom` instead.
 - Registering web-only concerns unconditionally when the package can run in console contexts.
 - Reintroducing string controller references or route group `namespace` keys; use `[Controller::class, 'method']` or invokable controllers.
-- Adding migrations or database tables; all package state belongs in the cache-backed `ConversationStore`.
+- Adding migrations or database tables; all package state belongs in the cache-backed `ThreadStore`.
 
 ## References
 
@@ -46,7 +46,7 @@ Provider wiring anti-patterns:
 - `src/ConverseManager.php`, `src/BotRegistrar.php`
 - `src/Drivers/`, `src/Cards/`, `src/Http/Controllers/`, `src/Console/`
 - `config/converse.php`
-- `routes/converse.php` (published stub)
+- `routes/bots.php` (published stub)
 - `workbench/`
 - `tests/Feature/` and `tests/Unit/`
 

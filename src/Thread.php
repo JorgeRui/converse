@@ -9,26 +9,27 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Driver;
+use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsStreaming;
 use Laravel\Converse\Contracts\SupportsTyping;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
 use RuntimeException;
 
-class Conversation
+class Thread
 {
     public function __construct(
-        public ConversationKey $key,
+        public ThreadId $threadId,
         protected Driver $driver,
-        protected ConversationStore $store,
+        protected ThreadStore $store,
         public ?Author $author = null,
     ) {}
 
     public function connection(): string
     {
-        return $this->key->connection;
+        return $this->threadId->connection;
     }
 
     public function platform(): string
@@ -36,16 +37,27 @@ class Conversation
         return $this->driver->platform();
     }
 
-    public function send(Card|string $content): SentMessage
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function post(Card|string $content, array $attachments = []): SentMessage
     {
-        return $this->driver->send($this->key, $content);
+        if ($attachments === []) {
+            return $this->driver->send($this->threadId, $content);
+        }
+
+        if (! $this->driver instanceof SupportsAttachments) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support attachments.");
+        }
+
+        return $this->driver->sendAttachments($this->threadId, $content, $attachments);
     }
 
-    public function sendEphemeral(Card|string $content): SentMessage
+    public function postEphemeral(Card|string $content): SentMessage
     {
         return $this->driver instanceof SupportsEphemeralMessages
-            ? $this->driver->sendEphemeral($this->key, $content, $this->author)
-            : $this->send($content);
+            ? $this->driver->sendEphemeral($this->threadId, $content, $this->author)
+            : $this->post($content);
     }
 
     public function edit(SentMessage $message, Card|string $content): SentMessage
@@ -56,48 +68,48 @@ class Conversation
     public function stream(mixed $stream): SentMessage
     {
         if (! $this->driver instanceof SupportsStreaming) {
-            throw new RuntimeException("The [{$this->key->connection}] connection does not support streaming.");
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support streaming.");
         }
 
-        return $this->driver->stream($this->key, StreamAdapter::deltas($stream));
+        return $this->driver->stream($this->threadId, StreamAdapter::deltas($stream));
     }
 
     public function subscribe(): void
     {
-        $this->store->subscribe($this->key);
+        $this->store->subscribe($this->threadId);
     }
 
     public function unsubscribe(): void
     {
-        $this->store->unsubscribe($this->key);
+        $this->store->unsubscribe($this->threadId);
     }
 
     public function isSubscribed(): bool
     {
-        return $this->store->isSubscribed($this->key);
+        return $this->store->isSubscribed($this->threadId);
     }
 
     public function state(?string $name = null, mixed $default = null): mixed
     {
-        $state = $this->store->state($this->key);
+        $state = $this->store->state($this->threadId);
 
         return $name === null ? $state : ($state[$name] ?? $default);
     }
 
     public function putState(string $name, mixed $value): void
     {
-        $this->store->putState($this->key, $name, $value);
+        $this->store->putState($this->threadId, $name, $value);
     }
 
     public function forgetState(string $name): void
     {
-        $this->store->forgetState($this->key, $name);
+        $this->store->forgetState($this->threadId, $name);
     }
 
     public function typing(): void
     {
         if ($this->driver instanceof SupportsTyping) {
-            $this->driver->typing($this->key);
+            $this->driver->typing($this->threadId);
         }
     }
 
@@ -106,10 +118,10 @@ class Conversation
         return $this->driver instanceof SupportsReactions;
     }
 
-    public function react(SentMessage $message, string $emoji): void
+    public function react(SentMessage $message, Emoji|string $emoji): void
     {
         if (! $this->driver instanceof SupportsReactions) {
-            throw new RuntimeException("The [{$this->key->connection}] connection does not support reactions.");
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support reactions.");
         }
 
         $this->driver->react($message, $emoji);
@@ -120,7 +132,7 @@ class Conversation
      */
     public function messages(): iterable
     {
-        return $this->driver instanceof SupportsHistory ? $this->driver->messages($this->key) : [];
+        return $this->driver instanceof SupportsHistory ? $this->driver->messages($this->threadId) : [];
     }
 
     public function user(): ?Authenticatable
@@ -131,6 +143,6 @@ class Conversation
 
         return Container::getInstance()
             ->make(BotRegistrar::class)
-            ->resolveUser($this->author, $this->key->connection);
+            ->resolveUser($this->author, $this->threadId->connection);
     }
 }

@@ -5,13 +5,17 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\ConversationKey;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 
 beforeEach(function () {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -56,8 +60,8 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
 
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->isMention)->toBeTrue()
-        ->and($event->key->channel)->toBe('C123')
-        ->and($event->key->thread)->toBe('1700000000.000100')
+        ->and($event->threadId->channel)->toBe('C123')
+        ->and($event->threadId->thread)->toBe('1700000000.000100')
         ->and($event->id)->toBe('C123:1700000000.000100');
 });
 
@@ -81,7 +85,7 @@ it('normalizes plain channel messages for subscribed and pattern routing', funct
 
     expect($event->text)->toBe('deploy api to production')
         ->and($event->isMention)->toBeFalse()
-        ->and($event->key->thread)->toBe('1700000000.000100');
+        ->and($event->threadId->thread)->toBe('1700000000.000100');
 });
 
 it('normalizes block_actions interactivity payloads into actions', function () {
@@ -121,10 +125,10 @@ it('normalizes reactions', function () {
         ->and($event->messageId)->toBe('1700000000.000100');
 });
 
-it('posts messages into the conversation thread', function () {
+it('posts messages into the thread', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
-    $sent = $this->driver->send(new ConversationKey('slack', 'C123', '1700.0'), 'Hello');
+    $sent = $this->driver->send(new ThreadId('slack', 'C123', '1700.0'), 'Hello');
 
     expect($sent->id)->toBe('1700.1');
 
@@ -138,17 +142,27 @@ it('posts cards as Block Kit with a fallback text', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
 
     $this->driver->send(
-        new ConversationKey('slack', 'C123'),
+        new ThreadId('slack', 'C123'),
         Card::make('Hi')->actions(Button::make('go')->label('Go')),
     );
 
     Http::assertSent(fn ($request) => isset($request['blocks']) && $request['text'] === 'Hi');
 });
 
+it('reacts with Slack shortcodes', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+    $this->driver->react(new SentMessage(new ThreadId('slack', 'C123'), '1700.0'), Emoji::Party);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'reactions.add')
+        && $request['timestamp'] === '1700.0'
+        && $request['name'] === 'tada');
+});
+
 it('sets an assistant status while typing in a thread', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->typing(new ConversationKey('slack', 'C123', '1700.0'));
+    $this->driver->typing(new ThreadId('slack', 'C123', '1700.0'));
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'assistant.threads.setStatus')
         && $request['channel_id'] === 'C123'
@@ -159,7 +173,7 @@ it('sets an assistant status while typing in a thread', function () {
 it('does not set an assistant status without a thread', function () {
     Http::fake();
 
-    $this->driver->typing(new ConversationKey('slack', 'C123'));
+    $this->driver->typing(new ThreadId('slack', 'C123'));
 
     Http::assertNothingSent();
 });
@@ -167,7 +181,7 @@ it('does not set an assistant status without a thread', function () {
 it('throws when Slack reports an API error', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
 
-    $this->driver->send(new ConversationKey('slack', 'nope'), 'Hello');
+    $this->driver->send(new ThreadId('slack', 'nope'), 'Hello');
 })->throws(RuntimeException::class, 'channel_not_found');
 
 it('streams natively via chat.startStream when available', function () {
@@ -175,7 +189,7 @@ it('streams natively via chat.startStream when available', function () {
 
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.3'])]);
 
-    $sent = $this->driver->stream(new ConversationKey('slack', 'C123'), ['Hel', 'lo']);
+    $sent = $this->driver->stream(new ThreadId('slack', 'C123'), ['Hel', 'lo']);
 
     expect($sent->id)->toBe('1700.3');
 
@@ -192,7 +206,7 @@ it('falls back to throttled edits when native streaming is unavailable', functio
         'slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.4']),
     ]);
 
-    $sent = $this->driver->stream(new ConversationKey('slack', 'C123'), ['Hel', 'lo']);
+    $sent = $this->driver->stream(new ThreadId('slack', 'C123'), ['Hel', 'lo']);
 
     expect($sent->id)->toBe('1700.4');
 
@@ -206,10 +220,56 @@ it('fetches thread history from conversations.replies', function () {
         ['ts' => '1700.1', 'bot_id' => 'B1', 'text' => 'answer'],
     ]])]);
 
-    $messages = iterator_to_array($this->driver->messages(new ConversationKey('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(2)
         ->and($messages[1]->author->isBot)->toBeTrue();
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'conversations.replies'));
+});
+
+it('normalizes uploaded files into attachments', function () {
+    $payload = payload('slack/channel_message');
+    $payload['event']['files'] = [[
+        'id' => 'F1',
+        'name' => 'diagram.png',
+        'mimetype' => 'image/png',
+        'size' => 2048,
+        'original_w' => 800,
+        'original_h' => 600,
+        'url_private' => 'https://files.slack.com/f/F1/diagram.png',
+    ]];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->attachments)->toHaveCount(1)
+        ->and($event->attachments[0]->type)->toBe(AttachmentType::Image)
+        ->and($event->attachments[0]->name)->toBe('diagram.png')
+        ->and($event->attachments[0]->size)->toBe(2048)
+        ->and($event->attachments[0]->height)->toBe(600);
+});
+
+it('authorizes private file downloads with the bot token', function () {
+    expect($this->driver->attachment('https://files.slack.com/f/F1/diagram.png'))->toBe([
+        'url' => 'https://files.slack.com/f/F1/diagram.png',
+        'headers' => ['Authorization' => 'Bearer xoxb-test'],
+    ]);
+});
+
+it('uploads attachments through the external upload flow', function () {
+    Http::fake([
+        'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/1', 'file_id' => 'F9']),
+        'files.slack.com/upload/*' => Http::response('ok'),
+        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F9']]]),
+    ]);
+
+    $sent = Converse::thread('slack', 'C1')->post('Here is the report.', [
+        Attachment::fromContent('pdf-bytes', 'report.pdf'),
+    ]);
+
+    expect($sent->id)->toBe('F9');
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), 'files.completeUploadExternal')
+        && $request['initial_comment'] === 'Here is the report.'
+        && $request['files'] === '[{"id":"F9","title":"report.pdf"}]');
 });

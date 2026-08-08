@@ -10,18 +10,19 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
-use Laravel\Converse\Conversation;
+use Laravel\Converse\Concurrency\MessageContext;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
+use Laravel\Converse\Thread;
 
 class EventRouter
 {
     public function __construct(protected Container $container, protected AgentRunner $agents) {}
 
-    public function route(Bot $bot, Message|Action|Reaction|Command $event, Conversation $conversation): void
+    public function route(Bot $bot, Message|Action|Reaction|Command $event, Thread $thread, ?MessageContext $context = null): void
     {
         if ($event instanceof Action && $this->agents->handles($event)) {
-            $this->agents->resolveApproval($bot, $event, $conversation);
+            $this->agents->resolveApproval($bot, $event, $thread);
 
             return;
         }
@@ -30,7 +31,7 @@ class EventRouter
             $event instanceof Action => $bot->actionHandler($event->actionId),
             $event instanceof Reaction => $bot->reactionHandler($event->emoji),
             $event instanceof Command => $bot->commandHandler($event->command),
-            default => $this->matchMessage($bot, $event, $conversation),
+            default => $this->matchMessage($bot, $event, $thread),
         };
 
         if ($handler === null) {
@@ -38,8 +39,8 @@ class EventRouter
                 return;
             }
 
-            if ($event instanceof Message && $this->shouldRunAgent($bot, $event, $conversation)) {
-                $this->agents->handle($bot, $event, $conversation);
+            if ($event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
+                $this->agents->handle($bot, $event, $thread, $context);
 
                 return;
             }
@@ -55,10 +56,10 @@ class EventRouter
             $handler = $this->container->make($handler);
         }
 
-        $handler($event, $conversation);
+        $handler($event, $thread, $context);
     }
 
-    protected function shouldRunAgent(Bot $bot, Message $message, Conversation $conversation): bool
+    protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
     {
         if ($message->author->isBot || $bot->agentResolver() === null) {
             return false;
@@ -66,16 +67,16 @@ class EventRouter
 
         if ($message->isMention) {
             if ($bot->subscribesToMentions()) {
-                $conversation->subscribe();
+                $thread->subscribe();
             }
 
             return true;
         }
 
-        return $message->isDirectMessage || $conversation->isSubscribed();
+        return $message->isDirectMessage || $thread->isSubscribed();
     }
 
-    protected function matchMessage(Bot $bot, Message $message, Conversation $conversation): Closure|string|null
+    protected function matchMessage(Bot $bot, Message $message, Thread $thread): Closure|string|null
     {
         if ($message->author->isBot) {
             return null;
@@ -85,7 +86,7 @@ class EventRouter
             return $handler;
         }
 
-        if (($handler = $bot->subscribedMessageHandler()) !== null && $conversation->isSubscribed()) {
+        if (($handler = $bot->subscribedMessageHandler()) !== null && $thread->isSubscribed()) {
             return $handler;
         }
 

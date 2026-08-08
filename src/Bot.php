@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use RuntimeException;
 
@@ -27,6 +28,11 @@ class Bot
     protected Closure|string|null $agent = null;
 
     protected bool $subscribeToMentions = true;
+
+    /**
+     * @var array{strategy: string, debounce?: int}|null
+     */
+    protected ?array $concurrency = null;
 
     protected Closure|string|null $fallback = null;
 
@@ -70,6 +76,10 @@ class Bot
      */
     public function agent(string|Closure $agent, bool $subscribe = true): static
     {
+        if (! interface_exists(Agent::class)) {
+            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
+        }
+
         $this->agent = $agent;
         $this->subscribeToMentions = $subscribe;
 
@@ -87,6 +97,61 @@ class Bot
     public function subscribesToMentions(): bool
     {
         return $this->subscribeToMentions;
+    }
+
+    /**
+     * @param  string|array<string, mixed>  $concurrency
+     */
+    public function concurrency(string|array $concurrency): static
+    {
+        $options = is_string($concurrency) ? ['strategy' => $concurrency] : $concurrency;
+        $strategy = $options['strategy'] ?? null;
+
+        if (! is_string($strategy)) {
+            throw new InvalidArgumentException('Concurrency strategy must be [queue] or [burst].');
+        }
+
+        if (! in_array($strategy, ['queue', 'burst'], true)) {
+            throw new InvalidArgumentException("Unsupported concurrency strategy [{$strategy}].");
+        }
+
+        if (isset($options['debounce']) && (! is_int($options['debounce']) || $options['debounce'] < 0)) {
+            throw new InvalidArgumentException('Concurrency debounce must be a non-negative integer.');
+        }
+
+        $this->concurrency = ['strategy' => $strategy];
+
+        if (isset($options['debounce'])) {
+            $this->concurrency['debounce'] = $options['debounce'];
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return array{strategy: string, debounce: int, lock_seconds: int, wait_seconds: int}
+     */
+    public function concurrencyOptions(): array
+    {
+        $defaults = (array) config('converse.processing.concurrency');
+        $options = [...$defaults, ...($this->concurrency ?? [])];
+        $strategy = $options['strategy'] ?? 'queue';
+        $debounce = $this->concurrency['debounce'] ?? (int) ($defaults['debounce'] ?? 1500);
+
+        if (! is_string($strategy) || ! in_array($strategy, ['queue', 'burst'], true)) {
+            throw new InvalidArgumentException('The configured concurrency strategy must be [queue] or [burst].');
+        }
+
+        if ($debounce < 0) {
+            throw new InvalidArgumentException('Concurrency debounce must be a non-negative integer.');
+        }
+
+        return [
+            'strategy' => $strategy,
+            'debounce' => $debounce,
+            'lock_seconds' => (int) ($options['lock_seconds'] ?? 90),
+            'wait_seconds' => (int) ($options['wait_seconds'] ?? 60),
+        ];
     }
 
     /**
@@ -140,12 +205,12 @@ class Bot
     }
 
     /**
-     * @param  string|array<int, string>  $emoji
+     * @param  Emoji|string|array<int, Emoji|string>  $emoji
      */
-    public function onReaction(string|array $emoji, Closure|string $handler): static
+    public function onReaction(Emoji|string|array $emoji, Closure|string $handler): static
     {
         foreach (Arr::wrap($emoji) as $name) {
-            $this->onReaction[$name] = $handler;
+            $this->onReaction[Emoji::unicode($name)] = $handler;
         }
 
         return $this;
@@ -193,9 +258,9 @@ class Bot
         return $this->onAction[$actionId] ?? null;
     }
 
-    public function reactionHandler(string $emoji): Closure|string|null
+    public function reactionHandler(Emoji|string $emoji): Closure|string|null
     {
-        return $this->onReaction[$emoji] ?? null;
+        return $this->onReaction[Emoji::unicode($emoji)] ?? null;
     }
 
     public function commandHandler(string $command): Closure|string|null

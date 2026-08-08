@@ -9,22 +9,38 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsPolling;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsTyping;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\ThreadId;
+use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsHistory, SupportsPolling, SupportsReactions, SupportsTyping
 {
+    /** @var array<string, AttachmentType> */
+    protected const array ATTACHMENTS = [
+        'photo' => AttachmentType::Image,
+        'document' => AttachmentType::File,
+        'audio' => AttachmentType::Audio,
+        'voice' => AttachmentType::Audio,
+        'video' => AttachmentType::Video,
+        'video_note' => AttachmentType::Video,
+        'animation' => AttachmentType::Video,
+    ];
+
     // Telegram omits "message_reaction" unless it is requested, so this list must reach both getUpdates and setWebhook.
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'callback_query', 'message_reaction'];
@@ -32,7 +48,7 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
     /**
      * @param  array<string, mixed>  $config
      */
-    public function __construct(array $config, protected ConversationStore $store)
+    public function __construct(array $config, protected ThreadStore $store)
     {
         parent::__construct($config);
     }
@@ -80,19 +96,19 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
      */
     protected function messageEvents(array $message, ?string $id): iterable
     {
-        $key = $this->key($message);
+        $threadId = $this->threadId($message);
         $author = $this->author($message['from'] ?? []);
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
 
         if ($this->isCommand($message)) {
             [$command, $arguments] = $this->parseCommand($text);
 
-            yield new Command($key, $command, $author, $arguments, $id, $message);
+            yield new Command($threadId, $command, $author, $arguments, $id, $message);
 
             return;
         }
 
-        $this->store->pushHistory($key, [
+        $this->store->pushHistory($threadId, [
             'id' => (string) ($message['message_id'] ?? ''),
             'text' => $text,
             'author' => $author->id,
@@ -101,14 +117,49 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
         ]);
 
         yield new Message(
-            key: $key,
+            threadId: $threadId,
             text: $text,
             author: $author,
             isMention: $this->isMention($text),
             isDirectMessage: ($message['chat']['type'] ?? null) === 'private',
             id: $id,
             raw: $message,
+            attachments: $this->attachments($message),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $message): array
+    {
+        $attachments = [];
+
+        foreach (self::ATTACHMENTS as $key => $type) {
+            $file = $message[$key] ?? null;
+
+            if ($key === 'photo' && is_array($file)) {
+                $file = collect($file)->sortBy('file_size')->last();
+            }
+
+            if (! is_array($file) || ! isset($file['file_id'])) {
+                continue;
+            }
+
+            $attachments[] = Attachment::fromConnection(
+                connection: $this->connection(),
+                reference: (string) $file['file_id'],
+                name: $file['file_name'] ?? null,
+                mimeType: $file['mime_type'] ?? null,
+                size: isset($file['file_size']) ? (int) $file['file_size'] : null,
+                width: isset($file['width']) ? (int) $file['width'] : null,
+                height: isset($file['height']) ? (int) $file['height'] : null,
+                type: $type,
+            );
+        }
+
+        return $attachments;
     }
 
     /**
@@ -121,7 +172,7 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
         [$actionId, $value] = array_pad(explode('|', (string) ($query['data'] ?? ''), 2), 2, null);
 
         return new Action(
-            key: $this->key($query['message'] ?? []),
+            threadId: $this->threadId($query['message'] ?? []),
             actionId: (string) $actionId,
             author: $this->author($query['from'] ?? []),
             value: $value,
@@ -147,7 +198,7 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
             }
 
             yield new Reaction(
-                key: $this->key($update),
+                threadId: $this->threadId($update),
                 emoji: $emoji,
                 author: $this->author($update['user'] ?? []),
                 messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
@@ -157,21 +208,21 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
         }
     }
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|string $content): SentMessage
     {
         $params = $this->params($content);
 
-        $params['chat_id'] = $key->channel;
+        $params['chat_id'] = $threadId->channel;
 
-        if ($key->thread !== null) {
-            $params['message_thread_id'] = (int) $key->thread;
+        if ($threadId->thread !== null) {
+            $params['message_thread_id'] = (int) $threadId->thread;
         }
 
         $result = $this->apiWithMarkdown('sendMessage', $params);
 
-        $sent = new SentMessage($key, (string) ($result['message_id'] ?? ''), $result);
+        $sent = new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
 
-        $this->store->pushHistory($key, [
+        $this->store->pushHistory($threadId, [
             'id' => $sent->id,
             'text' => (string) ($params['text'] ?? ''),
             'author' => 'bot',
@@ -186,36 +237,90 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
     {
         $params = $this->params($content);
 
-        $params['chat_id'] = $message->key->channel;
+        $params['chat_id'] = $message->threadId->channel;
         $params['message_id'] = (int) $message->id;
 
         $result = $this->apiWithMarkdown('editMessageText', $params);
 
-        return new SentMessage($message->key, $message->id, $result);
+        return new SentMessage($message->threadId, $message->id, $result);
     }
 
-    public function react(SentMessage $message, string $emoji): void
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    {
+        // Telegram carries one file per message, so the text posts first and every file follows it.
+        $sent = $content instanceof Card || $content !== '' ? $this->send($threadId, $content) : null;
+
+        foreach ($attachments as $attachment) {
+            $uploaded = $this->upload($threadId, $attachment);
+            $sent ??= $uploaded;
+        }
+
+        return $sent ?? throw new RuntimeException('Unable to send a message without content or attachments.');
+    }
+
+    /**
+     * @return array{url: string, headers: array<string, string>}
+     */
+    public function attachment(string $reference): array
+    {
+        $file = $this->api('getFile', ['file_id' => $reference]);
+        $token = $this->token('token');
+        $path = (string) ($file['file_path'] ?? '');
+
+        return ['url' => "https://api.telegram.org/file/bot{$token}/{$path}", 'headers' => []];
+    }
+
+    protected function upload(ThreadId $threadId, Attachment $attachment): SentMessage
+    {
+        [$method, $field] = match ($attachment->type) {
+            AttachmentType::Image => ['sendPhoto', 'photo'],
+            AttachmentType::Audio => ['sendAudio', 'audio'],
+            AttachmentType::Video => ['sendVideo', 'video'],
+            AttachmentType::File => ['sendDocument', 'document'],
+        };
+
+        $params = ['chat_id' => $threadId->channel];
+
+        if ($threadId->thread !== null) {
+            $params['message_thread_id'] = $threadId->thread;
+        }
+
+        $token = $this->token('token');
+
+        $result = (array) Http::timeout((int) config('converse.attachments.timeout'))
+            ->attach($field, $attachment->contents(), $attachment->name ?? $field)
+            ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
+            ->throw()
+            ->json('result', []);
+
+        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
+    }
+
+    public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
-            'chat_id' => $message->key->channel,
+            'chat_id' => $message->threadId->channel,
             'message_id' => (int) $message->id,
-            'reaction' => [['type' => 'emoji', 'emoji' => $emoji]],
+            'reaction' => [['type' => 'emoji', 'emoji' => Emoji::unicode($emoji)]],
         ]);
     }
 
-    public function typing(ConversationKey $key): void
+    public function typing(ThreadId $threadId): void
     {
-        $this->api('sendChatAction', ['chat_id' => $key->channel, 'action' => 'typing']);
+        $this->api('sendChatAction', ['chat_id' => $threadId->channel, 'action' => 'typing']);
     }
 
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ConversationKey $key): iterable
+    public function messages(ThreadId $threadId): iterable
     {
-        foreach ($this->store->history($key) as $entry) {
+        foreach ($this->store->history($threadId) as $entry) {
             yield new Message(
-                key: $key,
+                threadId: $threadId,
                 text: (string) ($entry['text'] ?? ''),
                 author: new Author(
                     id: (string) ($entry['author'] ?? ''),
@@ -258,9 +363,9 @@ class TelegramDriver extends Driver implements SupportsHistory, SupportsPolling,
     /**
      * @param  array<string, mixed>  $message
      */
-    protected function key(array $message): ConversationKey
+    protected function threadId(array $message): ThreadId
     {
-        return new ConversationKey(
+        return new ThreadId(
             $this->connection(),
             (string) ($message['chat']['id'] ?? ''),
             isset($message['message_thread_id']) ? (string) $message['message_thread_id'] : null,

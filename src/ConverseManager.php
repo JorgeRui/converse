@@ -9,7 +9,7 @@ use InvalidArgumentException;
 use Laravel\Converse\Drivers\Discord\DiscordDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
-use Laravel\Converse\State\ConversationStore;
+use Laravel\Converse\State\ThreadStore;
 
 class ConverseManager extends MultipleInstanceManager
 {
@@ -54,7 +54,7 @@ class ConverseManager extends MultipleInstanceManager
      */
     protected function createTelegramDriver(array $config): TelegramDriver
     {
-        return new TelegramDriver($config, $this->app->make(ConversationStore::class));
+        return new TelegramDriver($config, $this->app->make(ThreadStore::class));
     }
 
     /**

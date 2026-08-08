@@ -1,6 +1,6 @@
 # Laravel Converse
 
-This repository is `laravel/converse`, a first-party Laravel package that connects AI agents (via `laravel/ai`) to chat platforms — Slack, Telegram, and Discord — with Socialite-style extensible drivers. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
+This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, and Discord, with Socialite-style extensible drivers and optional `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
 
 ## Package Conventions
 
@@ -9,7 +9,7 @@ This repository is `laravel/converse`, a first-party Laravel package that connec
 - Every class under `Laravel\Converse` declares `declare(strict_types=1)` and carries native parameter, return, and property types. Type coverage is gated at 100%.
 - No unnecessary comments. Code is self-documenting; a comment states only a non-obvious constraint the code cannot show, and never spans more than one line. Docblocks carry type annotations (`@param`, `@return`, `@var`, `@method`) only — no prose descriptions. Laravel's cascading section banners in `config/` are the one exception.
 - Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
-- All package state lives in the configurable cache store (`ConversationStore`) — no migrations.
+- All package state lives in the configurable cache store (`ThreadStore`) — no migrations.
 - Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job.
 - Add only the files and dependencies needed for the behavior being implemented.
 - Keep tests focused on observable behavior through public APIs, service provider wiring, commands, routes, and published resources.

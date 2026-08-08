@@ -6,10 +6,10 @@ namespace Laravel\Converse\Contracts;
 
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 
 interface SupportsEphemeralMessages extends Driver
 {
-    public function sendEphemeral(ConversationKey $key, Card|string $content, ?Author $to = null): SentMessage;
+    public function sendEphemeral(ThreadId $threadId, Card|string $content, ?Author $to = null): SentMessage;
 }

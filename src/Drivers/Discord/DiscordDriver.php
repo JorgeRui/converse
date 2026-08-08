@@ -8,22 +8,25 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsTyping;
-use Laravel\Converse\ConversationKey;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\ThreadId;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
@@ -85,7 +88,7 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
             $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
 
             yield new Command(
-                key: $this->key($payload),
+                threadId: $this->threadId($payload),
                 command: (string) ($data['name'] ?? ''),
                 author: $this->author($payload),
                 text: collect((array) ($data['options'] ?? []))
@@ -100,7 +103,7 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
             [$actionId, $value] = array_pad(explode('|', (string) ($data['custom_id'] ?? ''), 2), 2, null);
 
             yield new Action(
-                key: $this->key($payload),
+                threadId: $this->threadId($payload),
                 actionId: (string) $actionId,
                 author: $this->author($payload),
                 value: $value,
@@ -111,7 +114,7 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
         }
     }
 
-    public function send(ConversationKey $key, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|string $content): SentMessage
     {
         $payload = $this->payload($content);
 
@@ -127,49 +130,99 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
                 ->json();
         } else {
             $result = $this->http()
-                ->post("channels/{$key->channel}/messages", $payload)
+                ->post("channels/{$threadId->channel}/messages", $payload)
                 ->throw()
                 ->json();
         }
 
-        return new SentMessage($key, (string) ($result['id'] ?? ''), (array) $result);
+        return new SentMessage($threadId, (string) ($result['id'] ?? ''), (array) $result);
+    }
+
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    {
+        $request = $this->http();
+
+        foreach ($attachments as $index => $attachment) {
+            $request = $request->attach("files[{$index}]", $attachment->contents(), $attachment->name ?? "file{$index}");
+        }
+
+        $result = $request
+            ->post("channels/{$threadId->channel}/messages", [
+                'payload_json' => (string) json_encode($this->payload($content)),
+            ])
+            ->throw()
+            ->json();
+
+        return new SentMessage($threadId, (string) ($result['id'] ?? ''), (array) $result);
+    }
+
+    /**
+     * @return array{url: string, headers: array<string, string>}
+     */
+    public function attachment(string $reference): array
+    {
+        return ['url' => $reference, 'headers' => []];
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $message): array
+    {
+        return collect((array) ($message['attachments'] ?? []))
+            ->filter(fn (mixed $file): bool => is_array($file) && isset($file['url']))
+            ->map(fn (array $file): Attachment => Attachment::fromConnection(
+                connection: $this->connection(),
+                reference: (string) $file['url'],
+                name: $file['filename'] ?? null,
+                mimeType: $file['content_type'] ?? null,
+                size: isset($file['size']) ? (int) $file['size'] : null,
+                width: isset($file['width']) ? (int) $file['width'] : null,
+                height: isset($file['height']) ? (int) $file['height'] : null,
+            ))
+            ->values()
+            ->all();
     }
 
     public function edit(SentMessage $message, Card|string $content): SentMessage
     {
         $result = $this->http()
-            ->patch("channels/{$message->key->channel}/messages/{$message->id}", $this->payload($content))
+            ->patch("channels/{$message->threadId->channel}/messages/{$message->id}", $this->payload($content))
             ->throw()
             ->json();
 
-        return new SentMessage($message->key, $message->id, (array) $result);
+        return new SentMessage($message->threadId, $message->id, (array) $result);
     }
 
-    public function react(SentMessage $message, string $emoji): void
+    public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->http()
-            ->put("channels/{$message->key->channel}/messages/{$message->id}/reactions/".rawurlencode($emoji).'/@me')
+            ->put("channels/{$message->threadId->channel}/messages/{$message->id}/reactions/".rawurlencode(Emoji::unicode($emoji)).'/@me')
             ->throw();
     }
 
-    public function typing(ConversationKey $key): void
+    public function typing(ThreadId $threadId): void
     {
-        $this->http()->post("channels/{$key->channel}/typing")->throw();
+        $this->http()->post("channels/{$threadId->channel}/typing")->throw();
     }
 
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ConversationKey $key): iterable
+    public function messages(ThreadId $threadId): iterable
     {
         $result = (array) $this->http()
-            ->get("channels/{$key->channel}/messages", ['limit' => 100])
+            ->get("channels/{$threadId->channel}/messages", ['limit' => 100])
             ->throw()
             ->json();
 
         foreach (array_reverse($result) as $message) {
             yield new Message(
-                key: $key,
+                threadId: $threadId,
                 text: (string) ($message['content'] ?? ''),
                 author: new Author(
                     id: (string) ($message['author']['id'] ?? ''),
@@ -178,6 +231,7 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
                 ),
                 id: $message['id'] ?? null,
                 raw: $message,
+                attachments: $this->attachments($message),
             );
         }
     }
@@ -195,9 +249,9 @@ class DiscordDriver extends Driver implements SupportsHistory, SupportsInlineRes
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function key(array $payload): ConversationKey
+    protected function threadId(array $payload): ThreadId
     {
-        return new ConversationKey($this->connection(), (string) ($payload['channel_id'] ?? ''));
+        return new ThreadId($this->connection(), (string) ($payload['channel_id'] ?? ''));
     }
 
     /**

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-final class Command
+class Command
 {
     /**
      * @param  array<string, mixed>  $raw
      */
     public function __construct(
-        public ConversationKey $key,
+        public ThreadId $threadId,
         public string $command,
         public Author $author,
         public string $text = '',
