@@ -6,9 +6,13 @@ namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Laravel\Converse\Concerns\InteractsWithThread;
+use Laravel\Converse\Contracts\BotEvent;
 
-class ModalSubmission
+class ModalSubmission implements BotEvent
 {
+    use InteractsWithThread;
+
     /**
      * @param  array<string, string>  $values
      * @param  array<string, mixed>  $raw

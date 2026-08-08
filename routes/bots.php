@@ -15,6 +15,10 @@ use Laravel\Converse\Facades\Converse;
 
 // Converse::bot('support')
 //     ->connection('slack')
+//     ->handledBy(SupportBot::class);
+
+// Converse::bot('support')
+//     ->connection('slack')
 //     ->onMention(function (Message $message, Thread $thread) {
 //         $thread->subscribe();
 //

@@ -11,6 +11,7 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
 use Laravel\Converse\Concurrency\MessageContext;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Message;
 use Laravel\Converse\ModalClosed;
 use Laravel\Converse\ModalSubmission;
@@ -21,8 +22,10 @@ class EventRouter
 {
     public function __construct(protected Container $container, protected AgentRunner $agents) {}
 
-    public function route(Bot $bot, Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event, Thread $thread, ?MessageContext $context = null): void
+    public function route(Bot $bot, BotEvent $event, Thread $thread, ?MessageContext $context = null): void
     {
+        $event->withThread($thread);
+
         if ($event instanceof Action && $this->agents->handles($event)) {
             $this->agents->resolveApproval($bot, $event, $thread);
 
@@ -35,7 +38,8 @@ class EventRouter
             $event instanceof Command => $bot->commandHandler($event->command),
             $event instanceof ModalSubmission => $bot->modalSubmitHandler($event->modalId),
             $event instanceof ModalClosed => $bot->modalCloseHandler($event->modalId),
-            default => $this->matchMessage($bot, $event, $thread),
+            $event instanceof Message => $this->matchMessage($bot, $event, $thread),
+            default => null,
         };
 
         if ($handler === null) {
@@ -43,6 +47,10 @@ class EventRouter
                 return;
             }
 
+            $handler = $bot->catchAllHandler($event::class);
+        }
+
+        if ($handler === null) {
             if ($event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
                 $this->agents->handle($bot, $event, $thread, $context);
 
@@ -56,7 +64,9 @@ class EventRouter
             return;
         }
 
-        if (is_string($handler)) {
+        if (is_array($handler)) {
+            $handler = [$this->container->make($handler[0]), $handler[1]];
+        } elseif (is_string($handler)) {
             $handler = $this->container->make($handler);
         }
 
@@ -80,7 +90,10 @@ class EventRouter
         return $message->isDirectMessage || $thread->isSubscribed();
     }
 
-    protected function matchMessage(Bot $bot, Message $message, Thread $thread): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    protected function matchMessage(Bot $bot, Message $message, Thread $thread): Closure|string|array|null
     {
         if ($message->author->isBot) {
             return null;

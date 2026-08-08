@@ -139,6 +139,72 @@ Actions, reactions, and commands are routed by their identifier. Messages are ma
 
 Messages sent by a bot are never routed. Any event that no handler matched is passed to the `fallback` handler, and events without a fallback handler are discarded.
 
+### Handler Classes
+
+Closures are convenient for short handlers, but a bot with many handlers is better expressed as a class. Generate one with the `make:bot` command:
+
+```shell
+php artisan make:bot SupportBot
+```
+
+The generated class lives in `app/Bots`. Implement a contract for each kind of event the bot responds to, and your editor will write the method signature for you:
+
+```php
+namespace App\Bots;
+
+use Laravel\Converse\Action;
+use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\HandlesActions;
+use Laravel\Converse\Contracts\HandlesCommands;
+use Laravel\Converse\Contracts\HandlesMentions;
+use Laravel\Converse\Message;
+
+class SupportBot implements HandlesActions, HandlesCommands, HandlesMentions
+{
+    public function handleMention(Message $message): void
+    {
+        $message->thread()->subscribe();
+
+        $message->thread()->send('How can I help?');
+    }
+
+    public function handleCommand(Command $command): void
+    {
+        match ($command->command) {
+            'status' => $command->thread()->sendEphemeral('All systems operational.'),
+            default => $command->thread()->sendEphemeral('Unknown command.'),
+        };
+    }
+
+    public function handleAction(Action $action): void
+    {
+        match ($action->actionId) {
+            'create-ticket' => $this->createTicket($action),
+            'stop-support' => $action->thread()->unsubscribe(),
+        };
+    }
+}
+```
+
+Attach the class to a bot with the `handledBy` method:
+
+```php
+Converse::bot('support')
+    ->connection('slack', 'telegram', 'discord')
+    ->handledBy(SupportBot::class);
+```
+
+The available contracts are `HandlesMentions`, `HandlesDirectMessages`, `HandlesSubscribedMessages`, `HandlesMessages`, `HandlesCommands`, `HandlesActions`, `HandlesReactions`, `HandlesModals`, and `HandlesFallback`. Every method receives a single event object, and `thread()` resolves the thread the event belongs to.
+
+`HandlesCommands`, `HandlesActions`, `HandlesReactions`, `HandlesMessages`, and `HandlesModals` receive every event of their kind. Registering a handler by identifier takes precedence over them, so a class may be combined with individual handlers, which also accept a class and method:
+
+```php
+Converse::bot('support')
+    ->connection('slack')
+    ->handledBy(SupportBot::class)
+    ->onCommand('/deploy', [DeployBot::class, 'handleCommand']);
+```
+
 ### Event Objects
 
 Each handler receives one of the following event objects. Every event carries the `threadId` it belongs to, its `author`, the platform's own identifier for the event, and the untouched platform payload in `raw`:
@@ -154,7 +220,7 @@ Each handler receives one of the following event objects. Every event carries th
 | `Author` | `id`, `name`, `username`, `isBot`, `raw` |
 | `ThreadId` | `connection`, `channel`, `thread` |
 
-The `Message`, `ModalSubmission`, and `ModalClosed` objects' `user` methods return the application user the author maps to, while the `Reaction` object's `is` method compares its emoji across platform formats. A `ThreadId` may be cast to a string and restored using `ThreadId::decode()`, which makes it safe to store on your own models or queue payloads.
+Every event's `thread` method returns the `Thread` it belongs to, so a handler that only needs the thread may accept the event alone. The `Message`, `ModalSubmission`, and `ModalClosed` objects' `user` methods return the application user the author maps to, while the `Reaction` object's `is` method compares its emoji across platform formats. A `ThreadId` may be cast to a string and restored using `ThreadId::decode()`, which makes it safe to store on your own models or queue payloads.
 
 Posting a message returns a `SentMessage` containing the `threadId`, the platform's message `id`, and the `raw` platform response. It may be passed to the thread's `edit` and `react` methods:
 

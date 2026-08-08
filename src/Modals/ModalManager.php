@@ -95,11 +95,16 @@ class ModalManager
     }
 
     /**
+     * @param  Closure|string|array<int, string>  $handler
      * @param  array<string, mixed>  $parameters
      */
-    protected function call(Closure|string $handler, array $parameters): mixed
+    protected function call(Closure|string|array $handler, array $parameters): mixed
     {
-        return $this->container->call(is_string($handler) ? $this->container->make($handler) : $handler, $parameters);
+        return $this->container->call(match (true) {
+            is_string($handler) => $this->container->make($handler),
+            is_array($handler) => [$this->container->make($handler[0]), $handler[1]],
+            default => $handler,
+        }, $parameters);
     }
 
     protected function triggerId(Action|Command $trigger): string

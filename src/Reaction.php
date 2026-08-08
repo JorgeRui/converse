@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-class Reaction
+use Laravel\Converse\Concerns\InteractsWithThread;
+use Laravel\Converse\Contracts\BotEvent;
+
+class Reaction implements BotEvent
 {
+    use InteractsWithThread;
+
     /**
      * @param  array<string, mixed>  $raw
      */

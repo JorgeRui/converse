@@ -6,9 +6,13 @@ namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Laravel\Converse\Concerns\InteractsWithThread;
+use Laravel\Converse\Contracts\BotEvent;
 
-class ModalClosed
+class ModalClosed implements BotEvent
 {
+    use InteractsWithThread;
+
     /** @param array<string, mixed> $raw */
     public function __construct(
         public ThreadId $threadId,

@@ -9,6 +9,15 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Contracts\HandlesActions;
+use Laravel\Converse\Contracts\HandlesCommands;
+use Laravel\Converse\Contracts\HandlesDirectMessages;
+use Laravel\Converse\Contracts\HandlesFallback;
+use Laravel\Converse\Contracts\HandlesMentions;
+use Laravel\Converse\Contracts\HandlesMessages;
+use Laravel\Converse\Contracts\HandlesModals;
+use Laravel\Converse\Contracts\HandlesReactions;
+use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Modals\Modal;
 use RuntimeException;
 
@@ -19,11 +28,14 @@ class Bot
      */
     protected array $connections = [];
 
-    protected Closure|string|null $onMention = null;
+    /** @var Closure|string|array<int, string>|null */
+    protected Closure|string|array|null $onMention = null;
 
-    protected Closure|string|null $onDirectMessage = null;
+    /** @var Closure|string|array<int, string>|null */
+    protected Closure|string|array|null $onDirectMessage = null;
 
-    protected Closure|string|null $onSubscribedMessage = null;
+    /** @var Closure|string|array<int, string>|null */
+    protected Closure|string|array|null $onSubscribedMessage = null;
 
     /** @var class-string<Agent>|Closure|null */
     protected Closure|string|null $agent = null;
@@ -32,7 +44,11 @@ class Bot
 
     protected ?int $debounce = null;
 
-    protected Closure|string|null $fallback = null;
+    /** @var Closure|string|array<int, string>|null */
+    protected Closure|string|array|null $fallback = null;
+
+    /** @var array<class-string, array<int, string>> */
+    protected array $catchAll = [];
 
     /** @var array<string, Closure|Modal> */
     protected array $actionModals = [];
@@ -40,35 +56,35 @@ class Bot
     /** @var array<string, Closure|Modal> */
     protected array $commandModals = [];
 
-    /** @var array<string, Closure|string> */
+    /** @var array<string, Closure|string|array<int, string>> */
     protected array $onModalSubmit = [];
 
-    /** @var array<string, Closure|string> */
+    /** @var array<string, Closure|string|array<int, string>> */
     protected array $onModalClose = [];
 
-    /** @var array<string, Closure|string> */
+    /** @var array<string, Closure|string|array<int, string>> */
     protected array $modalValidators = [];
 
-    /** @var array<string, Closure|string> */
+    /** @var array<string, Closure|string|array<int, string>> */
     protected array $onOptionsLoad = [];
 
     /**
-     * @var array<string, Closure|string>
+     * @var array<string, Closure|string|array<int, string>>
      */
     protected array $onMessage = [];
 
     /**
-     * @var array<string, Closure|string>
+     * @var array<string, Closure|string|array<int, string>>
      */
     protected array $onAction = [];
 
     /**
-     * @var array<string, Closure|string>
+     * @var array<string, Closure|string|array<int, string>>
      */
     protected array $onReaction = [];
 
     /**
-     * @var array<string, Closure|string>
+     * @var array<string, Closure|string|array<int, string>>
      */
     protected array $onCommand = [];
 
@@ -88,6 +104,57 @@ class Bot
             ->all();
 
         return $this;
+    }
+
+    /**
+     * @param  class-string  $handler
+     */
+    public function handledBy(string $handler): static
+    {
+        $dedicated = [
+            HandlesMentions::class => ['onMention', 'handleMention'],
+            HandlesDirectMessages::class => ['onDirectMessage', 'handleDirectMessage'],
+            HandlesSubscribedMessages::class => ['onSubscribedMessage', 'handleSubscribedMessage'],
+            HandlesFallback::class => ['fallback', 'handleFallback'],
+        ];
+
+        foreach ($dedicated as $contract => [$register, $method]) {
+            if (is_subclass_of($handler, $contract)) {
+                $this->{$register}([$handler, $method]);
+            }
+        }
+
+        $catchAll = [
+            HandlesMessages::class => [Message::class => 'handleMessage'],
+            HandlesActions::class => [Action::class => 'handleAction'],
+            HandlesReactions::class => [Reaction::class => 'handleReaction'],
+            HandlesCommands::class => [Command::class => 'handleCommand'],
+            HandlesModals::class => [
+                ModalSubmission::class => 'handleModalSubmit',
+                ModalClosed::class => 'handleModalClose',
+            ],
+        ];
+
+        foreach ($catchAll as $contract => $events) {
+            if (! is_subclass_of($handler, $contract)) {
+                continue;
+            }
+
+            foreach ($events as $event => $method) {
+                $this->catchAll[$event] = [$handler, $method];
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param  class-string  $event
+     * @return array<int, string>|null
+     */
+    public function catchAllHandler(string $event): ?array
+    {
+        return $this->catchAll[$event] ?? null;
     }
 
     /**
@@ -144,28 +211,40 @@ class Bot
             : throw new RuntimeException("Bot [{$this->name}] has no connection. Call connection() when defining the bot.");
     }
 
-    public function onMention(Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onMention(Closure|string|array $handler): static
     {
         $this->onMention = $handler;
 
         return $this;
     }
 
-    public function onDirectMessage(Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onDirectMessage(Closure|string|array $handler): static
     {
         $this->onDirectMessage = $handler;
 
         return $this;
     }
 
-    public function onSubscribedMessage(Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onSubscribedMessage(Closure|string|array $handler): static
     {
         $this->onSubscribedMessage = $handler;
 
         return $this;
     }
 
-    public function onMessage(string $pattern, Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onMessage(string $pattern, Closure|string|array $handler): static
     {
         $this->onMessage[$pattern] = $handler;
 
@@ -174,8 +253,9 @@ class Bot
 
     /**
      * @param  string|array<int, string>  $actionId
+     * @param  Closure|string|array<int, string>  $handler
      */
-    public function onAction(string|array $actionId, Closure|string $handler): static
+    public function onAction(string|array $actionId, Closure|string|array $handler): static
     {
         foreach (Arr::wrap($actionId) as $id) {
             $this->onAction[$id] = $handler;
@@ -186,8 +266,9 @@ class Bot
 
     /**
      * @param  Emoji|string|array<int, Emoji|string>  $emoji
+     * @param  Closure|string|array<int, string>  $handler
      */
-    public function onReaction(Emoji|string|array $emoji, Closure|string $handler): static
+    public function onReaction(Emoji|string|array $emoji, Closure|string|array $handler): static
     {
         foreach (Arr::wrap($emoji) as $name) {
             $this->onReaction[Emoji::unicode($name)] = $handler;
@@ -196,7 +277,10 @@ class Bot
         return $this;
     }
 
-    public function onCommand(string $command, Closure|string $handler, ?string $description = null): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onCommand(string $command, Closure|string|array $handler, ?string $description = null): static
     {
         $command = Str::ltrim($command, '/');
 
@@ -226,75 +310,108 @@ class Bot
         return $this;
     }
 
-    public function onModalSubmit(string $modalId, Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onModalSubmit(string $modalId, Closure|string|array $handler): static
     {
         $this->onModalSubmit[$modalId] = $handler;
 
         return $this;
     }
 
-    public function onModalClose(string $modalId, Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onModalClose(string $modalId, Closure|string|array $handler): static
     {
         $this->onModalClose[$modalId] = $handler;
 
         return $this;
     }
 
-    public function validateModal(string $modalId, Closure|string $validator): static
+    /**
+     * @param  Closure|string|array<int, string>  $validator
+     */
+    public function validateModal(string $modalId, Closure|string|array $validator): static
     {
         $this->modalValidators[$modalId] = $validator;
 
         return $this;
     }
 
-    public function onOptionsLoad(string $inputId, Closure|string $handler, ?string $modalId = null): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function onOptionsLoad(string $inputId, Closure|string|array $handler, ?string $modalId = null): static
     {
         $this->onOptionsLoad[$this->optionsLoadKey($inputId, $modalId)] = $handler;
 
         return $this;
     }
 
-    public function fallback(Closure|string $handler): static
+    /**
+     * @param  Closure|string|array<int, string>  $handler
+     */
+    public function fallback(Closure|string|array $handler): static
     {
         $this->fallback = $handler;
 
         return $this;
     }
 
-    public function mentionHandler(): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function mentionHandler(): Closure|string|array|null
     {
         return $this->onMention;
     }
 
-    public function directMessageHandler(): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function directMessageHandler(): Closure|string|array|null
     {
         return $this->onDirectMessage;
     }
 
-    public function subscribedMessageHandler(): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function subscribedMessageHandler(): Closure|string|array|null
     {
         return $this->onSubscribedMessage;
     }
 
     /**
-     * @return array<string, Closure|string>
+     * @return array<string, Closure|string|array<int, string>>
      */
     public function messageHandlers(): array
     {
         return $this->onMessage;
     }
 
-    public function actionHandler(string $actionId): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function actionHandler(string $actionId): Closure|string|array|null
     {
         return $this->onAction[$actionId] ?? null;
     }
 
-    public function reactionHandler(Emoji|string $emoji): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function reactionHandler(Emoji|string $emoji): Closure|string|array|null
     {
         return $this->onReaction[Emoji::unicode($emoji)] ?? null;
     }
 
-    public function commandHandler(string $command): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function commandHandler(string $command): Closure|string|array|null
     {
         return $this->onCommand[Str::ltrim($command, '/')] ?? null;
     }
@@ -318,29 +435,44 @@ class Bot
             : ($this->commandModals[Str::ltrim($trigger->command, '/')] ?? null);
     }
 
-    public function modalSubmitHandler(string $modalId): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function modalSubmitHandler(string $modalId): Closure|string|array|null
     {
         return $this->onModalSubmit[$modalId] ?? null;
     }
 
-    public function modalCloseHandler(string $modalId): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function modalCloseHandler(string $modalId): Closure|string|array|null
     {
         return $this->onModalClose[$modalId] ?? null;
     }
 
-    public function modalValidator(string $modalId): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function modalValidator(string $modalId): Closure|string|array|null
     {
         return $this->modalValidators[$modalId] ?? null;
     }
 
-    public function optionsLoadHandler(string $inputId, ?string $modalId = null): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function optionsLoadHandler(string $inputId, ?string $modalId = null): Closure|string|array|null
     {
         return $this->onOptionsLoad[$this->optionsLoadKey($inputId, $modalId)]
             ?? $this->onOptionsLoad[$this->optionsLoadKey($inputId)]
             ?? null;
     }
 
-    public function fallbackHandler(): Closure|string|null
+    /**
+     * @return Closure|string|array<int, string>|null
+     */
+    public function fallbackHandler(): Closure|string|array|null
     {
         return $this->fallback;
     }

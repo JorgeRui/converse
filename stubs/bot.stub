@@ -1,0 +1,14 @@
+<?php
+
+namespace {{ namespace }};
+
+use Laravel\Converse\Contracts\HandlesMentions;
+use Laravel\Converse\Message;
+
+class {{ class }} implements HandlesMentions
+{
+    public function handleMention(Message $message): void
+    {
+        $message->thread()->send('Hello!');
+    }
+}

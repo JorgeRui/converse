@@ -8,8 +8,8 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\PollCommand;
-use Laravel\Converse\Drivers\Slack\Console\ManifestCommand;
 use Laravel\Converse\Http\Controllers\WebhookController;
 
 class ConverseServiceProvider extends ServiceProvider
@@ -67,7 +67,7 @@ class ConverseServiceProvider extends ServiceProvider
     protected function registerCommands(): void
     {
         $this->commands([
-            ManifestCommand::class,
+            BotMakeCommand::class,
             PollCommand::class,
         ]);
     }
