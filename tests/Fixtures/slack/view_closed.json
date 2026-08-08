@@ -1,0 +1,13 @@
+{
+    "type": "view_closed",
+    "user": {
+        "id": "U123",
+        "username": "jane"
+    },
+    "view": {
+        "id": "V123",
+        "callback_id": "feedback",
+        "private_metadata": "{\"thread_id\":\"slack:QzEyMw:MTcwMDAwMDAwMC4wMDAxMDA\",\"metadata\":\"ticket-42\"}"
+    },
+    "is_cleared": true
+}

@@ -46,24 +46,44 @@ class Thread
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function post(Card|Markdown|string $content, array $attachments = []): SentMessage
+    public function send(Card|Markdown|string $content, array $attachments = []): SentMessage
+    {
+        return $this->deliver($this->threadId, $content, $attachments);
+    }
+
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    public function sendToChannel(Card|Markdown|string $content, array $attachments = []): SentMessage
+    {
+        return $this->deliver(
+            new ThreadId($this->threadId->connection, $this->threadId->channel),
+            $content,
+            $attachments,
+        );
+    }
+
+    /**
+     * @param  array<int, Attachment>  $attachments
+     */
+    protected function deliver(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         if ($attachments === []) {
-            return $this->driver->send($this->threadId, $content);
+            return $this->driver->send($threadId, $content);
         }
 
         if (! $this->driver instanceof SupportsAttachments) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support attachments.");
+            throw new RuntimeException("The [{$threadId->connection}] connection does not support attachments.");
         }
 
-        return $this->driver->sendAttachments($this->threadId, $content, $attachments);
+        return $this->driver->sendAttachments($threadId, $content, $attachments);
     }
 
-    public function postEphemeral(Card|Markdown|string $content): SentMessage
+    public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
         return $this->driver instanceof SupportsEphemeralMessages
             ? $this->driver->sendEphemeral($this->threadId, $content, $this->author)
-            : $this->post($content);
+            : $this->send($content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage

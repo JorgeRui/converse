@@ -13,7 +13,7 @@ it('posts markdown using each platform native format', function (string $connect
         'discord' => ['id' => '1'],
     })]);
 
-    Converse::thread($connection, 'C123')->post(Markdown::make('**Important**'));
+    Converse::thread($connection, 'C123')->send(Markdown::make('**Important**'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), $url)
         && $request[$field] === '**Important**');

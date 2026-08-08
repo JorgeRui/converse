@@ -84,7 +84,7 @@ it('posts attachments through the driver', function () {
 
     $attachment = Attachment::fromContent('pdf-bytes', 'report.pdf');
 
-    Converse::thread('slack', 'C1')->post('Here is the report.', [$attachment]);
+    Converse::thread('slack', 'C1')->send('Here is the report.', [$attachment]);
 
     expect($fake->sent[0]['content'])->toBe('Here is the report.')
         ->and($fake->sent[0]['attachments'])->toBe([$attachment]);
@@ -95,7 +95,7 @@ it('fails when the connection does not support attachments', function () {
 
     config()->set('converse.connections.carrier', ['driver' => 'carrier']);
 
-    Converse::thread('carrier', 'C1')->post('Hello', [Attachment::fromContent('bytes', 'a.txt')]);
+    Converse::thread('carrier', 'C1')->send('Hello', [Attachment::fromContent('bytes', 'a.txt')]);
 })->throws(RuntimeException::class, 'The [carrier] connection does not support attachments.');
 
 class AttachmentlessDriver extends BaseDriver

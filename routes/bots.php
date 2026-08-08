@@ -18,5 +18,5 @@ use Laravel\Converse\Facades\Converse;
 //     ->onMention(function (Message $message, Thread $thread) {
 //         $thread->subscribe();
 //
-//         $thread->post('Hello! How can I help?');
+//         $thread->send('Hello! How can I help?');
 //     });

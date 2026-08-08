@@ -29,8 +29,8 @@ beforeEach(function () {
         ->onDirectMessage(function (Message $message, Thread $thread) {
             $thread->subscribe();
 
-            $thread->post('Hello '.$message->text);
-            $thread->post(Card::make('A card')->fallback('card fallback'));
+            $thread->send('Hello '.$message->text);
+            $thread->send(Card::make('A card')->fallback('card fallback'));
             $thread->stream(['chunk one ', 'chunk two']);
         });
 });
@@ -59,11 +59,19 @@ it('asserts nothing was sent', function () {
 });
 
 it('posts into a thread without an inbound event', function () {
-    Converse::thread('telegram', 'C9', '42')->post('Deploy finished');
+    Converse::thread('telegram', 'C9', '42')->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
         && $threadId->channel === 'C9'
         && $threadId->thread === '42');
+});
+
+it('posts a top-level message to a thread channel', function () {
+    Converse::thread('telegram', 'C9', '42')->sendToChannel('Deploy finished');
+
+    $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
+        && $threadId->channel === 'C9'
+        && $threadId->thread === null);
 });
 
 it('keeps real side effects like subscriptions observable', function () {

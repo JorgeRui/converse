@@ -122,7 +122,46 @@ it('renders cards as inline keyboards', function () {
         Card::make('Hi')->actions(Button::make('go')->label('Go')),
     );
 
-    Http::assertSent(fn ($request) => isset($request['reply_markup']['inline_keyboard']));
+    Http::assertSent(fn ($request) => isset($request['reply_markup']['inline_keyboard'])
+        && $request['parse_mode'] === 'HTML');
+});
+
+it('escapes dynamic Telegram card content', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
+
+    $this->driver->send(
+        new ThreadId('telegram', '12345'),
+        Card::make('R&D <review>')->fields(['Owner' => 'Jane & John']),
+    );
+
+    Http::assertSent(fn ($request) => $request['text'] === "<b>R&amp;D &lt;review&gt;</b>\n\n<b>Owner</b>\nJane &amp; John");
+});
+
+it('falls back from Telegram card HTML without exposing tags', function () {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => 'Bad Request: can\'t parse entities'], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 11]]),
+    ]);
+
+    $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->text('**Important**'));
+
+    Http::assertSent(fn ($request) => $request['text'] === "Review\n\nImportant"
+        && ! isset($request['parse_mode']));
+});
+
+it('does not let raw Telegram cards override transport routing', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 12]])]);
+    $card = Card::make('Safe')->raw('telegram', [
+        'text' => 'Safe',
+        'chat_id' => 'other',
+        'message_thread_id' => 99,
+    ]);
+
+    $this->driver->send(new ThreadId('telegram', '12345'), $card);
+
+    Http::assertSent(fn ($request) => $request['chat_id'] === '12345'
+        && ! isset($request['message_thread_id']));
 });
 
 it('accumulates inbound messages into cache-backed history', function () {
@@ -193,7 +232,7 @@ it('uploads an attachment as its own message', function () {
         'api.telegram.org/*/sendDocument' => Http::response(['ok' => true, 'result' => ['message_id' => 2]]),
     ]);
 
-    $sent = Converse::thread('telegram', '12345')->post('Here is the report.', [
+    $sent = Converse::thread('telegram', '12345')->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 

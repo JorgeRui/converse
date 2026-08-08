@@ -12,6 +12,8 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
 use Laravel\Converse\Concurrency\MessageContext;
 use Laravel\Converse\Message;
+use Laravel\Converse\ModalClosed;
+use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Thread;
 
@@ -19,7 +21,7 @@ class EventRouter
 {
     public function __construct(protected Container $container, protected AgentRunner $agents) {}
 
-    public function route(Bot $bot, Message|Action|Reaction|Command $event, Thread $thread, ?MessageContext $context = null): void
+    public function route(Bot $bot, Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event, Thread $thread, ?MessageContext $context = null): void
     {
         if ($event instanceof Action && $this->agents->handles($event)) {
             $this->agents->resolveApproval($bot, $event, $thread);
@@ -31,6 +33,8 @@ class EventRouter
             $event instanceof Action => $bot->actionHandler($event->actionId),
             $event instanceof Reaction => $bot->reactionHandler($event->emoji),
             $event instanceof Command => $bot->commandHandler($event->command),
+            $event instanceof ModalSubmission => $bot->modalSubmitHandler($event->modalId),
+            $event instanceof ModalClosed => $bot->modalCloseHandler($event->modalId),
             default => $this->matchMessage($bot, $event, $thread),
         };
 

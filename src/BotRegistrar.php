@@ -138,7 +138,7 @@ class BotRegistrar
         return $this->threadFor($threadId, $author, directMessage: true);
     }
 
-    public function incoming(string $bot, Message|Action|Reaction|Command $event): void
+    public function incoming(string $bot, Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event): void
     {
         Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
             $this->bot($bot),

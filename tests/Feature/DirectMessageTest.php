@@ -25,7 +25,7 @@ it('opens a direct message thread for a platform user', function () {
 
     $fake->assertNothingSent();
 
-    $thread->post('Hello Jane');
+    $thread->send('Hello Jane');
 
     $fake->assertDirectMessageSent('telegram', '12345', 'Hello Jane');
 });

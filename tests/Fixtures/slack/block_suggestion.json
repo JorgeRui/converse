@@ -1,0 +1,14 @@
+{
+    "type": "block_suggestion",
+    "action_id": "assignee",
+    "value": "ali",
+    "user": {
+        "id": "U123",
+        "username": "jane"
+    },
+    "view": {
+        "id": "V123",
+        "callback_id": "feedback",
+        "private_metadata": "{\"thread_id\":\"slack:QzEyMw:MTcwMDAwMDAwMC4wMDAxMDA\",\"metadata\":\"ticket-42\"}"
+    }
+}

@@ -357,9 +357,12 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
      */
     protected function params(Card|Markdown|string $content): array
     {
-        return $content instanceof Card
+        $params = $content instanceof Card
             ? KeyboardRenderer::render($content)
             : ['text' => (string) $content];
+        unset($params['chat_id'], $params['message_thread_id'], $params['message_id']);
+
+        return $params;
     }
 
     /**
@@ -425,6 +428,12 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
         try {
             return $this->api($method, $params + ['parse_mode' => 'Markdown']);
         } catch (RequestException) {
+            if (($params['parse_mode'] ?? null) === 'HTML') {
+                $params['text'] = html_entity_decode(strip_tags((string) ($params['text'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+
+            unset($params['parse_mode']);
+
             return $this->api($method, $params);
         }
     }

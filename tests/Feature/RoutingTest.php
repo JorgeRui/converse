@@ -7,6 +7,8 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Command;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\ModalClosed;
+use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Thread;
@@ -40,7 +42,9 @@ beforeEach(function () {
         ->onMessage('/deploy (.*)/', $record('pattern'))
         ->onAction('approve-refund', $record('action'))
         ->onReaction(['thumbs_up', 'thumbs_down'], $record('reaction'))
-        ->onCommand('/status', $record('command'));
+        ->onCommand('/status', $record('command'))
+        ->onModalSubmit('feedback', $record('modal-submit'))
+        ->onModalClose('feedback', $record('modal-close'));
 });
 
 it('routes direct messages ahead of everything else', function () {
@@ -80,7 +84,7 @@ it('ignores unmatched messages', function () {
 it('routes every unhandled event to the fallback handler', function () {
     Converse::bot('fallback')
         ->connection('telegram')
-        ->fallback(function (Message|Action|Reaction|Command $event, Thread $thread): void {
+        ->fallback(function (Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event, Thread $thread): void {
             $this->handled[] = $event::class;
         });
 
@@ -100,12 +104,25 @@ it('routes every unhandled event to the fallback handler', function () {
         command: 'unknown',
         author: new Author('U1'),
     ));
+    Converse::incoming('fallback', new ModalSubmission(
+        threadId: new ThreadId('telegram', 'C1'),
+        modalId: 'unknown',
+        author: new Author('U1'),
+        values: [],
+    ));
+    Converse::incoming('fallback', new ModalClosed(
+        threadId: new ThreadId('telegram', 'C1'),
+        modalId: 'unknown',
+        author: new Author('U1'),
+    ));
 
     expect($this->handled)->toBe([
         Message::class,
         Action::class,
         Reaction::class,
         Command::class,
+        ModalSubmission::class,
+        ModalClosed::class,
     ]);
 });
 
@@ -166,6 +183,33 @@ it('routes commands by name, ignoring the leading slash', function () {
     ));
 
     expect($this->handled)->toBe(['command']);
+});
+
+it('routes modal submissions and closes by modal identifier', function () {
+    Converse::incoming('support', new ModalSubmission(
+        threadId: new ThreadId('telegram', 'C1'),
+        modalId: 'feedback',
+        author: new Author('U1'),
+        values: ['comment' => 'Great'],
+    ));
+    Converse::incoming('support', new ModalClosed(
+        threadId: new ThreadId('telegram', 'C1'),
+        modalId: 'feedback',
+        author: new Author('U1'),
+    ));
+
+    expect($this->handled)->toBe(['modal-submit', 'modal-close']);
+});
+
+it('keeps global and modal-scoped option handlers distinct', function () {
+    $global = fn (): array => [];
+    $scoped = fn (): array => [];
+    $bot = Converse::bot('options')
+        ->onOptionsLoad('feedback:assignee', $global)
+        ->onOptionsLoad('assignee', $scoped, modalId: 'feedback');
+
+    expect($bot->optionsLoadHandler('feedback:assignee'))->toBe($global)
+        ->and($bot->optionsLoadHandler('assignee', 'feedback'))->toBe($scoped);
 });
 
 it('resolves invokable class handlers from the container', function () {

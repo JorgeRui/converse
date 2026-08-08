@@ -23,7 +23,7 @@ use Laravel\Converse\BotRegistrar;
  * @method static \Laravel\Converse\Thread sendDirectMessage(string $connection, \Laravel\Converse\Author|string $recipient)
  * @method static \Laravel\Converse\Testing\ConverseFake fake()
  * @method static \Laravel\Converse\Ai\Tools\ToolBuilder tools()
- * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command $event)
+ * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command|\Laravel\Converse\ModalSubmission|\Laravel\Converse\ModalClosed $event)
  *
  * @see BotRegistrar
  */

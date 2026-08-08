@@ -120,6 +120,40 @@ it('resolves tenant-specific agents from a closure', function () {
     SupportAgent::assertPrompted('hello');
 });
 
+it('injects the identified user into an agent closure', function () {
+    $identified = new User;
+    $resolved = null;
+
+    Converse::identifyUsing(fn () => $identified);
+    Converse::bot('support')
+        ->connection('telegram')
+        ->agent(function (User $user) use (&$resolved): SupportAgent {
+            $resolved = $user;
+
+            return new SupportAgent;
+        });
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    expect($resolved)->toBe($identified);
+});
+
+it('injects null into an agent closure for an unidentified author', function () {
+    $resolved = new User;
+
+    Converse::bot('support')
+        ->connection('telegram')
+        ->agent(function (?User $user) use (&$resolved): SupportAgent {
+            $resolved = $user;
+
+            return new SupportAgent;
+        });
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    expect($resolved)->toBeNull();
+});
+
 it('starts memory once and continues the mapped AI conversation', function () {
     MemoryAgent::$started = 0;
     MemoryAgent::$continued = [];

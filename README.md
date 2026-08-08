@@ -64,18 +64,20 @@ use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\ModalClosed;
+use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Thread;
 
 Converse::bot('support')
     ->connection('slack', 'telegram', 'discord')
     ->onDirectMessage(function (Message $message, Thread $thread): void {
-        $thread->post('Hello! Mention me in a channel or use /status.');
+        $thread->send('Hello! Mention me in a channel or use /status.');
     })
     ->onMention(function (Message $message, Thread $thread): void {
         $thread->subscribe();
 
-        $thread->post(
+        $thread->send(
             Card::make('Support thread started')
                 ->text('I will respond to new messages in this thread.')
                 ->actions(
@@ -90,16 +92,16 @@ Converse::bot('support')
     ->onAction('create-ticket', CreateTicket::class)
     ->onAction('stop-support', function (Action $action, Thread $thread): void {
         $thread->unsubscribe();
-        $thread->postEphemeral('This thread is no longer subscribed.');
+        $thread->sendEphemeral('This thread is no longer subscribed.');
     })
     ->onReaction([Emoji::ThumbsUp, Emoji::ThumbsDown], function (Reaction $reaction, Thread $thread): void {
         $thread->putState('last_feedback', $reaction->emoji);
     })
     ->onCommand('/status', function (Command $command, Thread $thread): void {
-        $thread->postEphemeral('All support systems are operational.');
+        $thread->sendEphemeral('All support systems are operational.');
     })
-    ->fallback(function (Message|Action|Reaction|Command $event, Thread $thread): void {
-        $thread->postEphemeral('I could not handle that request.');
+    ->fallback(function (Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event, Thread $thread): void {
+        $thread->sendEphemeral('I could not handle that request.');
     });
 ```
 
@@ -117,7 +119,7 @@ final class ContinueSupportConversation
 {
     public function __invoke(Message $message, Thread $thread): void
     {
-        $thread->post("We received: {$message->text}");
+        $thread->send("We received: {$message->text}");
     }
 }
 ```
@@ -147,19 +149,113 @@ Each handler receives one of the following event objects. Every event carries th
 | `Action` | `threadId`, `actionId`, `author`, `value`, `messageId`, `id`, `raw` |
 | `Reaction` | `threadId`, `emoji`, `author`, `messageId`, `id`, `raw` |
 | `Command` | `threadId`, `command`, `author`, `text`, `id`, `raw` |
+| `ModalSubmission` | `threadId`, `modalId`, `author`, `values`, `metadata`, `viewId`, `id`, `raw` |
+| `ModalClosed` | `threadId`, `modalId`, `author`, `metadata`, `viewId`, `cleared`, `id`, `raw` |
 | `Author` | `id`, `name`, `username`, `isBot`, `raw` |
 | `ThreadId` | `connection`, `channel`, `thread` |
 
-The `Message` object's `user` method returns the application user the author maps to, while the `Reaction` object's `is` method compares its emoji across platform formats. A `ThreadId` may be cast to a string and restored using `ThreadId::decode()`, which makes it safe to store on your own models or queue payloads.
+The `Message`, `ModalSubmission`, and `ModalClosed` objects' `user` methods return the application user the author maps to, while the `Reaction` object's `is` method compares its emoji across platform formats. A `ThreadId` may be cast to a string and restored using `ThreadId::decode()`, which makes it safe to store on your own models or queue payloads.
 
 Posting a message returns a `SentMessage` containing the `threadId`, the platform's message `id`, and the `raw` platform response. It may be passed to the thread's `edit` and `react` methods:
 
 ```php
-$sent = $thread->post('Working on it...');
+ $sent = $thread->send('Working on it...');
 
 $thread->react($sent, Emoji::Eyes);
 $thread->edit($sent, 'All done!');
 ```
+
+### Modal Forms
+
+Slack and Discord bots may open a modal directly from a button action or slash command. Modal opening happens during webhook acknowledgement because platform trigger identifiers expire within seconds; modal factories must therefore remain fast. Valid submissions and close notifications are handled on the configured queue like other Converse events.
+
+```php
+use Laravel\Converse\ModalSubmission;
+use Laravel\Converse\Modals\Modal;
+use Laravel\Converse\Modals\SelectInput;
+use Laravel\Converse\Modals\SelectOption;
+use Laravel\Converse\Modals\TextInput;
+use Laravel\Converse\Thread;
+
+$feedback = Modal::make('feedback', 'Send feedback')
+    ->submitLabel('Send')
+    ->closeLabel('Cancel')
+    ->notifyOnClose()
+    ->metadata('support-home')
+    ->inputs(
+        TextInput::make('comment', 'Comment')
+            ->placeholder('How can we improve?')
+            ->multiline()
+            ->maxLength(500),
+        SelectInput::make('priority', 'Priority')->options(
+            SelectOption::make('high', 'High'),
+            SelectOption::make('normal', 'Normal'),
+            SelectOption::make('low', 'Low'),
+        ),
+    );
+
+Converse::bot('support')
+    ->connection('slack', 'discord')
+    ->openModalOnAction('open-feedback', $feedback)
+    ->openModalOnCommand('/feedback', $feedback)
+    ->onModalSubmit('feedback', function (ModalSubmission $submission, Thread $thread): void {
+        $thread->send("Feedback received: {$submission->values['comment']}");
+    })
+    ->onModalClose('feedback', RecordFeedbackCancellation::class);
+```
+
+A modal trigger may also receive a closure that returns a `Modal`. Converse injects the triggering `$action` or `$command`, its generic `$event` alias, and the identified `$user`. Modal metadata is preserved through submissions and closes. Use `raw('slack', [...])` or `raw('discord', [...])` for platform-specific presentation; Converse always preserves its routing identifiers.
+
+Available inputs are `TextInput`, `DateInput`, `NumberInput`, `SelectInput`, `RadioSelect`, and Slack's `ExternalSelect`. Inputs are required by default and expose fluent methods for their applicable placeholder, initial value, optional state, multiline mode, length, numeric range, decimal, and selection options.
+
+| Capability | Slack | Discord | Telegram |
+| --- | --- | --- | --- |
+| Text, static select, and radio inputs | Yes | Yes | No native modals |
+| Date and number inputs | Yes | No | No native modals |
+| Submission handlers | Yes | Yes | No native modals |
+| Close handlers | Yes | No platform event | No native modals |
+| Inline validation responses | Yes | No platform protocol | No native modals |
+| External option loading | Yes | No | No native modals |
+
+Slack validation runs synchronously before a valid submission is queued. Return an errors array keyed by input ID, or a `ModalResponse` when clearing, updating, or pushing a view:
+
+```php
+use Laravel\Converse\Modals\ModalResponse;
+
+Converse::bot('support')->validateModal(
+    'feedback',
+    fn (ModalSubmission $submission): ?ModalResponse =>
+        strlen($submission->values['comment'] ?? '') < 10
+            ? ModalResponse::errors(['comment' => 'Please provide at least 10 characters.'])
+            : null,
+);
+```
+
+Slack external selects load their choices from the same webhook. Configure that URL as Slack's Options Load URL, then register the input ID:
+
+```php
+use Laravel\Converse\Modals\ExternalSelect;
+use Laravel\Converse\OptionsLoad;
+
+$modal->inputs(
+    ExternalSelect::make('assignee', 'Assignee')
+        ->placeholder('Search people')
+        ->minQueryLength(1),
+);
+
+Converse::bot('support')->onOptionsLoad(
+    'assignee',
+    fn (OptionsLoad $event): array => User::query()
+        ->where('name', 'like', "%{$event->query}%")
+        ->limit(100)
+        ->get()
+        ->map(fn (User $user) => SelectOption::make((string) $user->id, $user->name))
+        ->all(),
+    modalId: 'feedback',
+);
+```
+
+An options loader may return `SelectOption` objects or grouped `OptionGroup` objects. It runs inline and must finish within Slack's three-second response window.
 
 ### Emoji
 
@@ -245,7 +341,7 @@ Converse::bot('support')
     ->connection('telegram')
     ->onDirectMessage(function (Message $message, Thread $thread, MessageContext $context): void {
         $messages = [...$context->skipped, $message];
-        $thread->post(collect($messages)->pluck('text')->implode("\n\n"));
+        $thread->send(collect($messages)->pluck('text')->implode("\n\n"));
     });
 ```
 
@@ -314,8 +410,10 @@ The `platform` method reports the driver type rather than its configured connect
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 
-$thread->post(
+$thread->send(
     Card::make('Refund request')
+        ->subtitle('Review required')
+        ->image('https://example.com/refunds/1042.png', 'Refund receipt')
         ->text('**Order #1042** - $49.00')
         ->fields(['Customer' => 'Jane', 'Plan' => 'Pro'])
         ->actions(
@@ -326,7 +424,20 @@ $thread->post(
 );
 ```
 
-When the portable set is not enough, bypass the renderer for one platform: `Card::make()->raw('slack', ['blocks' => [...]])`.
+Cards use native platform presentation while preserving the same information and actions:
+
+| Card feature | Slack | Discord | Telegram |
+| --- | --- | --- | --- |
+| Title and subtitle | Header and context blocks | Accented embed title and description | Escaped bold and italic HTML |
+| Header image | Image block | Embed image | Not natively included in text cards |
+| Fields | Compact fields, split every 10 | Adaptive inline fields | Spacious labeled sections |
+| Actions | Block Kit action row | Rows of up to 5 buttons | Rows of up to 2 styled buttons |
+
+Card text supports basic `**bold**`, `_italic_`, `~~strikethrough~~`, and inline-code formatting where the platform supports it. Dynamic titles, subtitles, field labels, and field values are escaped for Telegram. Use the standalone `Markdown` API for document-like rich messages.
+
+Portable cards support at most 25 fields and 25 actions. Action IDs must be non-empty and cannot contain `|`, because Discord and Telegram encode the action ID and optional value together. Converse validates Slack, Discord, and Telegram callback limits before sending instead of relying on a platform API error.
+
+When the portable set is not enough, bypass presentation rendering for one platform: `Card::make()->fallback('Notification text')->raw('slack', ['blocks' => [...]])`. Raw Slack payloads receive the card fallback when `text` is omitted, and Converse always owns transport fields such as the channel, thread, recipient, and message timestamp.
 
 ### Markdown
 
@@ -335,9 +446,9 @@ Use `Markdown` when a reply contains standard Markdown. Converse sends it throug
 ```php
 use Laravel\Converse\Markdown;
 
-$thread->post(Markdown::make('**Deployment complete**\n\nSee the [release notes](https://example.com/releases).'));
+$thread->send(Markdown::make('**Deployment complete**\n\nSee the [release notes](https://example.com/releases).'));
 
-$thread->post(Markdown::join([
+$thread->send(Markdown::join([
     Markdown::bold('Important'),
     Markdown::italic('Review the migration before deploying.'),
     Markdown::codeBlock('php artisan migrate --force', 'bash'),
@@ -374,7 +485,7 @@ Outgoing files pass to `post` alongside the message content:
 ```php
 use Laravel\Converse\Attachment;
 
-$thread->post('Here is the report.', [
+$thread->send('Here is the report.', [
     Attachment::fromStorage('reports/annual.pdf'),
     Attachment::fromStorage('reports/annual.pdf', disk: 's3'),
     Attachment::fromPath(storage_path('report.pdf')),
@@ -421,7 +532,7 @@ use Laravel\Converse\Facades\Converse;
 
 $thread = Converse::sendDirectMessage('slack', 'U123456');
 
-$thread->post('Your report is ready.');
+$thread->send('Your report is ready.');
 
 Converse::sendDirectMessage('slack', new Author('U123456'))
     ->post('This uses an author from an incoming event.');
@@ -593,17 +704,17 @@ For agents that implement Laravel AI's `RemembersConversations` contract, Conver
 If an agent requires tenant-specific construction, you may provide a closure instead of a class name:
 
 ```php
+use App\Models\User;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Converse\Message;
-use Laravel\Converse\Thread;
 
 Converse::bot('support')
     ->connection('slack')
     ->agent(
-        fn (Message $message, Thread $thread): Agent =>
-            SupportAgent::make(account: $message->user()?->account),
+        fn (?User $user): Agent => SupportAgent::make(account: $user?->account),
     );
 ```
+
+The closure may receive the identified application user as `$user`, along with `Message` and `Thread` arguments when needed.
 
 ### Platform Tools
 
@@ -725,7 +836,7 @@ $fake = Converse::fake();
 Converse::bot('support')
     ->connection('slack')
     ->onDirectMessage(function (Message $message, Thread $thread): void {
-        $thread->post("Hello, {$message->text}!");
+        $thread->send("Hello, {$message->text}!");
     });
 
 Converse::incoming('support', new Message(
@@ -775,6 +886,8 @@ Optional platform capabilities are represented by contracts in the `Laravel\Conv
 | `SupportsAttachments` | `sendAttachments()` and `attachment()` | An exception |
 | `SupportsDirectMessages` | `openDirectMessage()` | An exception |
 | `SupportsInlineResponses` | `respond()` | A `204 No Content` webhook response |
+| `SupportsModals` | Modal trigger, lifecycle, and response methods | Modal registrations are ignored by that platform |
+| `SupportsExternalOptions` | `optionsLoad()` and `respondToOptions()` | Dynamic select inputs are unsupported |
 | `SupportsPolling` | `updates()` | `converse:poll` reports the bot cannot be polled |
 
 A custom driver only ever receives requests for the connection named in its webhook URL, so `verify` may assume the request was addressed to its own credentials.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use InvalidArgumentException;
+
 /** @phpstan-consistent-constructor */
 class Button
 {
@@ -16,6 +18,7 @@ class Button
     public function __construct(public string $id)
     {
         $this->label = $id;
+        $this->validate();
     }
 
     public static function make(string $id): static
@@ -49,5 +52,20 @@ class Button
         $this->style = 'danger';
 
         return $this;
+    }
+
+    public function validate(): void
+    {
+        if ($this->id === '' || str_contains($this->id, '|')) {
+            throw new InvalidArgumentException('A portable card action ID must not be empty and may not contain [|].');
+        }
+
+        if ($this->label === '') {
+            throw new InvalidArgumentException('A portable card action label must not be empty.');
+        }
+
+        if (! in_array($this->style, ['default', 'primary', 'danger'], true)) {
+            throw new InvalidArgumentException("Unsupported portable card action style [{$this->style}].");
+        }
     }
 }

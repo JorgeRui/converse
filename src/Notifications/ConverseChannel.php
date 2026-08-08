@@ -41,13 +41,13 @@ final class ConverseChannel
         $message = $notification->toConverse($notifiable);
 
         if ($message instanceof ConverseMessage) {
-            return $thread->post($message->content, $message->attachments);
+            return $thread->send($message->content, $message->attachments);
         }
 
         if (! is_string($message) && ! $message instanceof Card && ! $message instanceof Markdown) {
             throw new LogicException('The toConverse method must return a string, Card, or ConverseMessage.');
         }
 
-        return $thread->post($message);
+        return $thread->send($message);
     }
 }

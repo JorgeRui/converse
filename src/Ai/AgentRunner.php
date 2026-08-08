@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
@@ -36,8 +37,8 @@ class AgentRunner
 
     public function handle(Bot $bot, Message $message, Thread $thread, ?MessageContext $context = null): void
     {
-        $agent = $this->resolve($bot, $message, $thread);
         $user = $message->user();
+        $agent = $this->resolve($bot, $message, $thread, $user);
 
         if ($user !== null && $agent instanceof RemembersConversations) {
             $conversationId = $this->store->agentConversation($bot->name, $message->threadId, $agent::class);
@@ -90,7 +91,7 @@ class AgentRunner
         );
 
         if ($continuation === null || ! $continuation['message'] instanceof Message) {
-            $thread->postEphemeral('This approval request is invalid or has expired.');
+            $thread->sendEphemeral('This approval request is invalid or has expired.');
 
             return;
         }
@@ -98,16 +99,16 @@ class AgentRunner
         $user = $thread->user();
 
         if ($user === null) {
-            $thread->postEphemeral('Approval requires an identified application user.');
+            $thread->sendEphemeral('Approval requires an identified application user.');
 
             return;
         }
 
         $message = $continuation['message'];
-        $agent = $this->resolve($bot, $message, $thread);
+        $agent = $this->resolve($bot, $message, $thread, $user);
 
         if (! $agent instanceof RemembersConversations || ! is_string($continuation['conversation_id'])) {
-            $thread->postEphemeral('This agent cannot resume approval requests.');
+            $thread->sendEphemeral('This agent cannot resume approval requests.');
 
             return;
         }
@@ -147,12 +148,12 @@ class AgentRunner
         }
     }
 
-    protected function resolve(Bot $bot, Message $message, Thread $thread): Agent
+    protected function resolve(Bot $bot, Message $message, Thread $thread, ?Authenticatable $user): Agent
     {
         $resolver = $bot->agentResolver();
 
         $agent = $resolver instanceof Closure
-            ? $this->container->call($resolver, compact('message', 'thread'))
+            ? $this->container->call($resolver, compact('message', 'thread', 'user'))
             : $this->container->make($resolver ?? throw new RuntimeException("Bot [{$bot->name}] has no agent."));
 
         if (! $agent instanceof Agent) {
@@ -167,7 +168,7 @@ class AgentRunner
         $user = $message->user();
 
         if ($user === null || $response->conversationId === null) {
-            $thread->post('Tool approval requires an identified application user and durable Laravel AI memory.');
+            $thread->send('Tool approval requires an identified application user and durable Laravel AI memory.');
 
             return;
         }
@@ -187,7 +188,7 @@ class AgentRunner
 
         $this->store->putApproval($token, $continuation);
 
-        $continuation['card'] = $thread->post(
+        $continuation['card'] = $thread->send(
             Card::make('Approval required')
                 ->text("The agent wants to use: {$tools}")
                 ->actions(

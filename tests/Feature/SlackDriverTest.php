@@ -11,9 +11,18 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
+use Laravel\Converse\Drivers\Slack\ModalRenderer;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\ModalClosed;
+use Laravel\Converse\Modals\ExternalSelect;
+use Laravel\Converse\Modals\Modal;
+use Laravel\Converse\Modals\ModalResponse;
+use Laravel\Converse\Modals\OptionGroup;
+use Laravel\Converse\Modals\SelectOption;
+use Laravel\Converse\Modals\TextInput;
+use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -89,12 +98,14 @@ it('normalizes an im message into a direct message', function () {
         ->and($event->isMention)->toBeFalse();
 });
 
-it('skips channel messages that duplicate an app_mention', function () {
+it('normalizes channel message mentions when app_mention is not subscribed', function () {
     $payload = payload('slack/channel_message');
 
     $payload['event']['text'] = '<@UBOT> deploy api';
 
-    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->isMention)->toBeTrue();
 });
 
 it('normalizes plain channel messages for subscribed and pattern routing', function () {
@@ -123,6 +134,110 @@ it('normalizes slash commands', function () {
     expect($event)->toBeInstanceOf(Command::class)
         ->and($event->command)->toBe('status')
         ->and($event->text)->toBe('production');
+});
+
+it('opens action-triggered Slack modals with preserved thread metadata', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'view' => ['id' => 'V123']])]);
+    $request = Request::create('/converse/demo', 'POST', [
+        'payload' => json_encode(payload('slack/block_actions')),
+    ]);
+    $modal = Modal::make('feedback', 'Feedback')
+        ->metadata('ticket-42')
+        ->inputs(TextInput::make('comment', 'Comment'));
+
+    $trigger = $this->driver->modalTrigger($request);
+    $response = $this->driver->openModal($trigger, $modal);
+
+    expect($trigger)->toBeInstanceOf(Action::class)
+        ->and($response->getStatusCode())->toBe(200);
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/views.open')
+        && $request['trigger_id'] === '13345224609.738474920.8088930838d88f008e0'
+        && $request['view']['callback_id'] === 'feedback'
+        && json_decode($request['view']['private_metadata'], true)['thread_id'] === 'slack:QzEyMw:MTcwMDAwMDAwMC4wMDAxMDA');
+});
+
+it('normalizes Slack modal submissions and closes', function () {
+    [$submission] = iterator_to_array($this->driver->events([
+        'payload' => json_encode(payload('slack/view_submission')),
+    ]));
+    [$closed] = iterator_to_array($this->driver->events([
+        'payload' => json_encode(payload('slack/view_closed')),
+    ]));
+
+    expect($submission)->toBeInstanceOf(ModalSubmission::class)
+        ->and($submission->modalId)->toBe('feedback')
+        ->and($submission->threadId->thread)->toBe('1700000000.000100')
+        ->and($submission->metadata)->toBe('ticket-42')
+        ->and($submission->values)->toBe(['comment' => 'Needs more detail', 'priority' => 'high'])
+        ->and($submission->id)->toStartWith('modal:')
+        ->and($closed)->toBeInstanceOf(ModalClosed::class)
+        ->and($closed->cleared)->toBeTrue()
+        ->and($closed->id)->toStartWith('modal:');
+});
+
+it('returns Slack modal validation errors inline', function () {
+    $request = Request::create('/converse/demo', 'POST', [
+        'payload' => json_encode(payload('slack/view_submission')),
+    ]);
+    $submission = $this->driver->modalEvent($request);
+    $response = $this->driver->respondToModal(
+        $submission,
+        ModalResponse::errors(['comment' => 'Please provide more detail.']),
+    );
+
+    expect($response->getContent())->toBe('{"response_action":"errors","errors":{"comment":"Please provide more detail."}}');
+});
+
+it('normalizes Slack external option requests and renders grouped options', function () {
+    $request = Request::create('/converse/demo', 'POST', [
+        'payload' => json_encode(payload('slack/block_suggestion')),
+    ]);
+    $event = $this->driver->optionsLoad($request);
+    $response = $this->driver->respondToOptions([
+        OptionGroup::make('People')->options(SelectOption::make('U123', 'Alice')),
+    ]);
+
+    expect($event?->inputId)->toBe('assignee')
+        ->and($event?->query)->toBe('ali')
+        ->and($event?->modalId)->toBe('feedback')
+        ->and($event?->metadata)->toBe('ticket-42')
+        ->and($response->getContent())->toContain('option_groups', 'Alice', 'U123');
+});
+
+it('ignores non-modal and malformed Slack option requests', function () {
+    $message = payload('slack/block_suggestion');
+    unset($message['view']);
+    $malformed = payload('slack/block_suggestion');
+    $malformed['view']['private_metadata'] = 'invalid';
+
+    expect($this->driver->optionsLoad(Request::create('/converse/demo', 'POST', [
+        'payload' => json_encode($message),
+    ])))->toBeNull()
+        ->and($this->driver->optionsLoad(Request::create('/converse/demo', 'POST', [
+            'payload' => json_encode($malformed),
+        ])))->toBeNull();
+});
+
+it('preserves zero-valued Slack external options', function () {
+    $response = $this->driver->respondToOptions([SelectOption::make('0', 'Nobody')]);
+
+    expect($response->getContent())->toBe('{"options":[{"text":{"type":"plain_text","text":"Nobody"},"value":"0"}]}');
+});
+
+it('renders Slack external selects in modal forms', function () {
+    $view = ModalRenderer::render(
+        Modal::make('assign', 'Assign')->inputs(
+            ExternalSelect::make('assignee', 'Assignee')->minQueryLength(1),
+        ),
+        new ThreadId('slack', 'C123'),
+    );
+
+    expect($view['blocks'][0]['element'])->toMatchArray([
+        'type' => 'external_select',
+        'action_id' => 'assignee',
+        'min_query_length' => 1,
+    ]);
 });
 
 it('normalizes reactions', function () {
@@ -177,6 +292,25 @@ it('posts cards as Block Kit with a fallback text', function () {
     );
 
     Http::assertSent(fn ($request) => isset($request['blocks']) && $request['text'] === 'Hi');
+});
+
+it('does not let raw Slack cards override transport routing', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
+    $card = Card::make('Safe')->raw('slack', [
+        'channel' => 'C-OTHER',
+        'thread_ts' => 'other-thread',
+        'blocks' => [['type' => 'divider']],
+    ]);
+
+    $this->driver->send(new ThreadId('slack', 'C123', '1700.0'), $card);
+
+    Http::assertSent(fn ($request) => $request['channel'] === 'C123'
+        && $request['thread_ts'] === '1700.0');
+
+    $this->driver->send(new ThreadId('slack', 'C123'), $card);
+
+    Http::assertSent(fn ($request) => $request['channel'] === 'C123'
+        && ! isset($request['thread_ts']));
 });
 
 it('reacts with Slack shortcodes', function () {
@@ -293,7 +427,7 @@ it('uploads attachments through the external upload flow', function () {
         'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F9']]]),
     ]);
 
-    $sent = Converse::thread('slack', 'C1')->post('Here is the report.', [
+    $sent = Converse::thread('slack', 'C1')->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 

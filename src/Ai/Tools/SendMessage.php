@@ -24,7 +24,7 @@ class SendMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $message = $this->context->thread()->post((string) $request->string('text'));
+        $message = $this->context->thread()->send((string) $request->string('text'));
 
         return "Message [{$message->id}] sent.";
     }
