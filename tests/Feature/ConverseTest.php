@@ -14,8 +14,8 @@ use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
