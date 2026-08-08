@@ -12,7 +12,7 @@ class KeyboardRenderer
     /**
      * @return array<string, mixed>
      */
-    public function render(Card $card): array
+    public static function render(Card $card): array
     {
         if (isset($card->raw['telegram'])) {
             return $card->raw['telegram'];

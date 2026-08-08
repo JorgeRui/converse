@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\State;
 
+use Closure;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -19,8 +20,6 @@ class ThreadStore
     public const int DEDUPE_RETENTION = 600;
 
     public const int HISTORY_LIMIT = 100;
-
-    public const int CONCURRENCY_RETENTION = self::RETENTION;
 
     public function __construct(protected Factory $cache) {}
 
@@ -65,11 +64,6 @@ class ThreadStore
         $this->store()->put("converse:state:{$threadId}", $state, self::RETENTION);
     }
 
-    public function dedupe(string $driver, string $eventId): bool
-    {
-        return $this->store()->add("converse:dedupe:{$driver}:{$eventId}", true, self::DEDUPE_RETENTION);
-    }
-
     public function wasProcessed(string $driver, string $eventId): bool
     {
         return $this->store()->has("converse:dedupe:{$driver}:{$eventId}");
@@ -80,29 +74,24 @@ class ThreadStore
         $this->store()->put("converse:dedupe:{$driver}:{$eventId}", true, self::DEDUPE_RETENTION);
     }
 
-    public function lock(ThreadId $threadId, ?int $seconds = null): Lock
+    public function lock(ThreadId $threadId): Lock
     {
-        $store = $this->store()->getStore();
-
-        if (! $store instanceof LockProvider) {
-            throw new RuntimeException('The Converse cache store does not support locks.');
-        }
-
-        return $store->lock(
+        return $this->lockProvider()->lock(
             "converse:lock:{$threadId}",
-            $seconds ?? (int) config('converse.processing.concurrency.lock_seconds'),
+            (int) config('converse.processing.concurrency.lock_seconds'),
         );
     }
 
-    public function concurrencyLock(string $bot, ThreadId $threadId): Lock
+    public function withThreadLock(ThreadId $threadId, Closure $callback): mixed
     {
-        $store = $this->store()->getStore();
+        return $this->lock($threadId)->block($this->waitSeconds(), $callback);
+    }
 
-        if (! $store instanceof LockProvider) {
-            throw new RuntimeException('The Converse cache store does not support locks.');
-        }
-
-        return $store->lock('converse:concurrency-lock:'.hash('sha256', $bot.':'.$threadId->encode()), 10);
+    public function withConcurrencyLock(string $bot, ThreadId $threadId, Closure $callback): mixed
+    {
+        return $this->lockProvider()
+            ->lock('converse:concurrency-lock:'.hash('sha256', $bot.':'.$threadId->encode()), 10)
+            ->block($this->waitSeconds(), $callback);
     }
 
     /**
@@ -134,7 +123,7 @@ class ThreadStore
      */
     public function putConcurrencyState(string $bot, ThreadId $threadId, array $state): void
     {
-        $this->store()->put($this->concurrencyStateKey($bot, $threadId), $state, self::CONCURRENCY_RETENTION);
+        $this->store()->put($this->concurrencyStateKey($bot, $threadId), $state, self::RETENTION);
     }
 
     public function forgetConcurrencyState(string $bot, ThreadId $threadId): void
@@ -205,13 +194,7 @@ class ThreadStore
      */
     public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?array
     {
-        $store = $this->store()->getStore();
-
-        if (! $store instanceof LockProvider) {
-            throw new RuntimeException('The Converse cache store does not support locks.');
-        }
-
-        return $store->lock("converse:approval-lock:{$token}", 10)->block(5, function () use ($token, $bot, $threadId, $author): ?array {
+        return $this->lockProvider()->lock("converse:approval-lock:{$token}", 10)->block(5, function () use ($token, $bot, $threadId, $author): ?array {
             $cacheKey = "converse:approval:{$token}";
             $continuation = $this->store()->get($cacheKey);
 
@@ -226,6 +209,20 @@ class ThreadStore
 
             return $continuation;
         });
+    }
+
+    protected function waitSeconds(): int
+    {
+        return (int) config('converse.processing.concurrency.wait_seconds');
+    }
+
+    protected function lockProvider(): LockProvider
+    {
+        $store = $this->store()->getStore();
+
+        return $store instanceof LockProvider
+            ? $store
+            : throw new RuntimeException('The Converse cache store does not support locks.');
     }
 
     protected function store(): Repository

@@ -108,21 +108,6 @@ final class Attachment
         return $this;
     }
 
-    public function asImage(): self
-    {
-        return $this->as(AttachmentType::Image);
-    }
-
-    public function asAudio(): self
-    {
-        return $this->as(AttachmentType::Audio);
-    }
-
-    public function asVideo(): self
-    {
-        return $this->as(AttachmentType::Video);
-    }
-
     public function contents(): string
     {
         return match ($this->source['driver'] ?? '') {

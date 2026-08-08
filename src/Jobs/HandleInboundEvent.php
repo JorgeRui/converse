@@ -10,7 +10,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Message;
 
 class HandleInboundEvent implements ShouldQueue
 {
@@ -32,9 +31,7 @@ class HandleInboundEvent implements ShouldQueue
         $driver = $registrar->connection($this->chatConnection);
 
         foreach ($driver->events($this->payload) as $event) {
-            $event instanceof Message
-                ? $concurrency->enqueue($bot, $driver, $event)
-                : $concurrency->process($bot, $driver, $event);
+            $concurrency->dispatch($bot, $driver, $event);
         }
     }
 }

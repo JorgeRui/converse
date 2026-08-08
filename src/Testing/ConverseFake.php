@@ -12,6 +12,7 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Driver;
 use Laravel\Converse\Contracts\SupportsAttachments;
+use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
@@ -19,15 +20,16 @@ use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsStreaming;
 use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\Emoji;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsStreaming, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsStreaming, SupportsTyping
 {
     /**
-     * @var array<int, array{threadId: ThreadId, content: Card|string, attachments: array<int, Attachment>}>
+     * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}>
      */
     public array $sent = [];
 
@@ -37,7 +39,7 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
     public array $streamed = [];
 
     /**
-     * @var array<int, array{message: SentMessage, content: Card|string}>
+     * @var array<int, array{message: SentMessage, content: Card|Markdown|string}>
      */
     public array $edited = [];
 
@@ -45,6 +47,11 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
      * @var array<int, array{message: SentMessage, emoji: string}>
      */
     public array $reactions = [];
+
+    /**
+     * @var array<string, string>
+     */
+    protected array $directMessageRecipients = [];
 
     protected int $nextId = 0;
 
@@ -56,11 +63,6 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
     public function platform(): string
     {
         return 'fake';
-    }
-
-    public function handles(Request $request): bool
-    {
-        return true;
     }
 
     public function verify(Request $request): bool
@@ -82,15 +84,25 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         return $this->sendAttachments($threadId, $content, []);
+    }
+
+    public function openDirectMessage(string $recipient): ThreadId
+    {
+        return new ThreadId($this->connection(), 'direct-'.hash('sha256', $recipient));
+    }
+
+    public function recordDirectMessage(ThreadId $threadId, string $recipient): void
+    {
+        $this->directMessageRecipients[$threadId->encode()] = $recipient;
     }
 
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         $this->sent[] = ['threadId' => $threadId, 'content' => $content, 'attachments' => $attachments];
 
@@ -105,12 +117,12 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
         return ['url' => $reference, 'headers' => []];
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|string $content, ?Author $to = null): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, ?Author $to = null): SentMessage
     {
         return $this->send($threadId, $content);
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $this->edited[] = ['message' => $message, 'content' => $content];
 
@@ -143,7 +155,7 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
     }
 
     /**
-     * @param  Closure(Card|string, ThreadId): bool|string|null  $expected
+     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
      */
     public function assertSent(Closure|string|null $expected = null): void
     {
@@ -156,6 +168,24 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsEphemeralMess
     public function assertNothingSent(): void
     {
         Assert::assertSame([], $this->sent, 'Messages were unexpectedly sent.');
+    }
+
+    /**
+     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
+     */
+    public function assertDirectMessageSent(string $connection, Author|string $recipient, Closure|string|null $expected = null): void
+    {
+        $recipient = $recipient instanceof Author ? $recipient->id : $recipient;
+        $records = array_values(array_filter(
+            $this->sent,
+            fn (array $record): bool => $record['threadId']->connection === $connection
+                && ($this->directMessageRecipients[$record['threadId']->encode()] ?? null) === $recipient,
+        ));
+
+        Assert::assertTrue(
+            $this->matches($records, 'content', $expected),
+            "An expected direct message was not sent to [{$recipient}] on [{$connection}].",
+        );
     }
 
     /**

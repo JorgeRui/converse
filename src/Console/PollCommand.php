@@ -14,8 +14,6 @@ use Laravel\Converse\Jobs\HandleInboundEvent;
 
 class PollCommand extends Command
 {
-    public const int BACKOFF = 5;
-
     /**
      * @var string
      */
@@ -51,9 +49,9 @@ class PollCommand extends Command
             try {
                 $updates = $driver->updates($offset, (int) $this->option('timeout'));
             } catch (ConnectionException|RequestException $e) {
-                $this->components->warn('Polling failed, retrying in '.self::BACKOFF." seconds: {$e->getMessage()}");
+                $this->components->warn("Polling failed, retrying in 5 seconds: {$e->getMessage()}");
 
-                sleep(self::BACKOFF);
+                sleep(5);
 
                 continue;
             }

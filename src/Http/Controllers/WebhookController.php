@@ -20,9 +20,7 @@ class WebhookController
         abort_unless($this->registrar->has($bot), 404);
 
         try {
-            $driver = $connection !== null
-                ? $this->registrar->connectionFor($bot, $connection)
-                : $this->registrar->connectionHandling($bot, $request);
+            $driver = $this->registrar->connectionFor($bot, $connection);
         } catch (RuntimeException) {
             abort(404);
         }

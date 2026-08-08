@@ -54,29 +54,37 @@ it('routes each platform of a multi-driver bot through its own webhook URL', fun
     );
 });
 
-it('identifies the sending platform when the driver is left out of the URL', function () {
-    Converse::bot('demo')->connection(['slack', 'telegram', 'discord']);
+it('routes two connections of the same platform through their own webhook URLs', function () {
+    config()->set('converse.connections.telegram-hr', [
+        'driver' => 'telegram',
+        'token' => 'hr-token',
+        'webhook_secret' => 'hr-secret',
+    ]);
 
-    $this->postJson('/converse/demo', payload('telegram/message'))->assertNoContent();
+    Converse::bot('demo')->connection(['telegram', 'telegram-hr']);
 
-    $this->postJson('/converse/demo', payload('slack/app_mention'), [
-        'X-Slack-Signature' => 'v0=whatever',
-    ])->assertUnauthorized();
-
-    $this->postJson('/converse/demo', payload('discord/command'), [
-        'X-Signature-Ed25519' => 'deadbeef',
-    ])->assertUnauthorized();
+    $this->postJson('/converse/demo/telegram-hr', payload('telegram/message'), [
+        'X-Telegram-Bot-Api-Secret-Token' => 'hr-secret',
+    ])->assertNoContent();
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job) => $job->chatConnection === 'telegram',
+        fn (HandleInboundEvent $job) => $job->chatConnection === 'telegram-hr',
     );
 });
 
-it('rejects webhooks it cannot attribute to one of the bot connections', function () {
+it('requires multi-connection bots to name their connection in the URL', function () {
     Converse::bot('demo')->connection(['slack', 'discord']);
 
-    $this->postJson('/converse/demo', ['not' => 'a known platform'])->assertNotFound();
+    $this->postJson('/converse/demo', payload('slack/app_mention'))->assertNotFound();
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
+it('rejects webhooks for a connection that is not configured', function () {
+    Converse::bot('demo')->connection('telegram');
+
+    $this->postJson('/converse/demo/nope', payload('telegram/message'))->assertNotFound();
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });

@@ -13,6 +13,7 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\SupportsAttachments;
+use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
@@ -20,13 +21,15 @@ use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class DiscordDriver extends Driver implements SupportsAttachments, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
@@ -36,10 +39,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
 
     protected ?string $pendingInteractionToken = null;
 
-    public function handles(Request $request): bool
-    {
-        return $request->hasHeader('X-Signature-Ed25519');
-    }
+    protected ?ThreadId $pendingInteractionThreadId = null;
 
     public function verify(Request $request): bool
     {
@@ -79,6 +79,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
     {
         // Driver instances are cached; a token left by a handler that never replied would resolve the wrong interaction.
         $this->pendingInteractionToken = null;
+        $this->pendingInteractionThreadId = null;
 
         $type = (int) ($payload['type'] ?? 0);
         $data = (array) ($payload['data'] ?? []);
@@ -86,9 +87,10 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
         if ($type === self::APPLICATION_COMMAND) {
             // The deferred "thinking" response is resolved by the handler's first send().
             $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
+            $this->pendingInteractionThreadId = $this->threadId($payload);
 
             yield new Command(
-                threadId: $this->threadId($payload),
+                threadId: $this->pendingInteractionThreadId,
                 command: (string) ($data['name'] ?? ''),
                 author: $this->author($payload),
                 text: collect((array) ($data['options'] ?? []))
@@ -114,15 +116,16 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
         }
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         $payload = $this->payload($content);
 
-        if ($this->pendingInteractionToken !== null) {
+        if ($this->pendingInteractionToken !== null && $this->pendingInteractionThreadId?->encode() === $threadId->encode()) {
             $application = (string) ($this->config['application_id'] ?? '');
             $token = $this->pendingInteractionToken;
 
             $this->pendingInteractionToken = null;
+            $this->pendingInteractionThreadId = null;
 
             $result = $this->http()
                 ->patch("webhooks/{$application}/{$token}/messages/@original", $payload)
@@ -138,10 +141,26 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
         return new SentMessage($threadId, (string) ($result['id'] ?? ''), (array) $result);
     }
 
+    public function openDirectMessage(string $recipient): ThreadId
+    {
+        $result = (array) $this->http()
+            ->post('users/@me/channels', ['recipient_id' => $recipient])
+            ->throw()
+            ->json();
+
+        $channel = (string) ($result['id'] ?? '');
+
+        if ($channel === '') {
+            throw new RuntimeException('Discord did not return a direct message channel.');
+        }
+
+        return new ThreadId($this->connection(), $channel);
+    }
+
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         $request = $this->http();
 
@@ -188,7 +207,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
             ->all();
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $result = $this->http()
             ->patch("channels/{$message->threadId->channel}/messages/{$message->id}", $this->payload($content))
@@ -239,11 +258,11 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsHisto
     /**
      * @return array<string, mixed>
      */
-    protected function payload(Card|string $content): array
+    protected function payload(Card|Markdown|string $content): array
     {
         return $content instanceof Card
-            ? (new ComponentRenderer)->render($content)
-            : ['content' => $content];
+            ? ComponentRenderer::render($content)
+            : ['content' => (string) $content];
     }
 
     /**

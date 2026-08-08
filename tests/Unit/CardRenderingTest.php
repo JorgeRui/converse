@@ -21,7 +21,7 @@ function refundCard(): Card
 }
 
 it('renders a card as Slack Block Kit', function () {
-    $payload = (new BlockKitRenderer)->render(refundCard());
+    $payload = BlockKitRenderer::render(refundCard());
 
     expect($payload['text'])->toBe('Refund request for order #1042')
         ->and($payload['blocks'][0])->toBe(['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => 'Refund request']])
@@ -39,7 +39,7 @@ it('renders a card as Slack Block Kit', function () {
 });
 
 it('renders a card as a Telegram inline keyboard', function () {
-    $payload = (new KeyboardRenderer)->render(refundCard());
+    $payload = KeyboardRenderer::render(refundCard());
 
     expect($payload['text'])->toBe("*Refund request*\n**Order #1042** — $49.00\nCustomer: Jane\nPlan: Pro")
         ->and($payload['reply_markup']['inline_keyboard'][0][0])->toBe(['text' => 'Approve', 'callback_data' => 'approve-refund|1042'])
@@ -47,7 +47,7 @@ it('renders a card as a Telegram inline keyboard', function () {
 });
 
 it('renders a card as Discord embeds and components', function () {
-    $payload = (new ComponentRenderer)->render(refundCard());
+    $payload = ComponentRenderer::render(refundCard());
 
     expect($payload['embeds'][0]['title'])->toBe('Refund request')
         ->and($payload['embeds'][0]['description'])->toBe('**Order #1042** — $49.00')
@@ -64,6 +64,6 @@ it('renders a card as Discord embeds and components', function () {
 it('lets a raw payload bypass the renderer per driver', function () {
     $card = Card::make('Portable')->raw('slack', ['blocks' => [['type' => 'divider']]]);
 
-    expect((new BlockKitRenderer)->render($card))->toBe(['blocks' => [['type' => 'divider']]])
-        ->and((new KeyboardRenderer)->render($card)['text'])->toBe('*Portable*');
+    expect(BlockKitRenderer::render($card))->toBe(['blocks' => [['type' => 'divider']]])
+        ->and(KeyboardRenderer::render($card)['text'])->toBe('*Portable*');
 });

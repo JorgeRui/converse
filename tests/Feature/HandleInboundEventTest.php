@@ -77,9 +77,7 @@ it('retries events instead of dropping them when the thread is busy', function (
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('queues overlapping messages and passes skipped messages to the latest handler', function () {
-    Bus::fake([ProcessPendingMessages::class]);
-
+it('drains messages queued while a handler is running', function () {
     $contexts = [];
     $threadId = new ThreadId('telegram', '12345');
     $manager = app(ConcurrencyManager::class);
@@ -87,7 +85,7 @@ it('queues overlapping messages and passes skipped messages to the latest handle
     $bot = null;
 
     $bot = Converse::bot('demo')
-        ->concurrency('queue')
+        ->debounce(0)
         ->onDirectMessage(function (Message $message, Thread $thread, MessageContext $context) use (&$bot, &$contexts, $driver, $manager, $threadId): void {
             $this->handled[] = $message->text;
             $contexts[] = $context;
@@ -100,26 +98,19 @@ it('queues overlapping messages and passes skipped messages to the latest handle
 
     $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
 
-    Bus::assertNotDispatched(ProcessPendingMessages::class);
-
     expect($this->handled)->toBe(['First', 'Latest'])
         ->and($contexts)->toHaveCount(2)
         ->and($contexts[0]->skipped)->toBe([])
-        ->and($contexts[0]->totalSinceLastHandler)->toBe(1)
         ->and($contexts[1]->skipped)->toHaveCount(1)
-        ->and($contexts[1]->skipped[0]->text)->toBe('Skipped')
-        ->and($contexts[1]->totalSinceLastHandler)->toBe(2);
+        ->and($contexts[1]->skipped[0]->text)->toBe('Skipped');
 });
 
-it('delays the first burst batch by the configured debounce', function () {
+it('delays the first batch by the configured debounce', function () {
     Bus::fake([ProcessPendingMessages::class]);
 
     $contexts = [];
     $bot = Converse::bot('demo')
-        ->concurrency([
-            'strategy' => 'burst',
-            'debounce' => 750,
-        ])
+        ->debounce(750)
         ->onDirectMessage(function (Message $message, Thread $thread, MessageContext $context) use (&$contexts): void {
             $this->handled[] = $message->text;
             $contexts[] = $context;
@@ -140,12 +131,12 @@ it('delays the first burst batch by the configured debounce', function () {
         ->and($contexts[0]->skipped[0]->text)->toBe('First');
 });
 
-it('releases a burst after its processing job fails to dispatch', function () {
+it('releases a batch after its processing job fails to dispatch', function () {
     $dispatcher = Mockery::mock(Dispatcher::class);
     $dispatcher->shouldReceive('dispatch')->once()->andThrow(new RuntimeException('queue unavailable'));
     app()->instance(Dispatcher::class, $dispatcher);
 
-    $bot = Converse::bot('demo')->concurrency(['strategy' => 'burst', 'debounce' => 0]);
+    $bot = Converse::bot('demo')->debounce(0);
     $threadId = new ThreadId('telegram', '12345');
 
     expect(fn () => app(ConcurrencyManager::class)->enqueue(

@@ -15,6 +15,7 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\SupportsAttachments;
+use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsPolling;
 use Laravel\Converse\Contracts\SupportsReactions;
@@ -22,13 +23,14 @@ use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsHistory, SupportsPolling, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsPolling, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -51,11 +53,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsHist
     public function __construct(array $config, protected ThreadStore $store)
     {
         parent::__construct($config);
-    }
-
-    public function handles(Request $request): bool
-    {
-        return $request->hasHeader('X-Telegram-Bot-Api-Secret-Token') || $request->has('update_id');
     }
 
     public function verify(Request $request): bool
@@ -208,7 +205,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsHist
         }
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         $params = $this->params($content);
 
@@ -233,7 +230,12 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsHist
         return $sent;
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function openDirectMessage(string $recipient): ThreadId
+    {
+        return new ThreadId($this->connection(), $recipient);
+    }
+
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $params = $this->params($content);
 
@@ -248,10 +250,10 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsHist
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         // Telegram carries one file per message, so the text posts first and every file follows it.
-        $sent = $content instanceof Card || $content !== '' ? $this->send($threadId, $content) : null;
+        $sent = $content instanceof Card || (string) $content !== '' ? $this->send($threadId, $content) : null;
 
         foreach ($attachments as $attachment) {
             $uploaded = $this->upload($threadId, $attachment);
@@ -353,11 +355,11 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsHist
     /**
      * @return array<string, mixed>
      */
-    protected function params(Card|string $content): array
+    protected function params(Card|Markdown|string $content): array
     {
         return $content instanceof Card
-            ? (new KeyboardRenderer)->render($content)
-            : ['text' => $content];
+            ? KeyboardRenderer::render($content)
+            : ['text' => (string) $content];
     }
 
     /**

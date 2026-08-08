@@ -7,12 +7,12 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\Driver;
+use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Testing\ConverseFake;
 use RuntimeException;
@@ -70,18 +70,6 @@ class BotRegistrar
         return $this->connection($name);
     }
 
-    public function connectionHandling(string $bot, Request $request): Driver
-    {
-        $connections = collect($this->bot($bot)->connectionNames())->map($this->connection(...));
-
-        if (count($connections) === 1) {
-            return $connections->first();
-        }
-
-        return $connections->first(fn (Driver $connection): bool => $connection->handles($request))
-            ?? throw new RuntimeException("Unable to determine which connection of bot [{$bot}] received the request.");
-    }
-
     public function extend(string $driver, Closure $callback): void
     {
         $this->manager->extend($driver, $callback);
@@ -120,25 +108,42 @@ class BotRegistrar
         return $this->threadFor(new ThreadId($connection, $channel, $thread));
     }
 
-    public function threadFor(ThreadId $threadId, ?Author $author = null): Thread
+    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false): Thread
     {
         return new Thread(
             $threadId,
             $this->connection($threadId->connection),
             Container::getInstance()->make(ThreadStore::class),
             $author,
+            $directMessage,
         );
+    }
+
+    public function sendDirectMessage(string $connection, Author|string $recipient): Thread
+    {
+        $driver = $this->connection($connection);
+
+        if (! $driver instanceof SupportsDirectMessages) {
+            throw new RuntimeException("The [{$connection}] connection does not support direct messages.");
+        }
+
+        $author = $recipient instanceof Author ? $recipient : new Author($recipient);
+        $resolved = $driver->openDirectMessage($author->id);
+        $threadId = new ThreadId($connection, $resolved->channel, $resolved->thread);
+
+        if ($driver instanceof ConverseFake) {
+            $driver->recordDirectMessage($threadId, $author->id);
+        }
+
+        return $this->threadFor($threadId, $author, directMessage: true);
     }
 
     public function incoming(string $bot, Message|Action|Reaction|Command $event): void
     {
-        $container = Container::getInstance();
-        $registeredBot = $this->bot($bot);
-        $driver = $this->connection($event->threadId->connection);
-        $concurrency = $container->make(ConcurrencyManager::class);
-
-        $event instanceof Message
-            ? $concurrency->enqueue($registeredBot, $driver, $event)
-            : $concurrency->process($registeredBot, $driver, $event);
+        Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
+            $this->bot($bot),
+            $this->connection($event->threadId->connection),
+            $event,
+        );
     }
 }

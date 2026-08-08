@@ -6,6 +6,7 @@ namespace Laravel\Converse\Contracts;
 
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
@@ -14,7 +15,7 @@ interface SupportsAttachments extends Driver
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage;
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage;
 
     /**
      * @return array{url: string, headers: array<string, string>}

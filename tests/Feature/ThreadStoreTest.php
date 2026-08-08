@@ -33,10 +33,11 @@ it('stores arbitrary thread state', function () {
     expect($this->store->state($this->threadId))->toBe(['order' => 1042]);
 });
 
-it('deduplicates events by driver and event id', function () {
-    expect($this->store->dedupe('telegram', 'e1'))->toBeTrue()
-        ->and($this->store->dedupe('telegram', 'e1'))->toBeFalse()
-        ->and($this->store->dedupe('slack', 'e1'))->toBeTrue();
+it('records processed events per driver and event id', function () {
+    $this->store->markProcessed('telegram', 'e1');
+
+    expect($this->store->wasProcessed('telegram', 'e1'))->toBeTrue()
+        ->and($this->store->wasProcessed('slack', 'e1'))->toBeFalse();
 });
 
 it('provides a per-thread lock for serialized work', function () {

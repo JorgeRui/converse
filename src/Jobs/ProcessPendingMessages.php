@@ -19,7 +19,6 @@ class ProcessPendingMessages implements ShouldQueue
     public function __construct(
         public string $bot,
         public ThreadId $threadId,
-        public int $notBefore = 0,
     ) {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.queue'));
@@ -27,12 +26,6 @@ class ProcessPendingMessages implements ShouldQueue
 
     public function handle(ConcurrencyManager $concurrency): void
     {
-        $remaining = $this->notBefore - (int) floor(microtime(true) * 1000);
-
-        if ($remaining > 0) {
-            usleep($remaining * 1000);
-        }
-
         $concurrency->processPending($this->bot, $this->threadId);
     }
 

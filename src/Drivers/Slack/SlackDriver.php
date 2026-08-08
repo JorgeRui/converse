@@ -13,6 +13,7 @@ use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\SupportsAttachments;
+use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
@@ -21,6 +22,7 @@ use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Message;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -28,13 +30,8 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
-    public function handles(Request $request): bool
-    {
-        return $request->hasHeader('X-Slack-Signature');
-    }
-
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
@@ -237,7 +234,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
         );
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.postMessage', $this->payload($threadId->channel, $content) + array_filter([
             'thread_ts' => $threadId->thread,
@@ -246,7 +243,19 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
         return new SentMessage($threadId, (string) ($result['ts'] ?? ''), $result);
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|string $content, ?Author $to = null): SentMessage
+    public function openDirectMessage(string $recipient): ThreadId
+    {
+        $result = $this->api('conversations.open', ['users' => $recipient]);
+        $channel = (string) ($result['channel']['id'] ?? '');
+
+        if ($channel === '') {
+            throw new RuntimeException('Slack did not return a direct message channel.');
+        }
+
+        return new ThreadId($this->connection(), $channel);
+    }
+
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, ?Author $to = null): SentMessage
     {
         if ($to === null) {
             return $this->send($threadId, $content);
@@ -263,7 +272,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function sendAttachments(ThreadId $threadId, Card|string $content, array $attachments): SentMessage
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         $files = [];
 
@@ -275,7 +284,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
             'files' => json_encode($files),
             'channel_id' => $threadId->channel,
             'thread_ts' => $threadId->thread,
-            'initial_comment' => $content instanceof Card ? null : ($content ?: null),
+            'initial_comment' => $content instanceof Card ? null : ((string) $content ?: null),
         ]), asForm: true);
 
         return $content instanceof Card
@@ -312,7 +321,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
         return ['id' => (string) ($ticket['file_id'] ?? ''), 'title' => $name];
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.update', $this->payload($message->threadId->channel, $content) + [
             'ts' => $message->id,
@@ -408,11 +417,13 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsEphemer
     /**
      * @return array<string, mixed>
      */
-    protected function payload(string $channel, Card|string $content): array
+    protected function payload(string $channel, Card|Markdown|string $content): array
     {
-        $payload = $content instanceof Card
-            ? (new BlockKitRenderer)->render($content)
-            : ['text' => $content];
+        $payload = match (true) {
+            $content instanceof Card => BlockKitRenderer::render($content),
+            $content instanceof Markdown => ['markdown_text' => $content->content],
+            default => ['text' => $content],
+        };
 
         return $payload + ['channel' => $channel];
     }

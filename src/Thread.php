@@ -25,6 +25,7 @@ class Thread
         protected Driver $driver,
         protected ThreadStore $store,
         public ?Author $author = null,
+        protected bool $directMessage = false,
     ) {}
 
     public function connection(): string
@@ -37,10 +38,15 @@ class Thread
         return $this->driver->platform();
     }
 
+    public function isDirectMessage(): bool
+    {
+        return $this->directMessage;
+    }
+
     /**
      * @param  array<int, Attachment>  $attachments
      */
-    public function post(Card|string $content, array $attachments = []): SentMessage
+    public function post(Card|Markdown|string $content, array $attachments = []): SentMessage
     {
         if ($attachments === []) {
             return $this->driver->send($this->threadId, $content);
@@ -53,14 +59,14 @@ class Thread
         return $this->driver->sendAttachments($this->threadId, $content, $attachments);
     }
 
-    public function postEphemeral(Card|string $content): SentMessage
+    public function postEphemeral(Card|Markdown|string $content): SentMessage
     {
         return $this->driver instanceof SupportsEphemeralMessages
             ? $this->driver->sendEphemeral($this->threadId, $content, $this->author)
             : $this->post($content);
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $this->driver->edit($message, $content);
     }

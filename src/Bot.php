@@ -29,10 +29,7 @@ class Bot
 
     protected bool $subscribeToMentions = true;
 
-    /**
-     * @var array{strategy: string, debounce?: int}|null
-     */
-    protected ?array $concurrency = null;
+    protected ?int $debounce = null;
 
     protected Closure|string|null $fallback = null;
 
@@ -99,59 +96,20 @@ class Bot
         return $this->subscribeToMentions;
     }
 
-    /**
-     * @param  string|array<string, mixed>  $concurrency
-     */
-    public function concurrency(string|array $concurrency): static
+    public function debounce(int $milliseconds): static
     {
-        $options = is_string($concurrency) ? ['strategy' => $concurrency] : $concurrency;
-        $strategy = $options['strategy'] ?? null;
-
-        if (! is_string($strategy)) {
-            throw new InvalidArgumentException('Concurrency strategy must be [queue] or [burst].');
-        }
-
-        if (! in_array($strategy, ['queue', 'burst'], true)) {
-            throw new InvalidArgumentException("Unsupported concurrency strategy [{$strategy}].");
-        }
-
-        if (isset($options['debounce']) && (! is_int($options['debounce']) || $options['debounce'] < 0)) {
+        if ($milliseconds < 0) {
             throw new InvalidArgumentException('Concurrency debounce must be a non-negative integer.');
         }
 
-        $this->concurrency = ['strategy' => $strategy];
-
-        if (isset($options['debounce'])) {
-            $this->concurrency['debounce'] = $options['debounce'];
-        }
+        $this->debounce = $milliseconds;
 
         return $this;
     }
 
-    /**
-     * @return array{strategy: string, debounce: int, lock_seconds: int, wait_seconds: int}
-     */
-    public function concurrencyOptions(): array
+    public function debounceMilliseconds(): int
     {
-        $defaults = (array) config('converse.processing.concurrency');
-        $options = [...$defaults, ...($this->concurrency ?? [])];
-        $strategy = $options['strategy'] ?? 'queue';
-        $debounce = $this->concurrency['debounce'] ?? (int) ($defaults['debounce'] ?? 1500);
-
-        if (! is_string($strategy) || ! in_array($strategy, ['queue', 'burst'], true)) {
-            throw new InvalidArgumentException('The configured concurrency strategy must be [queue] or [burst].');
-        }
-
-        if ($debounce < 0) {
-            throw new InvalidArgumentException('Concurrency debounce must be a non-negative integer.');
-        }
-
-        return [
-            'strategy' => $strategy,
-            'debounce' => $debounce,
-            'lock_seconds' => (int) ($options['lock_seconds'] ?? 90),
-            'wait_seconds' => (int) ($options['wait_seconds'] ?? 60),
-        ];
+        return $this->debounce ?? (int) config('converse.processing.concurrency.debounce');
     }
 
     /**

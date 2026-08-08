@@ -15,6 +15,7 @@ use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
@@ -26,7 +27,6 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
-        ->and(config('converse.processing.concurrency.strategy'))->toBe('queue')
         ->and(config('converse.processing.concurrency.debounce'))->toBe(1500)
         ->and(config('converse.processing.concurrency.lock_seconds'))->toBe(90)
         ->and(config('converse.processing.concurrency.wait_seconds'))->toBe(60)
@@ -108,41 +108,19 @@ it('binds bots to connections given as a string or an array', function () {
         ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames())->toBe(['slack', 'telegram']);
 });
 
-it('configures bot concurrency with a strategy string or options', function () {
-    $queued = Converse::bot('queued')->concurrency('queue');
-    $bursted = Converse::bot('bursted')->concurrency([
-        'strategy' => 'burst',
-        'debounce' => 750,
-    ]);
-
-    expect($queued->concurrencyOptions())->toBe([
-        'strategy' => 'queue',
-        'debounce' => 1500,
-        'lock_seconds' => 90,
-        'wait_seconds' => 60,
-    ])->and($bursted->concurrencyOptions())->toBe([
-        'strategy' => 'burst',
-        'debounce' => 750,
-        'lock_seconds' => 90,
-        'wait_seconds' => 60,
-    ]);
+it('overrides the configured debounce per bot', function () {
+    expect(Converse::bot('default')->debounceMilliseconds())->toBe(1500)
+        ->and(Converse::bot('overridden')->debounce(750)->debounceMilliseconds())->toBe(750);
 });
 
 it('normalizes the configured concurrency debounce', function () {
     config()->set('converse.processing.concurrency.debounce', '750');
 
-    expect(Converse::bot('configured')->concurrencyOptions()['debounce'])->toBe(750);
+    expect(Converse::bot('configured')->debounceMilliseconds())->toBe(750);
 });
 
-it('rejects unsupported concurrency strategies', function () {
-    Converse::bot('invalid')->concurrency('concurrent');
-})->throws(InvalidArgumentException::class, 'Unsupported concurrency strategy [concurrent]');
-
-it('requires a non-negative burst debounce', function () {
-    Converse::bot('invalid')->concurrency([
-        'strategy' => 'burst',
-        'debounce' => -1,
-    ]);
+it('requires a non-negative debounce', function () {
+    Converse::bot('invalid')->debounce(-1);
 })->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function () {
@@ -205,12 +183,12 @@ class FakeWhatsAppDriver extends BaseDriver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($threadId, '1');
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $message;
     }

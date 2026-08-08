@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers;
 
-use Illuminate\Http\Request;
 use Laravel\Converse\Contracts\Driver as DriverContract;
 use Laravel\Converse\Contracts\SupportsStreaming;
 use Laravel\Converse\SentMessage;
@@ -26,11 +25,6 @@ abstract class Driver implements DriverContract, SupportsStreaming
     public function platform(): string
     {
         return (string) ($this->config['driver'] ?? $this->connection());
-    }
-
-    public function handles(Request $request): bool
-    {
-        return false;
     }
 
     /**

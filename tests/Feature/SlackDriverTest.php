@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
+use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
@@ -44,6 +45,22 @@ it('verifies v0 signatures and rejects stale timestamps', function () {
     expect($this->driver->verify(signedSlackRequest($content)))->toBeTrue()
         ->and($this->driver->verify(signedSlackRequest($content, 'wrong-secret')))->toBeFalse()
         ->and($this->driver->verify(signedSlackRequest($content, timestamp: time() - 301)))->toBeFalse();
+});
+
+it('rejects requests missing their signature headers', function () {
+    $content = (string) json_encode(payload('slack/app_mention'));
+
+    $unsigned = Request::create('/converse/demo', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], $content);
+
+    $withoutSignature = signedSlackRequest($content);
+    $withoutSignature->headers->remove('X-Slack-Signature');
+
+    $withoutTimestamp = signedSlackRequest($content);
+    $withoutTimestamp->headers->remove('X-Slack-Request-Timestamp');
+
+    expect($this->driver->verify($unsigned))->toBeFalse()
+        ->and($this->driver->verify($withoutSignature))->toBeFalse()
+        ->and($this->driver->verify($withoutTimestamp))->toBeFalse();
 });
 
 it('answers the url_verification challenge inline', function () {
@@ -136,6 +153,19 @@ it('posts messages into the thread', function () {
         && $request['channel'] === 'C123'
         && $request['thread_ts'] === '1700.0'
         && $request['text'] === 'Hello');
+});
+
+it('opens a direct message thread', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => ['id' => 'D123']])]);
+
+    $thread = Converse::sendDirectMessage('slack', new Author('U123'));
+
+    expect($thread->threadId->channel)->toBe('D123')
+        ->and($thread->threadId->thread)->toBeNull()
+        ->and($thread->isDirectMessage())->toBeTrue();
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/conversations.open')
+        && $request['users'] === 'U123');
 });
 
 it('posts cards as Block Kit with a fallback text', function () {

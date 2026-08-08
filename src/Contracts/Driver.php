@@ -9,6 +9,7 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Message;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -19,8 +20,6 @@ interface Driver
 
     public function platform(): string;
 
-    public function handles(Request $request): bool;
-
     public function verify(Request $request): bool;
 
     /**
@@ -29,7 +28,7 @@ interface Driver
      */
     public function events(array $payload): iterable;
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage;
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage;
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage;
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
 }

@@ -50,6 +50,22 @@ it('verifies Ed25519 signatures', function () {
     expect($this->driver->verify($garbage))->toBeFalse();
 });
 
+it('rejects requests missing their signature headers', function () {
+    $content = (string) json_encode(payload('discord/command'));
+
+    $unsigned = Request::create('/converse/demo', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], $content);
+
+    $withoutSignature = signedDiscordRequest($content, $this->secretKey);
+    $withoutSignature->headers->remove('X-Signature-Ed25519');
+
+    $withoutTimestamp = signedDiscordRequest($content, $this->secretKey);
+    $withoutTimestamp->headers->remove('X-Signature-Timestamp');
+
+    expect($this->driver->verify($unsigned))->toBeFalse()
+        ->and($this->driver->verify($withoutSignature))->toBeFalse()
+        ->and($this->driver->verify($withoutTimestamp))->toBeFalse();
+});
+
 it('answers pings and defers interactions inline', function () {
     $ping = Request::create('/converse/demo', 'POST', ['type' => 1]);
     $command = Request::create('/converse/demo', 'POST', ['type' => 2]);
@@ -124,6 +140,42 @@ it('sends channel messages with the bot token', function () {
 
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bot discord-token')
         && str_contains($request->url(), 'channels/CH1/messages'));
+});
+
+it('opens a direct message channel', function () {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'DM1', 'type' => 1])]);
+
+    $thread = Converse::sendDirectMessage('discord', 'U123');
+
+    expect($thread->threadId->channel)->toBe('DM1')
+        ->and($thread->isDirectMessage())->toBeTrue();
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/users/@me/channels')
+        && $request['recipient_id'] === 'U123');
+});
+
+it('does not resolve a channel interaction with a direct message', function () {
+    Http::fake(function ($request) {
+        if (str_ends_with($request->url(), '/users/@me/channels')) {
+            return Http::response(['id' => 'DM1', 'type' => 1]);
+        }
+
+        return Http::response(['id' => 'm1']);
+    });
+
+    iterator_to_array($this->driver->events(payload('discord/command')));
+
+    Converse::sendDirectMessage('discord', 'U123')->post('Private');
+    $this->driver->send(new ThreadId('discord', 'CH1'), 'Public');
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_contains($request->url(), 'channels/DM1/messages')
+        && $request['content'] === 'Private');
+
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
+        && str_contains($request->url(), 'webhooks/app-1/interaction-token/messages/@original')
+        && $request['content'] === 'Public');
 });
 
 it('sends text and attachments in a single multipart message', function () {

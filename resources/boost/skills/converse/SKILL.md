@@ -27,7 +27,7 @@ php artisan vendor:publish --tag=converse-bots
 
 ### 2. Configure credentials
 
-`config/converse.php` holds the connection credentials plus the cache store, queue, streaming interval, and `processing.concurrency` defaults, all env-driven (`SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `CONVERSE_CONCURRENCY`, ...). A second Slack connection is one more named entry with `'driver' => 'slack'`.
+`config/converse.php` holds the connection credentials plus the cache store, queue, streaming interval, and `processing.concurrency` defaults, all env-driven (`SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `CONVERSE_DEBOUNCE`, ...). A second Slack connection is one more named entry with `'driver' => 'slack'`.
 
 ### 3. Define bots in routes/bots.php
 
@@ -43,25 +43,27 @@ Converse::bot('support')
 
 Bots without an agent may register `onDirectMessage()`, `onMention()`, `onSubscribedMessage()`, `onMessage()`, `onAction()`, `onReaction()`, and `onCommand()` handlers. Call `$thread->subscribe()` explicitly before expecting `onSubscribedMessage()` to receive follow-up messages. Use `fallback()` for any message, action, reaction, or command that was not handled by an explicit handler or agent. Reactions accept the `Laravel\Converse\Emoji` enum or a raw string for custom emoji; the enum is normalized to a Slack shortcode or a unicode character per platform, and `$reaction->is()` compares across platforms. Workspace emoji are mapped per platform in the `converse.emoji` config key or with `Emoji::register()`.
 
-Use `->concurrency('queue')` to process the latest message after an active handler completes, or `->concurrency(['strategy' => 'burst', 'debounce' => 1500])` to group rapid messages into one turn. Message handlers may accept `Laravel\Converse\Concurrency\MessageContext` as a third argument and inspect `$context->skipped`; agents receive the grouped text automatically. Use a shared lock-capable cache store when multiple workers or nodes process messages.
+Use `->debounce(1500)` to override how long rapid messages are grouped into one turn before the handler runs, or `->debounce(0)` to process each message as soon as it arrives. Message handlers may accept `Laravel\Converse\Concurrency\MessageContext` as a third argument and inspect `$context->skipped`; agents receive the grouped text automatically. Use a shared lock-capable cache store when multiple workers or nodes process messages.
 
 ### 4. Point the platform at the webhook
 
-Webhooks are served at `POST /converse/{bot}`. Slack and Discord are configured in their dashboards; Telegram via `setWebhook`, or `php artisan converse:poll {bot}` for local development.
+Webhooks are served at `POST /converse/{bot}/{connection}`. Slack and Discord are configured in their dashboards; Telegram via `setWebhook`, or `php artisan converse:poll {bot}` for local development.
 
-A bot may be bound to several different platforms at once. `->connection()` takes one or more configured connection names. Different platforms may share `/converse/{bot}` because Converse identifies them from request signatures or payloads. Multiple connections for the same platform and connections that cannot identify their platform should use `POST /converse/{bot}/{connection}`. Handlers read the configured name from `$thread->connection()` and the driver type from `$thread->platform()`.
+A bot may be bound to several different platforms at once. `->connection()` takes one or more configured connection names, and each one is given its own webhook URL, so every request is verified against exactly one set of credentials. The connection segment may be omitted only for bots bound to a single connection. Handlers read the configured name from `$thread->connection()` and the driver type from `$thread->platform()`.
 
 ## Key APIs
 
-- `$thread->post(string|Card, array $attachments = [])`, `->stream($aiStreamOrIterable)`, `->postEphemeral()`, `->subscribe()`, `->state()`, `->typing()`, `->messages()`, `->user()`
+- `$thread->post(string|Card, array $attachments = [])`, `->stream($aiStreamOrIterable)`, `->postEphemeral()`, `->subscribe()`, `->state()`, `->typing()`, `->messages()`, `->user()`, `->isDirectMessage()`
 - `$message->attachments` holds `Attachment` objects that download lazily; build outgoing ones with `Attachment::fromStorage()`, `fromPath()`, `fromContent()`, `fromUrl()` and read them with `->contents()` or `->store()`
 - `Converse::thread('slack', 'C123', $optionalThread)` resolves a `Thread` outside a handler for jobs, commands, and controllers; `Converse::threadFor($threadId)` reuses a recorded `ThreadId`
+- `Converse::sendDirectMessage('slack', $authorOrUserId)` opens a direct conversation and returns its reusable `Thread`; the configured connection is always explicit
+- Laravel notifications return `Laravel\Converse\Notifications\ConverseChannel::class` from `via()`, return `string`, `Card`, or `ConverseMessage` from `toConverse()`, and route with either `DirectMessageRoute::make($connection, $recipient)` or an existing `ThreadId`
 - `Card::make('Title')->text(...)->fields([...])->actions(Button::make('id')->label(...)->value(...)->primary())->fallback(...)`, with `->raw('slack', [...])` escape hatches
 - `Converse::identifyUsing(fn (Author $author, string $driver) => User::where(...)->first())` maps platform authors to app users
 - `Converse::tools()->messages()->send()->react()` provides current-thread-only tools. Mutating tools require approval unless `requireApproval: false` is explicit
 - Agent tool approvals are automatic, requester-bound, one-use, expiring, and resumed through Laravel AI durable conversation memory
 - `Converse::extend('whatsapp', fn ($app, array $config) => new WhatsAppDriver($config))` for custom drivers
-- Drivers extend `Laravel\Converse\Drivers\Driver` (`verify()`, `events()`, `send()`, `edit()`) and opt into platform capabilities with the `Laravel\Converse\Contracts\Supports*` interfaces: `SupportsStreaming`, `SupportsEphemeralMessages`, `SupportsTyping`, `SupportsHistory`, `SupportsReactions`, `SupportsInlineResponses`, `SupportsPolling`, `SupportsAttachments`. Each unsupported capability has its own fallback behavior
+- Drivers extend `Laravel\Converse\Drivers\Driver` (`verify()`, `events()`, `send()`, `edit()`) and opt into platform capabilities with the `Laravel\Converse\Contracts\Supports*` interfaces: `SupportsStreaming`, `SupportsEphemeralMessages`, `SupportsTyping`, `SupportsHistory`, `SupportsReactions`, `SupportsInlineResponses`, `SupportsPolling`, `SupportsAttachments`, `SupportsDirectMessages`. Each unsupported capability has its own fallback behavior
 
 ## Testing
 
@@ -71,6 +73,7 @@ $fake = Converse::fake();
 Converse::incoming('support', new Message(...));
 
 $fake->assertSent('Hello!');
+$fake->assertDirectMessageSent('slack', 'U1', 'Hello!');
 $fake->assertStreamed();
 $fake->assertNothingSent();
 ```

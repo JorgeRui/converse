@@ -118,7 +118,7 @@ return [
     | Thread Processing
     |--------------------------------------------------------------------------
     |
-    | Incoming messages may be queued or grouped into a debounced burst while the
+    | Incoming messages are grouped into one debounced turn per thread while the
     | thread work is serialized with a cache lock. Approval requests expire
     | automatically when nobody ever responds to any of their action cards.
     |
@@ -126,7 +126,6 @@ return [
 
     'processing' => [
         'concurrency' => [
-            'strategy' => env('CONVERSE_CONCURRENCY', 'queue'),
             'debounce' => env('CONVERSE_DEBOUNCE', 1500),
             'lock_seconds' => env('CONVERSE_LOCK_SECONDS', 90),
             'wait_seconds' => env('CONVERSE_LOCK_WAIT_SECONDS', 60),

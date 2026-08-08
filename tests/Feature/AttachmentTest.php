@@ -10,6 +10,7 @@ use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
@@ -23,7 +24,7 @@ it('infers the attachment type from the file name', function () {
 });
 
 it('overrides an inferred type', function () {
-    expect(Attachment::fromContent('bytes', 'voice.bin')->asAudio()->type)->toBe(AttachmentType::Audio);
+    expect(Attachment::fromContent('bytes', 'voice.bin')->as(AttachmentType::Audio)->type)->toBe(AttachmentType::Audio);
 });
 
 it('reads an attachment from a disk', function () {
@@ -109,12 +110,12 @@ class AttachmentlessDriver extends BaseDriver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|string $content): SentMessage
+    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($threadId, '1');
     }
 
-    public function edit(SentMessage $message, Card|string $content): SentMessage
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $message;
     }
