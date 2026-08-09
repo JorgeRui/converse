@@ -69,10 +69,10 @@ class ConcurrencyManager
             }
 
             $this->bus->dispatch($job);
-        } catch (Throwable $exception) {
+        } catch (Throwable $throwable) {
             $this->release($bot->name, $message->threadId);
 
-            throw $exception;
+            throw $throwable;
         }
     }
 

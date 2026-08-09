@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Author;
 use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
@@ -24,7 +25,7 @@ function signedDiscordRequest(string $content, string $secretKey, string $timest
     return $request;
 }
 
-beforeEach(function () {
+beforeEach(function (): void {
     $keypair = sodium_crypto_sign_keypair();
 
     $this->secretKey = sodium_crypto_sign_secretkey($keypair);
@@ -36,7 +37,7 @@ beforeEach(function () {
     $this->driver = Converse::connection('discord');
 });
 
-it('verifies Ed25519 signatures', function () {
+it('verifies Ed25519 signatures', function (): void {
     $content = (string) json_encode(payload('discord/command'));
 
     expect($this->driver->verify(signedDiscordRequest($content, $this->secretKey)))->toBeTrue();
@@ -52,7 +53,7 @@ it('verifies Ed25519 signatures', function () {
     expect($this->driver->verify($garbage))->toBeFalse();
 });
 
-it('rejects requests missing their signature headers', function () {
+it('rejects requests missing their signature headers', function (): void {
     $content = (string) json_encode(payload('discord/command'));
 
     $unsigned = Request::create('/converse/demo', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], $content);
@@ -68,7 +69,7 @@ it('rejects requests missing their signature headers', function () {
         ->and($this->driver->verify($withoutTimestamp))->toBeFalse();
 });
 
-it('answers pings and defers interactions inline', function () {
+it('answers pings and defers interactions inline', function (): void {
     $ping = Request::create('/converse/demo', 'POST', ['type' => 1]);
     $command = Request::create('/converse/demo', 'POST', ['type' => 2]);
     $component = Request::create('/converse/demo', 'POST', ['type' => 3]);
@@ -78,7 +79,7 @@ it('answers pings and defers interactions inline', function () {
         ->and($this->driver->respond($component)?->getContent())->toBe('{"type":6}');
 });
 
-it('normalizes slash command interactions', function () {
+it('normalizes slash command interactions', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('discord/command')));
 
     expect($event)->toBeInstanceOf(Command::class)
@@ -88,7 +89,7 @@ it('normalizes slash command interactions', function () {
         ->and($event->threadId->channel)->toBe('CH1');
 });
 
-it('normalizes component interactions into actions', function () {
+it('normalizes component interactions into actions', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('discord/component')));
 
     expect($event)->toBeInstanceOf(Action::class)
@@ -97,7 +98,7 @@ it('normalizes component interactions into actions', function () {
         ->and($event->messageId)->toBe('m1');
 });
 
-it('resolves a deferred command via the interaction follow-up webhook', function () {
+it('resolves a deferred command via the interaction follow-up webhook', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm2', 'channel_id' => 'CH1'])]);
 
     iterator_to_array($this->driver->events(payload('discord/command')));
@@ -109,15 +110,15 @@ it('resolves a deferred command via the interaction follow-up webhook', function
 
     expect($first->id)->toBe('m2');
 
-    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
         && str_contains($request->url(), 'webhooks/app-1/interaction-token/messages/@original'));
 
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && str_contains($request->url(), 'channels/CH1/messages')
         && $request['content'] === 'Anything else?');
 });
 
-it('does not carry a deferred interaction token into the next event', function () {
+it('does not carry a deferred interaction token into the next event', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm4'])]);
 
     // A command whose handler never replied leaves the interaction unresolved.
@@ -127,49 +128,49 @@ it('does not carry a deferred interaction token into the next event', function (
 
     $this->driver->send(new ThreadId('discord', 'CH1'), 'Hello');
 
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && str_contains($request->url(), 'channels/CH1/messages'));
 
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'interaction-token'));
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'interaction-token'));
 });
 
-it('sends channel messages with the bot token', function () {
+it('sends channel messages with the bot token', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
 
     $sent = $this->driver->send(new ThreadId('discord', 'CH1'), 'Hello');
 
     expect($sent->id)->toBe('m3');
 
-    Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bot discord-token')
+    Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bot discord-token')
         && str_contains($request->url(), 'channels/CH1/messages'));
 });
 
-it('clears obsolete Discord card content and actions when editing', function () {
+it('clears obsolete Discord card content and actions when editing', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
     $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3');
 
     $this->driver->edit($message, 'Resolved');
 
-    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
         && $request['content'] === 'Resolved'
         && $request['embeds'] === []
         && $request['components'] === []);
 });
 
-it('deletes messages and removes Discord reactions', function () {
+it('deletes messages and removes Discord reactions', function (): void {
     Http::fake(['discord.com/*' => Http::response(null, 204)]);
     $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3');
 
     $this->driver->delete($message);
     $this->driver->removeReaction($message, Emoji::ThumbsUp);
 
-    Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+    Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
         && str_ends_with($request->url(), '/channels/CH1/messages/m3'));
-    Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+    Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
         && str_ends_with($request->url(), '/channels/CH1/messages/m3/reactions/%F0%9F%91%8D/@me'));
 });
 
-it('normalizes Discord embed cards into readable history', function () {
+it('normalizes Discord embed cards into readable history', function (): void {
     Http::fake(['discord.com/*' => Http::response([[
         'id' => 'm-card',
         'content' => '',
@@ -186,7 +187,7 @@ it('normalizes Discord embed cards into readable history', function () {
     expect($message->text)->toBe("Refund request\n\nReview required\n\nCustomer: Jane");
 });
 
-it('paginates Discord history from oldest to newest', function () {
+it('paginates Discord history from oldest to newest', function (): void {
     $firstPage = collect(range(101, 2))
         ->map(fn (int $id): array => [
             'id' => (string) $id,
@@ -214,7 +215,29 @@ it('paginates Discord history from oldest to newest', function () {
     Http::assertSentCount(4);
 });
 
-it('opens a direct message channel', function () {
+it('fetches channel information and flags private channels', function (): void {
+    Http::fake(['discord.com/*' => Http::sequence()
+        ->push(['id' => 'CH1', 'name' => 'general', 'type' => 0, 'member_count' => 8])
+        ->push(['id' => 'DM1', 'type' => 1]),
+    ]);
+
+    $channel = $this->driver->channelInfo(new ThreadId('discord', 'CH1'));
+    $direct = $this->driver->channelInfo(new ThreadId('discord', 'DM1'));
+
+    expect($channel->name)->toBe('general')
+        ->and($channel->isDirectMessage)->toBeFalse()
+        ->and($channel->memberCount)->toBe(8)
+        ->and($direct->isDirectMessage)->toBeTrue()
+        ->and($direct->name)->toBeNull()
+        ->and($direct->memberCount)->toBeNull();
+});
+
+it('renders Discord user mentions', function (): void {
+    expect($this->driver->mention('123'))->toBe('<@123>')
+        ->and($this->driver->mention(new Author('456', username: 'jane')))->toBe('<@456>');
+});
+
+it('opens a direct message channel', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'DM1', 'type' => 1])]);
 
     $thread = Converse::sendDirectMessage('discord', 'U123');
@@ -222,12 +245,12 @@ it('opens a direct message channel', function () {
     expect($thread->threadId->channel)->toBe('DM1')
         ->and($thread->isDirectMessage())->toBeTrue();
 
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && str_ends_with($request->url(), '/users/@me/channels')
         && $request['recipient_id'] === 'U123');
 });
 
-it('does not resolve a channel interaction with a direct message', function () {
+it('does not resolve a channel interaction with a direct message', function (): void {
     Http::fake(function ($request) {
         if (str_ends_with($request->url(), '/users/@me/channels')) {
             return Http::response(['id' => 'DM1', 'type' => 1]);
@@ -241,16 +264,16 @@ it('does not resolve a channel interaction with a direct message', function () {
     Converse::sendDirectMessage('discord', 'U123')->send('Private');
     $this->driver->send(new ThreadId('discord', 'CH1'), 'Public');
 
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && str_contains($request->url(), 'channels/DM1/messages')
         && $request['content'] === 'Private');
 
-    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
         && str_contains($request->url(), 'webhooks/app-1/interaction-token/messages/@original')
         && $request['content'] === 'Public');
 });
 
-it('sends text and attachments in a single multipart message', function () {
+it('sends text and attachments in a single multipart message', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => '999'])]);
 
     $sent = Converse::thread('discord', 'C1')->send('Here is the report.', [
@@ -259,7 +282,7 @@ it('sends text and attachments in a single multipart message', function () {
 
     expect($sent->id)->toBe('999');
 
-    Http::assertSent(fn ($request) => str_contains($request->body(), 'name="files[0]"')
+    Http::assertSent(fn ($request): bool => str_contains($request->body(), 'name="files[0]"')
         && str_contains($request->body(), 'pdf-bytes')
         && str_contains($request->body(), 'Here is the report.'));
 });

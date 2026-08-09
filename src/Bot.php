@@ -56,7 +56,7 @@ class Bot
 
         $this->registerHandler($handler);
 
-        $attribute = (new ReflectionClass($handler))->getAttributes(Debounce::class)[0] ?? null;
+        $attribute = new ReflectionClass($handler)->getAttributes(Debounce::class)[0] ?? null;
 
         if ($attribute !== null) {
             $this->debounce($attribute->newInstance()->milliseconds);

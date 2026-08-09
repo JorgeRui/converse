@@ -10,6 +10,7 @@ use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -87,7 +88,7 @@ class Thread
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
-        if ($this->author !== null && $this->driver instanceof SupportsEphemeralMessages) {
+        if ($this->author instanceof Author && $this->driver instanceof SupportsEphemeralMessages) {
             return $this->driver->sendEphemeral($this->threadId, $content, $this->author);
         }
 
@@ -95,7 +96,7 @@ class Thread
             return $this->send($content);
         }
 
-        if ($this->author === null) {
+        if (! $this->author instanceof Author) {
             throw new RuntimeException('Cannot send an ephemeral message without a recipient.');
         }
 
@@ -212,9 +213,37 @@ class Thread
         return $this->driver instanceof SupportsHistory ? $this->driver->allMessages($this->threadId) : [];
     }
 
+    /**
+     * @return array<int, Author>
+     */
+    public function participants(): array
+    {
+        $participants = [];
+
+        foreach ($this->allMessages() as $message) {
+            if (! $message->author->isBot && $message->author->id !== '') {
+                $participants[$message->author->id] ??= $message->author;
+            }
+        }
+
+        return array_values($participants);
+    }
+
+    public function channelInfo(): ?ChannelInfo
+    {
+        return $this->driver instanceof SupportsChannelInfo
+            ? $this->driver->channelInfo($this->threadId)
+            : null;
+    }
+
+    public function mention(Author|string $user): string
+    {
+        return $this->driver->mention($user);
+    }
+
     public function user(): ?Authenticatable
     {
-        if ($this->author === null || $this->userResolved) {
+        if (! $this->author instanceof Author || $this->userResolved) {
             return $this->user;
         }
 

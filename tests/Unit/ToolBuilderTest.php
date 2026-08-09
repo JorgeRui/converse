@@ -10,7 +10,7 @@ use Laravel\Converse\Ai\Tools\React;
 use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Facades\Converse;
 
-it('builds explicit current-thread tools with safe approval defaults', function () {
+it('builds explicit current-thread tools with safe approval defaults', function (): void {
     $tools = iterator_to_array(Converse::tools()->messages()->send()->react(requireApproval: false));
 
     expect($tools)->toHaveCount(3)
@@ -22,7 +22,7 @@ it('builds explicit current-thread tools with safe approval defaults', function 
         ->and($tools[2]->shouldRequestApproval(new Request))->toBeNull();
 });
 
-it('fails closed outside an active Converse agent context', function () {
+it('fails closed outside an active Converse agent context', function (): void {
     $tool = new Messages(app(AgentContext::class));
 
     $tool->handle(new Request);

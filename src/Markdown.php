@@ -6,9 +6,9 @@ namespace Laravel\Converse;
 
 use Stringable;
 
-final class Markdown implements Stringable
+final readonly class Markdown implements Stringable
 {
-    public function __construct(public readonly string $content) {}
+    public function __construct(public string $content) {}
 
     public static function make(string $content): self
     {

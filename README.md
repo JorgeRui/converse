@@ -134,7 +134,28 @@ final class SupportBot implements HandlesActions, HandlesCommands, HandlesMentio
 
 The available contracts are `HandlesMentions`, `HandlesDirectMessages`, `HandlesSubscribedMessages`, `HandlesMessages`, `HandlesCommands`, `HandlesActions`, `HandlesReactions`, and `HandlesFallback`. Every method receives a single event object, and `thread()` resolves the thread the event belongs to. Commands, actions, and reactions are delivered by category; branch on `$command->command`, `$action->actionId`, or `$reaction->emoji` inside the handler. A command's leading slash is stripped by the platform driver.
 
-`sendEphemeral()` uses the platform's native ephemeral messages when available and otherwise sends a direct message to the event author. It never falls back to a public message and throws when the thread has no author or the connection cannot open direct messages.
+`sendEphemeral()` uses the platform's native ephemeral messages when available and otherwise sends a direct message to the event author. It never falls back to a public message and throws when a direct-message fallback cannot determine or reach its recipient.
+
+`messages()` iterates history newest first, while `allMessages()` iterates the complete history oldest first. Slack and Discord paginate through their platform APIs; Telegram uses its bounded cache-backed history. Both iterate lazily in the direction the platform API already pages, so the opposite direction is the one that buffers the full history.
+
+`participants()` returns the deduplicated human authors of the thread, skipping the bot's own messages. It walks the entire history, so it makes the same platform API calls as `allMessages()`.
+
+`channelInfo()` fetches the channel behind the thread and returns a `ChannelInfo` with its `id`, `name`, `isDirectMessage`, `memberCount`, and `raw` platform payload, or `null` on platforms that do not expose it:
+
+```php
+$info = $thread->channelInfo();
+
+$info?->name;
+$info?->memberCount;
+```
+
+`mention()` renders a platform-specific mention for an `Author` or a raw user ID, which may be interpolated into message text:
+
+```php
+$thread->send("Thanks {$thread->mention($message->author)}!");
+```
+
+Slack and Discord render `<@U123>`. Telegram prefers `@username` and falls back to an inline `tg://user` link.
 
 ### Event Objects
 
@@ -799,21 +820,23 @@ Converse::extend('whatsapp', fn ($app, array $config) => new WhatsAppDriver($con
 
 Add a `'whatsapp'` connection under `converse.connections` and bind bots to it with `->connection('whatsapp')`.
 
-Optional platform capabilities are represented by contracts in the `Laravel\Converse\Contracts` namespace. A custom driver should implement only the capabilities supported by its platform:
+Optional platform capabilities are represented by contracts in the `Laravel\Converse\Contracts\Drivers` namespace. A custom driver should implement only the capabilities supported by its platform:
 
 | Contract | Method | Behavior when unsupported |
 | --- | --- | --- |
 | `SupportsStreaming` | `stream()` | Implemented by the base class; override for native streaming |
 | `SupportsEphemeralMessages` | `sendEphemeral()` | A direct message, or an exception when one cannot be opened |
 | `SupportsTyping` | `typing()` | Nothing |
-| `SupportsHistory` | `messages()` | An empty history |
-| `SupportsReactions` | `react()` | An exception |
+| `SupportsHistory` | `messages()` and `allMessages()` | An empty history |
+| `SupportsChannelInfo` | `channelInfo()` | `null` |
+| `SupportsReactions` | `react()` and `removeReaction()` | An exception |
+| `SupportsMessageDeletion` | `delete()` | An exception |
 | `SupportsAttachments` | `sendAttachments()` and `attachment()` | An exception |
 | `SupportsDirectMessages` | `openDirectMessage()` | An exception |
 | `SupportsInlineResponses` | `respond()` | A `204 No Content` webhook response |
 | `SupportsPolling` | `updates()` | `converse:poll` reports the bot cannot be polled |
 
-A custom driver only ever receives requests for the connection named in its webhook URL, so `verify` may assume the request was addressed to its own credentials.
+A custom driver only ever receives requests for the connection named in its webhook URL, so `verify` may assume the request was addressed to its own credentials. `mention()` is part of the base `Driver` contract rather than an optional capability; the base class returns the plain user ID, so a driver should override it with its platform's syntax.
 
 Slack implements `SupportsTyping` through its AI assistant status API. Calling `$thread->typing()` in a Slack thread displays "is thinking..." until the bot replies. Telegram and Discord display their native typing indicators.
 

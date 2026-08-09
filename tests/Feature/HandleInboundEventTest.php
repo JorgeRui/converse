@@ -15,7 +15,7 @@ use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;
 
-beforeEach(function () {
+beforeEach(function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');
 
     $this->handled = [];
@@ -27,20 +27,20 @@ beforeEach(function () {
         ->connection('telegram');
 });
 
-it('routes a webhook payload through the full pipeline', function () {
+it('routes a webhook payload through the full pipeline', function (): void {
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
 
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('deduplicates redelivered payloads by event id', function () {
+it('deduplicates redelivered payloads by event id', function (): void {
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
 
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('marks an event processed only after its handler succeeds', function () {
+it('marks an event processed only after its handler succeeds', function (): void {
     DirectMessageHandler::$callback = function (): void {
         throw new RuntimeException('failed');
     };
@@ -57,7 +57,7 @@ it('marks an event processed only after its handler succeeds', function () {
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('retries events instead of dropping them when the thread is busy', function () {
+it('retries events instead of dropping them when the thread is busy', function (): void {
     $threadId = new ThreadId('telegram', '12345');
     config()->set('converse.processing.concurrency.wait_seconds', 0);
 
@@ -65,9 +65,8 @@ it('retries events instead of dropping them when the thread is busy', function (
     $lock->get();
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
-        ->toThrow(LockTimeoutException::class);
-
-    expect($this->handled)->toBe([]);
+        ->toThrow(LockTimeoutException::class)
+        ->and($this->handled)->toBe([]);
 
     $lock->release();
 
@@ -76,12 +75,11 @@ it('retries events instead of dropping them when the thread is busy', function (
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('drains messages queued while a handler is running', function () {
+it('drains messages queued while a handler is running', function (): void {
     $contexts = [];
     $threadId = new ThreadId('telegram', '12345');
     $manager = app(ConcurrencyManager::class);
     $driver = Converse::connection('telegram');
-    $bot = null;
 
     $bot = Converse::bot('demo')->debounce(0);
     DirectMessageHandler::$callback = function (Message $message) use (&$bot, &$contexts, $driver, $manager, $threadId): void {
@@ -98,12 +96,12 @@ it('drains messages queued while a handler is running', function () {
 
     expect($this->handled)->toBe(['First', 'Latest'])
         ->and($contexts)->toHaveCount(2)
-        ->and($contexts[0])->toBe([])
+        ->and($contexts[0])->toBeEmpty()
         ->and($contexts[1])->toHaveCount(1)
         ->and($contexts[1][0]->text)->toBe('Skipped');
 });
 
-it('delays the first batch by the configured debounce', function () {
+it('delays the first batch by the configured debounce', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     $contexts = [];
@@ -122,13 +120,13 @@ it('delays the first batch by the configured debounce', function () {
 
     Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay !== null);
 
-    (new ProcessPendingMessages('demo', $threadId))->handle($manager);
+    new ProcessPendingMessages('demo', $threadId)->handle($manager);
 
     expect($this->handled)->toBe(['Latest'])
         ->and($contexts[0][0]->text)->toBe('First');
 });
 
-it('releases a batch after its processing job fails to dispatch', function () {
+it('releases a batch after its processing job fails to dispatch', function (): void {
     $dispatcher = Mockery::mock(Dispatcher::class);
     $dispatcher->shouldReceive('dispatch')->once()->andThrow(new RuntimeException('queue unavailable'));
     app()->instance(Dispatcher::class, $dispatcher);
@@ -140,8 +138,6 @@ it('releases a batch after its processing job fails to dispatch', function () {
         $bot,
         Converse::connection('telegram'),
         new Message($threadId, 'Hello', new Author('1'), isDirectMessage: true, id: '1'),
-    ))->toThrow(RuntimeException::class, 'queue unavailable');
-
-    expect(app(ThreadStore::class)->concurrencyState('demo', $threadId))
-        ->toMatchArray(['scheduled' => false]);
+    ))->toThrow(RuntimeException::class, 'queue unavailable')
+        ->and(app(ThreadStore::class)->concurrencyState('demo', $threadId))->toMatchArray(['scheduled' => false]);
 });

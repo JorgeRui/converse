@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers;
 
+use Laravel\Converse\Author;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
 use Laravel\Converse\SentMessage;
@@ -32,11 +33,21 @@ abstract class Driver implements DriverContract, SupportsStreaming
      */
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
-        return (new StreamRelay($this, $threadId, (int) config('converse.streaming.interval')))->relay($deltas);
+        return new StreamRelay($this, $threadId, (int) config('converse.streaming.interval'))->relay($deltas);
+    }
+
+    public function mention(Author|string $user): string
+    {
+        return $this->userId($user);
     }
 
     protected function token(string $configKey): string
     {
         return (string) ($this->config[$configKey] ?? '');
+    }
+
+    protected function userId(Author|string $user): string
+    {
+        return $user instanceof Author ? $user->id : $user;
     }
 }

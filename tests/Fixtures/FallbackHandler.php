@@ -14,7 +14,7 @@ class FallbackHandler implements HandlesFallback
 
     public function handleFallback(BotEvent $event): void
     {
-        if (self::$callback !== null) {
+        if (self::$callback instanceof Closure) {
             (self::$callback)($event);
         }
     }

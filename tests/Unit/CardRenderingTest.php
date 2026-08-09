@@ -22,7 +22,7 @@ function refundCard(): Card
         ->fallback('Refund request for order #1042');
 }
 
-it('renders a card as Slack Block Kit', function () {
+it('renders a card as Slack Block Kit', function (): void {
     $payload = BlockKitRenderer::render(refundCard());
 
     expect($payload['text'])->toBe('Refund request for order #1042')
@@ -42,7 +42,7 @@ it('renders a card as Slack Block Kit', function () {
         ->and($payload['blocks'][5]['elements'][1])->not->toHaveKey('value');
 });
 
-it('renders a card as a Telegram inline keyboard', function () {
+it('renders a card as a Telegram inline keyboard', function (): void {
     $payload = KeyboardRenderer::render(refundCard());
 
     expect($payload['parse_mode'])->toBe('HTML')
@@ -51,7 +51,7 @@ it('renders a card as a Telegram inline keyboard', function () {
         ->and($payload['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'Deny', 'callback_data' => 'deny-refund']);
 });
 
-it('renders a card as Discord embeds and components', function () {
+it('renders a card as Discord embeds and components', function (): void {
     $payload = ComponentRenderer::render(refundCard());
 
     expect($payload['embeds'][0]['title'])->toBe('Refund request')
@@ -68,14 +68,14 @@ it('renders a card as Discord embeds and components', function () {
         ->and($payload['components'][0]['components'][1]['style'])->toBe(4);
 });
 
-it('lets a raw payload bypass the renderer per driver', function () {
+it('lets a raw payload bypass the renderer per driver', function (): void {
     $card = Card::make('Portable')->raw('slack', ['blocks' => [['type' => 'divider']]]);
 
     expect(BlockKitRenderer::render($card))->toBe(['blocks' => [['type' => 'divider']], 'text' => 'Portable'])
         ->and(KeyboardRenderer::render($card)['text'])->toBe('<b>Portable</b>');
 });
 
-it('chunks fields and actions to each platform layout', function () {
+it('chunks fields and actions to each platform layout', function (): void {
     $fields = [];
 
     foreach (range(1, 11) as $index) {
@@ -93,7 +93,7 @@ it('chunks fields and actions to each platform layout', function () {
         ->and(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'])->toHaveCount(3);
 });
 
-it('preserves legal zero values across renderers', function () {
+it('preserves legal zero values across renderers', function (): void {
     $card = Card::make('0')->text('0')->actions(Button::make('zero')->value(0));
 
     expect(BlockKitRenderer::render($card)['blocks'][2]['elements'][0]['value'])->toBe('0')
@@ -101,17 +101,17 @@ it('preserves legal zero values across renderers', function () {
         ->and(KeyboardRenderer::render($card)['text'])->toContain('<b>0</b>', "\n0");
 });
 
-it('rejects action identifiers that cannot round trip portably', function () {
+it('rejects action identifiers that cannot round trip portably', function (): void {
     Button::make('ticket|close');
 })->throws(InvalidArgumentException::class, 'may not contain');
 
-it('rejects platform action payloads that exceed native limits', function () {
+it('rejects platform action payloads that exceed native limits', function (): void {
     $card = Card::make('Too long')->actions(Button::make(str_repeat('a', 65)));
 
     KeyboardRenderer::render($card);
 })->throws(RuntimeException::class, '64 bytes');
 
-it('enforces portable field and action counts', function () {
+it('enforces portable field and action counts', function (): void {
     $fields = [];
 
     foreach (range(1, 26) as $index) {
@@ -121,7 +121,7 @@ it('enforces portable field and action counts', function () {
     Card::make('Too many')->fields($fields);
 })->throws(InvalidArgumentException::class, 'at most 25 fields');
 
-it('revalidates mutable card state at render time', function () {
+it('revalidates mutable card state at render time', function (): void {
     $button = Button::make('valid');
     $button->id = 'invalid|action';
     $card = Card::make('Mutable');
@@ -130,19 +130,19 @@ it('revalidates mutable card state at render time', function () {
     ComponentRenderer::render($card);
 })->throws(InvalidArgumentException::class, 'may not contain');
 
-it('validates native platform content limits', function () {
+it('validates native platform content limits', function (): void {
     BlockKitRenderer::render(Card::make(str_repeat('a', 151)));
 })->throws(RuntimeException::class, 'Block Kit limit');
 
-it('validates Slack accessibility fallback limits', function () {
+it('validates Slack accessibility fallback limits', function (): void {
     BlockKitRenderer::render(Card::make('Fallback')->fallback(str_repeat('a', 4001)));
 })->throws(RuntimeException::class, 'Block Kit limit');
 
-it('rejects Telegram cards without visible text', function () {
+it('rejects Telegram cards without visible text', function (): void {
     KeyboardRenderer::render(Card::make()->text('``'));
 })->throws(RuntimeException::class, 'between 1 and 4096');
 
-it('preserves inline code and word underscores while converting card formatting', function () {
+it('preserves inline code and word underscores while converting card formatting', function (): void {
     $card = Card::make('Formatting')->text('Use `**literal**` with order_id, _emphasis_, ~~old~~, and **bold `code`**.');
 
     expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])
@@ -152,14 +152,14 @@ it('preserves inline code and word underscores while converting card formatting'
         ->not->toContain('<b>bold <code>');
 });
 
-it('rejects invalid mutable button presentation', function () {
+it('rejects invalid mutable button presentation', function (): void {
     $button = Button::make('action');
     $button->style = 'success';
 
     BlockKitRenderer::render(Card::make('Invalid')->actions($button));
 })->throws(InvalidArgumentException::class, 'Unsupported');
 
-it('rejects duplicate Discord action identifiers', function () {
+it('rejects duplicate Discord action identifiers', function (): void {
     ComponentRenderer::render(Card::make('Duplicate')->actions(
         Button::make('same'),
         Button::make('same'),

@@ -6,17 +6,17 @@ use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 
-beforeEach(function () {
+beforeEach(function (): void {
     Bus::fake([HandleInboundEvent::class]);
 });
 
-it('rejects webhooks for unknown bots', function () {
+it('rejects webhooks for unknown bots', function (): void {
     $this->postJson('/converse/nope', [])->assertNotFound();
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
 
-it('rejects webhooks that fail verification', function () {
+it('rejects webhooks that fail verification', function (): void {
     config()->set('converse.connections.telegram.webhook_secret', 'expected');
 
     Converse::bot('demo')->connection('telegram');
@@ -26,7 +26,7 @@ it('rejects webhooks that fail verification', function () {
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
 
-it('acknowledges verified webhooks and queues the payload', function () {
+it('acknowledges verified webhooks and queues the payload', function (): void {
     config()->set('converse.connections.telegram.webhook_secret', 'expected');
 
     Converse::bot('demo')->connection('telegram');
@@ -37,24 +37,24 @@ it('acknowledges verified webhooks and queues the payload', function () {
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job) => $job->bot === 'demo'
+        fn (HandleInboundEvent $job): bool => $job->bot === 'demo'
             && $job->chatConnection === 'telegram'
             && $job->payload['update_id'] === 100001,
     );
 });
 
-it('routes each platform of a multi-driver bot through its own webhook URL', function () {
+it('routes each platform of a multi-driver bot through its own webhook URL', function (): void {
     Converse::bot('demo')->connection(['slack', 'telegram']);
 
     $this->postJson('/converse/demo/telegram', payload('telegram/message'))->assertNoContent();
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job) => $job->chatConnection === 'telegram',
+        fn (HandleInboundEvent $job): bool => $job->chatConnection === 'telegram',
     );
 });
 
-it('routes two connections of the same platform through their own webhook URLs', function () {
+it('routes two connections of the same platform through their own webhook URLs', function (): void {
     config()->set('converse.connections.telegram-hr', [
         'driver' => 'telegram',
         'token' => 'hr-token',
@@ -69,11 +69,11 @@ it('routes two connections of the same platform through their own webhook URLs',
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job) => $job->chatConnection === 'telegram-hr',
+        fn (HandleInboundEvent $job): bool => $job->chatConnection === 'telegram-hr',
     );
 });
 
-it('requires multi-connection bots to name their connection in the URL', function () {
+it('requires multi-connection bots to name their connection in the URL', function (): void {
     Converse::bot('demo')->connection(['slack', 'discord']);
 
     $this->postJson('/converse/demo', payload('slack/app_mention'))->assertNotFound();
@@ -81,7 +81,7 @@ it('requires multi-connection bots to name their connection in the URL', functio
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
 
-it('rejects webhooks for a connection that is not configured', function () {
+it('rejects webhooks for a connection that is not configured', function (): void {
     Converse::bot('demo')->connection('telegram');
 
     $this->postJson('/converse/demo/nope', payload('telegram/message'))->assertNotFound();
@@ -89,7 +89,7 @@ it('rejects webhooks for a connection that is not configured', function () {
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
 
-it('rejects webhooks for a connection the bot is not bound to', function () {
+it('rejects webhooks for a connection the bot is not bound to', function (): void {
     Converse::bot('demo')->connection('telegram');
 
     $this->postJson('/converse/demo/slack', payload('telegram/message'))->assertNotFound();
@@ -97,7 +97,7 @@ it('rejects webhooks for a connection the bot is not bound to', function () {
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
 
-it('dispatches the job onto the configured connection and queue', function () {
+it('dispatches the job onto the configured connection and queue', function (): void {
     config()->set('converse.queue.connection', 'redis');
     config()->set('converse.queue.queue', 'bots');
 

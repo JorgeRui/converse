@@ -40,7 +40,7 @@ class AgentRunner
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
 
-        if ($user !== null && $agent instanceof RemembersConversations) {
+        if ($user instanceof Authenticatable && $agent instanceof RemembersConversations) {
             $conversationId = $this->store->agentConversation($bot->name, $message->threadId, $agent::class);
 
             $conversationId === null
@@ -57,7 +57,7 @@ class AgentRunner
             Files::from($messages->flatMap(fn (Message $message): array => $message->attachments)->all()),
         );
 
-        if ($user !== null && $completed?->conversationId !== null) {
+        if ($user instanceof Authenticatable && $completed?->conversationId !== null) {
             $this->store->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
         }
 
@@ -88,7 +88,7 @@ class AgentRunner
 
         $user = $thread->user();
 
-        if ($user === null) {
+        if (! $user instanceof Authenticatable) {
             $thread->sendEphemeral('Approval requires an identified application user.');
 
             return;
@@ -152,7 +152,7 @@ class AgentRunner
         $resolver = $bot->agentResolver();
 
         $agent = $resolver instanceof Closure
-            ? $this->container->call($resolver, compact('message', 'thread', 'user'))
+            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread, 'user' => $user])
             : $this->container->make($resolver ?? throw new RuntimeException("Bot [{$bot->name}] has no agent."));
 
         if (! $agent instanceof Agent) {
@@ -166,7 +166,7 @@ class AgentRunner
     {
         $user = $message->user();
 
-        if ($user === null || $response->conversationId === null) {
+        if (! $user instanceof Authenticatable || $response->conversationId === null) {
             $thread->send('Tool approval requires an identified application user and durable Laravel AI memory.');
 
             return;

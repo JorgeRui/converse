@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
 
-afterEach(function () {
+afterEach(function (): void {
     File::deleteDirectory(app_path('Bots'));
 });
 
-it('generates a bot handler class', function () {
+it('generates a bot handler class', function (): void {
     $this->artisan('make:bot', ['name' => 'SupportBot'])->assertSuccessful();
 
     expect(File::get(app_path('Bots/SupportBot.php')))

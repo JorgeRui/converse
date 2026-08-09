@@ -13,8 +13,10 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
@@ -29,9 +31,10 @@ use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
+use Override;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsMessageDeletion, SupportsPolling, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsMessageDeletion, SupportsPolling, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -141,7 +144,11 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
                 $file = collect($file)->sortBy('file_size')->last();
             }
 
-            if (! is_array($file) || ! isset($file['file_id'])) {
+            if (! is_array($file)) {
+                continue;
+            }
+
+            if (! isset($file['file_id'])) {
                 continue;
             }
 
@@ -373,6 +380,43 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
         foreach ($this->store->history($threadId) as $entry) {
             yield $this->historyMessage($threadId, $entry);
         }
+    }
+
+    public function channelInfo(ThreadId $threadId): ChannelInfo
+    {
+        $chat = $this->api('getChat', ['chat_id' => $threadId->channel]);
+        $private = ($chat['type'] ?? null) === 'private';
+
+        return new ChannelInfo(
+            id: (string) ($chat['id'] ?? $threadId->channel),
+            name: $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null,
+            isDirectMessage: $private,
+            memberCount: $private ? null : $this->memberCount($threadId),
+            raw: $chat,
+        );
+    }
+
+    protected function memberCount(ThreadId $threadId): ?int
+    {
+        // getChatMemberCount answers with a bare integer, which api() wraps into a single-element array.
+        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $threadId->channel]));
+
+        return $result === [] ? null : (int) $result[0];
+    }
+
+    #[Override]
+    public function mention(Author|string $user): string
+    {
+        $username = $user instanceof Author ? $user->username : null;
+
+        if ($username !== null) {
+            return '@'.Str::ltrim($username, '@');
+        }
+
+        $id = $this->userId($user);
+        $label = $user instanceof Author ? $user->name ?? $id : $id;
+
+        return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
     }
 
     /** @param array<string, mixed> $entry */

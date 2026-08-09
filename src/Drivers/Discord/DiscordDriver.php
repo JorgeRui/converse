@@ -11,8 +11,10 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
@@ -26,17 +28,25 @@ use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
+use Override;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+use Traversable;
 
-class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
     protected const int APPLICATION_COMMAND = 2;
 
     protected const int MESSAGE_COMPONENT = 3;
+
+    protected const int PAGE = 100;
+
+    // Discord channel types: 1 is a direct message, 3 is a group direct message.
+    /** @var array<int, int> */
+    protected const array PRIVATE_CHANNELS = [1, 3];
 
     protected ?string $pendingInteractionToken = null;
 
@@ -269,7 +279,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
      */
     public function messages(ThreadId $threadId): iterable
     {
-        return array_reverse($this->messageHistory($threadId));
+        return $this->historyPages($threadId);
     }
 
     /**
@@ -277,21 +287,20 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
      */
     public function allMessages(ThreadId $threadId): iterable
     {
-        return $this->messageHistory($threadId);
+        return array_reverse(iterator_to_array($this->historyPages($threadId), false));
     }
 
     /**
-     * @return array<int, Message>
+     * @return Traversable<int, Message>
      */
-    protected function messageHistory(ThreadId $threadId): array
+    protected function historyPages(ThreadId $threadId): Traversable
     {
-        $messages = [];
         $before = null;
 
         do {
             $result = (array) $this->http()
                 ->get("channels/{$threadId->channel}/messages", array_filter([
-                    'limit' => 100,
+                    'limit' => self::PAGE,
                     'before' => $before,
                 ], fn (mixed $value): bool => $value !== null))
                 ->throw()
@@ -299,38 +308,60 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
 
             foreach ($result as $message) {
                 if (is_array($message)) {
-                    $messages[] = $message;
+                    yield $this->historyMessage($threadId, $message);
                 }
             }
 
             $oldest = end($result);
             $next = is_array($oldest) ? (string) ($oldest['id'] ?? '') : '';
 
-            if (count($result) < 100 || $next === '' || $next === $before) {
+            if (count($result) < self::PAGE || $next === '' || $next === $before) {
                 break;
             }
 
             $before = $next;
         } while (true);
+    }
 
-        $history = [];
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    protected function historyMessage(ThreadId $threadId, array $message): Message
+    {
+        return new Message(
+            threadId: $threadId,
+            text: $this->messageText($message),
+            author: new Author(
+                id: (string) ($message['author']['id'] ?? ''),
+                username: $message['author']['username'] ?? null,
+                isBot: (bool) ($message['author']['bot'] ?? false),
+            ),
+            id: $message['id'] ?? null,
+            raw: $message,
+            attachments: $this->attachments($message),
+        );
+    }
 
-        foreach (array_reverse($messages) as $message) {
-            $history[] = new Message(
-                threadId: $threadId,
-                text: $this->messageText($message),
-                author: new Author(
-                    id: (string) ($message['author']['id'] ?? ''),
-                    username: $message['author']['username'] ?? null,
-                    isBot: (bool) ($message['author']['bot'] ?? false),
-                ),
-                id: $message['id'] ?? null,
-                raw: $message,
-                attachments: $this->attachments($message),
-            );
-        }
+    public function channelInfo(ThreadId $threadId): ChannelInfo
+    {
+        $channel = (array) $this->http()
+            ->get("channels/{$threadId->channel}")
+            ->throw()
+            ->json();
 
-        return $history;
+        return new ChannelInfo(
+            id: (string) ($channel['id'] ?? $threadId->channel),
+            name: $channel['name'] ?? null,
+            isDirectMessage: in_array((int) ($channel['type'] ?? -1), self::PRIVATE_CHANNELS, true),
+            memberCount: isset($channel['member_count']) ? (int) $channel['member_count'] : null,
+            raw: $channel,
+        );
+    }
+
+    #[Override]
+    public function mention(Author|string $user): string
+    {
+        return '<@'.$this->userId($user).'>';
     }
 
     /**
@@ -354,7 +385,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
 
         $embed = (array) ($message['embeds'][0] ?? []);
         $fields = collect((array) ($embed['fields'] ?? []))
-            ->map(fn (array $field): string => (string) ($field['name'] ?? '').': '.(string) ($field['value'] ?? ''));
+            ->map(fn (array $field): string => ($field['name'] ?? '').': '.($field['value'] ?? ''));
 
         return collect([$embed['title'] ?? null, $embed['description'] ?? null])
             ->merge($fields)

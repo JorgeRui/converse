@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Converse\Tests\TestCase;
 
-uses(TestCase::class)->in('Feature', 'Unit');
+pest()->extend(TestCase::class)->in('Feature', 'Unit');
 
 /**
  * @return array<string, mixed>

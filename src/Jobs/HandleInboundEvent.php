@@ -13,7 +13,9 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 
 class HandleInboundEvent implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
 
     /**
      * @param  array<string, mixed>  $payload

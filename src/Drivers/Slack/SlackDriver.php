@@ -11,8 +11,10 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -27,11 +29,13 @@ use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
+use Override;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+use Traversable;
 
-class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     public function verify(Request $request): bool
     {
@@ -196,7 +200,6 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
                 author: $author,
                 value: $action['value'] ?? null,
                 messageId: $message['ts'] ?? null,
-                id: null,
                 raw: $payload,
             );
         }
@@ -215,7 +218,6 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
                 username: $payload['user_name'] ?? null,
             ),
             text: (string) ($payload['text'] ?? ''),
-            id: null,
             raw: $payload,
         );
     }
@@ -351,6 +353,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
     /**
      * @param  iterable<int, string>  $deltas
      */
+    #[Override]
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
         try {
@@ -370,7 +373,11 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         foreach ($deltas as $delta) {
             $buffer .= $delta;
 
-            if ($buffer === '' || (microtime(true) - $lastAppend) * 1000 < $intervalMs) {
+            if ($buffer === '') {
+                continue;
+            }
+
+            if ((microtime(true) - $lastAppend) * 1000 < $intervalMs) {
                 continue;
             }
 
@@ -412,7 +419,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
      */
     public function messages(ThreadId $threadId): iterable
     {
-        return array_reverse($this->messageHistory($threadId));
+        return $this->history($threadId, newestFirst: true);
     }
 
     /**
@@ -420,58 +427,85 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
      */
     public function allMessages(ThreadId $threadId): iterable
     {
-        return $this->messageHistory($threadId);
+        return $this->history($threadId, newestFirst: false);
     }
 
     /**
-     * @return array<int, Message>
+     * @return iterable<int, Message>
      */
-    protected function messageHistory(ThreadId $threadId): array
+    protected function history(ThreadId $threadId, bool $newestFirst): iterable
+    {
+        // conversations.history pages from newest to oldest; conversations.replies pages the other way.
+        $pagesNewestFirst = $threadId->thread === null;
+
+        return $pagesNewestFirst === $newestFirst
+            ? $this->historyPages($threadId)
+            : array_reverse(iterator_to_array($this->historyPages($threadId), false));
+    }
+
+    /**
+     * @return Traversable<int, Message>
+     */
+    protected function historyPages(ThreadId $threadId): Traversable
     {
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
-        $params = array_filter([
-            'channel' => $threadId->channel,
-            'ts' => $threadId->thread,
-        ], fn (mixed $value): bool => $value !== null);
-        $messages = [];
         $cursor = null;
 
         do {
             $result = $this->api($method, array_filter([
-                ...$params,
+                'channel' => $threadId->channel,
+                'ts' => $threadId->thread,
                 'limit' => 200,
                 'cursor' => $cursor,
             ], fn (mixed $value): bool => $value !== null));
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
-                    $messages[] = $message;
+                    yield $this->historyMessage($threadId, $message);
                 }
             }
 
             $metadata = (array) ($result['response_metadata'] ?? []);
             $cursor = (string) ($metadata['next_cursor'] ?? '');
         } while ($cursor !== '');
+    }
 
-        usort(
-            $messages,
-            fn (array $first, array $second): int => strnatcmp((string) ($first['ts'] ?? ''), (string) ($second['ts'] ?? '')),
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    protected function historyMessage(ThreadId $threadId, array $message): Message
+    {
+        return new Message(
+            threadId: $threadId,
+            text: (string) ($message['text'] ?? ''),
+            author: new Author(id: (string) ($message['user'] ?? $message['bot_id'] ?? ''), isBot: isset($message['bot_id'])),
+            id: $message['ts'] ?? null,
+            raw: $message,
+            attachments: $this->attachments($message),
         );
+    }
 
-        $history = [];
+    public function channelInfo(ThreadId $threadId): ChannelInfo
+    {
+        $result = $this->api('conversations.info', [
+            'channel' => $threadId->channel,
+            'include_num_members' => true,
+        ]);
+        $channel = (array) ($result['channel'] ?? []);
 
-        foreach ($messages as $message) {
-            $history[] = new Message(
-                threadId: $threadId,
-                text: (string) ($message['text'] ?? ''),
-                author: new Author(id: (string) ($message['user'] ?? $message['bot_id'] ?? ''), isBot: isset($message['bot_id'])),
-                id: $message['ts'] ?? null,
-                raw: $message,
-                attachments: $this->attachments($message),
-            );
-        }
+        return new ChannelInfo(
+            id: (string) ($channel['id'] ?? $threadId->channel),
+            name: $channel['name'] ?? null,
+            isDirectMessage: (bool) ($channel['is_im'] ?? false),
+            memberCount: isset($channel['num_members']) ? (int) $channel['num_members'] : null,
+            raw: $channel,
+        );
+    }
 
-        return $history;
+    #[Override]
+    public function mention(Author|string $user): string
+    {
+        return '<@'.$this->userId($user).'>';
     }
 
     /**

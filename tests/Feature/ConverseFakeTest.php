@@ -22,7 +22,7 @@ function directMessage(string $text): Message
     );
 }
 
-beforeEach(function () {
+beforeEach(function (): void {
     $this->fake = Converse::fake();
     DirectMessageHandler::$callback = function (Message $message): void {
         $thread = $message->thread();
@@ -37,22 +37,22 @@ beforeEach(function () {
         ->connection('telegram');
 });
 
-it('records sends and streams for assertions', function () {
+it('records sends and streams for assertions', function (): void {
     Converse::incoming('support', directMessage('world'));
 
     $this->fake->assertSent('Hello world');
     $this->fake->assertSent('card fallback');
-    $this->fake->assertSent(fn ($content, ThreadId $threadId) => $threadId->channel === 'C1');
+    $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $threadId->channel === 'C1');
     $this->fake->assertStreamed('chunk one chunk two');
 });
 
-it('fails the assertion when nothing matches', function () {
+it('fails the assertion when nothing matches', function (): void {
     Converse::incoming('support', directMessage('world'));
 
     $this->fake->assertSent('never sent');
 })->throws(AssertionFailedError::class);
 
-it('asserts nothing was sent', function () {
+it('asserts nothing was sent', function (): void {
     $this->fake->assertNothingSent();
 
     Converse::incoming('support', directMessage('world'));
@@ -60,7 +60,7 @@ it('asserts nothing was sent', function () {
     expect(fn () => $this->fake->assertNothingSent())->toThrow(AssertionFailedError::class);
 });
 
-it('posts into a thread without an inbound event', function () {
+it('posts into a thread without an inbound event', function (): void {
     Converse::thread('telegram', 'C9', '42')->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
@@ -68,7 +68,7 @@ it('posts into a thread without an inbound event', function () {
         && $threadId->thread === '42');
 });
 
-it('posts a top-level message to a thread channel', function () {
+it('posts a top-level message to a thread channel', function (): void {
     Converse::thread('telegram', 'C9', '42')->sendToChannel('Deploy finished');
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
@@ -76,7 +76,7 @@ it('posts a top-level message to a thread channel', function () {
         && $threadId->thread === null);
 });
 
-it('keeps real side effects like subscriptions observable', function () {
+it('keeps real side effects like subscriptions observable', function (): void {
     Converse::incoming('support', directMessage('world'));
 
     $thread = new Thread(

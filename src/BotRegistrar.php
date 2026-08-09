@@ -94,7 +94,7 @@ class BotRegistrar
 
     public function resolveUser(Author $author, string $connection): ?Authenticatable
     {
-        if ($this->resolveUsersUsing === null) {
+        if (! $this->resolveUsersUsing instanceof Closure) {
             return null;
         }
 

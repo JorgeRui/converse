@@ -19,7 +19,7 @@ use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
-it('merges the default driver, cache, queue, streaming, and concurrency config', function () {
+it('merges the default driver, cache, queue, streaming, and concurrency config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('username', null)
@@ -33,7 +33,7 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
 });
 
-it('registers the webhook route', function () {
+it('registers the webhook route', function (): void {
     $route = Route::getRoutes()->getByName('converse.webhook');
 
     expect($route)->not->toBeNull()
@@ -41,18 +41,18 @@ it('registers the webhook route', function () {
         ->and($route->methods())->toContain('POST');
 });
 
-it('registers the publishable config and routes stub', function () {
+it('registers the publishable config and routes stub', function (): void {
     expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-bots']);
 });
 
-it('resolves each built-in connection from the manager by name', function () {
+it('resolves each built-in connection from the manager by name', function (): void {
     expect(Converse::connection('slack'))->toBeInstanceOf(SlackDriver::class)
         ->and(Converse::connection('telegram'))->toBeInstanceOf(TelegramDriver::class)
         ->and(Converse::connection('discord'))->toBeInstanceOf(DiscordDriver::class)
         ->and(Converse::connection('slack')->connection())->toBe('slack');
 });
 
-it('supports multiple connections for the same driver', function () {
+it('supports multiple connections for the same driver', function (): void {
     config()->set('converse.connections.slack-hr', ['driver' => 'slack', 'bot_token' => 'xoxb-hr']);
 
     $connection = Converse::connection('slack-hr');
@@ -61,20 +61,20 @@ it('supports multiple connections for the same driver', function () {
         ->and($connection->connection())->toBe('slack-hr');
 });
 
-it('throws for undefined connections', function () {
+it('throws for undefined connections', function (): void {
     Converse::connection('nope');
 })->throws(InvalidArgumentException::class, 'not defined');
 
-it('supports Socialite-style custom drivers', function () {
+it('supports Socialite-style custom drivers', function (): void {
     config()->set('converse.connections.whatsapp', ['driver' => 'whatsapp']);
 
-    Converse::extend('whatsapp', fn ($app, array $config) => new FakeWhatsAppDriver($config));
+    Converse::extend('whatsapp', fn ($app, array $config): FakeWhatsAppDriver => new FakeWhatsAppDriver($config));
 
     expect(Converse::connection('whatsapp'))->toBeInstanceOf(FakeWhatsAppDriver::class);
 });
 
-it('resolves users through the registered user resolver', function () {
-    Converse::resolveUsersUsing(function (Author $author, string $connection) {
+it('resolves users through the registered user resolver', function (): void {
+    Converse::resolveUsersUsing(function (Author $author, string $connection): ?User {
         expect($connection)->toBe('telegram');
 
         return $author->username === 'janedoe' ? new User : null;
@@ -89,7 +89,7 @@ it('resolves users through the registered user resolver', function () {
     expect($message->user())->toBeInstanceOf(User::class);
 });
 
-it('returns null from user() when no user resolver is registered', function () {
+it('returns null from user() when no user resolver is registered', function (): void {
     $message = new Message(
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
@@ -99,61 +99,61 @@ it('returns null from user() when no user resolver is registered', function () {
     expect($message->user())->toBeNull();
 });
 
-it('requires bots to declare a connection', function () {
+it('requires bots to declare a connection', function (): void {
     Converse::bot('lost')->connectionNames();
 })->throws(RuntimeException::class, 'has no connection');
 
-it('binds bots to connections given as a string or an array', function () {
+it('binds bots to connections given as a string or an array', function (): void {
     expect(Converse::bot('by-string')->connection('slack')->connectionNames())->toBe(['slack'])
         ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames())->toBe(['slack', 'telegram']);
 });
 
-it('overrides the configured debounce per bot', function () {
+it('overrides the configured debounce per bot', function (): void {
     expect(Converse::bot('default')->debounceMilliseconds())->toBe(1500)
         ->and(Converse::bot('overridden')->debounce(750)->debounceMilliseconds())->toBe(750);
 });
 
-it('normalizes the configured concurrency debounce', function () {
+it('normalizes the configured concurrency debounce', function (): void {
     config()->set('converse.processing.concurrency.debounce', '750');
 
     expect(Converse::bot('configured')->debounceMilliseconds())->toBe(750);
 });
 
-it('requires a non-negative debounce', function () {
+it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);
 })->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
 
-it('binds bots to multiple connections, ignoring repeats', function () {
+it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'discord'])->connection('slack');
 
     expect($bot->connectionNames())->toBe(['slack', 'telegram', 'discord'])
         ->and(Converse::connectionFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 
-it('reports the platform behind each connection', function () {
+it('reports the platform behind each connection', function (): void {
     config()->set('converse.connections.slack-hr', ['driver' => 'slack', 'bot_token' => 'xoxb-hr']);
     config()->set('converse.connections.whatsapp', ['driver' => 'whatsapp']);
 
-    Converse::extend('whatsapp', fn ($app, array $config) => new FakeWhatsAppDriver($config));
+    Converse::extend('whatsapp', fn ($app, array $config): FakeWhatsAppDriver => new FakeWhatsAppDriver($config));
 
     expect(Converse::connection('slack')->platform())->toBe('slack')
         ->and(Converse::connection('slack-hr')->platform())->toBe('slack')
         ->and(Converse::connection('whatsapp')->platform())->toBe('whatsapp');
 });
 
-it('requires multi-connection bots to name the connection they are resolving', function () {
+it('requires multi-connection bots to name the connection they are resolving', function (): void {
     Converse::bot('everywhere')->connection(['slack', 'telegram']);
 
     Converse::connectionFor('everywhere');
 })->throws(RuntimeException::class, 'bound to multiple connections');
 
-it('rejects connections the bot is not bound to', function () {
+it('rejects connections the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
     Converse::connectionFor('slack-only', 'telegram');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
 
-it('loads bot definitions from routes/bots.php broadcasting-style', function () {
+it('loads bot definitions from routes/bots.php broadcasting-style', function (): void {
     $provider = new ConverseServiceProvider(app());
 
     file_put_contents(base_path('routes/bots.php'), <<<'PHP'

@@ -99,7 +99,7 @@ function message(array $overrides = []): Message
     );
 }
 
-beforeEach(function () {
+beforeEach(function (): void {
     Converse::fake();
 
     RoutingHandler::$handled = [];
@@ -110,13 +110,13 @@ beforeEach(function () {
         ->connection('telegram');
 });
 
-it('routes direct messages ahead of everything else', function () {
+it('routes direct messages ahead of everything else', function (): void {
     Converse::incoming('support', message(['isDirectMessage' => true, 'isMention' => true]));
 
     expect(RoutingHandler::$handled)->toBe(['dm']);
 });
 
-it('routes subscribed threads ahead of mentions', function () {
+it('routes subscribed threads ahead of mentions', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
     app(ThreadStore::class)->subscribe($threadId);
 
@@ -125,19 +125,19 @@ it('routes subscribed threads ahead of mentions', function () {
     expect(RoutingHandler::$handled)->toBe(['subscribed']);
 });
 
-it('routes mentions ahead of general messages', function () {
+it('routes mentions ahead of general messages', function (): void {
     Converse::incoming('support', message(['isMention' => true]));
 
     expect(RoutingHandler::$handled)->toBe(['mention']);
 });
 
-it('routes general messages to the message handler', function () {
+it('routes general messages to the message handler', function (): void {
     Converse::incoming('support', message(['text' => 'deploy api']));
 
     expect(RoutingHandler::$handled)->toBe(['message:deploy api']);
 });
 
-it('routes event categories to their handler methods', function () {
+it('routes event categories to their handler methods', function (): void {
     $threadId = new ThreadId('telegram', 'C1');
 
     Converse::incoming('support', new Action($threadId, 'approve-refund', new Author('U1')));
@@ -151,7 +151,7 @@ it('routes event categories to their handler methods', function () {
     ]);
 });
 
-it('routes events without a category handler to the fallback', function () {
+it('routes events without a category handler to the fallback', function (): void {
     Converse::bot('fallback', FallbackRoutingHandler::class)
         ->connection('telegram');
 
@@ -168,7 +168,7 @@ it('routes events without a category handler to the fallback', function () {
     ]);
 });
 
-it('prefers category handlers over the fallback handler', function () {
+it('prefers category handlers over the fallback handler', function (): void {
     Converse::bot('fallback', ActionFallbackRoutingHandler::class)
         ->connection('telegram');
 
@@ -181,11 +181,11 @@ it('prefers category handlers over the fallback handler', function () {
     expect(ActionFallbackRoutingHandler::$handled)->toBe(['action']);
 });
 
-it('never dispatches the bot own messages', function () {
+it('never dispatches the bot own messages', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,
         'author' => new Author('B1', isBot: true),
     ]));
 
-    expect(RoutingHandler::$handled)->toBe([]);
+    expect(RoutingHandler::$handled)->toBeEmpty();
 });

@@ -13,7 +13,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;
 
-it('opens a direct message thread for a platform user', function () {
+it('opens a direct message thread for a platform user', function (): void {
     $fake = Converse::fake();
 
     $thread = Converse::sendDirectMessage('telegram', new Author('12345', name: 'Jane'));
@@ -30,7 +30,7 @@ it('opens a direct message thread for a platform user', function () {
     $fake->assertDirectMessageSent('telegram', '12345', 'Hello Jane');
 });
 
-it('creates an author for string recipients', function () {
+it('creates an author for string recipients', function (): void {
     Converse::fake();
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
@@ -38,7 +38,7 @@ it('creates an author for string recipients', function () {
     expect($thread->author?->id)->toBe('12345');
 });
 
-it('marks inbound direct message threads as direct', function () {
+it('marks inbound direct message threads as direct', function (): void {
     Converse::fake();
     DirectMessageHandler::$callback = function (Message $message): void {
         expect($message->thread()->isDirectMessage())->toBeTrue();
@@ -56,10 +56,10 @@ it('marks inbound direct message threads as direct', function () {
     ));
 });
 
-it('rejects direct messages on unsupported connections', function () {
+it('rejects direct messages on unsupported connections', function (): void {
     config()->set('converse.connections.unsupported', ['driver' => 'unsupported']);
 
-    Converse::extend('unsupported', fn ($app, array $config) => new UnsupportedDirectMessageDriver($config));
+    Converse::extend('unsupported', fn ($app, array $config): UnsupportedDirectMessageDriver => new UnsupportedDirectMessageDriver($config));
 
     Converse::sendDirectMessage('unsupported', 'user-1');
 })->throws(RuntimeException::class, 'The [unsupported] connection does not support direct messages.');

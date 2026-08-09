@@ -6,6 +6,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Action;
+use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Markdown;
@@ -31,4 +32,6 @@ interface Driver
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage;
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
+
+    public function mention(Author|string $user): string;
 }

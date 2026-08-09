@@ -14,7 +14,9 @@ use Throwable;
 
 class ProcessPendingMessages implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
 
     public function __construct(
         public string $bot,

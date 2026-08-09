@@ -11,16 +11,18 @@ use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\PollCommand;
 use Laravel\Converse\Http\Controllers\WebhookController;
+use Override;
 
 class ConverseServiceProvider extends ServiceProvider
 {
+    #[Override]
     public function register(): void
     {
         $this->mergeConfigFrom(
             __DIR__.'/../config/converse.php', 'converse',
         );
 
-        $this->app->singleton(ConverseManager::class, fn (Application $app) => new ConverseManager($app));
+        $this->app->singleton(ConverseManager::class, fn (Application $app): ConverseManager => new ConverseManager($app));
 
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(AgentContext::class);

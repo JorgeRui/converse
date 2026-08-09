@@ -5,25 +5,36 @@ declare(strict_types=1);
 namespace Laravel\Converse\Facades;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Facade;
+use Laravel\Converse\Action;
+use Laravel\Converse\Ai\Tools\ToolBuilder;
+use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Message;
+use Laravel\Converse\Reaction;
+use Laravel\Converse\Testing\ConverseFake;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadId;
 
 /**
  * @method static Bot bot(string $name, class-string|null $handler = null)
  * @method static bool has(string $name)
  * @method static array<string, Bot> bots()
- * @method static \Laravel\Converse\Contracts\Drivers\Driver connection(string $name)
- * @method static \Laravel\Converse\Contracts\Drivers\Driver connectionFor(string $bot, ?string $name = null)
+ * @method static Driver connection(string $name)
+ * @method static Driver connectionFor(string $bot, ?string $name = null)
  * @method static void extend(string $driver, Closure $callback)
  * @method static void resolveUsersUsing(Closure $resolver)
- * @method static \Illuminate\Contracts\Auth\Authenticatable|null resolveUser(\Laravel\Converse\Author $author, string $connection)
- * @method static \Laravel\Converse\Thread thread(string $connection, string $channel, ?string $thread = null)
- * @method static \Laravel\Converse\Thread threadFor(\Laravel\Converse\ThreadId $threadId, ?\Laravel\Converse\Author $author = null, bool $directMessage = false)
- * @method static \Laravel\Converse\Thread sendDirectMessage(string $connection, \Laravel\Converse\Author|string $recipient)
- * @method static \Laravel\Converse\Testing\ConverseFake fake()
- * @method static \Laravel\Converse\Ai\Tools\ToolBuilder tools()
- * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command $event)
+ * @method static Authenticatable|null resolveUser(Author $author, string $connection)
+ * @method static Thread thread(string $connection, string $channel, ?string $thread = null)
+ * @method static Thread threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false)
+ * @method static Thread sendDirectMessage(string $connection, Author|string $recipient)
+ * @method static ConverseFake fake()
+ * @method static ToolBuilder tools()
+ * @method static void incoming(string $bot, Message|Action|Reaction|Command $event)
  *
  * @see BotRegistrar
  */

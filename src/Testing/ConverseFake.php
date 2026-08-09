@@ -157,6 +157,11 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
 
     public function typing(ThreadId $threadId): void {}
 
+    public function mention(Author|string $user): string
+    {
+        return '<@'.($user instanceof Author ? $user->id : $user).'>';
+    }
+
     /**
      * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
      */

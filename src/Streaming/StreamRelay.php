@@ -29,7 +29,11 @@ class StreamRelay
         foreach ($deltas as $delta) {
             $buffer .= $delta;
 
-            if ($buffer === '' || (microtime(true) - $lastEdit) * 1000 < $this->intervalMs) {
+            if ($buffer === '') {
+                continue;
+            }
+
+            if ((microtime(true) - $lastEdit) * 1000 < $this->intervalMs) {
                 continue;
             }
 

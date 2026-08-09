@@ -14,7 +14,7 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
-it('infers the attachment type from the file name', function () {
+it('infers the attachment type from the file name', function (): void {
     expect(Attachment::fromContent('bytes', 'photo.jpg')->type)->toBe(AttachmentType::Image)
         ->and(Attachment::fromContent('bytes', 'photo.jpg')->mimeType)->toBe('image/jpeg')
         ->and(Attachment::fromContent('bytes', 'clip.mp3')->type)->toBe(AttachmentType::Audio)
@@ -23,11 +23,11 @@ it('infers the attachment type from the file name', function () {
         ->and(Attachment::fromContent('bytes', 'report.pdf')->size)->toBe(5);
 });
 
-it('overrides an inferred type', function () {
+it('overrides an inferred type', function (): void {
     expect(Attachment::fromContent('bytes', 'voice.bin')->as(AttachmentType::Audio)->type)->toBe(AttachmentType::Audio);
 });
 
-it('reads an attachment from a disk', function () {
+it('reads an attachment from a disk', function (): void {
     Storage::fake('local')->put('reports/annual.pdf', 'pdf-bytes');
 
     $attachment = Attachment::fromStorage('reports/annual.pdf');
@@ -37,7 +37,7 @@ it('reads an attachment from a disk', function () {
         ->and($attachment->contents())->toBe('pdf-bytes');
 });
 
-it('downloads a remote attachment only when its contents are read', function () {
+it('downloads a remote attachment only when its contents are read', function (): void {
     Http::fake(['example.com/*' => Http::response('remote-bytes')]);
 
     $attachment = Attachment::fromUrl('https://example.com/files/report.pdf');
@@ -48,7 +48,7 @@ it('downloads a remote attachment only when its contents are read', function () 
         ->and($attachment->contents())->toBe('remote-bytes');
 });
 
-it('rejects a download larger than the configured maximum', function () {
+it('rejects a download larger than the configured maximum', function (): void {
     config()->set('converse.attachments.max_size', 4);
 
     Http::fake(['example.com/*' => Http::response('far-too-many-bytes')]);
@@ -56,7 +56,7 @@ it('rejects a download larger than the configured maximum', function () {
     Attachment::fromUrl('https://example.com/big.pdf')->contents();
 })->throws(RuntimeException::class, 'exceeds the maximum size of 4 bytes');
 
-it('stores an attachment on a disk', function () {
+it('stores an attachment on a disk', function (): void {
     Storage::fake('local');
 
     $path = Attachment::fromContent('pdf-bytes', 'report.pdf')->store('converse');
@@ -66,7 +66,7 @@ it('stores an attachment on a disk', function () {
         ->and(Storage::disk('local')->get($path))->toBe('pdf-bytes');
 });
 
-it('resolves an attachment through the connection that received it', function () {
+it('resolves an attachment through the connection that received it', function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');
 
     Http::fake([
@@ -79,7 +79,7 @@ it('resolves an attachment through the connection that received it', function ()
     expect($attachment->contents())->toBe('image-bytes');
 });
 
-it('posts attachments through the driver', function () {
+it('posts attachments through the driver', function (): void {
     $fake = Converse::fake();
 
     $attachment = Attachment::fromContent('pdf-bytes', 'report.pdf');
@@ -90,8 +90,8 @@ it('posts attachments through the driver', function () {
         ->and($fake->sent[0]['attachments'])->toBe([$attachment]);
 });
 
-it('fails when the connection does not support attachments', function () {
-    Converse::extend('carrier', fn ($app, array $config) => new AttachmentlessDriver($config));
+it('fails when the connection does not support attachments', function (): void {
+    Converse::extend('carrier', fn ($app, array $config): AttachmentlessDriver => new AttachmentlessDriver($config));
 
     config()->set('converse.connections.carrier', ['driver' => 'carrier']);
 

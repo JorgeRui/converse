@@ -79,7 +79,7 @@ function botMessage(array $overrides = []): Message
     );
 }
 
-beforeEach(function () {
+beforeEach(function (): void {
     Converse::fake();
 
     SupportBot::$handled = [];
@@ -87,24 +87,24 @@ beforeEach(function () {
     Converse::bot('support', SupportBot::class)->connection('telegram');
 });
 
-it('configures the handler when defining the bot', function () {
+it('configures the handler when defining the bot', function (): void {
     expect(Converse::bot('support')->debounceMilliseconds())->toBe(250)
         ->and(method_exists(Converse::bot('support'), 'handledBy'))->toBeFalse();
 });
 
-it('allows fluent configuration to override handler attributes', function () {
+it('allows fluent configuration to override handler attributes', function (): void {
     expect(Converse::bot('support')->debounce(0)->debounceMilliseconds())->toBe(0);
 });
 
-it('requires a non-negative handler debounce', function () {
+it('requires a non-negative handler debounce', function (): void {
     Converse::bot('invalid', InvalidDebounceHandler::class);
 })->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
 
-it('rejects a different handler for an existing bot', function () {
+it('rejects a different handler for an existing bot', function (): void {
     Converse::bot('support', BotAwareHandler::class);
 })->throws(LogicException::class, 'already been registered with a different handler');
 
-it('routes each event to the contract method the handler implements', function () {
+it('routes each event to the contract method the handler implements', function (): void {
     Converse::incoming('support', botMessage(['isMention' => true]));
     Converse::incoming('support', new Command(new ThreadId('telegram', 'C1', 'T1'), 'status', new Author('U1')));
     Converse::incoming('support', new Action(new ThreadId('telegram', 'C1', 'T1'), 'approve', new Author('U1')));
@@ -118,19 +118,19 @@ it('routes each event to the contract method the handler implements', function (
     ]);
 });
 
-it('routes any command to the catch-all rather than requiring registration by name', function () {
+it('routes any command to the catch-all rather than requiring registration by name', function (): void {
     Converse::incoming('support', new Command(new ThreadId('telegram', 'C1', 'T1'), 'anything', new Author('U1')));
 
     expect(SupportBot::$handled)->toBe(['command:anything']);
 });
 
-it('falls back for events the handler has no contract for', function () {
+it('falls back for events the handler has no contract for', function (): void {
     Converse::incoming('support', botMessage());
 
     expect(SupportBot::$handled)->toBe(['fallback:'.Message::class]);
 });
 
-it('resolves the thread from an event that was never routed', function () {
+it('resolves the thread from an event that was never routed', function (): void {
     Converse::bot('lazy')->connection('telegram');
 
     $message = botMessage();
@@ -138,7 +138,7 @@ it('resolves the thread from an event that was never routed', function () {
     expect($message->thread()->threadId->channel)->toBe('C1');
 });
 
-it('injects the bot into a handler class constructor', function () {
+it('injects the bot into a handler class constructor', function (): void {
     BotAwareHandler::$seen = null;
 
     Converse::bot('aware', BotAwareHandler::class)->connection('telegram');
@@ -147,10 +147,10 @@ it('injects the bot into a handler class constructor', function () {
     expect(BotAwareHandler::$seen)->toBe('aware');
 });
 
-it('resolves the application user for the event being handled', function () {
+it('resolves the application user for the event being handled', function (): void {
     BotAwareHandler::$resolved = null;
 
-    Converse::resolveUsersUsing(fn (Author $author, string $connection) => new GenericUser(['id' => "{$connection}:{$author->id}"]));
+    Converse::resolveUsersUsing(fn (Author $author, string $connection): GenericUser => new GenericUser(['id' => "{$connection}:{$author->id}"]));
     Converse::bot('aware', BotAwareHandler::class)->connection('telegram');
     Converse::incoming('aware', botMessage(['isMention' => true]));
 

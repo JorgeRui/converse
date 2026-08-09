@@ -13,11 +13,11 @@ use Laravel\Converse\Notifications\ConverseMessage;
 use Laravel\Converse\Notifications\DirectMessageRoute;
 use Laravel\Converse\ThreadId;
 
-beforeEach(function () {
+beforeEach(function (): void {
     $this->fake = Converse::fake();
 });
 
-it('delivers notifications through direct messages', function () {
+it('delivers notifications through direct messages', function (): void {
     $notifiable = new ConverseNotifiable(DirectMessageRoute::make('telegram', '12345'));
 
     $notifiable->notify(new ConverseTestNotification('Invoice paid'));
@@ -25,7 +25,7 @@ it('delivers notifications through direct messages', function () {
     $this->fake->assertDirectMessageSent('telegram', '12345', 'Invoice paid');
 });
 
-it('delivers notifications to existing threads', function () {
+it('delivers notifications to existing threads', function (): void {
     $notifiable = new ConverseNotifiable(new ThreadId('slack', 'C123', '1700.1'));
 
     $notifiable->notify(new ConverseTestNotification(Card::make('Deploy complete')));
@@ -36,12 +36,12 @@ it('delivers notifications to existing threads', function () {
         && $threadId->thread === '1700.1');
 });
 
-it('delivers notification attachments', function () {
+it('delivers notification attachments', function (): void {
     $message = ConverseMessage::make('Your receipt')->attach(
         Attachment::fromContent('pdf-bytes', 'receipt.pdf'),
     );
 
-    (new ConverseNotifiable(new ThreadId('telegram', '12345')))
+    new ConverseNotifiable(new ThreadId('telegram', '12345'))
         ->notify(new ConverseTestNotification($message));
 
     expect($this->fake->sent)->toHaveCount(1)
@@ -49,14 +49,14 @@ it('delivers notification attachments', function () {
         ->and($this->fake->sent[0]['attachments'][0]->name)->toBe('receipt.pdf');
 });
 
-it('supports on-demand direct message routes', function () {
+it('supports on-demand direct message routes', function (): void {
     NotificationFacade::route('converse', DirectMessageRoute::make('telegram', '67890'))
         ->notify(new ConverseTestNotification('On demand'));
 
     $this->fake->assertDirectMessageSent('telegram', '67890', 'On demand');
 });
 
-it('does not send when the notifiable has no route', function () {
+it('does not send when the notifiable has no route', function (): void {
     (new ConverseNotifiable)->notify(new ConverseTestNotification('Ignored'));
 
     $this->fake->assertNothingSent();
