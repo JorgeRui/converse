@@ -7,25 +7,24 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\Author;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Concurrency\MessageContext;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
 use Laravel\Converse\State\ThreadStore;
-use Laravel\Converse\Thread;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function () {
     config()->set('converse.connections.telegram.token', 'test-token');
 
     $this->handled = [];
+    DirectMessageHandler::$callback = function (Message $message): void {
+        $this->handled[] = $message->text;
+    };
 
-    Converse::bot('demo')
-        ->connection('telegram')
-        ->onDirectMessage(function (Message $message, Thread $thread) {
-            $this->handled[] = $message->text;
-        });
+    Converse::bot('demo', DirectMessageHandler::class)
+        ->connection('telegram');
 });
 
 it('routes a webhook payload through the full pipeline', function () {
@@ -42,16 +41,16 @@ it('deduplicates redelivered payloads by event id', function () {
 });
 
 it('marks an event processed only after its handler succeeds', function () {
-    Converse::bot('demo')->onDirectMessage(function (): void {
+    DirectMessageHandler::$callback = function (): void {
         throw new RuntimeException('failed');
-    });
+    };
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
         ->toThrow(RuntimeException::class, 'failed');
 
-    Converse::bot('demo')->onDirectMessage(function (Message $message): void {
+    DirectMessageHandler::$callback = function (Message $message): void {
         $this->handled[] = $message->text;
-    });
+    };
 
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
 
@@ -84,37 +83,35 @@ it('drains messages queued while a handler is running', function () {
     $driver = Converse::connection('telegram');
     $bot = null;
 
-    $bot = Converse::bot('demo')
-        ->debounce(0)
-        ->onDirectMessage(function (Message $message, Thread $thread, MessageContext $context) use (&$bot, &$contexts, $driver, $manager, $threadId): void {
-            $this->handled[] = $message->text;
-            $contexts[] = $context;
+    $bot = Converse::bot('demo')->debounce(0);
+    DirectMessageHandler::$callback = function (Message $message) use (&$bot, &$contexts, $driver, $manager, $threadId): void {
+        $this->handled[] = $message->text;
+        $contexts[] = $message->skipped;
 
-            if ($message->text === 'First') {
-                $manager->enqueue($bot, $driver, new Message($threadId, 'Skipped', new Author('1'), isDirectMessage: true, id: '2'));
-                $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '3'));
-            }
-        });
+        if ($message->text === 'First') {
+            $manager->enqueue($bot, $driver, new Message($threadId, 'Skipped', new Author('1'), isDirectMessage: true, id: '2'));
+            $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '3'));
+        }
+    };
 
     $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Latest'])
         ->and($contexts)->toHaveCount(2)
-        ->and($contexts[0]->skipped)->toBe([])
-        ->and($contexts[1]->skipped)->toHaveCount(1)
-        ->and($contexts[1]->skipped[0]->text)->toBe('Skipped');
+        ->and($contexts[0])->toBe([])
+        ->and($contexts[1])->toHaveCount(1)
+        ->and($contexts[1][0]->text)->toBe('Skipped');
 });
 
 it('delays the first batch by the configured debounce', function () {
     Bus::fake([ProcessPendingMessages::class]);
 
     $contexts = [];
-    $bot = Converse::bot('demo')
-        ->debounce(750)
-        ->onDirectMessage(function (Message $message, Thread $thread, MessageContext $context) use (&$contexts): void {
-            $this->handled[] = $message->text;
-            $contexts[] = $context;
-        });
+    $bot = Converse::bot('demo')->debounce(750);
+    DirectMessageHandler::$callback = function (Message $message) use (&$contexts): void {
+        $this->handled[] = $message->text;
+        $contexts[] = $message->skipped;
+    };
 
     $manager = app(ConcurrencyManager::class);
     $driver = Converse::connection('telegram');
@@ -128,7 +125,7 @@ it('delays the first batch by the configured debounce', function () {
     (new ProcessPendingMessages('demo', $threadId))->handle($manager);
 
     expect($this->handled)->toBe(['Latest'])
-        ->and($contexts[0]->skipped[0]->text)->toBe('First');
+        ->and($contexts[0][0]->text)->toBe('First');
 });
 
 it('releases a batch after its processing job fails to dispatch', function () {

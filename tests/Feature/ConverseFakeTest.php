@@ -7,6 +7,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\AssertionFailedError;
@@ -23,16 +24,17 @@ function directMessage(string $text): Message
 
 beforeEach(function () {
     $this->fake = Converse::fake();
+    DirectMessageHandler::$callback = function (Message $message): void {
+        $thread = $message->thread();
+        $thread->subscribe();
 
-    Converse::bot('support')
-        ->connection('telegram')
-        ->onDirectMessage(function (Message $message, Thread $thread) {
-            $thread->subscribe();
+        $thread->send('Hello '.$message->text);
+        $thread->send(Card::make('A card')->fallback('card fallback'));
+        $thread->stream(['chunk one ', 'chunk two']);
+    };
 
-            $thread->send('Hello '.$message->text);
-            $thread->send(Card::make('A card')->fallback('card fallback'));
-            $thread->stream(['chunk one ', 'chunk two']);
-        });
+    Converse::bot('support', DirectMessageHandler::class)
+        ->connection('telegram');
 });
 
 it('records sends and streams for assertions', function () {

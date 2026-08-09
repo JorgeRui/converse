@@ -11,12 +11,12 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
+use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Concurrency\MessageContext;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
@@ -35,7 +35,10 @@ class AgentRunner
         protected AgentContext $context,
     ) {}
 
-    public function handle(Bot $bot, Message $message, Thread $thread, ?MessageContext $context = null): void
+    /**
+     * @param  array<int, Message>  $skipped
+     */
+    public function handle(Bot $bot, Message $message, Thread $thread, array $skipped = []): void
     {
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
@@ -48,24 +51,14 @@ class AgentRunner
                 : $agent->continue($conversationId, as: $user);
         }
 
-        $completed = null;
-        $this->context->enter($thread);
+        $messages = collect([...$skipped, $message]);
 
-        try {
-            $skipped = $context instanceof MessageContext ? $context->skipped : [];
-            $messages = collect([...$skipped, $message]);
-            $prompt = $messages->pluck('text')->implode("\n\n");
-            $attachments = $messages->flatMap(fn (Message $message): array => $message->attachments)->all();
-
-            $response = $agent->stream($prompt, Files::from($attachments))
-                ->then(function (StreamedAgentResponse $response) use (&$completed): void {
-                    $completed = $response;
-                });
-
-            $thread->stream($response);
-        } finally {
-            $this->context->leave();
-        }
+        $completed = $this->run(
+            $agent,
+            $messages->pluck('text')->implode("\n\n"),
+            $thread,
+            Files::from($messages->flatMap(fn (Message $message): array => $message->attachments)->all()),
+        );
 
         if ($user !== null && $completed?->conversationId !== null) {
             $this->store->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
@@ -119,19 +112,7 @@ class AgentRunner
 
         $agent->continue($continuation['conversation_id'], as: $user);
 
-        $completed = null;
-        $this->context->enter($thread);
-
-        try {
-            $response = $agent->stream(Decisions::from($ids))
-                ->then(function (StreamedAgentResponse $response) use (&$completed): void {
-                    $completed = $response;
-                });
-
-            $thread->stream($response);
-        } finally {
-            $this->context->leave();
-        }
+        $completed = $this->run($agent, Decisions::from($ids), $thread);
 
         if ($completed?->conversationId !== null) {
             $this->store->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
@@ -146,6 +127,27 @@ class AgentRunner
         if ($completed?->pendingApprovals->isNotEmpty()) {
             $this->requestApproval($bot, $message, $thread, $completed);
         }
+    }
+
+    /**
+     * @param  array<int, File>  $files
+     */
+    protected function run(Agent $agent, mixed $prompt, Thread $thread, array $files = []): ?StreamedAgentResponse
+    {
+        $completed = null;
+        $this->context->enter($thread);
+
+        try {
+            $thread->stream($agent->stream($prompt, $files)->then(
+                function (StreamedAgentResponse $response) use (&$completed): void {
+                    $completed = $response;
+                },
+            ));
+        } finally {
+            $this->context->leave();
+        }
+
+        return $completed;
     }
 
     protected function resolve(Bot $bot, Message $message, Thread $thread, ?Authenticatable $user): Agent

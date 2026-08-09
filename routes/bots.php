@@ -1,5 +1,6 @@
 <?php
 
+use App\Bots\SupportBot;
 use Laravel\Converse\Facades\Converse;
 
 /*
@@ -13,14 +14,5 @@ use Laravel\Converse\Facades\Converse;
 |
 */
 
-// Converse::bot('support')
-//     ->connection('slack')
-//     ->handledBy(SupportBot::class);
-
-// Converse::bot('support')
-//     ->connection('slack')
-//     ->onMention(function (Message $message, Thread $thread) {
-//         $thread->subscribe();
-//
-//         $thread->send('Hello! How can I help?');
-//     });
+// Converse::bot('support', SupportBot::class)
+//     ->connection('slack');

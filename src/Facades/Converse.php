@@ -10,7 +10,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 
 /**
- * @method static Bot bot(string $name)
+ * @method static Bot bot(string $name, class-string|null $handler = null)
  * @method static bool has(string $name)
  * @method static array<string, Bot> bots()
  * @method static \Laravel\Converse\Contracts\Driver connection(string $name)
@@ -23,7 +23,7 @@ use Laravel\Converse\BotRegistrar;
  * @method static \Laravel\Converse\Thread sendDirectMessage(string $connection, \Laravel\Converse\Author|string $recipient)
  * @method static \Laravel\Converse\Testing\ConverseFake fake()
  * @method static \Laravel\Converse\Ai\Tools\ToolBuilder tools()
- * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command|\Laravel\Converse\ModalSubmission|\Laravel\Converse\ModalClosed $event)
+ * @method static void incoming(string $bot, \Laravel\Converse\Message|\Laravel\Converse\Action|\Laravel\Converse\Reaction|\Laravel\Converse\Command $event)
  *
  * @see BotRegistrar
  */

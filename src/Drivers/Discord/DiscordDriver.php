@@ -16,17 +16,12 @@ use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsHistory;
 use Laravel\Converse\Contracts\SupportsInlineResponses;
-use Laravel\Converse\Contracts\SupportsModals;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
-use Laravel\Converse\ModalClosed;
-use Laravel\Converse\Modals\Modal;
-use Laravel\Converse\Modals\ModalResponse;
-use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -34,15 +29,13 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsModals, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
     protected const int APPLICATION_COMMAND = 2;
 
     protected const int MESSAGE_COMPONENT = 3;
-
-    protected const int MODAL_SUBMIT = 5;
 
     protected ?string $pendingInteractionToken = null;
 
@@ -74,35 +67,33 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
             self::PING => response()->json(['type' => 1]),
             self::APPLICATION_COMMAND => response()->json(['type' => 5]),
             self::MESSAGE_COMPONENT => response()->json(['type' => 6]),
-            self::MODAL_SUBMIT => response()->json(['type' => 5]),
             default => null,
         };
     }
 
-    public function modalTrigger(Request $request): Action|Command|null
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function commandEvent(array $payload, ThreadId $threadId): Command
     {
-        $payload = $request->all();
-        $type = (int) ($payload['type'] ?? 0);
-        $data = (array) ($payload['data'] ?? []);
+        return new Command(
+            threadId: $threadId,
+            command: (string) ($payload['data']['name'] ?? ''),
+            author: $this->author($payload),
+            text: collect((array) ($payload['data']['options'] ?? []))
+                ->map(fn (array $option): string => (string) ($option['value'] ?? ''))
+                ->implode(' '),
+            id: (string) ($payload['id'] ?? ''),
+            raw: $payload,
+        );
+    }
 
-        if ($type === self::APPLICATION_COMMAND) {
-            return new Command(
-                threadId: $this->threadId($payload),
-                command: (string) ($data['name'] ?? ''),
-                author: $this->author($payload),
-                text: collect((array) ($data['options'] ?? []))
-                    ->map(fn (array $option): string => (string) ($option['value'] ?? ''))
-                    ->implode(' '),
-                id: (string) ($payload['id'] ?? ''),
-                raw: $payload,
-            );
-        }
-
-        if ($type !== self::MESSAGE_COMPONENT) {
-            return null;
-        }
-
-        [$actionId, $value] = array_pad(explode('|', (string) ($data['custom_id'] ?? ''), 2), 2, null);
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function actionEvent(array $payload): Action
+    {
+        [$actionId, $value] = array_pad(explode('|', (string) ($payload['data']['custom_id'] ?? ''), 2), 2, null);
 
         return new Action(
             threadId: $this->threadId($payload),
@@ -115,39 +106,9 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
         );
     }
 
-    public function openModal(Action|Command $trigger, Modal $modal): Response
-    {
-        return response()->json([
-            'type' => 9,
-            'data' => ModalRenderer::render(
-                $modal,
-                $trigger->threadId,
-                $trigger instanceof Command,
-                $trigger instanceof Action ? $trigger->messageId : null,
-            ),
-        ]);
-    }
-
-    public function modalEvent(Request $request): ModalSubmission|ModalClosed|null
-    {
-        return $this->modalSubmission($request->all());
-    }
-
-    public function supportsModalValidation(): bool
-    {
-        return false;
-    }
-
-    public function respondToModal(ModalSubmission $submission, ?ModalResponse $response = null): Response
-    {
-        [, , , $deferResponse] = ModalRenderer::decodeRouting((string) ($submission->raw['data']['custom_id'] ?? ''));
-
-        return response()->json(['type' => $deferResponse ? 5 : 6]);
-    }
-
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|Action|Reaction|Command|ModalSubmission>
+     * @return iterable<int, Message|Action|Reaction|Command>
      */
     public function events(array $payload): iterable
     {
@@ -156,96 +117,17 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
         $this->pendingInteractionThreadId = null;
 
         $type = (int) ($payload['type'] ?? 0);
-        $data = (array) ($payload['data'] ?? []);
 
         if ($type === self::APPLICATION_COMMAND) {
             // The deferred "thinking" response is resolved by the handler's first send().
             $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
             $this->pendingInteractionThreadId = $this->threadId($payload);
 
-            yield new Command(
-                threadId: $this->pendingInteractionThreadId,
-                command: (string) ($data['name'] ?? ''),
-                author: $this->author($payload),
-                text: collect((array) ($data['options'] ?? []))
-                    ->map(fn (array $option): string => (string) ($option['value'] ?? ''))
-                    ->implode(' '),
-                id: (string) ($payload['id'] ?? ''),
-                raw: $payload,
-            );
+            yield $this->commandEvent($payload, $this->pendingInteractionThreadId);
         }
 
         if ($type === self::MESSAGE_COMPONENT) {
-            [$actionId, $value] = array_pad(explode('|', (string) ($data['custom_id'] ?? ''), 2), 2, null);
-
-            yield new Action(
-                threadId: $this->threadId($payload),
-                actionId: (string) $actionId,
-                author: $this->author($payload),
-                value: $value,
-                messageId: isset($payload['message']['id']) ? (string) $payload['message']['id'] : null,
-                id: (string) ($payload['id'] ?? ''),
-                raw: $payload,
-            );
-        }
-
-        if ($type === self::MODAL_SUBMIT && ($submission = $this->modalSubmission($payload, rememberResponse: true)) !== null) {
-            yield $submission;
-        }
-    }
-
-    /** @param array<string, mixed> $payload */
-    protected function modalSubmission(array $payload, bool $rememberResponse = false): ?ModalSubmission
-    {
-        if ((int) ($payload['type'] ?? 0) !== self::MODAL_SUBMIT) {
-            return null;
-        }
-
-        $data = (array) ($payload['data'] ?? []);
-        [$modalId, $threadId, $metadata, $deferResponse, $messageId] = ModalRenderer::decodeRouting((string) ($data['custom_id'] ?? ''));
-        $values = [];
-        $this->collectModalValues((array) ($data['components'] ?? []), $values);
-
-        if ($deferResponse && $rememberResponse) {
-            $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
-            $this->pendingInteractionThreadId = $threadId;
-        }
-
-        return new ModalSubmission(
-            threadId: $threadId,
-            modalId: $modalId,
-            author: $this->author($payload),
-            values: $values,
-            metadata: $metadata,
-            messageId: $messageId,
-            viewId: (string) ($payload['id'] ?? ''),
-            id: (string) ($payload['id'] ?? ''),
-            raw: $payload,
-        );
-    }
-
-    /**
-     * @param  array<int, mixed>  $components
-     * @param  array<string, string>  $values
-     */
-    protected function collectModalValues(array $components, array &$values): void
-    {
-        foreach ($components as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-
-            $component = isset($item['component']) && is_array($item['component']) ? $item['component'] : $item;
-            $customId = (string) ($component['custom_id'] ?? '');
-            $value = $component['value'] ?? ($component['values'][0] ?? null);
-
-            if ($customId !== '' && $value !== null) {
-                $values[$customId] = (string) $value;
-            }
-
-            if (isset($component['components']) && is_array($component['components'])) {
-                $this->collectModalValues($component['components'], $values);
-            }
+            yield $this->actionEvent($payload);
         }
     }
 

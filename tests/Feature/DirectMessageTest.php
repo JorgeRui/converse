@@ -10,7 +10,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\Thread;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;
 
 it('opens a direct message thread for a platform user', function () {
@@ -40,13 +40,13 @@ it('creates an author for string recipients', function () {
 
 it('marks inbound direct message threads as direct', function () {
     Converse::fake();
+    DirectMessageHandler::$callback = function (Message $message): void {
+        expect($message->thread()->isDirectMessage())->toBeTrue();
+    };
 
-    Converse::bot('support')
+    Converse::bot('support', DirectMessageHandler::class)
         ->connection('telegram')
-        ->debounce(0)
-        ->onDirectMessage(function (Message $message, Thread $thread): void {
-            expect($thread->isDirectMessage())->toBeTrue();
-        });
+        ->debounce(0);
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', '12345'),

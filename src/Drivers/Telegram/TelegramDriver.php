@@ -417,7 +417,8 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
      */
     protected function isCommand(array $message): bool
     {
-        return collect((array) ($message['entities'] ?? []))->contains(
+        return array_any(
+            (array) ($message['entities'] ?? []),
             fn (array $entity): bool => ($entity['type'] ?? null) === 'bot_command'
                 && ($entity['offset'] ?? null) === 0,
         );

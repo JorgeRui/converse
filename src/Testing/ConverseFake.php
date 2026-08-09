@@ -14,8 +14,6 @@ use Laravel\Converse\Contracts\Driver;
 use Laravel\Converse\Contracts\SupportsAttachments;
 use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\Contracts\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsInlineResponses;
 use Laravel\Converse\Contracts\SupportsReactions;
 use Laravel\Converse\Contracts\SupportsStreaming;
 use Laravel\Converse\Contracts\SupportsTyping;
@@ -24,9 +22,8 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
-use Symfony\Component\HttpFoundation\Response;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsStreaming, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsReactions, SupportsStreaming, SupportsTyping
 {
     /**
      * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}>
@@ -68,11 +65,6 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
     public function verify(Request $request): bool
     {
         return true;
-    }
-
-    public function respond(Request $request): ?Response
-    {
-        return null;
     }
 
     /**
@@ -147,14 +139,6 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
     public function typing(ThreadId $threadId): void {}
 
     /**
-     * @return iterable<int, never>
-     */
-    public function messages(ThreadId $threadId): iterable
-    {
-        return [];
-    }
-
-    /**
      * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
      */
     public function assertSent(Closure|string|null $expected = null): void
@@ -208,16 +192,12 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
             return $records !== [];
         }
 
-        return collect($records)->contains(function (array $record) use ($field, $expected): bool {
+        return array_any($records, function (array $record) use ($field, $expected): bool {
             $value = $record[$field];
 
-            $text = $value instanceof Card ? $value->fallbackText() : (string) $value;
-
-            $matched = $expected instanceof Closure
+            return $expected instanceof Closure
                 ? $expected($value, $record['threadId'])
-                : Str::contains($text, $expected);
-
-            return $matched;
+                : Str::contains($value instanceof Card ? $value->fallbackText() : (string) $value, $expected);
         });
     }
 }

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Laravel\Converse\Concerns\InteractsWithThread;
-use Laravel\Converse\Concerns\ResolvesUser;
 use Laravel\Converse\Contracts\BotEvent;
 
 class Reaction implements BotEvent
 {
     use InteractsWithThread;
-    use ResolvesUser;
 
     /**
      * @param  array<string, mixed>  $raw

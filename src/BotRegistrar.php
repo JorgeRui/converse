@@ -15,6 +15,7 @@ use Laravel\Converse\Contracts\Driver;
 use Laravel\Converse\Contracts\SupportsDirectMessages;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Testing\ConverseFake;
+use LogicException;
 use RuntimeException;
 
 class BotRegistrar
@@ -24,15 +25,33 @@ class BotRegistrar
      */
     protected array $bots = [];
 
+    /**
+     * @var array<string, class-string|null>
+     */
+    protected array $handlers = [];
+
     protected ?Closure $resolveUsersUsing = null;
 
     protected ?ConverseFake $fake = null;
 
     public function __construct(protected ConverseManager $manager) {}
 
-    public function bot(string $name): Bot
+    /**
+     * @param  class-string|null  $handler
+     */
+    public function bot(string $name, ?string $handler = null): Bot
     {
-        return $this->bots[$name] ??= new Bot($name);
+        if (isset($this->bots[$name])) {
+            if ($handler !== null && $handler !== $this->handlers[$name]) {
+                throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
+            }
+
+            return $this->bots[$name];
+        }
+
+        $this->handlers[$name] = $handler;
+
+        return $this->bots[$name] = new Bot($name, $handler);
     }
 
     public function has(string $name): bool
@@ -138,7 +157,7 @@ class BotRegistrar
         return $this->threadFor($threadId, $author, directMessage: true);
     }
 
-    public function incoming(string $bot, Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event): void
+    public function incoming(string $bot, Message|Action|Reaction|Command $event): void
     {
         Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
             $this->bot($bot),

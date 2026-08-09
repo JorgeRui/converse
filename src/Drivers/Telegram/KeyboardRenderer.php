@@ -49,12 +49,11 @@ class KeyboardRenderer
 
         $params = ['text' => $text, 'parse_mode' => 'HTML'];
 
-        foreach (array_chunk($card->actions, 2) as $buttons) {
-            $params['reply_markup'] = [
-                'inline_keyboard' => [...($params['reply_markup']['inline_keyboard'] ?? []), collect($buttons)
-                    ->map(self::button(...))
-                    ->all()],
-            ];
+        if ($card->actions !== []) {
+            $params['reply_markup'] = ['inline_keyboard' => array_map(
+                fn (array $row): array => array_map(self::button(...), $row),
+                array_chunk($card->actions, 2),
+            )];
         }
 
         return $params;
@@ -76,7 +75,6 @@ class KeyboardRenderer
         return [
             'text' => $button->label,
             'callback_data' => $callback,
-            ...($button->style === 'default' ? [] : ['style' => $button->style]),
         ];
     }
 

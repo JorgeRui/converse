@@ -47,8 +47,8 @@ it('renders a card as a Telegram inline keyboard', function () {
 
     expect($payload['parse_mode'])->toBe('HTML')
         ->and($payload['text'])->toBe("<b>Refund request</b>\n<i>Review required</i>\n\n<b>Order #1042</b> — $49.00\n\n<b>Customer</b>\nJane\n\n<b>Plan</b>\nPro")
-        ->and($payload['reply_markup']['inline_keyboard'][0][0])->toBe(['text' => 'Approve', 'callback_data' => 'approve-refund|1042', 'style' => 'primary'])
-        ->and($payload['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'Deny', 'callback_data' => 'deny-refund', 'style' => 'danger']);
+        ->and($payload['reply_markup']['inline_keyboard'][0][0])->toBe(['text' => 'Approve', 'callback_data' => 'approve-refund|1042'])
+        ->and($payload['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'Deny', 'callback_data' => 'deny-refund']);
 });
 
 it('renders a card as Discord embeds and components', function () {

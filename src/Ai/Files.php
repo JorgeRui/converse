@@ -20,7 +20,7 @@ class Files
      */
     public static function from(array $attachments): array
     {
-        return array_values(array_map(static::convert(...), $attachments));
+        return array_map(static::convert(...), array_values($attachments));
     }
 
     protected static function convert(Attachment $attachment): File

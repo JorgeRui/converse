@@ -29,7 +29,7 @@ class ComponentRenderer
             $card->text,
         ])->filter(fn (?string $value): bool => $value !== null)->implode("\n\n");
         self::validateContent($card, $description);
-        $embed = self::withoutNulls([
+        $embed = array_filter([
             'title' => $card->title,
             'description' => $description === '' ? null : $description,
             'image' => $card->imageUrl === null ? null : ['url' => $card->imageUrl],
@@ -37,7 +37,7 @@ class ComponentRenderer
                 ->map(fn (string $value, string $label): array => ['name' => $label, 'value' => $value, 'inline' => Str::length($value) <= 80])
                 ->values()
                 ->all(),
-        ]);
+        ], fn (mixed $value): bool => $value !== null);
 
         if ($embed !== []) {
             $embed['color'] = 0x5865F2;
@@ -85,15 +85,6 @@ class ComponentRenderer
             'label' => $button->label,
             'custom_id' => $customId,
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $values
-     * @return array<string, mixed>
-     */
-    protected static function withoutNulls(array $values): array
-    {
-        return array_filter($values, fn (mixed $value): bool => $value !== null);
     }
 
     protected static function validateContent(Card $card, string $description): void

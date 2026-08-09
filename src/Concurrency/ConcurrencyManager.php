@@ -14,8 +14,6 @@ use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Driver;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
-use Laravel\Converse\ModalClosed;
-use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\State\ThreadStore;
@@ -32,7 +30,7 @@ class ConcurrencyManager
         protected Dispatcher $bus,
     ) {}
 
-    public function dispatch(Bot $bot, Driver $driver, Message|Action|Reaction|Command|ModalSubmission|ModalClosed $event): void
+    public function dispatch(Bot $bot, Driver $driver, Message|Action|Reaction|Command $event): void
     {
         $event instanceof Message
             ? $this->enqueue($bot, $driver, $event)
@@ -90,7 +88,7 @@ class ConcurrencyManager
         }
     }
 
-    public function process(Bot $bot, Driver $driver, Action|Reaction|Command|ModalSubmission|ModalClosed $event): void
+    public function process(Bot $bot, Driver $driver, Action|Reaction|Command $event): void
     {
         $this->store->withThreadLock($event->threadId, function () use ($bot, $driver, $event): void {
             if ($event->id !== null && $this->store->wasProcessed($driver->connection(), $event->id)) {
@@ -124,7 +122,8 @@ class ConcurrencyManager
      */
     protected function append(array &$state, Message $message): void
     {
-        $isPending = $message->id !== null && collect($state['messages'])->contains(
+        $isPending = $message->id !== null && array_any(
+            $state['messages'],
             fn (array $entry): bool => $entry['message']->id === $message->id,
         );
 
@@ -158,7 +157,7 @@ class ConcurrencyManager
                 $bot,
                 $message,
                 new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage),
-                new MessageContext($messages),
+                $messages,
             );
 
             foreach ([...$messages, $message] as $processed) {

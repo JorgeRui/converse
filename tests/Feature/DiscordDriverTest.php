@@ -7,11 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Command;
-use Laravel\Converse\Drivers\Discord\ModalRenderer;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Modals\Modal;
-use Laravel\Converse\Modals\TextInput;
-use Laravel\Converse\ModalSubmission;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
@@ -75,12 +71,10 @@ it('answers pings and defers interactions inline', function () {
     $ping = Request::create('/converse/demo', 'POST', ['type' => 1]);
     $command = Request::create('/converse/demo', 'POST', ['type' => 2]);
     $component = Request::create('/converse/demo', 'POST', ['type' => 3]);
-    $modal = Request::create('/converse/demo', 'POST', ['type' => 5]);
 
     expect($this->driver->respond($ping)?->getContent())->toBe('{"type":1}')
         ->and($this->driver->respond($command)?->getContent())->toBe('{"type":5}')
-        ->and($this->driver->respond($component)?->getContent())->toBe('{"type":6}')
-        ->and($this->driver->respond($modal)?->getContent())->toBe('{"type":5}');
+        ->and($this->driver->respond($component)?->getContent())->toBe('{"type":6}');
 });
 
 it('normalizes slash command interactions', function () {
@@ -100,89 +94,6 @@ it('normalizes component interactions into actions', function () {
         ->and($event->actionId)->toBe('approve-refund')
         ->and($event->value)->toBe('1042')
         ->and($event->messageId)->toBe('m1');
-});
-
-it('opens action-triggered Discord modals inline', function () {
-    $request = Request::create('/converse/demo', 'POST', payload('discord/component'));
-    $trigger = $this->driver->modalTrigger($request);
-    $response = $this->driver->openModal(
-        $trigger,
-        Modal::make('feedback', 'Feedback')
-            ->metadata('ticket-42')
-            ->inputs(TextInput::make('comment', 'Comment')),
-    );
-    $payload = json_decode($response->getContent(), true);
-
-    [, , , , $messageId] = ModalRenderer::decodeRouting($payload['data']['custom_id']);
-
-    expect($payload['type'])->toBe(9)
-        ->and($payload['data']['title'])->toBe('Feedback')
-        ->and($payload['data']['components'][0]['component']['custom_id'])->toBe('comment')
-        ->and($messageId)->toBe('m1');
-});
-
-it('opens command-triggered Discord modals without retaining the interaction token', function () {
-    Http::fake(['discord.com/*' => Http::response(['id' => 'm5'])]);
-    $request = Request::create('/converse/demo', 'POST', payload('discord/command'));
-    $trigger = $this->driver->modalTrigger($request);
-    $response = $this->driver->openModal($trigger, Modal::make('feedback', 'Feedback'));
-    $payload = json_decode($response->getContent(), true);
-    [, , , $deferResponse] = ModalRenderer::decodeRouting($payload['data']['custom_id']);
-
-    $this->driver->send(new ThreadId('discord', 'CH1'), 'Unrelated');
-
-    expect($deferResponse)->toBeTrue();
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
-        && str_contains($request->url(), 'channels/CH1/messages'));
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'interaction-token'));
-});
-
-it('normalizes Discord modal submissions', function () {
-    [$event] = iterator_to_array($this->driver->events(payload('discord/modal_submit')));
-    $response = $this->driver->respondToModal($event);
-
-    expect($event)->toBeInstanceOf(ModalSubmission::class)
-        ->and($event->modalId)->toBe('feedback')
-        ->and($event->threadId->channel)->toBe('CH1')
-        ->and($event->metadata)->toBe('ticket-42')
-        ->and($event->values)->toBe(['comment' => 'Needs more detail', 'priority' => 'high'])
-        ->and($event->id)->toBe('1234567892')
-        ->and($response->getContent())->toBe('{"type":6}');
-});
-
-it('defers command-originated Discord modal submissions', function () {
-    Http::fake(['discord.com/*' => Http::response(['id' => 'm6'])]);
-    $payload = payload('discord/modal_submit');
-    $payload['data']['custom_id'] = ModalRenderer::render(
-        Modal::make('feedback', 'Feedback')->metadata('ticket-42'),
-        new ThreadId('discord', 'CH1'),
-        deferResponse: true,
-    )['custom_id'];
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    $response = $this->driver->respondToModal($event);
-    $this->driver->send($event->threadId, 'Feedback received');
-
-    expect($response->getContent())->toBe('{"type":5}');
-    Http::assertSent(fn ($request) => $request->method() === 'PATCH'
-        && str_contains($request->url(), 'webhooks/app-1/interaction-token-3/messages/@original'));
-});
-
-it('does not retain a deferred modal token while acknowledging the webhook', function () {
-    Http::fake(['discord.com/*' => Http::response(['id' => 'm7'])]);
-    $payload = payload('discord/modal_submit');
-    $payload['data']['custom_id'] = ModalRenderer::render(
-        Modal::make('feedback', 'Feedback'),
-        new ThreadId('discord', 'CH1'),
-        deferResponse: true,
-    )['custom_id'];
-
-    $this->driver->modalEvent(Request::create('/converse/demo', 'POST', $payload));
-    $this->driver->send(new ThreadId('discord', 'CH1'), 'Unrelated');
-
-    Http::assertSent(fn ($request) => $request->method() === 'POST'
-        && str_contains($request->url(), 'channels/CH1/messages'));
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'interaction-token-3'));
 });
 
 it('resolves a deferred command via the interaction follow-up webhook', function () {

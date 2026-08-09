@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Laravel\Converse\Action;
+use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
@@ -18,6 +19,7 @@ use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\ThreadId;
 
+#[Debounce(250)]
 class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, HandlesMentions, HandlesReactions
 {
     /** @var array<int, string> */
@@ -60,9 +62,12 @@ class BotAwareHandler implements HandlesMentions
     public function handleMention(Message $message): void
     {
         self::$seen = $this->bot->name;
-        self::$resolved = $this->bot->user()?->getAuthIdentifier();
+        self::$resolved = $message->user()?->getAuthIdentifier();
     }
 }
+
+#[Debounce(-1)]
+class InvalidDebounceHandler extends BotAwareHandler {}
 
 function botMessage(array $overrides = []): Message
 {
@@ -79,8 +84,25 @@ beforeEach(function () {
 
     SupportBot::$handled = [];
 
-    Converse::bot('support')->connection('telegram')->handledBy(SupportBot::class);
+    Converse::bot('support', SupportBot::class)->connection('telegram');
 });
+
+it('configures the handler when defining the bot', function () {
+    expect(Converse::bot('support')->debounceMilliseconds())->toBe(250)
+        ->and(method_exists(Converse::bot('support'), 'handledBy'))->toBeFalse();
+});
+
+it('allows fluent configuration to override handler attributes', function () {
+    expect(Converse::bot('support')->debounce(0)->debounceMilliseconds())->toBe(0);
+});
+
+it('requires a non-negative handler debounce', function () {
+    Converse::bot('invalid', InvalidDebounceHandler::class);
+})->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
+
+it('rejects a different handler for an existing bot', function () {
+    Converse::bot('support', BotAwareHandler::class);
+})->throws(LogicException::class, 'already been registered with a different handler');
 
 it('routes each event to the contract method the handler implements', function () {
     Converse::incoming('support', botMessage(['isMention' => true]));
@@ -108,20 +130,6 @@ it('falls back for events the handler has no contract for', function () {
     expect(SupportBot::$handled)->toBe(['fallback:'.Message::class]);
 });
 
-it('prefers a handler registered by name over the catch-all', function () {
-    Converse::bot('scoped')
-        ->connection('telegram')
-        ->handledBy(SupportBot::class)
-        ->onCommand('/status', function (Command $command): void {
-            SupportBot::$handled[] = 'named';
-        });
-
-    Converse::incoming('scoped', new Command(new ThreadId('telegram', 'C1', 'T1'), 'status', new Author('U1')));
-    Converse::incoming('scoped', new Command(new ThreadId('telegram', 'C1', 'T1'), 'other', new Author('U1')));
-
-    expect(SupportBot::$handled)->toBe(['named', 'command:other']);
-});
-
 it('resolves the thread from an event that was never routed', function () {
     Converse::bot('lazy')->connection('telegram');
 
@@ -133,7 +141,7 @@ it('resolves the thread from an event that was never routed', function () {
 it('injects the bot into a handler class constructor', function () {
     BotAwareHandler::$seen = null;
 
-    Converse::bot('aware')->connection('telegram')->handledBy(BotAwareHandler::class);
+    Converse::bot('aware', BotAwareHandler::class)->connection('telegram');
     Converse::incoming('aware', botMessage(['isMention' => true]));
 
     expect(BotAwareHandler::$seen)->toBe('aware');
@@ -143,7 +151,7 @@ it('resolves the application user for the event being handled', function () {
     BotAwareHandler::$resolved = null;
 
     Converse::resolveUsersUsing(fn (Author $author, string $connection) => new GenericUser(['id' => "{$connection}:{$author->id}"]));
-    Converse::bot('aware')->connection('telegram')->handledBy(BotAwareHandler::class);
+    Converse::bot('aware', BotAwareHandler::class)->connection('telegram');
     Converse::incoming('aware', botMessage(['isMention' => true]));
 
     expect(BotAwareHandler::$resolved)->toBe('telegram:U1');
