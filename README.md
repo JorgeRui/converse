@@ -163,9 +163,11 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesMentions
 {
     public function handleMention(Message $message): void
     {
-        $message->thread()->subscribe();
+        $thread = $message->thread();
 
-        $message->thread()->send('How can I help?');
+        $thread->subscribe();
+
+        $thread->send('How can I help?');
     }
 
     public function handleCommand(Command $command): void
@@ -179,12 +181,14 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesMentions
     public function handleAction(Action $action): void
     {
         match ($action->actionId) {
-            'create-ticket' => $this->createTicket($action),
             'stop-support' => $action->thread()->unsubscribe(),
+            default => $action->thread()->sendEphemeral('Unknown action.'),
         };
     }
 }
 ```
+
+A command's leading slash is stripped before routing, so `/status` is matched as `status`.
 
 Attach the class to a bot with the `handledBy` method:
 
