@@ -13,6 +13,8 @@ class Button
 
     public ?string $value = null;
 
+    public ?string $url = null;
+
     public string $style = 'default';
 
     public function __construct(public string $id)
@@ -40,6 +42,14 @@ class Button
         return $this;
     }
 
+    public function url(string $url): static
+    {
+        $this->url = $url;
+        $this->validate();
+
+        return $this;
+    }
+
     public function primary(): static
     {
         $this->style = 'primary';
@@ -62,6 +72,10 @@ class Button
 
         if ($this->label === '') {
             throw new InvalidArgumentException('A portable card action label must not be empty.');
+        }
+
+        if ($this->url !== null && ! str_starts_with($this->url, 'https://') && ! str_starts_with($this->url, 'http://')) {
+            throw new InvalidArgumentException("A portable card action URL must start with [http://] or [https://], got [{$this->url}].");
         }
 
         if (! in_array($this->style, ['default', 'primary', 'danger'], true)) {

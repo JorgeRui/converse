@@ -23,6 +23,8 @@ interface Driver
 
     public function verify(Request $request): bool;
 
+    public function isRetry(Request $request): bool;
+
     /**
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Message|Action|Reaction|Command>

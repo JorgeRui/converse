@@ -47,6 +47,31 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
 
     protected bool $botIdResolved = false;
 
+    /**
+     * @var array<int, string>
+     */
+    protected array $ignoredSubtypes = [
+        'message_changed',
+        'message_deleted',
+        'message_replied',
+        'tombstone',
+        'ekm_access_denied',
+        'channel_join',
+        'channel_leave',
+        'channel_topic',
+        'channel_purpose',
+        'channel_name',
+        'channel_archive',
+        'channel_unarchive',
+        'group_join',
+        'group_leave',
+        'group_topic',
+        'group_purpose',
+        'group_name',
+        'group_archive',
+        'group_unarchive',
+    ];
+
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
@@ -62,6 +87,12 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
+    }
+
+    #[\Override]
+    public function isRetry(Request $request): bool
+    {
+        return (int) $request->header('X-Slack-Retry-Num', '0') > 0;
     }
 
     public function respond(Request $request): ?Response
@@ -134,7 +165,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function plainMessageEvents(array $event, string $botUserId, ?string $eventId): iterable
     {
-        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, ['message_changed', 'message_deleted'], true)) {
+        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, $this->ignoredSubtypes, true)) {
             return;
         }
 
@@ -224,17 +255,20 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function actionEvents(array $payload): iterable
     {
-        $channel = (string) ($payload['channel']['id'] ?? '');
+        $container = (array) ($payload['container'] ?? []);
         $message = (array) ($payload['message'] ?? []);
+        $channel = (string) ($payload['channel']['id'] ?? $container['channel_id'] ?? '');
+        $messageId = $message['ts'] ?? $container['message_ts'] ?? null;
+        $thread = $message['thread_ts'] ?? $container['thread_ts'] ?? $messageId;
         $author = $this->interactivityAuthor($payload);
 
         foreach ($payload['actions'] ?? [] as $action) {
             yield new Action(
-                threadId: new ThreadId($this->connection(), $channel, $message['thread_ts'] ?? $message['ts'] ?? null),
+                threadId: new ThreadId($this->connection(), $channel, $thread),
                 actionId: (string) ($action['action_id'] ?? ''),
                 author: $author,
-                value: $action['value'] ?? null,
-                messageId: $message['ts'] ?? null,
+                value: $action['value'] ?? $action['selected_option']['value'] ?? null,
+                messageId: $messageId,
                 raw: $payload,
             );
         }
@@ -391,11 +425,15 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     #[Override]
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
+        if ($threadId->thread === null || ! str_starts_with($threadId->channel, 'D')) {
+            return parent::stream($threadId, $deltas);
+        }
+
         try {
-            $stream = $this->api('chat.startStream', array_filter([
+            $stream = $this->api('chat.startStream', [
                 'channel' => $threadId->channel,
                 'thread_ts' => $threadId->thread,
-            ]));
+            ]);
         } catch (Throwable) {
             return parent::stream($threadId, $deltas);
         }

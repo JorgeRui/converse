@@ -293,3 +293,45 @@ it('sends text and attachments in a single multipart message', function (): void
         && str_contains($request->body(), 'pdf-bytes')
         && str_contains($request->body(), 'Here is the report.'));
 });
+
+it('reads the selected value from Discord select menu interactions', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('discord/select')));
+
+    expect($event)->toBeInstanceOf(Action::class)
+        ->and($event->actionId)->toBe('deploy-strategy')
+        ->and($event->value)->toBe('canary')
+        ->and($event->messageId)->toBe('m9')
+        ->and($event->author->username)->toBe('casey')
+        ->and($event->threadId->channel)->toBe('CH9');
+});
+
+it('truncates content that exceeds the Discord message limit', function (): void {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm5'])]);
+
+    $this->driver->send(new ThreadId('discord', 'CH1'), str_repeat('a', 2500));
+    $this->driver->send(new ThreadId('discord', 'CH1'), str_repeat('b', 2000));
+
+    Http::assertSent(fn ($request): bool => $request['content'] === str_repeat('a', 1997).'...');
+    Http::assertSent(fn ($request): bool => $request['content'] === str_repeat('b', 2000));
+});
+
+it('reads thread starter messages from the message they reference', function (): void {
+    Http::fake(['discord.com/*' => Http::response([[
+        'id' => 'starter-1',
+        'type' => 21,
+        'content' => '',
+        'author' => ['id' => 'system', 'username' => 'system', 'bot' => true],
+        'referenced_message' => [
+            'id' => 'parent-1',
+            'type' => 0,
+            'content' => 'Ship the release notes',
+            'author' => ['id' => 'u9', 'username' => 'casey', 'global_name' => 'Casey'],
+        ],
+    ]])]);
+
+    [$message] = iterator_to_array($this->driver->messages(new ThreadId('discord', 'CH9')));
+
+    expect($message->id)->toBe('parent-1')
+        ->and($message->text)->toBe('Ship the release notes')
+        ->and($message->author->username)->toBe('casey');
+});

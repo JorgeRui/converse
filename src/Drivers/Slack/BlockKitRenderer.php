@@ -56,6 +56,10 @@ class BlockKitRenderer
             ];
         }
 
+        if ($card->divider && $blocks !== []) {
+            $blocks[] = ['type' => 'divider'];
+        }
+
         if ($card->actions !== []) {
             $blocks[] = [
                 'type' => 'actions',
@@ -75,7 +79,7 @@ class BlockKitRenderer
     /** @return array<string, mixed> */
     protected static function button(Button $button): array
     {
-        if (Str::length($button->id) > 255 || Str::length($button->label) > 75 || Str::length($button->value ?? '') > 2000) {
+        if (Str::length($button->id) > 255 || Str::length($button->label) > 75 || Str::length($button->value ?? '') > 2000 || Str::length($button->url ?? '') > 3000) {
             throw new RuntimeException("Slack card action [{$button->id}] exceeds a Block Kit limit.");
         }
 
@@ -84,6 +88,10 @@ class BlockKitRenderer
             'action_id' => $button->id,
             'text' => ['type' => 'plain_text', 'text' => $button->label, 'emoji' => true],
         ];
+
+        if ($button->url !== null) {
+            $payload['url'] = $button->url;
+        }
 
         if ($button->value !== null) {
             $payload['value'] = $button->value;

@@ -35,7 +35,7 @@ use Workbench\App\Ai\KnowledgeAgent;
 use Workbench\App\Notifications\DemoNotification;
 
 #[Debounce(1500)]
-final class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
+class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
 {
     public function handleCommand(Command $command): void
     {

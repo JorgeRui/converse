@@ -16,7 +16,7 @@ use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;
 
 /** @implements Arrayable<string, mixed> */
-final class Attachment implements Arrayable, JsonSerializable
+class Attachment implements Arrayable, JsonSerializable
 {
     /**
      * @param  array<string, string>  $source

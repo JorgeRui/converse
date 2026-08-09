@@ -13,7 +13,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 use LogicException;
 
-final class ConverseChannel
+class ConverseChannel
 {
     public function __construct(protected BotRegistrar $converse) {}
 

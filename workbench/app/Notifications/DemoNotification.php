@@ -9,7 +9,7 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Notifications\ConverseChannel;
 use Laravel\Converse\Notifications\ConverseMessage;
 
-final class DemoNotification extends Notification
+class DemoNotification extends Notification
 {
     public function __construct(protected string $body) {}
 

@@ -64,12 +64,16 @@ class KeyboardRenderer
     {
         $callback = $button->value === null ? $button->id : "{$button->id}|{$button->value}";
 
-        if (strlen($callback) > 64) {
+        if ($button->url === null && strlen($callback) > 64) {
             throw new RuntimeException("Telegram card action [{$button->id}] exceeds the 64 bytes callback data limit.");
         }
 
         if (Str::length($button->label) > 64) {
             throw new RuntimeException("Telegram card action [{$button->id}] exceeds the 64 character label limit.");
+        }
+
+        if ($button->url !== null) {
+            return ['text' => $button->label, 'url' => $button->url];
         }
 
         return [

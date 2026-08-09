@@ -30,6 +30,8 @@ class Card
      */
     public array $actions = [];
 
+    public bool $divider = false;
+
     public ?string $fallback = null;
 
     /**
@@ -81,6 +83,13 @@ class Card
     {
         $this->actions = array_values($buttons);
         $this->validate();
+
+        return $this;
+    }
+
+    public function divider(bool $divider = true): static
+    {
+        $this->divider = $divider;
 
         return $this;
     }

@@ -50,7 +50,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     ];
 
     /** @var array<int, string> */
-    public const array UPDATES = ['message', 'edited_message', 'edited_channel_post', 'callback_query', 'message_reaction'];
+    public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
 
     public function verify(Request $request): bool
     {
@@ -71,7 +71,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     {
         $eventId = isset($payload['update_id']) ? (string) $payload['update_id'] : null;
 
-        $message = $payload['message'] ?? $payload['edited_message'] ?? $payload['edited_channel_post'] ?? null;
+        $message = $payload['message'] ?? $payload['edited_message'] ?? $payload['channel_post'] ?? $payload['edited_channel_post'] ?? null;
 
         if (is_array($message)) {
             yield from $this->messageEvents($message, $eventId);
@@ -93,7 +93,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     protected function messageEvents(array $message, ?string $eventId): iterable
     {
         $threadId = $this->threadId($message);
-        $author = $this->author($message['from'] ?? []);
+        $author = $this->author($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
 
         if ($this->isCommand($message)) {
@@ -130,6 +130,10 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         foreach (self::ATTACHMENTS as $key => $type) {
             $file = $message[$key] ?? null;
 
+            if ($key === 'document' && isset($message['animation']['file_id']) && ($file['file_id'] ?? null) === $message['animation']['file_id']) {
+                continue;
+            }
+
             if ($key === 'photo' && is_array($file)) {
                 $file = collect($file)->sortBy('file_size')->last();
             }
@@ -162,9 +166,17 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     protected function callbackEvent(array $query, ?string $id): Action
     {
-        $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
+        try {
+            $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
+        } catch (RequestException) {
+        }
 
-        [$actionId, $value] = array_pad(explode('|', (string) ($query['data'] ?? ''), 2), 2, null);
+        $data = (string) ($query['data'] ?? '');
+        [$actionId, $value] = array_pad(explode('|', $data, 2), 2, null);
+
+        if ($actionId === '') {
+            $actionId = 'telegram_callback';
+        }
 
         return new Action(
             threadId: $this->threadId($query['message'] ?? []),
@@ -201,7 +213,11 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     protected function reactionEmojis(mixed $reactions): array
     {
         $emojis = array_map(
-            fn (mixed $reaction): string => (string) (((array) $reaction)['emoji'] ?? ''),
+            fn (mixed $reaction): string => match (((array) $reaction)['type'] ?? null) {
+                'emoji' => (string) (((array) $reaction)['emoji'] ?? ''),
+                'custom_emoji' => 'custom_emoji:'.(((array) $reaction)['custom_emoji_id'] ?? ''),
+                default => '',
+            },
             array_values((array) $reactions),
         );
 
@@ -216,7 +232,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         return new Reaction(
             threadId: $this->threadId($update),
             emoji: $emoji,
-            author: $this->author($update['user'] ?? []),
+            author: $this->author($update['user'] ?? $update['actor_chat'] ?? []),
             messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
             added: $added,
             id: $id,
@@ -234,7 +250,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             $params['message_thread_id'] = (int) $threadId->thread;
         }
 
-        $result = $this->apiWithMarkdown('sendMessage', $params);
+        $result = $this->apiWithMarkdown('sendMessage', $params, $content instanceof Markdown ? $content->content : null);
 
         return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
@@ -251,7 +267,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $params['chat_id'] = $message->threadId->channel;
         $params['message_id'] = (int) $message->id;
 
-        $result = $this->apiWithMarkdown('editMessageText', $params);
+        $result = $this->apiWithMarkdown('editMessageText', $params, $content instanceof Markdown ? $content->content : null);
 
         return new SentMessage($message->threadId, $message->id, $result);
     }
@@ -287,6 +303,10 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $file = $this->api('getFile', ['file_id' => $reference]);
         $token = $this->token('token');
         $path = (string) ($file['file_path'] ?? '');
+
+        if ($path === '') {
+            throw new RuntimeException('Telegram file response did not include a file path.');
+        }
 
         return ['url' => "https://api.telegram.org/file/bot{$token}/{$path}", 'headers' => []];
     }
@@ -337,7 +357,13 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     public function typing(ThreadId $threadId): void
     {
-        $this->api('sendChatAction', ['chat_id' => $threadId->channel, 'action' => 'typing']);
+        $params = ['chat_id' => $threadId->channel, 'action' => 'typing'];
+
+        if ($threadId->thread !== null) {
+            $params['message_thread_id'] = (int) $threadId->thread;
+        }
+
+        $this->api('sendChatAction', $params);
     }
 
     /**
@@ -414,9 +440,11 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     protected function params(Card|Markdown|string $content): array
     {
-        $params = $content instanceof Card
-            ? KeyboardRenderer::render($content)
-            : ['text' => (string) $content];
+        $params = match (true) {
+            $content instanceof Card => KeyboardRenderer::render($content),
+            $content instanceof Markdown => ['text' => MarkdownRenderer::render($content->content), 'parse_mode' => 'MarkdownV2'],
+            default => ['text' => $content],
+        };
         unset($params['chat_id'], $params['message_thread_id'], $params['message_id']);
 
         return $params;
@@ -441,7 +469,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     {
         return new Author(
             id: (string) ($user['id'] ?? ''),
-            name: Str::trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: null,
+            name: Str::trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: ($user['title'] ?? null),
             username: $user['username'] ?? null,
             isBot: (bool) ($user['is_bot'] ?? false),
             raw: $user,
@@ -480,11 +508,27 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     protected function isCommand(array $message): bool
     {
-        return array_any(
-            (array) ($message['entities'] ?? []),
+        $entities = isset($message['text']) ? $message['entities'] ?? [] : $message['caption_entities'] ?? [];
+        $hasLeadingCommand = array_any(
+            (array) $entities,
             fn (array $entity): bool => ($entity['type'] ?? null) === 'bot_command'
                 && ($entity['offset'] ?? null) === 0,
         );
+
+        if (! $hasLeadingCommand) {
+            return false;
+        }
+
+        $command = explode(' ', (string) ($message['text'] ?? $message['caption'] ?? ''), 2)[0];
+        $target = Str::after($command, '@');
+
+        if (! Str::contains($command, '@') || $target === '') {
+            return true;
+        }
+
+        $username = Str::lower(Str::ltrim((string) ($this->config['username'] ?? ''), '@'));
+
+        return $username !== '' && Str::lower($target) === $username;
     }
 
     /**
@@ -499,22 +543,28 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     protected function isMention(string $text): bool
     {
-        $username = (string) ($this->config['username'] ?? '');
+        $username = Str::ltrim((string) ($this->config['username'] ?? ''), '@');
 
-        return $username !== '' && Str::contains($text, '@'.Str::ltrim($username, '@'));
+        return $username !== '' && preg_match('/@'.preg_quote($username, '/').'(?![a-z0-9_-])/iu', $text) === 1;
     }
 
     /**
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    protected function apiWithMarkdown(string $method, array $params): array
+    protected function apiWithMarkdown(string $method, array $params, ?string $plainText = null): array
     {
         try {
-            return $this->api($method, $params + ['parse_mode' => 'Markdown']);
-        } catch (RequestException) {
-            if (($params['parse_mode'] ?? null) === 'HTML') {
+            return $this->api($method, $params);
+        } catch (RequestException $requestException) {
+            if (! isset($params['parse_mode']) || ! Str::contains(Str::lower((string) $requestException->response->json('description')), ['parse entities', "can't find end"])) {
+                throw $requestException;
+            }
+
+            if ($params['parse_mode'] === 'HTML') {
                 $params['text'] = html_entity_decode(strip_tags((string) ($params['text'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            } elseif ($plainText !== null) {
+                $params['text'] = $plainText;
             }
 
             unset($params['parse_mode']);

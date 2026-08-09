@@ -71,12 +71,20 @@ class ComponentRenderer
     {
         $customId = $button->value === null ? $button->id : "{$button->id}|{$button->value}";
 
-        if (Str::length($customId) > 100) {
+        if ($button->url === null && Str::length($customId) > 100) {
             throw new RuntimeException("Discord card action [{$button->id}] exceeds the 100 character custom ID limit.");
         }
 
         if (Str::length($button->label) > 80) {
             throw new RuntimeException("Discord card action [{$button->id}] exceeds the 80 character label limit.");
+        }
+
+        if ($button->url !== null) {
+            if (Str::length($button->url) > 512) {
+                throw new RuntimeException("Discord card action [{$button->id}] exceeds the 512 character URL limit.");
+            }
+
+            return ['type' => 2, 'style' => 5, 'label' => $button->label, 'url' => $button->url];
         }
 
         return [

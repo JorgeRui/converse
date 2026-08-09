@@ -43,6 +43,30 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
     );
 });
 
+it('acknowledges platform retries without queueing them again', function (): void {
+    config()->set('converse.connections.slack.signing_secret', 'secret');
+
+    Converse::bot('demo')->connection('slack');
+
+    $content = (string) json_encode(payload('slack/app_mention'));
+    $timestamp = (string) time();
+
+    $headers = [
+        'X-Slack-Request-Timestamp' => $timestamp,
+        'X-Slack-Signature' => 'v0='.hash_hmac('sha256', "v0:{$timestamp}:{$content}", 'secret'),
+    ];
+
+    $this->call('POST', '/converse/demo/slack', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_SLACK_REQUEST_TIMESTAMP' => $headers['X-Slack-Request-Timestamp'],
+        'HTTP_X_SLACK_SIGNATURE' => $headers['X-Slack-Signature'],
+        'HTTP_X_SLACK_RETRY_NUM' => '2',
+        'HTTP_X_SLACK_RETRY_REASON' => 'http_timeout',
+    ], $content)->assertNoContent();
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
 it('routes each platform of a multi-driver bot through its own webhook URL', function (): void {
     Converse::bot('demo')->connection(['slack', 'telegram']);
 

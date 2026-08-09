@@ -70,7 +70,7 @@ it('serializes message data without its resolved thread', function (): void {
 });
 
 it('restores messages cached before delivery metadata was added', function (): void {
-    $message = (new ReflectionClass(Message::class))->newInstanceWithoutConstructor();
+    $message = new ReflectionClass(Message::class)->newInstanceWithoutConstructor();
     $message->__unserialize([
         'threadId' => new ThreadId('telegram', '12345'),
         'text' => 'Hello',

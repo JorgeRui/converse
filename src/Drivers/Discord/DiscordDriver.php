@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
@@ -45,6 +46,10 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
     protected const int MESSAGE_COMPONENT = 3;
 
     protected const int PAGE = 100;
+
+    protected const int MAX_CONTENT = 2000;
+
+    protected const int THREAD_STARTER = 21;
 
     /** @var array<int, int> */
     protected const array PRIVATE_CHANNELS = [1, 3];
@@ -111,7 +116,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             threadId: $this->threadId($payload),
             actionId: (string) $actionId,
             author: $this->author($payload),
-            value: $value,
+            value: $payload['data']['values'][0] ?? $value,
             messageId: isset($payload['message']['id']) ? (string) $payload['message']['id'] : null,
             id: (string) ($payload['id'] ?? ''),
             raw: $payload,
@@ -327,6 +332,10 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
      */
     protected function historyMessage(ThreadId $threadId, array $message): Message
     {
+        if ((int) ($message['type'] ?? 0) === self::THREAD_STARTER && is_array($message['referenced_message'] ?? null)) {
+            $message = $message['referenced_message'];
+        }
+
         return new Message(
             threadId: $threadId,
             text: $this->messageText($message),
@@ -373,9 +382,13 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
      */
     protected function payload(Card|Markdown|string $content): array
     {
-        return $content instanceof Card
-            ? ComponentRenderer::render($content)
-            : ['content' => (string) $content];
+        if ($content instanceof Card) {
+            return ComponentRenderer::render($content);
+        }
+
+        $text = (string) $content;
+
+        return ['content' => Str::length($text) > self::MAX_CONTENT ? Str::limit($text, self::MAX_CONTENT - 3) : $text];
     }
 
     /** @param array<string, mixed> $message */

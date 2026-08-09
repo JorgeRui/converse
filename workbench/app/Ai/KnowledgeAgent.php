@@ -15,7 +15,7 @@ use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
 use Laravel\Mcp\WebClient;
 
-final class KnowledgeAgent implements Agent, HasTools, RemembersConversations
+class KnowledgeAgent implements Agent, HasTools, RemembersConversations
 {
     use Promptable;
     use RemembersConversationsConcern;

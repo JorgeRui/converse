@@ -165,3 +165,42 @@ it('rejects duplicate Discord action identifiers', function (): void {
         Button::make('same'),
     ));
 })->throws(RuntimeException::class, 'must be unique');
+
+it('renders link buttons and dividers across renderers', function (): void {
+    $card = Card::make('Deployment')
+        ->text('Build 42 finished.')
+        ->divider()
+        ->actions(
+            Button::make('rollback')->label('Roll back')->danger(),
+            Button::make('open-build')->label('View logs')->url('https://example.com/builds/42'),
+        );
+
+    $slack = BlockKitRenderer::render($card);
+    $telegram = KeyboardRenderer::render($card);
+    $discord = ComponentRenderer::render($card);
+
+    expect($slack['blocks'][2])->toBe(['type' => 'divider'])
+        ->and($slack['blocks'][3]['elements'][1])->toBe([
+            'type' => 'button',
+            'action_id' => 'open-build',
+            'text' => ['type' => 'plain_text', 'text' => 'View logs', 'emoji' => true],
+            'url' => 'https://example.com/builds/42',
+        ])
+        ->and($telegram['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'View logs', 'url' => 'https://example.com/builds/42'])
+        ->and($discord['components'][0]['components'][1])->toBe([
+            'type' => 2,
+            'style' => 5,
+            'label' => 'View logs',
+            'url' => 'https://example.com/builds/42',
+        ]);
+});
+
+it('rejects action URLs that are not absolute HTTP links', function (): void {
+    Button::make('open')->url('/builds/42');
+})->throws(InvalidArgumentException::class, 'must start with');
+
+it('rejects link buttons that exceed native URL limits', function (): void {
+    ComponentRenderer::render(Card::make('Long')->actions(
+        Button::make('open')->url('https://example.com/'.str_repeat('a', 512)),
+    ));
+})->throws(RuntimeException::class, '512 character URL limit');

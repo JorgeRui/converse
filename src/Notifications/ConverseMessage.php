@@ -8,7 +8,7 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Markdown;
 
-final class ConverseMessage
+class ConverseMessage
 {
     /**
      * @param  array<int, Attachment>  $attachments

@@ -33,6 +33,19 @@ it('routes a webhook payload through the full pipeline', function (): void {
     expect($this->handled)->toBe(['Hello there']);
 });
 
+it('replays the Chat SDK Telegram fixture through the full pipeline', function (): void {
+    $fixture = payload('telegram/chat_sdk_replay');
+    config()->set('converse.connections.telegram.username', $fixture['botName']);
+
+    HandleInboundEvent::dispatchSync('demo', 'telegram', $fixture['mention']);
+    HandleInboundEvent::dispatchSync('demo', 'telegram', $fixture['followUp']);
+
+    expect($this->handled)->toBe([
+        '@converse_fixture_bot hello',
+        'what can you do?',
+    ]);
+});
+
 it('deduplicates redelivered payloads by event id', function (): void {
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));

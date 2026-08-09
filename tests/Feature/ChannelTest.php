@@ -106,7 +106,7 @@ class BasicChannelDriver extends Driver
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        $this->sent[] = compact('threadId', 'content');
+        $this->sent[] = ['threadId' => $threadId, 'content' => $content];
 
         return new SentMessage($threadId, 'M1');
     }
@@ -131,7 +131,7 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsAttachme
     /** @param array<int, Attachment> $attachments */
     public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
-        $this->sent[] = compact('threadId', 'content', 'attachments');
+        $this->sent[] = ['threadId' => $threadId, 'content' => $content, 'attachments' => $attachments];
 
         return new SentMessage($threadId, 'M1');
     }
@@ -154,7 +154,7 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsAttachme
 
     public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
     {
-        $this->ephemeral[] = compact('threadId', 'content', 'to');
+        $this->ephemeral[] = ['threadId' => $threadId, 'content' => $content, 'to' => $to];
 
         return new SentMessage($threadId, 'E1');
     }

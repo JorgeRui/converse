@@ -141,6 +141,41 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->author->id)->toBe('U123');
 });
 
+it('resolves interactivity from the container when the payload has no message', function (): void {
+    $payload = ['payload' => (string) json_encode(payload('slack/block_actions_container'))];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(Action::class)
+        ->and($event->actionId)->toBe('deploy-strategy')
+        ->and($event->value)->toBe('canary')
+        ->and($event->messageId)->toBe('1700000000.000600')
+        ->and($event->threadId->channel)->toBe('C777')
+        ->and($event->threadId->thread)->toBe('1700000000.000500')
+        ->and($event->author->username)->toBe('casey');
+});
+
+it('ignores Slack system message subtypes', function (): void {
+    $subtypes = ['channel_join', 'channel_topic', 'group_leave', 'message_replied', 'tombstone'];
+
+    foreach ($subtypes as $subtype) {
+        $payload = payload('slack/channel_message');
+        $payload['event']['subtype'] = $subtype;
+        $payload['event']['text'] = '<@U123> has joined the channel';
+
+        expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+    }
+});
+
+it('keeps content carrying message subtypes', function (): void {
+    foreach (['file_share', 'thread_broadcast', 'me_message', 'bot_message'] as $subtype) {
+        $payload = payload('slack/channel_message');
+        $payload['event']['subtype'] = $subtype;
+
+        expect(iterator_to_array($this->driver->events($payload)))->toHaveCount(1);
+    }
+});
+
 it('normalizes slash commands', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/slash_command')));
 
@@ -295,13 +330,27 @@ it('streams natively via chat.startStream when available', function (): void {
 
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.3'])]);
 
-    $sent = $this->driver->stream(new ThreadId('slack', 'C123'), ['Hel', 'lo']);
+    $sent = $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), ['Hel', 'lo']);
 
     expect($sent->id)->toBe('1700.3');
 
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.startStream'));
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.startStream')
+        && $request['channel'] === 'D123'
+        && $request['thread_ts'] === '1700.0');
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.appendStream') && $request['markdown_text'] === 'Hel');
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.stopStream'));
+});
+
+it('skips native streaming where Slack requires recipient context', function (): void {
+    config()->set('converse.streaming.interval', 0);
+
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.5'])]);
+
+    $this->driver->stream(new ThreadId('slack', 'C123', '1700.0'), ['Hello']);
+    $this->driver->stream(new ThreadId('slack', 'D123'), ['Hello']);
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'chat.startStream'));
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage'));
 });
 
 it('falls back to throttled edits when native streaming is unavailable', function (): void {
@@ -312,7 +361,7 @@ it('falls back to throttled edits when native streaming is unavailable', functio
         'slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.4']),
     ]);
 
-    $sent = $this->driver->stream(new ThreadId('slack', 'C123'), ['Hel', 'lo']);
+    $sent = $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), ['Hel', 'lo']);
 
     expect($sent->id)->toBe('1700.4');
 

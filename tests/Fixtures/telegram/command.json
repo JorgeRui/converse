@@ -14,7 +14,7 @@
             "first_name": "Jane"
         },
         "date": 1700000001,
-        "text": "/status@demo_bot production",
+        "text": "/status@converse_bot production",
         "entities": [
             {
                 "type": "bot_command",

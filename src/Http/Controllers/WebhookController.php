@@ -29,6 +29,10 @@ class WebhookController
 
         $response = $driver instanceof SupportsInlineResponses ? $driver->respond($request) : null;
 
+        if ($driver->isRetry($request)) {
+            return $response ?? response()->noContent();
+        }
+
         HandleInboundEvent::dispatch($bot, $driver->connection(), $request->all());
 
         return $response ?? response()->noContent();
