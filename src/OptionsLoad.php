@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
+use Laravel\Converse\Concerns\ResolvesUser;
 
 class OptionsLoad
 {
+    use ResolvesUser;
+
     /** @param array<string, mixed> $raw */
     public function __construct(
         public ThreadId $threadId,
@@ -21,11 +22,4 @@ class OptionsLoad
         public ?string $blockId = null,
         public array $raw = [],
     ) {}
-
-    public function user(): ?Authenticatable
-    {
-        return Container::getInstance()
-            ->make(BotRegistrar::class)
-            ->resolveUser($this->author, $this->threadId->connection);
-    }
 }

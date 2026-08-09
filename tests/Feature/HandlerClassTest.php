@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
 use Laravel\Converse\Action;
 use Laravel\Converse\Author;
+use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
@@ -44,6 +46,21 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, Ha
     public function handleFallback(BotEvent $event): void
     {
         self::$handled[] = 'fallback:'.$event::class;
+    }
+}
+
+class BotAwareHandler implements HandlesMentions
+{
+    public static ?string $seen = null;
+
+    public static ?string $resolved = null;
+
+    public function __construct(protected Bot $bot) {}
+
+    public function handleMention(Message $message): void
+    {
+        self::$seen = $this->bot->name;
+        self::$resolved = $this->bot->user()?->getAuthIdentifier();
     }
 }
 
@@ -111,4 +128,23 @@ it('resolves the thread from an event that was never routed', function () {
     $message = botMessage();
 
     expect($message->thread()->threadId->channel)->toBe('C1');
+});
+
+it('injects the bot into a handler class constructor', function () {
+    BotAwareHandler::$seen = null;
+
+    Converse::bot('aware')->connection('telegram')->handledBy(BotAwareHandler::class);
+    Converse::incoming('aware', botMessage(['isMention' => true]));
+
+    expect(BotAwareHandler::$seen)->toBe('aware');
+});
+
+it('resolves the application user for the event being handled', function () {
+    BotAwareHandler::$resolved = null;
+
+    Converse::resolveUsersUsing(fn (Author $author, string $connection) => new GenericUser(['id' => "{$connection}:{$author->id}"]));
+    Converse::bot('aware')->connection('telegram')->handledBy(BotAwareHandler::class);
+    Converse::incoming('aware', botMessage(['isMention' => true]));
+
+    expect(BotAwareHandler::$resolved)->toBe('telegram:U1');
 });

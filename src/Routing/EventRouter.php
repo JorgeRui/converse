@@ -65,9 +65,9 @@ class EventRouter
         }
 
         if (is_array($handler)) {
-            $handler = [$this->container->make($handler[0]), $handler[1]];
+            $handler = [$this->container->make($handler[0], ['bot' => $bot->forEvent($event)]), $handler[1]];
         } elseif (is_string($handler)) {
-            $handler = $this->container->make($handler);
+            $handler = $this->container->make($handler, ['bot' => $bot->forEvent($event)]);
         }
 
         $handler($event, $thread, $context);

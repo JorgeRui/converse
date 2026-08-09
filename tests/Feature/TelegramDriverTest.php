@@ -190,6 +190,26 @@ it('opts in to reaction updates when polling, which Telegram excludes by default
         && in_array('message_reaction', $request['allowed_updates'], true));
 });
 
+it('emits added and removed reactions from a single update', function () {
+    $events = iterator_to_array($this->driver->events([
+        'update_id' => 42,
+        'message_reaction' => [
+            'chat' => ['id' => 123, 'type' => 'private'],
+            'message_id' => 7,
+            'user' => ['id' => 55],
+            'old_reaction' => [['type' => 'emoji', 'emoji' => '👍']],
+            'new_reaction' => [['type' => 'emoji', 'emoji' => '🎉']],
+        ],
+    ]));
+
+    expect($events)->toHaveCount(2)
+        ->and($events[0]->emoji)->toBe('🎉')
+        ->and($events[0]->added)->toBeTrue()
+        ->and($events[0]->messageId)->toBe('7')
+        ->and($events[1]->emoji)->toBe('👍')
+        ->and($events[1]->added)->toBeFalse();
+});
+
 it('verifies the webhook secret with a timing-safe comparison', function () {
     $driver = new TelegramDriver(
         ['name' => 'telegram', 'webhook_secret' => 'shh'],

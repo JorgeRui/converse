@@ -90,7 +90,7 @@ it('renders every input as a Slack Block Kit modal', function () {
     expect(SlackModalRenderer::render($modal, $threadId))->toBe([
         'type' => 'modal',
         'callback_id' => 'report',
-        'private_metadata' => json_encode(['thread_id' => $threadId->encode(), 'metadata' => 'ticket:42'], JSON_THROW_ON_ERROR),
+        'private_metadata' => json_encode(['thread_id' => $threadId->encode(), 'metadata' => 'ticket:42', 'message_id' => null], JSON_THROW_ON_ERROR),
         'title' => ['type' => 'plain_text', 'text' => 'Report'],
         'submit' => ['type' => 'plain_text', 'text' => 'Submit'],
         'close' => ['type' => 'plain_text', 'text' => 'Cancel'],
@@ -256,6 +256,7 @@ it('forces routing fields on raw modal payloads', function () {
         ->and(json_decode($slack['private_metadata'], true, flags: JSON_THROW_ON_ERROR))->toBe([
             'thread_id' => $threadId->encode(),
             'metadata' => 'context',
+            'message_id' => null,
         ])
         ->and($slack['blocks'])->toBe([])
         ->and($discord['custom_id'])->not->toBe('ignored')

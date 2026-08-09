@@ -119,7 +119,12 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
     {
         return response()->json([
             'type' => 9,
-            'data' => ModalRenderer::render($modal, $trigger->threadId, $trigger instanceof Command),
+            'data' => ModalRenderer::render(
+                $modal,
+                $trigger->threadId,
+                $trigger instanceof Command,
+                $trigger instanceof Action ? $trigger->messageId : null,
+            ),
         ]);
     }
 
@@ -197,7 +202,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
         }
 
         $data = (array) ($payload['data'] ?? []);
-        [$modalId, $threadId, $metadata, $deferResponse] = ModalRenderer::decodeRouting((string) ($data['custom_id'] ?? ''));
+        [$modalId, $threadId, $metadata, $deferResponse, $messageId] = ModalRenderer::decodeRouting((string) ($data['custom_id'] ?? ''));
         $values = [];
         $this->collectModalValues((array) ($data['components'] ?? []), $values);
 
@@ -212,6 +217,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
             author: $this->author($payload),
             values: $values,
             metadata: $metadata,
+            messageId: $messageId,
             viewId: (string) ($payload['id'] ?? ''),
             id: (string) ($payload['id'] ?? ''),
             raw: $payload,

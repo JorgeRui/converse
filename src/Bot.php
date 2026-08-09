@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
@@ -91,7 +93,22 @@ class Bot
     /** @var array<string, string> */
     protected array $commandDescriptions = [];
 
+    protected ?BotEvent $event = null;
+
     public function __construct(public string $name) {}
+
+    public function forEvent(BotEvent $event): static
+    {
+        $bot = clone $this;
+        $bot->event = $event;
+
+        return $bot;
+    }
+
+    public function user(): ?Authenticatable
+    {
+        return $this->event?->user();
+    }
 
     /**
      * @param  string|array<int, string>  $connections

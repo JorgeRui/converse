@@ -378,7 +378,7 @@ $thread->unsubscribe();
 
 The thread's `typing` method displays the platform's typing indicator until the bot replies, and `supportsReactions` reports whether the underlying platform accepts reactions.
 
-### Identifying Users
+### Resolving Users
 
 You may define how platform authors are mapped to your application's users in a service provider:
 
@@ -386,15 +386,29 @@ You may define how platform authors are mapped to your application's users in a 
 use Laravel\Converse\Author;
 use Laravel\Converse\Facades\Converse;
 
-Converse::identifyUsing(function (Author $author, string $driver) {
-    return User::where("{$driver}_user_id", $author->id)->first();
+Converse::resolveUsersUsing(function (Author $author, string $connection) {
+    return User::where('slack_user_id', $author->id)->first();
 });
 ```
 
-The message and thread `user` methods will then return the resolved user, or `null` when the author could not be identified:
+The second argument is the connection the event arrived on, which lets one resolver serve every platform:
+
+```php
+Converse::resolveUsersUsing(function (Author $author, string $connection) {
+    return match ($connection) {
+        'slack' => User::where('slack_user_id', $author->id)->first(),
+        'telegram' => User::where('telegram_user_id', $author->id)->first(),
+        default => null,
+    };
+});
+```
+
+Every event, along with the thread and the bot handling it, then exposes the resolved user, or `null` when the author could not be identified:
 
 ```php
 $user = $message->user();
+$user = $thread->user();
+$user = $this->bot->user();
 ```
 
 ### Controlling Overlapping Messages
@@ -769,7 +783,7 @@ A fresh agent instance is resolved from Laravel's container for each event, so a
 
 ### Agent Memory
 
-For agents that implement Laravel AI's `RemembersConversations` contract, Converse starts the AI conversation when the first message from an [identified user](#identifying-users) is received and continues that conversation for subsequent messages in the same platform thread. Unidentified authors are handled without durable AI memory.
+For agents that implement Laravel AI's `RemembersConversations` contract, Converse starts the AI conversation when the first message from an [resolved user](#resolving-users) is received and continues that conversation for subsequent messages in the same platform thread. Unidentified authors are handled without durable AI memory.
 
 If an agent requires tenant-specific construction, you may provide a closure instead of a class name:
 

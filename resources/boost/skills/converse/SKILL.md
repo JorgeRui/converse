@@ -68,7 +68,7 @@ Slack-only `validateModal($modalId, $validator)` runs inline and returns `ModalR
 - Laravel notifications return `Laravel\Converse\Notifications\ConverseChannel::class` from `via()`, return `string`, `Card`, or `ConverseMessage` from `toConverse()`, and route with either `DirectMessageRoute::make($connection, $recipient)` or an existing `ThreadId`
 - `Card::make('Title')->subtitle(...)->image($url, $alt)->text(...)->fields([...])->actions(Button::make('id')->label(...)->value(...)->primary())->fallback(...)` renders native Slack blocks, Discord embeds/rows, and escaped Telegram HTML/keyboards; portable cards allow up to 25 fields/actions, action IDs cannot contain `|`, and `->raw('slack', [...])` is the presentation escape hatch
 - `Modal::make('id', 'Title')->inputs(...)`, `openModalOnAction()`, `openModalOnCommand()`, `validateModal()`, `onModalSubmit()`, `onModalClose()`, and `onOptionsLoad()` provide native Slack/Discord forms
-- `Converse::identifyUsing(fn (Author $author, string $driver) => User::where(...)->first())` maps platform authors to app users
+- `Converse::resolveUsersUsing(fn (Author $author, string $connection) => User::where('slack_user_id', $author->id)->first())` maps platform authors to app users; the second argument is the Converse connection name
 - `Converse::tools()->messages()->send()->react()` provides current-thread-only tools. Mutating tools require approval unless `requireApproval: false` is explicit
 - Agent tool approvals are automatic, requester-bound, one-use, expiring, and resumed through Laravel AI durable conversation memory
 - `Converse::extend('whatsapp', fn ($app, array $config) => new WhatsAppDriver($config))` for custom drivers

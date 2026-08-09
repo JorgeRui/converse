@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\Concerns\InteractsWithThread;
+use Laravel\Converse\Concerns\ResolvesUser;
 use Laravel\Converse\Contracts\BotEvent;
 
 class Message implements BotEvent
 {
     use InteractsWithThread;
+    use ResolvesUser;
 
     /**
      * @param  array<string, mixed>  $raw
@@ -27,11 +27,4 @@ class Message implements BotEvent
         public array $raw = [],
         public array $attachments = [],
     ) {}
-
-    public function user(): ?Authenticatable
-    {
-        return Container::getInstance()
-            ->make(BotRegistrar::class)
-            ->resolveUser($this->author, $this->threadId->connection);
-    }
 }

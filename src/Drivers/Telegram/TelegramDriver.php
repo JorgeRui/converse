@@ -185,24 +185,45 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
      */
     protected function reactionEvents(array $update, ?string $id): iterable
     {
-        $old = collect((array) ($update['old_reaction'] ?? []))->pluck('emoji');
+        $old = $this->reactionEmojis($update['old_reaction'] ?? []);
+        $new = $this->reactionEmojis($update['new_reaction'] ?? []);
 
-        foreach ($update['new_reaction'] ?? [] as $reaction) {
-            $emoji = (string) ($reaction['emoji'] ?? '');
-
-            if ($emoji === '' || $old->containsStrict($emoji)) {
-                continue;
-            }
-
-            yield new Reaction(
-                threadId: $this->threadId($update),
-                emoji: $emoji,
-                author: $this->author($update['user'] ?? []),
-                messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
-                id: $id,
-                raw: $update,
-            );
+        foreach (array_diff($new, $old) as $emoji) {
+            yield $this->reactionEvent($update, $emoji, true, $id);
         }
+
+        foreach (array_diff($old, $new) as $emoji) {
+            yield $this->reactionEvent($update, $emoji, false, $id);
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function reactionEmojis(mixed $reactions): array
+    {
+        $emojis = array_map(
+            fn (mixed $reaction): string => (string) (((array) $reaction)['emoji'] ?? ''),
+            array_values((array) $reactions),
+        );
+
+        return array_values(array_filter($emojis, fn (string $emoji): bool => $emoji !== ''));
+    }
+
+    /**
+     * @param  array<string, mixed>  $update
+     */
+    protected function reactionEvent(array $update, string $emoji, bool $added, ?string $id): Reaction
+    {
+        return new Reaction(
+            threadId: $this->threadId($update),
+            emoji: $emoji,
+            author: $this->author($update['user'] ?? []),
+            messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
+            added: $added,
+            id: $id,
+            raw: $update,
+        );
     }
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage

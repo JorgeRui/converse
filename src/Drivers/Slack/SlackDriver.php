@@ -95,7 +95,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
     {
         $this->api('views.open', [
             'trigger_id' => (string) ($trigger->raw['trigger_id'] ?? ''),
-            'view' => ModalRenderer::render($modal, $trigger->threadId),
+            'view' => ModalRenderer::render($modal, $trigger->threadId, $trigger instanceof Action ? $trigger->messageId : null),
         ]);
 
         return response('');
@@ -124,7 +124,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         }
 
         if (in_array($response->action, ['update', 'push'], true) && $response->modal !== null) {
-            $payload['view'] = ModalRenderer::render($response->modal, $submission->threadId);
+            $payload['view'] = ModalRenderer::render($response->modal, $submission->threadId, $submission->messageId);
         }
 
         return response()->json($payload);
@@ -219,6 +219,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
             'app_mention' => [$this->messageEvent($event, isMention: true)],
             'message' => $this->plainMessageEvents($event, $botUserId),
             'reaction_added' => [$this->reactionEvent($event)],
+            'reaction_removed' => [$this->reactionEvent($event, added: false)],
             default => [],
         };
     }
@@ -283,7 +284,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
     /**
      * @param  array<string, mixed>  $event
      */
-    protected function reactionEvent(array $event): Reaction
+    protected function reactionEvent(array $event, bool $added = true): Reaction
     {
         $item = (array) ($event['item'] ?? []);
 
@@ -292,6 +293,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
             emoji: (string) ($event['reaction'] ?? ''),
             author: new Author(id: (string) ($event['user'] ?? '')),
             messageId: $item['ts'] ?? null,
+            added: $added,
             id: (string) ($event['event_ts'] ?? ''),
             raw: $event,
         );
@@ -361,12 +363,13 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         }
 
         $view = (array) ($payload['view'] ?? []);
-        [$threadId, $metadata] = $this->modalRouting($view);
+        [$threadId, $metadata, $messageId] = $this->modalRouting($view);
         $attributes = [
             'threadId' => $threadId,
             'modalId' => (string) ($view['callback_id'] ?? ''),
             'author' => $this->interactivityAuthor($payload),
             'metadata' => $metadata,
+            'messageId' => $messageId,
             'viewId' => isset($view['id']) ? (string) $view['id'] : null,
             'id' => 'modal:'.hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)),
             'raw' => $payload,
@@ -379,7 +382,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
 
     /**
      * @param  array<string, mixed>  $view
-     * @return array{ThreadId, string|null}
+     * @return array{ThreadId, string|null, string|null}
      */
     protected function modalRouting(array $view): array
     {
@@ -389,6 +392,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         return [
             ThreadId::decode((string) ($routing['thread_id'] ?? '')),
             isset($routing['metadata']) ? (string) $routing['metadata'] : null,
+            isset($routing['message_id']) ? (string) $routing['message_id'] : null,
         ];
     }
 

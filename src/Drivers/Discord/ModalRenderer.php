@@ -17,9 +17,9 @@ use RuntimeException;
 class ModalRenderer
 {
     /** @return array<string, mixed> */
-    public static function render(Modal $modal, ThreadId $threadId, bool $deferResponse = false): array
+    public static function render(Modal $modal, ThreadId $threadId, bool $deferResponse = false, ?string $messageId = null): array
     {
-        $customId = self::routingEnvelope($modal, $threadId, $deferResponse);
+        $customId = self::routingEnvelope($modal, $threadId, $deferResponse, $messageId);
         $title = $modal->title ?? $modal->id;
 
         if (isset($modal->raw['discord'])) {
@@ -36,7 +36,7 @@ class ModalRenderer
         ];
     }
 
-    /** @return array{string, ThreadId, string|null, bool} */
+    /** @return array{string, ThreadId, string|null, bool, string|null} */
     public static function decodeRouting(string $customId): array
     {
         $json = base64_decode(strtr($customId, '-_', '+/'), true);
@@ -51,6 +51,7 @@ class ModalRenderer
             ThreadId::decode((string) $routing[1]),
             isset($routing[2]) ? (string) $routing[2] : null,
             (bool) ($routing[3] ?? false),
+            isset($routing[4]) ? (string) $routing[4] : null,
         ];
     }
 
@@ -175,12 +176,16 @@ class ModalRenderer
         return $flattened;
     }
 
-    protected static function routingEnvelope(Modal $modal, ThreadId $threadId, bool $deferResponse): string
+    protected static function routingEnvelope(Modal $modal, ThreadId $threadId, bool $deferResponse, ?string $messageId): string
     {
         $routing = [$modal->id, $threadId->encode(), $modal->metadata];
 
-        if ($deferResponse) {
-            $routing[] = true;
+        if ($deferResponse || $messageId !== null) {
+            $routing[] = $deferResponse;
+        }
+
+        if ($messageId !== null) {
+            $routing[] = $messageId;
         }
 
         $json = json_encode($routing, JSON_THROW_ON_ERROR);

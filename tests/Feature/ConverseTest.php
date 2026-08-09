@@ -73,9 +73,9 @@ it('supports Socialite-style custom drivers', function () {
     expect(Converse::connection('whatsapp'))->toBeInstanceOf(FakeWhatsAppDriver::class);
 });
 
-it('resolves users through the identify resolver', function () {
-    Converse::identifyUsing(function (Author $author, string $driver) {
-        expect($driver)->toBe('telegram');
+it('resolves users through the registered user resolver', function () {
+    Converse::resolveUsersUsing(function (Author $author, string $connection) {
+        expect($connection)->toBe('telegram');
 
         return $author->username === 'janedoe' ? new User : null;
     });
@@ -89,7 +89,7 @@ it('resolves users through the identify resolver', function () {
     expect($message->user())->toBeInstanceOf(User::class);
 });
 
-it('returns null from user() when no identify resolver is registered', function () {
+it('returns null from user() when no user resolver is registered', function () {
     $message = new Message(
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',

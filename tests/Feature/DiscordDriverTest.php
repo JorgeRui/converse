@@ -113,9 +113,12 @@ it('opens action-triggered Discord modals inline', function () {
     );
     $payload = json_decode($response->getContent(), true);
 
+    [, , , , $messageId] = ModalRenderer::decodeRouting($payload['data']['custom_id']);
+
     expect($payload['type'])->toBe(9)
         ->and($payload['data']['title'])->toBe('Feedback')
-        ->and($payload['data']['components'][0]['component']['custom_id'])->toBe('comment');
+        ->and($payload['data']['components'][0]['component']['custom_id'])->toBe('comment')
+        ->and($messageId)->toBe('m1');
 });
 
 it('opens command-triggered Discord modals without retaining the interaction token', function () {

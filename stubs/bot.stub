@@ -2,13 +2,16 @@
 
 namespace {{ namespace }};
 
+use Laravel\Converse\Bot;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Message;
 
 class {{ class }} implements HandlesMentions
 {
+    public function __construct(protected Bot $bot) {}
+
     public function handleMention(Message $message): void
     {
-        $message->thread()->send('Hello!');
+        $message->thread()->send('Hello, '.($this->bot->user()?->name ?? 'there').'!');
     }
 }

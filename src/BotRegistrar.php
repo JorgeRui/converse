@@ -24,7 +24,7 @@ class BotRegistrar
      */
     protected array $bots = [];
 
-    protected ?Closure $identifyUsing = null;
+    protected ?Closure $resolveUsersUsing = null;
 
     protected ?ConverseFake $fake = null;
 
@@ -75,18 +75,18 @@ class BotRegistrar
         $this->manager->extend($driver, $callback);
     }
 
-    public function identifyUsing(Closure $resolver): void
+    public function resolveUsersUsing(Closure $resolver): void
     {
-        $this->identifyUsing = $resolver;
+        $this->resolveUsersUsing = $resolver;
     }
 
-    public function resolveUser(Author $author, string $driver): ?Authenticatable
+    public function resolveUser(Author $author, string $connection): ?Authenticatable
     {
-        if ($this->identifyUsing === null) {
+        if ($this->resolveUsersUsing === null) {
             return null;
         }
 
-        return ($this->identifyUsing)($author, $driver);
+        return ($this->resolveUsersUsing)($author, $connection);
     }
 
     public function fake(): ConverseFake

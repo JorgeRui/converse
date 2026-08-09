@@ -154,7 +154,28 @@ it('opens action-triggered Slack modals with preserved thread metadata', functio
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/views.open')
         && $request['trigger_id'] === '13345224609.738474920.8088930838d88f008e0'
         && $request['view']['callback_id'] === 'feedback'
-        && json_decode($request['view']['private_metadata'], true)['thread_id'] === 'slack:QzEyMw:MTcwMDAwMDAwMC4wMDAxMDA');
+        && json_decode($request['view']['private_metadata'], true)['thread_id'] === 'slack:QzEyMw:MTcwMDAwMDAwMC4wMDAxMDA'
+        && json_decode($request['view']['private_metadata'], true)['message_id'] === '1700000000.000400');
+});
+
+it('resolves the message that opened a Slack modal from the submission', function () {
+    Http::fake([
+        'slack.com/*' => Http::response(['ok' => true, 'messages' => [
+            ['ts' => '1700000000.000400', 'text' => 'Original', 'user' => 'U123'],
+        ]]),
+    ]);
+
+    $payload = payload('slack/view_submission');
+    $payload['view']['private_metadata'] = json_encode([
+        'thread_id' => (new ThreadId('slack', 'C123', '1700000000.000100'))->encode(),
+        'metadata' => 'ticket-42',
+        'message_id' => '1700000000.000400',
+    ], JSON_THROW_ON_ERROR);
+
+    [$submission] = iterator_to_array($this->driver->events(['payload' => json_encode($payload)]));
+
+    expect($submission->messageId)->toBe('1700000000.000400')
+        ->and($submission->relatedMessage()->text)->toBe('Original');
 });
 
 it('normalizes Slack modal submissions and closes', function () {
@@ -254,7 +275,25 @@ it('normalizes reactions', function () {
 
     expect($event)->toBeInstanceOf(Reaction::class)
         ->and($event->emoji)->toBe('thumbsup')
-        ->and($event->messageId)->toBe('1700000000.000100');
+        ->and($event->messageId)->toBe('1700000000.000100')
+        ->and($event->added)->toBeTrue();
+});
+
+it('normalizes removed reactions', function () {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'event' => [
+            'type' => 'reaction_removed',
+            'user' => 'U123',
+            'reaction' => 'thumbsup',
+            'item' => ['channel' => 'C123', 'ts' => '1700000000.000100'],
+            'event_ts' => '1700000001.000000',
+        ],
+    ]));
+
+    expect($event)->toBeInstanceOf(Reaction::class)
+        ->and($event->emoji)->toBe('thumbsup')
+        ->and($event->added)->toBeFalse();
 });
 
 it('posts messages into the thread', function () {

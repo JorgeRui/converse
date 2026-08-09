@@ -20,11 +20,12 @@ use RuntimeException;
 class ModalRenderer
 {
     /** @return array<string, mixed> */
-    public static function render(Modal $modal, ThreadId $threadId): array
+    public static function render(Modal $modal, ThreadId $threadId, ?string $messageId = null): array
     {
         $routing = json_encode([
             'thread_id' => $threadId->encode(),
             'metadata' => $modal->metadata,
+            'message_id' => $messageId,
         ], JSON_THROW_ON_ERROR);
 
         if (isset($modal->raw['slack'])) {

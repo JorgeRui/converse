@@ -124,7 +124,7 @@ it('injects the identified user into an agent closure', function () {
     $identified = new User;
     $resolved = null;
 
-    Converse::identifyUsing(fn () => $identified);
+    Converse::resolveUsersUsing(fn () => $identified);
     Converse::bot('support')
         ->connection('telegram')
         ->agent(function (User $user) use (&$resolved): SupportAgent {
@@ -158,7 +158,7 @@ it('starts memory once and continues the mapped AI conversation', function () {
     MemoryAgent::$started = 0;
     MemoryAgent::$continued = [];
 
-    Converse::identifyUsing(fn () => new User);
+    Converse::resolveUsersUsing(fn () => new User);
     Converse::bot('support')->connection('telegram')->agent(MemoryAgent::class);
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
@@ -169,7 +169,7 @@ it('starts memory once and continues the mapped AI conversation', function () {
 });
 
 it('requests approval and resumes it only for the original participant', function () {
-    Converse::identifyUsing(fn () => new User);
+    Converse::resolveUsersUsing(fn () => new User);
     Converse::bot('support')->connection('telegram')->agent(ApprovalAgent::class);
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
