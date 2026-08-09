@@ -228,6 +228,21 @@ it('reacts with Slack shortcodes', function () {
         && $request['name'] === 'tada');
 });
 
+it('deletes messages and removes Slack reactions', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+    $message = new SentMessage(new ThreadId('slack', 'C123'), '1700.0');
+
+    $this->driver->delete($message);
+    $this->driver->removeReaction($message, Emoji::Party);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.delete')
+        && $request['channel'] === 'C123'
+        && $request['ts'] === '1700.0');
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'reactions.remove')
+        && $request['timestamp'] === '1700.0'
+        && $request['name'] === 'tada');
+});
+
 it('sets an assistant status while typing in a thread', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
@@ -285,16 +300,43 @@ it('falls back to throttled edits when native streaming is unavailable', functio
 
 it('fetches thread history from conversations.replies', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'messages' => [
-        ['ts' => '1700.0', 'user' => 'U123', 'text' => 'question'],
         ['ts' => '1700.1', 'bot_id' => 'B1', 'text' => 'answer'],
+        ['ts' => '1700.0', 'user' => 'U123', 'text' => 'question'],
     ]])]);
 
     $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(2)
-        ->and($messages[1]->author->isBot)->toBeTrue();
+        ->and($messages[0]->text)->toBe('answer')
+        ->and($messages[0]->author->isBot)->toBeTrue()
+        ->and($messages[1]->text)->toBe('question');
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'conversations.replies'));
+});
+
+it('paginates Slack history from oldest to newest', function () {
+    Http::fake(function ($request) {
+        if (($request->data()['cursor'] ?? null) === 'next-page') {
+            return Http::response(['ok' => true, 'messages' => [
+                ['ts' => '1700.0', 'user' => 'U1', 'text' => 'oldest'],
+            ]]);
+        }
+
+        return Http::response([
+            'ok' => true,
+            'messages' => [['ts' => '1700.1', 'user' => 'U2', 'text' => 'newest']],
+            'response_metadata' => ['next_cursor' => 'next-page'],
+        ]);
+    });
+
+    $threadId = new ThreadId('slack', 'C123');
+    $messages = iterator_to_array($this->driver->messages($threadId));
+    $allMessages = iterator_to_array($this->driver->allMessages($threadId));
+
+    expect(array_column($messages, 'text'))->toBe(['newest', 'oldest'])
+        ->and(array_column($allMessages, 'text'))->toBe(['oldest', 'newest']);
+
+    Http::assertSentCount(4);
 });
 
 it('normalizes uploaded files into attachments', function () {

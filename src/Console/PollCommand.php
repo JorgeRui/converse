@@ -8,8 +8,8 @@ use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\Contracts\SupportsPolling;
+use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\SupportsPolling;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 
 class PollCommand extends Command

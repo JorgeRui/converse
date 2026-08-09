@@ -14,6 +14,7 @@ use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
+use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
@@ -36,6 +37,24 @@ beforeEach(function () {
     $this->converse = Converse::fake();
     DirectMessageHandler::$callback = null;
     FallbackHandler::$callback = null;
+    MessageHandler::$callback = null;
+});
+
+it('prefers a catch-all message handler over the agent', function () {
+    $handled = false;
+    MessageHandler::$callback = function () use (&$handled): void {
+        $handled = true;
+    };
+
+    Converse::bot('support', MessageHandler::class)
+        ->connection('telegram')
+        ->agent(SupportAgent::class);
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    expect($handled)->toBeTrue();
+
+    SupportAgent::assertNeverPrompted();
 });
 
 it('accepts multiple drivers and routes direct messages to a fresh agent', function () {

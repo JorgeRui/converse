@@ -8,7 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Laravel\Converse\Contracts\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;

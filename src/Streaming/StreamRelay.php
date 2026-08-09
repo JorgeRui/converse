@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Streaming;
 
-use Laravel\Converse\Contracts\Driver;
+use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 

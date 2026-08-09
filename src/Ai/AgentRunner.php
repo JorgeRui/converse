@@ -35,10 +35,7 @@ class AgentRunner
         protected AgentContext $context,
     ) {}
 
-    /**
-     * @param  array<int, Message>  $skipped
-     */
-    public function handle(Bot $bot, Message $message, Thread $thread, array $skipped = []): void
+    public function handle(Bot $bot, Message $message, Thread $thread): void
     {
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
@@ -51,7 +48,7 @@ class AgentRunner
                 : $agent->continue($conversationId, as: $user);
         }
 
-        $messages = collect([...$skipped, $message]);
+        $messages = collect([...$message->skipped, $message]);
 
         $completed = $this->run(
             $agent,

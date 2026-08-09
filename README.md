@@ -134,6 +134,8 @@ final class SupportBot implements HandlesActions, HandlesCommands, HandlesMentio
 
 The available contracts are `HandlesMentions`, `HandlesDirectMessages`, `HandlesSubscribedMessages`, `HandlesMessages`, `HandlesCommands`, `HandlesActions`, `HandlesReactions`, and `HandlesFallback`. Every method receives a single event object, and `thread()` resolves the thread the event belongs to. Commands, actions, and reactions are delivered by category; branch on `$command->command`, `$action->actionId`, or `$reaction->emoji` inside the handler. A command's leading slash is stripped by the platform driver.
 
+`sendEphemeral()` uses the platform's native ephemeral messages when available and otherwise sends a direct message to the event author. It never falls back to a public message and throws when the thread has no author or the connection cannot open direct messages.
+
 ### Event Objects
 
 Each handler receives one of the following event objects. Every event carries the `threadId` it belongs to, its `author`, the platform's own identifier for the event, and the untouched platform payload in `raw`:
@@ -425,7 +427,7 @@ Attachment::fromStorage('diagram.bin')->as(AttachmentType::Image);
 
 Attachments on an inbound message are forwarded to an attached Laravel AI agent automatically, converted to the matching `Laravel\Ai\Files` type.
 
-Custom drivers opt in by implementing `Laravel\Converse\Contracts\SupportsAttachments`. Posting attachments to a driver that does not implement it throws.
+Custom drivers opt in by implementing `Laravel\Converse\Contracts\Drivers\SupportsAttachments`. Posting attachments to a driver that does not implement it throws.
 
 ### Posting Without An Inbound Event
 
@@ -783,8 +785,8 @@ The fake also provides `assertStreamed` and `assertNothingSent`. Laravel's `Noti
 Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement the `verify`, `events`, `send`, and `edit` methods. The base driver provides access to the configured instance name, platform, credentials, and streaming through throttled message edits:
 
 ```php
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 
 class WhatsAppDriver extends Driver implements SupportsHistory, SupportsTyping
@@ -802,7 +804,7 @@ Optional platform capabilities are represented by contracts in the `Laravel\Conv
 | Contract | Method | Behavior when unsupported |
 | --- | --- | --- |
 | `SupportsStreaming` | `stream()` | Implemented by the base class; override for native streaming |
-| `SupportsEphemeralMessages` | `sendEphemeral()` | A normal message |
+| `SupportsEphemeralMessages` | `sendEphemeral()` | A direct message, or an exception when one cannot be opened |
 | `SupportsTyping` | `typing()` | Nothing |
 | `SupportsHistory` | `messages()` | An empty history |
 | `SupportsReactions` | `react()` | An exception |

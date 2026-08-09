@@ -12,13 +12,14 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\Contracts\SupportsAttachments;
-use Laravel\Converse\Contracts\SupportsDirectMessages;
-use Laravel\Converse\Contracts\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsInlineResponses;
-use Laravel\Converse\Contracts\SupportsReactions;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
@@ -30,7 +31,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     public function verify(Request $request): bool
     {
@@ -255,12 +256,8 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         return new ThreadId($this->connection(), $channel);
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, ?Author $to = null): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
     {
-        if ($to === null) {
-            return $this->send($threadId, $content);
-        }
-
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId->channel, $content), array_filter([
             'thread_ts' => $threadId->thread,
             'user' => $to->id,
@@ -330,6 +327,14 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         return new SentMessage($message->threadId, $message->id, $result);
     }
 
+    public function delete(SentMessage $message): void
+    {
+        $this->api('chat.delete', [
+            'channel' => $message->threadId->channel,
+            'ts' => $message->id,
+        ]);
+    }
+
     public function typing(ThreadId $threadId): void
     {
         if ($threadId->thread === null) {
@@ -393,17 +398,70 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
         ]);
     }
 
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    {
+        $this->api('reactions.remove', [
+            'channel' => $message->threadId->channel,
+            'timestamp' => $message->id,
+            'name' => Emoji::shortcode($emoji),
+        ]);
+    }
+
     /**
      * @return iterable<int, Message>
      */
     public function messages(ThreadId $threadId): iterable
     {
-        $result = $threadId->thread !== null
-            ? $this->api('conversations.replies', ['channel' => $threadId->channel, 'ts' => $threadId->thread])
-            : $this->api('conversations.history', ['channel' => $threadId->channel]);
+        return array_reverse($this->messageHistory($threadId));
+    }
 
-        foreach ($result['messages'] ?? [] as $message) {
-            yield new Message(
+    /**
+     * @return iterable<int, Message>
+     */
+    public function allMessages(ThreadId $threadId): iterable
+    {
+        return $this->messageHistory($threadId);
+    }
+
+    /**
+     * @return array<int, Message>
+     */
+    protected function messageHistory(ThreadId $threadId): array
+    {
+        $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
+        $params = array_filter([
+            'channel' => $threadId->channel,
+            'ts' => $threadId->thread,
+        ], fn (mixed $value): bool => $value !== null);
+        $messages = [];
+        $cursor = null;
+
+        do {
+            $result = $this->api($method, array_filter([
+                ...$params,
+                'limit' => 200,
+                'cursor' => $cursor,
+            ], fn (mixed $value): bool => $value !== null));
+
+            foreach ((array) ($result['messages'] ?? []) as $message) {
+                if (is_array($message)) {
+                    $messages[] = $message;
+                }
+            }
+
+            $metadata = (array) ($result['response_metadata'] ?? []);
+            $cursor = (string) ($metadata['next_cursor'] ?? '');
+        } while ($cursor !== '');
+
+        usort(
+            $messages,
+            fn (array $first, array $second): int => strnatcmp((string) ($first['ts'] ?? ''), (string) ($second['ts'] ?? '')),
+        );
+
+        $history = [];
+
+        foreach ($messages as $message) {
+            $history[] = new Message(
                 threadId: $threadId,
                 text: (string) ($message['text'] ?? ''),
                 author: new Author(id: (string) ($message['user'] ?? $message['bot_id'] ?? ''), isBot: isset($message['bot_id'])),
@@ -412,6 +470,8 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsDirectM
                 attachments: $this->attachments($message),
             );
         }
+
+        return $history;
     }
 
     /**

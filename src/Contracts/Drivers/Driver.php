@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Contracts;
+namespace Laravel\Converse\Contracts\Drivers;
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Action;

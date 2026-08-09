@@ -10,20 +10,21 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\Contracts\SupportsAttachments;
-use Laravel\Converse\Contracts\SupportsDirectMessages;
-use Laravel\Converse\Contracts\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\SupportsReactions;
-use Laravel\Converse\Contracts\SupportsStreaming;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsReactions, SupportsStreaming, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsReactions, SupportsStreaming, SupportsTyping
 {
     /**
      * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}>
@@ -40,10 +41,18 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
      */
     public array $edited = [];
 
+    /** @var array<int, SentMessage> */
+    public array $deleted = [];
+
     /**
      * @var array<int, array{message: SentMessage, emoji: string}>
      */
     public array $reactions = [];
+
+    /**
+     * @var array<int, array{message: SentMessage, emoji: string}>
+     */
+    public array $removedReactions = [];
 
     /**
      * @var array<string, string>
@@ -109,7 +118,7 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
         return ['url' => $reference, 'headers' => []];
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, ?Author $to = null): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
     {
         return $this->send($threadId, $content);
     }
@@ -119,6 +128,11 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
         $this->edited[] = ['message' => $message, 'content' => $content];
 
         return $message;
+    }
+
+    public function delete(SentMessage $message): void
+    {
+        $this->deleted[] = $message;
     }
 
     /**
@@ -134,6 +148,11 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->reactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
+    }
+
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    {
+        $this->removedReactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
     public function typing(ThreadId $threadId): void {}

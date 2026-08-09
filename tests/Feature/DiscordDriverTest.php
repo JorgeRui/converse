@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Command;
+use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -155,6 +156,19 @@ it('clears obsolete Discord card content and actions when editing', function () 
         && $request['components'] === []);
 });
 
+it('deletes messages and removes Discord reactions', function () {
+    Http::fake(['discord.com/*' => Http::response(null, 204)]);
+    $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3');
+
+    $this->driver->delete($message);
+    $this->driver->removeReaction($message, Emoji::ThumbsUp);
+
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+        && str_ends_with($request->url(), '/channels/CH1/messages/m3'));
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+        && str_ends_with($request->url(), '/channels/CH1/messages/m3/reactions/%F0%9F%91%8D/@me'));
+});
+
 it('normalizes Discord embed cards into readable history', function () {
     Http::fake(['discord.com/*' => Http::response([[
         'id' => 'm-card',
@@ -170,6 +184,34 @@ it('normalizes Discord embed cards into readable history', function () {
     [$message] = iterator_to_array($this->driver->messages(new ThreadId('discord', 'CH1')));
 
     expect($message->text)->toBe("Refund request\n\nReview required\n\nCustomer: Jane");
+});
+
+it('paginates Discord history from oldest to newest', function () {
+    $firstPage = collect(range(101, 2))
+        ->map(fn (int $id): array => [
+            'id' => (string) $id,
+            'content' => "message {$id}",
+            'author' => ['id' => 'U1'],
+        ])
+        ->all();
+
+    Http::fake(fn ($request) => Http::response(($request->data()['before'] ?? null) === '2' ? [[
+        'id' => '1',
+        'content' => 'message 1',
+        'author' => ['id' => 'U1'],
+    ]] : $firstPage));
+
+    $threadId = new ThreadId('discord', 'CH1');
+    $messages = iterator_to_array($this->driver->messages($threadId));
+    $allMessages = iterator_to_array($this->driver->allMessages($threadId));
+
+    expect($messages)->toHaveCount(101)
+        ->and($messages[0]->id)->toBe('101')
+        ->and($messages[100]->id)->toBe('1')
+        ->and($allMessages[0]->id)->toBe('1')
+        ->and($allMessages[100]->id)->toBe('101');
+
+    Http::assertSentCount(4);
 });
 
 it('opens a direct message channel', function () {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Contracts;
+namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\Emoji;
 use Laravel\Converse\SentMessage;
@@ -10,4 +10,6 @@ use Laravel\Converse\SentMessage;
 interface SupportsReactions extends Driver
 {
     public function react(SentMessage $message, Emoji|string $emoji): void;
+
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void;
 }

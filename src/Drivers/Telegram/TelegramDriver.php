@@ -14,12 +14,13 @@ use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\Contracts\SupportsAttachments;
-use Laravel\Converse\Contracts\SupportsDirectMessages;
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsPolling;
-use Laravel\Converse\Contracts\SupportsReactions;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsPolling;
+use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
@@ -30,7 +31,7 @@ use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsPolling, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsMessageDeletion, SupportsPolling, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -268,6 +269,14 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
         return new SentMessage($message->threadId, $message->id, $result);
     }
 
+    public function delete(SentMessage $message): void
+    {
+        $this->api('deleteMessage', [
+            'chat_id' => $message->threadId->channel,
+            'message_id' => (int) $message->id,
+        ]);
+    }
+
     /**
      * @param  array<int, Attachment>  $attachments
      */
@@ -331,6 +340,16 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
         ]);
     }
 
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    {
+        // Telegram allows one bot reaction per message, so clearing the list is the only removal.
+        $this->api('setMessageReaction', [
+            'chat_id' => $message->threadId->channel,
+            'message_id' => (int) $message->id,
+            'reaction' => [],
+        ]);
+    }
+
     public function typing(ThreadId $threadId): void
     {
         $this->api('sendChatAction', ['chat_id' => $threadId->channel, 'action' => 'typing']);
@@ -341,19 +360,35 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsDire
      */
     public function messages(ThreadId $threadId): iterable
     {
-        foreach ($this->store->history($threadId) as $entry) {
-            yield new Message(
-                threadId: $threadId,
-                text: (string) ($entry['text'] ?? ''),
-                author: new Author(
-                    id: (string) ($entry['author'] ?? ''),
-                    name: $entry['name'] ?? null,
-                    isBot: (bool) ($entry['is_bot'] ?? false),
-                ),
-                id: (string) ($entry['id'] ?? ''),
-                raw: $entry,
-            );
+        foreach (array_reverse($this->store->history($threadId)) as $entry) {
+            yield $this->historyMessage($threadId, $entry);
         }
+    }
+
+    /**
+     * @return iterable<int, Message>
+     */
+    public function allMessages(ThreadId $threadId): iterable
+    {
+        foreach ($this->store->history($threadId) as $entry) {
+            yield $this->historyMessage($threadId, $entry);
+        }
+    }
+
+    /** @param array<string, mixed> $entry */
+    protected function historyMessage(ThreadId $threadId, array $entry): Message
+    {
+        return new Message(
+            threadId: $threadId,
+            text: (string) ($entry['text'] ?? ''),
+            author: new Author(
+                id: (string) ($entry['author'] ?? ''),
+                name: $entry['name'] ?? null,
+                isBot: (bool) ($entry['is_bot'] ?? false),
+            ),
+            id: (string) ($entry['id'] ?? ''),
+            raw: $entry,
+        );
     }
 
     /**

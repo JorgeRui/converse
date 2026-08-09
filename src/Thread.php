@@ -8,18 +8,24 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\Contracts\SupportsAttachments;
-use Laravel\Converse\Contracts\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsReactions;
-use Laravel\Converse\Contracts\SupportsStreaming;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\State\ThreadStore;
 use RuntimeException;
 
 class Thread
 {
+    protected ?Authenticatable $user = null;
+
+    protected bool $userResolved = false;
+
     public function __construct(
         public ThreadId $threadId,
         protected Driver $driver,
@@ -81,14 +87,42 @@ class Thread
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
-        return $this->driver instanceof SupportsEphemeralMessages
-            ? $this->driver->sendEphemeral($this->threadId, $content, $this->author)
-            : $this->send($content);
+        if ($this->author !== null && $this->driver instanceof SupportsEphemeralMessages) {
+            return $this->driver->sendEphemeral($this->threadId, $content, $this->author);
+        }
+
+        if ($this->directMessage) {
+            return $this->send($content);
+        }
+
+        if ($this->author === null) {
+            throw new RuntimeException('Cannot send an ephemeral message without a recipient.');
+        }
+
+        if (! $this->driver instanceof SupportsDirectMessages) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support ephemeral messages or direct messages.");
+        }
+
+        $directMessage = $this->driver->openDirectMessage($this->author->id);
+
+        return $this->driver->send(
+            new ThreadId($this->threadId->connection, $directMessage->channel, $directMessage->thread),
+            $content,
+        );
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $this->driver->edit($message, $content);
+    }
+
+    public function delete(SentMessage $message): void
+    {
+        if (! $this->driver instanceof SupportsMessageDeletion) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support deleting messages.");
+        }
+
+        $this->driver->delete($message);
     }
 
     public function stream(mixed $stream): SentMessage
@@ -153,6 +187,15 @@ class Thread
         $this->driver->react($message, $emoji);
     }
 
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    {
+        if (! $this->driver instanceof SupportsReactions) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support reactions.");
+        }
+
+        $this->driver->removeReaction($message, $emoji);
+    }
+
     /**
      * @return iterable<int, Message>
      */
@@ -161,13 +204,23 @@ class Thread
         return $this->driver instanceof SupportsHistory ? $this->driver->messages($this->threadId) : [];
     }
 
+    /**
+     * @return iterable<int, Message>
+     */
+    public function allMessages(): iterable
+    {
+        return $this->driver instanceof SupportsHistory ? $this->driver->allMessages($this->threadId) : [];
+    }
+
     public function user(): ?Authenticatable
     {
-        if ($this->author === null) {
-            return null;
+        if ($this->author === null || $this->userResolved) {
+            return $this->user;
         }
 
-        return Container::getInstance()
+        $this->userResolved = true;
+
+        return $this->user = Container::getInstance()
             ->make(BotRegistrar::class)
             ->resolveUser($this->author, $this->threadId->connection);
     }

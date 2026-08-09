@@ -12,12 +12,13 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
-use Laravel\Converse\Contracts\SupportsAttachments;
-use Laravel\Converse\Contracts\SupportsDirectMessages;
-use Laravel\Converse\Contracts\SupportsHistory;
-use Laravel\Converse\Contracts\SupportsInlineResponses;
-use Laravel\Converse\Contracts\SupportsReactions;
-use Laravel\Converse\Contracts\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
@@ -29,7 +30,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
@@ -74,10 +75,10 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function commandEvent(array $payload, ThreadId $threadId): Command
+    protected function commandEvent(array $payload): Command
     {
         return new Command(
-            threadId: $threadId,
+            threadId: $this->threadId($payload),
             command: (string) ($payload['data']['name'] ?? ''),
             author: $this->author($payload),
             text: collect((array) ($payload['data']['options'] ?? []))
@@ -123,7 +124,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
             $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
             $this->pendingInteractionThreadId = $this->threadId($payload);
 
-            yield $this->commandEvent($payload, $this->pendingInteractionThreadId);
+            yield $this->commandEvent($payload);
         }
 
         if ($type === self::MESSAGE_COMPONENT) {
@@ -237,10 +238,24 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
         return new SentMessage($message->threadId, $message->id, (array) $result);
     }
 
+    public function delete(SentMessage $message): void
+    {
+        $this->http()
+            ->delete("channels/{$message->threadId->channel}/messages/{$message->id}")
+            ->throw();
+    }
+
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->http()
             ->put("channels/{$message->threadId->channel}/messages/{$message->id}/reactions/".rawurlencode(Emoji::unicode($emoji)).'/@me')
+            ->throw();
+    }
+
+    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    {
+        $this->http()
+            ->delete("channels/{$message->threadId->channel}/messages/{$message->id}/reactions/".rawurlencode(Emoji::unicode($emoji)).'/@me')
             ->throw();
     }
 
@@ -254,13 +269,54 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
      */
     public function messages(ThreadId $threadId): iterable
     {
-        $result = (array) $this->http()
-            ->get("channels/{$threadId->channel}/messages", ['limit' => 100])
-            ->throw()
-            ->json();
+        return array_reverse($this->messageHistory($threadId));
+    }
 
-        foreach (array_reverse($result) as $message) {
-            yield new Message(
+    /**
+     * @return iterable<int, Message>
+     */
+    public function allMessages(ThreadId $threadId): iterable
+    {
+        return $this->messageHistory($threadId);
+    }
+
+    /**
+     * @return array<int, Message>
+     */
+    protected function messageHistory(ThreadId $threadId): array
+    {
+        $messages = [];
+        $before = null;
+
+        do {
+            $result = (array) $this->http()
+                ->get("channels/{$threadId->channel}/messages", array_filter([
+                    'limit' => 100,
+                    'before' => $before,
+                ], fn (mixed $value): bool => $value !== null))
+                ->throw()
+                ->json();
+
+            foreach ($result as $message) {
+                if (is_array($message)) {
+                    $messages[] = $message;
+                }
+            }
+
+            $oldest = end($result);
+            $next = is_array($oldest) ? (string) ($oldest['id'] ?? '') : '';
+
+            if (count($result) < 100 || $next === '' || $next === $before) {
+                break;
+            }
+
+            $before = $next;
+        } while (true);
+
+        $history = [];
+
+        foreach (array_reverse($messages) as $message) {
+            $history[] = new Message(
                 threadId: $threadId,
                 text: $this->messageText($message),
                 author: new Author(
@@ -273,6 +329,8 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsDirec
                 attachments: $this->attachments($message),
             );
         }
+
+        return $history;
     }
 
     /**

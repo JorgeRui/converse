@@ -6,7 +6,7 @@ namespace Laravel\Converse\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Contracts\SupportsInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;

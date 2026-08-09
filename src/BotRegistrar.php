@@ -11,8 +11,8 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Contracts\Driver;
-use Laravel\Converse\Contracts\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Testing\ConverseFake;
 use LogicException;
@@ -24,11 +24,6 @@ class BotRegistrar
      * @var array<string, Bot>
      */
     protected array $bots = [];
-
-    /**
-     * @var array<string, class-string|null>
-     */
-    protected array $handlers = [];
 
     protected ?Closure $resolveUsersUsing = null;
 
@@ -42,14 +37,12 @@ class BotRegistrar
     public function bot(string $name, ?string $handler = null): Bot
     {
         if (isset($this->bots[$name])) {
-            if ($handler !== null && $handler !== $this->handlers[$name]) {
+            if ($handler !== null && $handler !== $this->bots[$name]->handler) {
                 throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
             }
 
             return $this->bots[$name];
         }
-
-        $this->handlers[$name] = $handler;
 
         return $this->bots[$name] = new Bot($name, $handler);
     }

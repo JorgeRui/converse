@@ -22,19 +22,21 @@ use RuntimeException;
 
 class Bot
 {
+    public const string MENTION = 'mention';
+
+    public const string DIRECT_MESSAGE = 'direct-message';
+
+    public const string SUBSCRIBED_MESSAGE = 'subscribed-message';
+
+    public const string FALLBACK = 'fallback';
+
     /**
      * @var array<int, string>
      */
     protected array $connections = [];
 
-    /** @var array{class-string, string}|null */
-    protected ?array $onMention = null;
-
-    /** @var array{class-string, string}|null */
-    protected ?array $onDirectMessage = null;
-
-    /** @var array{class-string, string}|null */
-    protected ?array $onSubscribedMessage = null;
+    /** @var array<string, array{class-string, string}> */
+    protected array $handlers = [];
 
     /** @var class-string<Agent>|Closure|null */
     protected Closure|string|null $agent = null;
@@ -43,16 +45,10 @@ class Bot
 
     protected ?int $debounce = null;
 
-    /** @var array{class-string, string}|null */
-    protected ?array $fallback = null;
-
-    /** @var array<class-string, array{class-string, string}> */
-    protected array $catchAll = [];
-
     /**
      * @param  class-string|null  $handler
      */
-    public function __construct(public string $name, ?string $handler = null)
+    public function __construct(public string $name, public ?string $handler = null)
     {
         if ($handler === null) {
             return;
@@ -72,21 +68,13 @@ class Bot
      */
     public function connection(string|array $connections, string ...$additionalConnections): static
     {
-        $this->connections = collect([...$this->connections, ...Arr::wrap($connections), ...$additionalConnections])
-            ->unique()
-            ->values()
-            ->all();
+        $this->connections = array_values(array_unique([
+            ...$this->connections,
+            ...Arr::wrap($connections),
+            ...$additionalConnections,
+        ]));
 
         return $this;
-    }
-
-    /**
-     * @param  class-string  $event
-     * @return array{class-string, string}|null
-     */
-    public function catchAllHandler(string $event): ?array
-    {
-        return $this->catchAll[$event] ?? null;
     }
 
     /**
@@ -143,28 +131,12 @@ class Bot
             : throw new RuntimeException("Bot [{$this->name}] has no connection. Call connection() when defining the bot.");
     }
 
-    /** @return array{class-string, string}|null */
-    public function mentionHandler(): ?array
+    /**
+     * @return array{class-string, string}|null
+     */
+    public function handlerFor(string $slot): ?array
     {
-        return $this->onMention;
-    }
-
-    /** @return array{class-string, string}|null */
-    public function directMessageHandler(): ?array
-    {
-        return $this->onDirectMessage;
-    }
-
-    /** @return array{class-string, string}|null */
-    public function subscribedMessageHandler(): ?array
-    {
-        return $this->onSubscribedMessage;
-    }
-
-    /** @return array{class-string, string}|null */
-    public function fallbackHandler(): ?array
-    {
-        return $this->fallback;
+        return $this->handlers[$slot] ?? null;
     }
 
     /**
@@ -172,33 +144,20 @@ class Bot
      */
     protected function registerHandler(string $handler): void
     {
-        $dedicated = [
-            HandlesMentions::class => ['onMention', 'handleMention'],
-            HandlesDirectMessages::class => ['onDirectMessage', 'handleDirectMessage'],
-            HandlesSubscribedMessages::class => ['onSubscribedMessage', 'handleSubscribedMessage'],
-            HandlesFallback::class => ['fallback', 'handleFallback'],
+        $contracts = [
+            HandlesMentions::class => [self::MENTION, 'handleMention'],
+            HandlesDirectMessages::class => [self::DIRECT_MESSAGE, 'handleDirectMessage'],
+            HandlesSubscribedMessages::class => [self::SUBSCRIBED_MESSAGE, 'handleSubscribedMessage'],
+            HandlesFallback::class => [self::FALLBACK, 'handleFallback'],
+            HandlesMessages::class => [Message::class, 'handleMessage'],
+            HandlesActions::class => [Action::class, 'handleAction'],
+            HandlesReactions::class => [Reaction::class, 'handleReaction'],
+            HandlesCommands::class => [Command::class, 'handleCommand'],
         ];
 
-        foreach ($dedicated as $contract => [$property, $method]) {
+        foreach ($contracts as $contract => [$slot, $method]) {
             if (is_subclass_of($handler, $contract)) {
-                $this->{$property} = [$handler, $method];
-            }
-        }
-
-        $catchAll = [
-            HandlesMessages::class => [Message::class => 'handleMessage'],
-            HandlesActions::class => [Action::class => 'handleAction'],
-            HandlesReactions::class => [Reaction::class => 'handleReaction'],
-            HandlesCommands::class => [Command::class => 'handleCommand'],
-        ];
-
-        foreach ($catchAll as $contract => $events) {
-            if (! is_subclass_of($handler, $contract)) {
-                continue;
-            }
-
-            foreach ($events as $event => $method) {
-                $this->catchAll[$event] = [$handler, $method];
+                $this->handlers[$slot] = [$handler, $method];
             }
         }
     }

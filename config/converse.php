@@ -79,7 +79,7 @@ return [
     */
 
     'streaming' => [
-        'interval' => env('CONVERSE_STREAM_INTERVAL', 1000),
+        'interval' => (int) env('CONVERSE_STREAM_INTERVAL', 1000),
     ],
 
     /*
@@ -94,8 +94,8 @@ return [
     */
 
     'attachments' => [
-        'max_size' => env('CONVERSE_ATTACHMENT_MAX_SIZE', 20 * 1024 * 1024),
-        'timeout' => env('CONVERSE_ATTACHMENT_TIMEOUT', 30),
+        'max_size' => (int) env('CONVERSE_ATTACHMENT_MAX_SIZE', 20 * 1024 * 1024),
+        'timeout' => (int) env('CONVERSE_ATTACHMENT_TIMEOUT', 30),
     ],
 
     /*
@@ -126,11 +126,11 @@ return [
 
     'processing' => [
         'concurrency' => [
-            'debounce' => env('CONVERSE_DEBOUNCE', 1500),
-            'lock_seconds' => env('CONVERSE_LOCK_SECONDS', 90),
-            'wait_seconds' => env('CONVERSE_LOCK_WAIT_SECONDS', 60),
+            'debounce' => (int) env('CONVERSE_DEBOUNCE', 1500),
+            'lock_seconds' => (int) env('CONVERSE_LOCK_SECONDS', 90),
+            'wait_seconds' => (int) env('CONVERSE_LOCK_WAIT_SECONDS', 60),
         ],
-        'approval_ttl' => env('CONVERSE_APPROVAL_TTL', 3600),
+        'approval_ttl' => (int) env('CONVERSE_APPROVAL_TTL', 3600),
     ],
 
 ];

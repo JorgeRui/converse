@@ -11,7 +11,6 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
-use RuntimeException;
 
 class EventRouter
 {
@@ -41,30 +40,24 @@ class EventRouter
                 return;
             }
 
-            $handler = $bot->catchAllHandler($event::class);
+            $handler = $bot->handlerFor($event::class);
         }
 
         if ($handler === null) {
             if ($event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
-                $this->agents->handle($bot, $event, $thread, $skipped);
+                $this->agents->handle($bot, $event, $thread);
 
                 return;
             }
 
-            $handler = $bot->fallbackHandler();
+            $handler = $bot->handlerFor(Bot::FALLBACK);
         }
 
         if ($handler === null) {
             return;
         }
 
-        $handler = [$this->container->make($handler[0], ['bot' => $bot]), $handler[1]];
-
-        if (! is_callable($handler)) {
-            throw new RuntimeException('The bot event handler is not callable.');
-        }
-
-        $handler($event);
+        $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
     }
 
     protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
@@ -91,15 +84,15 @@ class EventRouter
             return null;
         }
 
-        if ($message->isDirectMessage && ($handler = $bot->directMessageHandler()) !== null) {
+        if ($message->isDirectMessage && ($handler = $bot->handlerFor(Bot::DIRECT_MESSAGE)) !== null) {
             return $handler;
         }
 
-        if (($handler = $bot->subscribedMessageHandler()) !== null && $thread->isSubscribed()) {
+        if (($handler = $bot->handlerFor(Bot::SUBSCRIBED_MESSAGE)) !== null && $thread->isSubscribed()) {
             return $handler;
         }
 
-        if ($message->isMention && ($handler = $bot->mentionHandler()) !== null) {
+        if ($message->isMention && ($handler = $bot->handlerFor(Bot::MENTION)) !== null) {
             return $handler;
         }
 

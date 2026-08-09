@@ -55,7 +55,7 @@ A bot may be bound to several different platforms at once. `->connection()` take
 
 ## Key APIs
 
-- `$thread->send(string|Card, array $attachments = [])`, `->sendToChannel()`, `->sendEphemeral()`, `->stream($aiStreamOrIterable)`, `->subscribe()`, `->state()`, `->typing()`, `->messages()`, `->user()`, `->isDirectMessage()`
+- `$thread->send(string|Card, array $attachments = [])`, `->sendToChannel()`, `->sendEphemeral()`, `->stream($aiStreamOrIterable)`, `->subscribe()`, `->state()`, `->typing()`, `->messages()`, `->user()`, `->isDirectMessage()`; ephemeral messages fall back to a DM to the event author when native support is unavailable and never post publicly
 - `$message->attachments` holds `Attachment` objects that download lazily; build outgoing ones with `Attachment::fromStorage()`, `fromPath()`, `fromContent()`, `fromUrl()` and read them with `->contents()` or `->store()`
 - `Converse::thread('slack', 'C123', $optionalThread)` resolves a `Thread` outside a handler for jobs, commands, and controllers; `Converse::threadFor($threadId)` reuses a recorded `ThreadId`
 - `Converse::sendDirectMessage('slack', $authorOrUserId)` opens a direct conversation and returns its reusable `Thread`; the configured connection is always explicit
@@ -65,7 +65,7 @@ A bot may be bound to several different platforms at once. `->connection()` take
 - `Converse::tools()->messages()->send()->react()` provides current-thread-only tools. Mutating tools require approval unless `requireApproval: false` is explicit
 - Agent tool approvals are automatic, requester-bound, one-use, expiring, and resumed through Laravel AI durable conversation memory
 - `Converse::extend('whatsapp', fn ($app, array $config) => new WhatsAppDriver($config))` for custom drivers
-- Drivers extend `Laravel\Converse\Drivers\Driver` (`verify()`, `events()`, `send()`, `edit()`) and opt into platform capabilities with the `Laravel\Converse\Contracts\Supports*` interfaces: `SupportsStreaming`, `SupportsEphemeralMessages`, `SupportsTyping`, `SupportsHistory`, `SupportsReactions`, `SupportsInlineResponses`, `SupportsPolling`, `SupportsAttachments`, `SupportsDirectMessages`. Each unsupported capability has its own fallback behavior
+- Drivers extend `Laravel\Converse\Drivers\Driver` (`verify()`, `events()`, `send()`, `edit()`) and opt into platform capabilities with the `Laravel\Converse\Contracts\Drivers\Supports*` interfaces: `SupportsStreaming`, `SupportsEphemeralMessages`, `SupportsTyping`, `SupportsHistory`, `SupportsReactions`, `SupportsInlineResponses`, `SupportsPolling`, `SupportsAttachments`, `SupportsDirectMessages`. Each unsupported capability has its own fallback behavior
 
 ## Testing
 

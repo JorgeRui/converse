@@ -11,7 +11,7 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Command;
-use Laravel\Converse\Contracts\Driver;
+use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;

@@ -172,6 +172,18 @@ it('accumulates inbound messages into cache-backed history', function () {
     expect(iterator_to_array($this->driver->messages($threadId)))->toHaveCount(1);
 });
 
+it('reads cached history in both directions', function () {
+    $threadId = new ThreadId('telegram', '12345');
+    $store = app(ThreadStore::class);
+    $store->pushHistory($threadId, ['id' => '1', 'text' => 'oldest', 'author' => 'U1', 'is_bot' => false]);
+    $store->pushHistory($threadId, ['id' => '2', 'text' => 'newest', 'author' => 'U1', 'is_bot' => false]);
+
+    expect(array_column(iterator_to_array($this->driver->messages($threadId)), 'text'))
+        ->toBe(['newest', 'oldest'])
+        ->and(array_column(iterator_to_array($this->driver->allMessages($threadId)), 'text'))
+        ->toBe(['oldest', 'newest']);
+});
+
 it('reacts with unicode emoji', function () {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
@@ -179,6 +191,20 @@ it('reacts with unicode emoji', function () {
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'setMessageReaction')
         && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
+});
+
+it('deletes messages and removes Telegram reactions', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $message = new SentMessage(new ThreadId('telegram', '99'), '5');
+
+    $this->driver->delete($message);
+    $this->driver->removeReaction($message, Emoji::ThumbsUp);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && $request['chat_id'] === '99'
+        && $request['message_id'] === 5);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'setMessageReaction')
+        && $request['reaction'] === []);
 });
 
 it('opts in to reaction updates when polling, which Telegram excludes by default', function () {
