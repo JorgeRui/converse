@@ -11,6 +11,8 @@ use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Message;
+use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
@@ -334,4 +336,62 @@ it('reads thread starter messages from the message they reference', function ():
     expect($message->id)->toBe('parent-1')
         ->and($message->text)->toBe('Ship the release notes')
         ->and($message->author->username)->toBe('casey');
+});
+
+it('normalizes Gateway messages into mention events', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('discord/gateway_message')));
+
+    expect($event)->toBeInstanceOf(Message::class)
+        ->and($event->text)->toBe('hey <@app-1> ship it')
+        ->and($event->isMention)->toBeTrue()
+        ->and($event->isDirectMessage)->toBeFalse()
+        ->and($event->id)->toBe('g-1')
+        ->and($event->author->username)->toBe('casey')
+        ->and($event->threadId->channel)->toBe('CH9');
+});
+
+it('treats Gateway messages without a guild as direct messages', function (): void {
+    $payload = payload('discord/gateway_message');
+    unset($payload['d']['guild_id'], $payload['d']['mentions']);
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->isDirectMessage)->toBeTrue()
+        ->and($event->isMention)->toBeFalse();
+});
+
+it('ignores Gateway events the bot caused itself', function (): void {
+    $message = payload('discord/gateway_message');
+    $message['d']['author']['id'] = 'app-1';
+
+    $reaction = payload('discord/gateway_reaction');
+    $reaction['d']['user_id'] = 'app-1';
+    $reaction['d']['member']['user']['id'] = 'app-1';
+
+    expect(iterator_to_array($this->driver->events($message)))->toBe([])
+        ->and(iterator_to_array($this->driver->events($reaction)))->toBe([]);
+});
+
+it('normalizes Gateway reactions', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('discord/gateway_reaction')));
+
+    expect($event)->toBeInstanceOf(Reaction::class)
+        ->and($event->emoji)->toBe('🚀')
+        ->and($event->is(Emoji::Rocket))->toBeTrue()
+        ->and($event->added)->toBeTrue()
+        ->and($event->messageId)->toBe('g-1')
+        ->and($event->author->username)->toBe('casey')
+        ->and($event->threadId->channel)->toBe('CH9');
+});
+
+it('normalizes removed Gateway reactions', function (): void {
+    $payload = payload('discord/gateway_reaction');
+    $payload['t'] = 'MESSAGE_REACTION_REMOVE';
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->added)->toBeFalse()
+        ->and($event->id)->not->toBe(
+            iterator_to_array($this->driver->events(payload('discord/gateway_reaction')))[0]->id,
+        );
 });

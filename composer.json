@@ -39,10 +39,12 @@
         "pestphp/pest-plugin-rector": "^5.0",
         "pestphp/pest-plugin-type-coverage": "^5.0",
         "phpstan/extension-installer": "^1.4",
+        "ratchet/pawl": "^0.4",
         "rector/rector": "^2.6"
     },
     "suggest": {
-        "laravel/ai": "Required to attach AI agents and agent tools to a bot (^0.10.3)."
+        "laravel/ai": "Required to attach AI agents and agent tools to a bot (^0.10.3).",
+        "ratchet/pawl": "Required to receive Discord messages and reactions over the Gateway (^0.4)."
     },
     "autoload": {
         "psr-4": {

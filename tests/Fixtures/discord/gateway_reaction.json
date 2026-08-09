@@ -1,0 +1,22 @@
+{
+    "op": 0,
+    "s": 43,
+    "t": "MESSAGE_REACTION_ADD",
+    "d": {
+        "user_id": "u9",
+        "channel_id": "CH9",
+        "message_id": "g-1",
+        "guild_id": "G9",
+        "member": {
+            "user": {
+                "id": "u9",
+                "username": "casey",
+                "global_name": "Casey"
+            }
+        },
+        "emoji": {
+            "id": null,
+            "name": "🚀"
+        }
+    }
+}

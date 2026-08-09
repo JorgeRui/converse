@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Discord;
 
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
@@ -32,12 +34,16 @@ use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use Override;
+use Ratchet\Client\Connector;
+use Ratchet\Client\WebSocket;
+use React\EventLoop\Loop;
+use React\EventLoop\TimerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Traversable;
 
-class DiscordDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class DiscordDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsInlineResponses, SupportsListening, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     protected const int PING = 1;
 
@@ -132,6 +138,12 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
         $this->pendingInteractionToken = null;
         $this->pendingInteractionThreadId = null;
 
+        if (isset($payload['t'])) {
+            yield from $this->gatewayEvents($payload);
+
+            return;
+        }
+
         $type = (int) ($payload['type'] ?? 0);
 
         if ($type === self::APPLICATION_COMMAND) {
@@ -144,6 +156,47 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
         if ($type === self::MESSAGE_COMPONENT) {
             yield $this->actionEvent($payload);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return iterable<int, Message|Reaction>
+     */
+    protected function gatewayEvents(array $payload): iterable
+    {
+        $data = (array) ($payload['d'] ?? []);
+        $threadId = new ThreadId($this->connection(), (string) ($data['channel_id'] ?? ''));
+        $reaction = in_array($payload['t'], ['MESSAGE_REACTION_ADD', 'MESSAGE_REACTION_REMOVE'], true);
+
+        $author = $reaction
+            ? $this->author($data + ['user' => ['id' => $data['user_id'] ?? '']])
+            : $this->author(['user' => (array) ($data['author'] ?? [])]);
+
+        if ($author->isCurrentBot) {
+            return;
+        }
+
+        if ($reaction) {
+            yield new Reaction(
+                threadId: $threadId,
+                emoji: (string) ($data['emoji']['name'] ?? ''),
+                author: $author,
+                messageId: isset($data['message_id']) ? (string) $data['message_id'] : null,
+                added: $payload['t'] === 'MESSAGE_REACTION_ADD',
+                id: "{$payload['t']}:{$data['message_id']}:{$author->id}:{$data['emoji']['name']}",
+                raw: $data,
+            );
+
+            return;
+        }
+
+        yield $this->message(
+            $threadId,
+            $data,
+            isMention: collect((array) ($data['mentions'] ?? []))
+                ->contains(fn (mixed $user): bool => is_array($user) && (string) ($user['id'] ?? '') === (string) ($this->config['application_id'] ?? '')),
+            isDirectMessage: ! isset($data['guild_id']),
+        );
     }
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
@@ -273,6 +326,72 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             ->throw();
     }
 
+    public function listen(Closure $dispatch, ?int $seconds = null, bool $once = false): void
+    {
+        if (! class_exists(Connector::class)) {
+            throw new RuntimeException('Listening for Discord events requires the [ratchet/pawl] package. Install it with [composer require ratchet/pawl].');
+        }
+
+        $loop = Loop::get();
+        $gateway = new Gateway($this->token('bot_token'), (int) ($this->config['intents'] ?? Gateway::INTENTS));
+
+        $connect = function () use (&$connect, $loop, $gateway, $dispatch, $once): void {
+            $connector = new Connector($loop);
+
+            $connector($gateway->url())->then(
+                function (WebSocket $socket) use (&$connect, $loop, $gateway, $dispatch, $once): void {
+                    $heartbeat = null;
+
+                    $socket->on('message', function (mixed $message) use (&$heartbeat, $socket, $loop, $gateway, $dispatch, $once): void {
+                        $frame = (array) json_decode((string) $message, true);
+
+                        foreach ($gateway->receive($frame) as $send) {
+                            $socket->send((string) json_encode($send));
+                        }
+
+                        if ($heartbeat === null && $gateway->interval > 0) {
+                            $heartbeat = $loop->addPeriodicTimer(
+                                $gateway->interval / 1000,
+                                fn (): mixed => $socket->send((string) json_encode($gateway->heartbeat())),
+                            );
+                        }
+
+                        if ($gateway->reconnect) {
+                            $socket->close(4000);
+
+                            return;
+                        }
+
+                        if ($gateway->dispatchable($frame)) {
+                            $dispatch($frame);
+
+                            if ($once) {
+                                $loop->stop();
+                            }
+                        }
+                    });
+
+                    $socket->on('close', function () use (&$connect, &$heartbeat, $loop): void {
+                        if ($heartbeat !== null) {
+                            $loop->cancelTimer($heartbeat);
+                        }
+
+                        $loop->addTimer(1, $connect);
+                    });
+                },
+                fn (): TimerInterface => $loop->addTimer(5, $connect),
+            );
+        };
+
+        $connect();
+
+        if ($seconds !== null) {
+            $loop->addTimer($seconds, $loop->stop(...));
+        }
+
+        $loop->run();
+    }
+
     public function typing(ThreadId $threadId): void
     {
         $this->http()->post("channels/{$threadId->channel}/typing")->throw();
@@ -312,7 +431,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
 
             foreach ($result as $message) {
                 if (is_array($message)) {
-                    yield $this->historyMessage($threadId, $message);
+                    yield $this->message($threadId, $message);
                 }
             }
 
@@ -330,7 +449,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
     /**
      * @param  array<string, mixed>  $message
      */
-    protected function historyMessage(ThreadId $threadId, array $message): Message
+    protected function message(ThreadId $threadId, array $message, bool $isMention = false, bool $isDirectMessage = false): Message
     {
         if ((int) ($message['type'] ?? 0) === self::THREAD_STARTER && is_array($message['referenced_message'] ?? null)) {
             $message = $message['referenced_message'];
@@ -339,14 +458,9 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
         return new Message(
             threadId: $threadId,
             text: $this->messageText($message),
-            author: new Author(
-                id: (string) ($message['author']['id'] ?? ''),
-                name: $message['author']['global_name'] ?? null,
-                username: $message['author']['username'] ?? null,
-                isBot: (bool) ($message['author']['bot'] ?? false),
-                raw: (array) ($message['author'] ?? []),
-                isCurrentBot: (string) ($message['author']['id'] ?? '') === (string) ($this->config['application_id'] ?? ''),
-            ),
+            author: $this->author(['user' => (array) ($message['author'] ?? [])]),
+            isMention: $isMention,
+            isDirectMessage: $isDirectMessage,
             id: $message['id'] ?? null,
             raw: $message,
             attachments: $this->attachments($message),

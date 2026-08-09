@@ -846,12 +846,11 @@ The `message_reaction` update must be requested explicitly because Telegram excl
 During local development, remove the registered webhook and poll Telegram instead:
 
 ```bash
-php artisan converse:poll support
-php artisan converse:poll support --once
-php artisan converse:poll support --timeout=30
+php artisan converse:listen support
+php artisan converse:listen support --once
 ```
 
-The command uses the first connection on the bot that implements `SupportsPolling`. Telegram is the only built-in polling driver.
+The command uses the first connection on the bot that implements `SupportsListening`. Telegram long-polls; Discord opens a Gateway connection. Set `poll_timeout` on the connection to change Telegram's long-poll window.
 
 ### Discord
 
@@ -861,7 +860,21 @@ Set the application's Interactions Endpoint URL to the Converse webhook, such as
 
 Register application commands with Discord separately; Converse does not register them. Install the application with the `applications.commands` scope and grant the bot permissions for any outbound guild channel, history, attachment, reaction, or metadata APIs it uses. Direct-message delivery is subject to the recipient's Discord privacy settings.
 
-Discord inbound support is interaction-only. The built-in driver receives application commands and message component actions through webhooks, but it does not run a Discord Gateway client. Discord messages, mentions, direct messages, attachments, and reactions therefore do not produce inbound Converse events.
+Discord delivers application commands and message component actions to the webhook, but messages and reactions only arrive over the Gateway WebSocket. Install `ratchet/pawl` and run a listener for those:
+
+```bash
+php artisan converse:listen support
+```
+
+On a server with a process manager, run it as a supervised daemon. Elsewhere, schedule it with an overlap so the seam between runs is covered:
+
+```php
+Schedule::command('converse:listen support --for=10m')
+    ->everyTenMinutes()
+    ->runInBackground();
+```
+
+Converse listens for `--for` plus a minute of grace, so events arriving during the handover are received twice and deduplicated by message ID before processing. Set `intents` on the connection to receive the content of every channel message; the default intents cover direct messages and messages that mention the bot.
 
 ## Testing
 
@@ -937,7 +950,7 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 | `SupportsHistory` | Channel and thread history | Returns an empty iterable |
 | `SupportsInlineResponses` | Platform-specific webhook acknowledgement | Returns `204 No Content` |
 | `SupportsMessageDeletion` | Message deletion | Throws |
-| `SupportsPolling` | Long polling | Poll command reports no supported connection |
+| `SupportsListening` | A persistent inbound connection | Listen command reports no supported connection |
 | `SupportsReactions` | Adding and removing reactions | Throws |
 | `SupportsTyping` | Typing indicators | Does nothing |
 

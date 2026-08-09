@@ -1,0 +1,26 @@
+{
+    "op": 0,
+    "s": 42,
+    "t": "MESSAGE_CREATE",
+    "d": {
+        "id": "g-1",
+        "type": 0,
+        "guild_id": "G9",
+        "channel_id": "CH9",
+        "content": "hey <@app-1> ship it",
+        "timestamp": "2026-08-09T10:20:30.000000+00:00",
+        "author": {
+            "id": "u9",
+            "username": "casey",
+            "global_name": "Casey",
+            "bot": false
+        },
+        "mentions": [
+            {
+                "id": "app-1",
+                "username": "converse"
+            }
+        ],
+        "attachments": []
+    }
+}

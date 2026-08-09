@@ -25,6 +25,7 @@ return [
             'token' => env('TELEGRAM_BOT_TOKEN'),
             'username' => env('TELEGRAM_BOT_USERNAME'),
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET_TOKEN'),
+            'poll_timeout' => env('TELEGRAM_POLL_TIMEOUT', 30),
         ],
 
         'discord' => [
@@ -32,6 +33,7 @@ return [
             'bot_token' => env('DISCORD_BOT_TOKEN'),
             'public_key' => env('DISCORD_PUBLIC_KEY'),
             'application_id' => env('DISCORD_APPLICATION_ID'),
+            'intents' => env('DISCORD_INTENTS'),
         ],
 
     ],

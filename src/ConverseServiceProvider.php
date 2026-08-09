@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Console\BotMakeCommand;
-use Laravel\Converse\Console\PollCommand;
+use Laravel\Converse\Console\ListenCommand;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Override;
 
@@ -70,7 +70,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->commands([
             BotMakeCommand::class,
-            PollCommand::class,
+            ListenCommand::class,
         ]);
     }
 }

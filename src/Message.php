@@ -45,7 +45,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
     public function isEdited(): bool
     {
-        return $this->editedAt instanceof \DateTimeImmutable;
+        return $this->editedAt instanceof DateTimeImmutable;
     }
 
     /**

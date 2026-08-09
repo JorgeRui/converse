@@ -89,7 +89,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
     }
 
-    #[\Override]
+    #[Override]
     public function isRetry(Request $request): bool
     {
         return (int) $request->header('X-Slack-Retry-Num', '0') > 0;

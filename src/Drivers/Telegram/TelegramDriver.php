@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use BadMethodCallException;
+use Closure;
 use DateTimeImmutable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
@@ -22,8 +23,8 @@ use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsPolling;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
@@ -36,7 +37,7 @@ use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsMessageDeletion, SupportsPolling, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsListening, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -416,6 +417,21 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $label = $user instanceof Author ? $user->name ?? $id : $id;
 
         return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
+    }
+
+    public function listen(Closure $dispatch, ?int $seconds = null, bool $once = false): void
+    {
+        $offset = 0;
+        $timeout = (int) ($this->config['poll_timeout'] ?? 30);
+        $stopAt = $seconds === null ? null : time() + $seconds;
+
+        do {
+            foreach ($this->updates($offset, $timeout) as $update) {
+                $offset = ((int) ($update['update_id'] ?? 0)) + 1;
+
+                $dispatch($update);
+            }
+        } while (! $once && ($stopAt === null || time() < $stopAt));
     }
 
     /**
