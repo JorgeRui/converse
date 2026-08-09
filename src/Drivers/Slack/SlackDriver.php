@@ -435,7 +435,6 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function history(ThreadId $threadId, bool $newestFirst): iterable
     {
-        // conversations.history pages from newest to oldest; conversations.replies pages the other way.
         $pagesNewestFirst = $threadId->thread === null;
 
         return $pagesNewestFirst === $newestFirst

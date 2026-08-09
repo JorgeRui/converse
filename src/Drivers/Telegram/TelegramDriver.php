@@ -47,7 +47,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         'animation' => AttachmentType::Video,
     ];
 
-    // Telegram omits "message_reaction" unless it is requested, so this list must reach both getUpdates and setWebhook.
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'callback_query', 'message_reaction'];
 
@@ -289,7 +288,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
-        // Telegram carries one file per message, so the text posts first and every file follows it.
         $sent = $content instanceof Card || (string) $content !== '' ? $this->send($threadId, $content) : null;
 
         foreach ($attachments as $attachment) {
@@ -349,7 +347,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
-        // Telegram allows one bot reaction per message, so clearing the list is the only removal.
         $this->api('setMessageReaction', [
             'chat_id' => $message->threadId->channel,
             'message_id' => (int) $message->id,
@@ -398,7 +395,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     protected function memberCount(ThreadId $threadId): ?int
     {
-        // getChatMemberCount answers with a bare integer, which api() wraps into a single-element array.
         $result = array_values($this->api('getChatMemberCount', ['chat_id' => $threadId->channel]));
 
         return $result === [] ? null : (int) $result[0];

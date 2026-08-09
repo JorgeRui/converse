@@ -121,7 +121,6 @@ it('resolves a deferred command via the interaction follow-up webhook', function
 it('does not carry a deferred interaction token into the next event', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => 'm4'])]);
 
-    // A command whose handler never replied leaves the interaction unresolved.
     iterator_to_array($this->driver->events(payload('discord/command')));
 
     iterator_to_array($this->driver->events(payload('discord/component')));

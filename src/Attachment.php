@@ -198,7 +198,6 @@ final class Attachment
         $candidates = MimeTypes::getDefault()->getMimeTypes($extension);
         $subtype = Str::after((string) ($candidates[0] ?? ''), '/');
 
-        // Container formats such as mp4 are listed under application/* first, but the media type is the useful one.
         $media = collect($candidates)->first(
             fn (string $mimeType): bool => in_array($mimeType, ["video/{$subtype}", "audio/{$subtype}"], true),
         );

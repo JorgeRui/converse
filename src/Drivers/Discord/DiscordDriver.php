@@ -44,7 +44,6 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
 
     protected const int PAGE = 100;
 
-    // Discord channel types: 1 is a direct message, 3 is a group direct message.
     /** @var array<int, int> */
     protected const array PRIVATE_CHANNELS = [1, 3];
 
@@ -123,14 +122,12 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
      */
     public function events(array $payload): iterable
     {
-        // Driver instances are cached; a token left by a handler that never replied would resolve the wrong interaction.
         $this->pendingInteractionToken = null;
         $this->pendingInteractionThreadId = null;
 
         $type = (int) ($payload['type'] ?? 0);
 
         if ($type === self::APPLICATION_COMMAND) {
-            // The deferred "thinking" response is resolved by the handler's first send().
             $this->pendingInteractionToken = (string) ($payload['token'] ?? '');
             $this->pendingInteractionThreadId = $this->threadId($payload);
 
