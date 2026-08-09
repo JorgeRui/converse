@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Traits\Macroable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
@@ -20,6 +21,8 @@ use RuntimeException;
 
 class BotRegistrar
 {
+    use Macroable;
+
     /**
      * @var array<string, Bot>
      */
@@ -65,15 +68,9 @@ class BotRegistrar
         return $this->fake ?? $this->manager->instance($name);
     }
 
-    public function connectionFor(string $bot, ?string $name = null): Driver
+    public function connectionFor(string $bot, string $name): Driver
     {
         $connections = $this->bot($bot)->connectionNames();
-
-        if ($name === null) {
-            $name = count($connections) === 1
-                ? $connections[0]
-                : throw new RuntimeException("Bot [{$bot}] is bound to multiple connections. Specify which one to use.");
-        }
 
         if (! in_array($name, $connections, true)) {
             throw new RuntimeException("Bot [{$bot}] is not bound to the [{$name}] connection.");
@@ -115,9 +112,15 @@ class BotRegistrar
         return new ToolBuilder(Container::getInstance()->make(AgentContext::class));
     }
 
-    public function thread(string $connection, string $channel, ?string $thread = null): Thread
+    public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false): Channel
     {
-        return $this->threadFor(new ThreadId($connection, $channel, $thread));
+        return new Channel(
+            $channelId,
+            $this->connection($channelId->connection),
+            Container::getInstance()->make(ThreadStore::class),
+            $author,
+            $directMessage,
+        );
     }
 
     public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false): Thread

@@ -6,23 +6,24 @@ namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\State\ThreadStore;
 use RuntimeException;
 
 class Thread
 {
+    use Macroable;
+
     protected ?Authenticatable $user = null;
 
     protected bool $userResolved = false;
@@ -56,18 +57,6 @@ class Thread
     public function send(Card|Markdown|string $content, array $attachments = []): SentMessage
     {
         return $this->deliver($this->threadId, $content, $attachments);
-    }
-
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function sendToChannel(Card|Markdown|string $content, array $attachments = []): SentMessage
-    {
-        return $this->deliver(
-            new ThreadId($this->threadId->connection, $this->threadId->channel),
-            $content,
-            $attachments,
-        );
     }
 
     /**
@@ -128,10 +117,6 @@ class Thread
 
     public function stream(mixed $stream): SentMessage
     {
-        if (! $this->driver instanceof SupportsStreaming) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support streaming.");
-        }
-
         return $this->driver->stream($this->threadId, StreamAdapter::deltas($stream));
     }
 
@@ -229,11 +214,15 @@ class Thread
         return array_values($participants);
     }
 
-    public function channelInfo(): ?ChannelInfo
+    public function channel(): Channel
     {
-        return $this->driver instanceof SupportsChannelInfo
-            ? $this->driver->channelInfo($this->threadId)
-            : null;
+        return new Channel(
+            $this->threadId->channelId(),
+            $this->driver,
+            $this->store,
+            $this->author,
+            $this->directMessage,
+        );
     }
 
     public function mention(Author|string $user): string

@@ -37,7 +37,7 @@ it('registers the webhook route', function (): void {
     $route = Route::getRoutes()->getByName('converse.webhook');
 
     expect($route)->not->toBeNull()
-        ->and($route->uri())->toBe('converse/{bot}/{connection?}')
+        ->and($route->uri())->toBe('converse/{bot}/{connection}')
         ->and($route->methods())->toContain('POST');
 });
 
@@ -141,16 +141,25 @@ it('reports the platform behind each connection', function (): void {
         ->and(Converse::connection('whatsapp')->platform())->toBe('whatsapp');
 });
 
-it('requires multi-connection bots to name the connection they are resolving', function (): void {
-    Converse::bot('everywhere')->connection(['slack', 'telegram']);
-
-    Converse::connectionFor('everywhere');
-})->throws(RuntimeException::class, 'bound to multiple connections');
-
 it('rejects connections the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
     Converse::connectionFor('slack-only', 'telegram');
+})->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+
+it('opens channels and threads from a bot bound to the connection', function (): void {
+    $bot = Converse::bot('support')->connection('slack');
+
+    $channel = $bot->channel('slack', 'C123');
+    $thread = $bot->thread('slack', 'C123', '1700000000.000100');
+
+    expect($channel->channelId->channel)->toBe('C123')
+        ->and($thread->threadId->thread)->toBe('1700000000.000100')
+        ->and($thread->threadId->connection)->toBe('slack');
+});
+
+it('refuses to open a channel on a connection the bot is not bound to', function (): void {
+    Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
 
 it('loads bot definitions from routes/bots.php broadcasting-style', function (): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Slack;
 
+use DateTimeImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -11,6 +12,7 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
@@ -37,6 +39,14 @@ use Traversable;
 
 class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
+    protected ?string $botId = null;
+
+    protected ?string $botUserId = null;
+
+    protected ?string $appId = null;
+
+    protected bool $botIdResolved = false;
+
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
@@ -98,10 +108,20 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     {
         $event = (array) ($payload['event'] ?? []);
         $botUserId = (string) ($payload['authorizations'][0]['user_id'] ?? '');
+        $eventId = isset($payload['event_id']) ? (string) $payload['event_id'] : null;
+        $appId = (string) ($payload['api_app_id'] ?? '');
+
+        if ($botUserId !== '') {
+            $this->botUserId = $botUserId;
+        }
+
+        if ($appId !== '') {
+            $this->appId = $appId;
+        }
 
         yield from match ($event['type'] ?? null) {
-            'app_mention' => [$this->messageEvent($event, isMention: true)],
-            'message' => $this->plainMessageEvents($event, $botUserId),
+            'app_mention' => [$this->messageEvent($event, $botUserId, $eventId, isMention: true)],
+            'message' => $this->plainMessageEvents($event, $botUserId, $eventId),
             'reaction_added' => [$this->reactionEvent($event)],
             'reaction_removed' => [$this->reactionEvent($event, added: false)],
             default => [],
@@ -112,14 +132,16 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      * @param  array<string, mixed>  $event
      * @return iterable<int, Message>
      */
-    protected function plainMessageEvents(array $event, string $botUserId): iterable
+    protected function plainMessageEvents(array $event, string $botUserId, ?string $eventId): iterable
     {
-        if (isset($event['subtype']) || isset($event['bot_id'])) {
+        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, ['message_changed', 'message_deleted'], true)) {
             return;
         }
 
         yield $this->messageEvent(
             $event,
+            $botUserId,
+            $eventId,
             isMention: $botUserId !== '' && Str::contains((string) ($event['text'] ?? ''), "<@{$botUserId}>"),
         );
     }
@@ -127,20 +149,33 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     /**
      * @param  array<string, mixed>  $event
      */
-    protected function messageEvent(array $event, bool $isMention): Message
+    protected function messageEvent(array $event, string $botUserId, ?string $eventId, bool $isMention): Message
     {
         $channel = (string) ($event['channel'] ?? '');
         $ts = (string) ($event['ts'] ?? '');
+        $userId = (string) ($event['user'] ?? $event['bot_id'] ?? '');
+        $botId = (string) ($event['bot_id'] ?? '');
+        $appId = (string) ($event['bot_profile']['app_id'] ?? $event['app_id'] ?? '');
 
         return new Message(
             threadId: new ThreadId($this->connection(), $channel, $event['thread_ts'] ?? ($ts !== '' ? $ts : null)),
             text: (string) ($event['text'] ?? ''),
-            author: new Author(id: (string) ($event['user'] ?? ''), isBot: isset($event['bot_id'])),
+            author: new Author(
+                id: $userId,
+                name: $event['username'] ?? null,
+                isBot: $botId !== '',
+                isCurrentBot: ($botUserId !== '' && $userId === $botUserId)
+                    || ($appId !== '' && $appId === $this->appId)
+                    || ($botId !== '' && $botId === $this->resolveBotId()),
+            ),
             isMention: $isMention,
             isDirectMessage: ($event['channel_type'] ?? null) === 'im',
-            id: "{$channel}:{$ts}",
+            id: $ts !== '' ? $ts : null,
             raw: $event,
             attachments: $this->attachments($event),
+            eventId: $eventId,
+            sentAt: $this->timestamp($ts),
+            editedAt: $this->timestamp((string) ($event['edited']['ts'] ?? '')),
         );
     }
 
@@ -474,26 +509,72 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function historyMessage(ThreadId $threadId, array $message): Message
     {
+        $userId = (string) ($message['user'] ?? $message['bot_id'] ?? '');
+        $botId = (string) ($message['bot_id'] ?? '');
+
         return new Message(
             threadId: $threadId,
             text: (string) ($message['text'] ?? ''),
-            author: new Author(id: (string) ($message['user'] ?? $message['bot_id'] ?? ''), isBot: isset($message['bot_id'])),
+            author: new Author(
+                id: $userId,
+                name: $message['username'] ?? null,
+                isBot: $botId !== '',
+                isCurrentBot: ($this->botUserId !== null && $userId === $this->botUserId)
+                    || ($botId !== '' && $botId === $this->resolveBotId()),
+            ),
             id: $message['ts'] ?? null,
             raw: $message,
             attachments: $this->attachments($message),
+            sentAt: $this->timestamp((string) ($message['ts'] ?? '')),
+            editedAt: $this->timestamp((string) ($message['edited']['ts'] ?? '')),
         );
     }
 
-    public function channelInfo(ThreadId $threadId): ChannelInfo
+    protected function resolveBotId(): string
+    {
+        if ($this->botIdResolved) {
+            return (string) $this->botId;
+        }
+
+        $this->botIdResolved = true;
+        $this->botId = (string) ($this->config['bot_id'] ?? '');
+
+        if ($this->botId !== '') {
+            return $this->botId;
+        }
+
+        try {
+            $result = $this->api('auth.test', []);
+            $this->botId = (string) ($result['bot_id'] ?? '');
+        } catch (Throwable) {
+            $this->botId = '';
+        }
+
+        return $this->botId;
+    }
+
+    protected function timestamp(string $timestamp): ?DateTimeImmutable
+    {
+        if ($timestamp === '') {
+            return null;
+        }
+
+        [$seconds, $microseconds] = array_pad(explode('.', $timestamp, 2), 2, '0');
+        $date = DateTimeImmutable::createFromFormat('U.u', $seconds.'.'.str_pad($microseconds, 6, '0'));
+
+        return $date === false ? null : $date;
+    }
+
+    public function channelInfo(ChannelId $channelId): ChannelInfo
     {
         $result = $this->api('conversations.info', [
-            'channel' => $threadId->channel,
+            'channel' => $channelId->channel,
             'include_num_members' => true,
         ]);
         $channel = (array) ($result['channel'] ?? []);
 
         return new ChannelInfo(
-            id: (string) ($channel['id'] ?? $threadId->channel),
+            id: (string) ($channel['id'] ?? $channelId->channel),
             name: $channel['name'] ?? null,
             isDirectMessage: (bool) ($channel['is_im'] ?? false),
             memberCount: isset($channel['num_members']) ? (int) $channel['num_members'] : null,

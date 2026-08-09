@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Telegram;
 
+use BadMethodCallException;
+use DateTimeImmutable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -13,6 +15,7 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
@@ -29,7 +32,6 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
@@ -48,15 +50,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     ];
 
     /** @var array<int, string> */
-    public const array UPDATES = ['message', 'callback_query', 'message_reaction'];
-
-    /**
-     * @param  array<string, mixed>  $config
-     */
-    public function __construct(array $config, protected ThreadStore $store)
-    {
-        parent::__construct($config);
-    }
+    public const array UPDATES = ['message', 'edited_message', 'edited_channel_post', 'callback_query', 'message_reaction'];
 
     public function verify(Request $request): bool
     {
@@ -75,18 +69,20 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     public function events(array $payload): iterable
     {
-        $id = isset($payload['update_id']) ? (string) $payload['update_id'] : null;
+        $eventId = isset($payload['update_id']) ? (string) $payload['update_id'] : null;
 
-        if (isset($payload['message'])) {
-            yield from $this->messageEvents($payload['message'], $id);
+        $message = $payload['message'] ?? $payload['edited_message'] ?? $payload['edited_channel_post'] ?? null;
+
+        if (is_array($message)) {
+            yield from $this->messageEvents($message, $eventId);
         }
 
         if (isset($payload['callback_query'])) {
-            yield $this->callbackEvent($payload['callback_query'], $id);
+            yield $this->callbackEvent($payload['callback_query'], $eventId);
         }
 
         if (isset($payload['message_reaction'])) {
-            yield from $this->reactionEvents($payload['message_reaction'], $id);
+            yield from $this->reactionEvents($payload['message_reaction'], $eventId);
         }
     }
 
@@ -94,7 +90,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      * @param  array<string, mixed>  $message
      * @return iterable<int, Message|Command>
      */
-    protected function messageEvents(array $message, ?string $id): iterable
+    protected function messageEvents(array $message, ?string $eventId): iterable
     {
         $threadId = $this->threadId($message);
         $author = $this->author($message['from'] ?? []);
@@ -103,18 +99,10 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         if ($this->isCommand($message)) {
             [$command, $arguments] = $this->parseCommand($text);
 
-            yield new Command($threadId, $command, $author, $arguments, $id, $message);
+            yield new Command($threadId, $command, $author, $arguments, $eventId, $message);
 
             return;
         }
-
-        $this->store->pushHistory($threadId, [
-            'id' => (string) ($message['message_id'] ?? ''),
-            'text' => $text,
-            'author' => $author->id,
-            'name' => $author->name,
-            'is_bot' => $author->isBot,
-        ]);
 
         yield new Message(
             threadId: $threadId,
@@ -122,9 +110,12 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             author: $author,
             isMention: $this->isMention($text),
             isDirectMessage: ($message['chat']['type'] ?? null) === 'private',
-            id: $id,
+            id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
             raw: $message,
             attachments: $this->attachments($message),
+            eventId: $eventId,
+            sentAt: $this->timestamp($message['date'] ?? null),
+            editedAt: $this->timestamp($message['edit_date'] ?? null),
         );
     }
 
@@ -196,11 +187,11 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $new = $this->reactionEmojis($update['new_reaction'] ?? []);
 
         foreach (array_diff($new, $old) as $emoji) {
-            yield $this->reactionEvent($update, $emoji, true, $id);
+            yield $this->reactionEvent($update, $emoji, true, $id === null ? null : $id.':added:'.$emoji);
         }
 
         foreach (array_diff($old, $new) as $emoji) {
-            yield $this->reactionEvent($update, $emoji, false, $id);
+            yield $this->reactionEvent($update, $emoji, false, $id === null ? null : $id.':removed:'.$emoji);
         }
     }
 
@@ -245,17 +236,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
         $result = $this->apiWithMarkdown('sendMessage', $params);
 
-        $sent = new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
-
-        $this->store->pushHistory($threadId, [
-            'id' => $sent->id,
-            'text' => (string) ($params['text'] ?? ''),
-            'author' => 'bot',
-            'name' => null,
-            'is_bot' => true,
-        ]);
-
-        return $sent;
+        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
 
     public function openDirectMessage(string $recipient): ThreadId
@@ -364,9 +345,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     public function messages(ThreadId $threadId): iterable
     {
-        foreach (array_reverse($this->store->history($threadId)) as $entry) {
-            yield $this->historyMessage($threadId, $entry);
-        }
+        throw new BadMethodCallException('Telegram does not expose message history.');
     }
 
     /**
@@ -374,28 +353,26 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
      */
     public function allMessages(ThreadId $threadId): iterable
     {
-        foreach ($this->store->history($threadId) as $entry) {
-            yield $this->historyMessage($threadId, $entry);
-        }
+        throw new BadMethodCallException('Telegram does not expose message history.');
     }
 
-    public function channelInfo(ThreadId $threadId): ChannelInfo
+    public function channelInfo(ChannelId $channelId): ChannelInfo
     {
-        $chat = $this->api('getChat', ['chat_id' => $threadId->channel]);
+        $chat = $this->api('getChat', ['chat_id' => $channelId->channel]);
         $private = ($chat['type'] ?? null) === 'private';
 
         return new ChannelInfo(
-            id: (string) ($chat['id'] ?? $threadId->channel),
+            id: (string) ($chat['id'] ?? $channelId->channel),
             name: $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null,
             isDirectMessage: $private,
-            memberCount: $private ? null : $this->memberCount($threadId),
+            memberCount: $private ? null : $this->memberCount($channelId),
             raw: $chat,
         );
     }
 
-    protected function memberCount(ThreadId $threadId): ?int
+    protected function memberCount(ChannelId $channelId): ?int
     {
-        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $threadId->channel]));
+        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $channelId->channel]));
 
         return $result === [] ? null : (int) $result[0];
     }
@@ -413,22 +390,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $label = $user instanceof Author ? $user->name ?? $id : $id;
 
         return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
-    }
-
-    /** @param array<string, mixed> $entry */
-    protected function historyMessage(ThreadId $threadId, array $entry): Message
-    {
-        return new Message(
-            threadId: $threadId,
-            text: (string) ($entry['text'] ?? ''),
-            author: new Author(
-                id: (string) ($entry['author'] ?? ''),
-                name: $entry['name'] ?? null,
-                isBot: (bool) ($entry['is_bot'] ?? false),
-            ),
-            id: (string) ($entry['id'] ?? ''),
-            raw: $entry,
-        );
     }
 
     /**
@@ -484,7 +445,34 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             username: $user['username'] ?? null,
             isBot: (bool) ($user['is_bot'] ?? false),
             raw: $user,
+            isCurrentBot: $this->isCurrentBot($user),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $user
+     */
+    protected function isCurrentBot(array $user): bool
+    {
+        $username = Str::lower(Str::ltrim((string) ($this->config['username'] ?? ''), '@'));
+
+        return $username !== ''
+            && (bool) ($user['is_bot'] ?? false)
+            && Str::lower(Str::ltrim((string) ($user['username'] ?? ''), '@')) === $username;
+    }
+
+    protected function messageId(ThreadId $threadId, string $messageId): string
+    {
+        return $threadId->channel.':'.$messageId;
+    }
+
+    protected function timestamp(mixed $timestamp): ?DateTimeImmutable
+    {
+        if (! is_int($timestamp) && ! is_numeric($timestamp)) {
+            return null;
+        }
+
+        return (new DateTimeImmutable)->setTimestamp((int) $timestamp);
     }
 
     /**

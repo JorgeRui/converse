@@ -7,6 +7,7 @@ namespace Laravel\Converse\Concerns;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
 
 trait InteractsWithThread
@@ -24,7 +25,11 @@ trait InteractsWithThread
     {
         return $this->thread ??= Container::getInstance()
             ->make(BotRegistrar::class)
-            ->threadFor($this->threadId, $this->author);
+            ->threadFor(
+                $this->threadId,
+                $this->author,
+                directMessage: $this instanceof Message && $this->isDirectMessage,
+            );
     }
 
     public function user(): ?Authenticatable

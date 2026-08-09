@@ -96,51 +96,14 @@ enum Emoji: string
     {
         return $emoji instanceof self
             ? $emoji->value
-            : self::parse($emoji)->value ?? self::custom($emoji)['unicode'] ?? self::clean($emoji);
+            : self::parse($emoji)->value ?? self::clean($emoji);
     }
 
     public static function shortcode(self|string $emoji): string
     {
         return $emoji instanceof self
             ? $emoji->shortcodes()[0]
-            : self::parse($emoji)?->shortcodes()[0] ?? self::custom($emoji)['slack'] ?? self::clean($emoji);
-    }
-
-    /**
-     * @param  array<string, array{slack?: string, unicode?: string}>  $emoji
-     */
-    public static function register(array $emoji): void
-    {
-        config()->set('converse.emoji', array_merge(self::registered(), $emoji));
-    }
-
-    /**
-     * @return array<string, array{slack?: string, unicode?: string}>
-     */
-    protected static function registered(): array
-    {
-        return (array) config('converse.emoji', []);
-    }
-
-    /**
-     * @return array{slack: string, unicode: string}|null
-     */
-    protected static function custom(string $emoji): ?array
-    {
-        $emoji = self::clean($emoji);
-
-        foreach (self::registered() as $name => $formats) {
-            $formats = [
-                'slack' => $formats['slack'] ?? (string) $name,
-                'unicode' => $formats['unicode'] ?? (string) $name,
-            ];
-
-            if (in_array($emoji, [(string) $name, $formats['slack'], $formats['unicode']], true)) {
-                return $formats;
-            }
-        }
-
-        return null;
+            : self::parse($emoji)?->shortcodes()[0] ?? self::clean($emoji);
     }
 
     protected static function clean(string $emoji): string

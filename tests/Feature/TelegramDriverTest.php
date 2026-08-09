@@ -10,13 +10,13 @@ use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
@@ -35,7 +35,9 @@ it('normalizes a private message into a direct message event', function (): void
         ->and($event->author->name)->toBe('Jane Doe')
         ->and($event->author->username)->toBe('janedoe')
         ->and($event->threadId->channel)->toBe('12345')
-        ->and($event->id)->toBe('100001');
+        ->and($event->id)->toBe('12345:55')
+        ->and($event->eventId)->toBe('100001')
+        ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
 });
 
 it('detects messages that mention the configured bot username', function (): void {
@@ -71,7 +73,7 @@ it('normalizes a callback query into an action and answers it', function (): voi
         && $request['callback_query_id'] === '4382bfdwdsb323b2d9');
 });
 
-it('sends messages with Markdown and records them in history', function (): void {
+it('sends messages with Markdown', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 
     $threadId = new ThreadId('telegram', '12345');
@@ -84,11 +86,6 @@ it('sends messages with Markdown and records them in history', function (): void
         && $request['chat_id'] === '12345'
         && $request['text'] === 'Hello **you**'
         && $request['parse_mode'] === 'Markdown');
-
-    $history = iterator_to_array($this->driver->messages($threadId));
-
-    expect($history)->toHaveCount(1)
-        ->and($history[0]->author->isBot)->toBeTrue();
 });
 
 it('opens a direct message thread without making an api request', function (): void {
@@ -165,12 +162,22 @@ it('does not let raw Telegram cards override transport routing', function (): vo
         && ! isset($request['message_thread_id']));
 });
 
-it('accumulates inbound messages into cache-backed history', function (): void {
+it('normalizes edited messages', function (): void {
     iterator_to_array($this->driver->events(payload('telegram/message')));
+    $payload = payload('telegram/message');
+    $payload['update_id'] = 100002;
+    $payload['edited_message'] = $payload['message'];
+    $payload['edited_message']['text'] = 'Hello again';
+    $payload['edited_message']['edit_date'] = 1700000060;
+    unset($payload['message']);
 
-    $threadId = new ThreadId('telegram', '12345');
+    [$edited] = iterator_to_array($this->driver->events($payload));
 
-    expect(iterator_to_array($this->driver->messages($threadId)))->toHaveCount(1);
+    expect($edited->id)->toBe('12345:55')
+        ->and($edited->eventId)->toBe('100002')
+        ->and($edited->text)->toBe('Hello again')
+        ->and($edited->isEdited())->toBeTrue()
+        ->and($edited->editedAt?->getTimestamp())->toBe(1700000060);
 });
 
 it('fetches chat information and counts members outside private chats', function (): void {
@@ -180,8 +187,8 @@ it('fetches chat information and counts members outside private chats', function
         ->push(['ok' => true, 'result' => ['id' => 12345, 'type' => 'private', 'first_name' => 'Jane']]),
     ]);
 
-    $group = $this->driver->channelInfo(new ThreadId('telegram', '-100'));
-    $private = $this->driver->channelInfo(new ThreadId('telegram', '12345'));
+    $group = $this->driver->channelInfo(new ChannelId('telegram', '-100'));
+    $private = $this->driver->channelInfo(new ChannelId('telegram', '12345'));
 
     expect($group->name)->toBe('Support')
         ->and($group->isDirectMessage)->toBeFalse()
@@ -199,16 +206,13 @@ it('renders Telegram mentions from usernames and falls back to inline links', fu
         ->and($this->driver->mention('3'))->toBe('[3](tg://user?id=3)');
 });
 
-it('reads cached history in both directions', function (): void {
+it('refuses to read message history', function (): void {
     $threadId = new ThreadId('telegram', '12345');
-    $store = app(ThreadStore::class);
-    $store->pushHistory($threadId, ['id' => '1', 'text' => 'oldest', 'author' => 'U1', 'is_bot' => false]);
-    $store->pushHistory($threadId, ['id' => '2', 'text' => 'newest', 'author' => 'U1', 'is_bot' => false]);
 
-    expect(array_column(iterator_to_array($this->driver->messages($threadId)), 'text'))
-        ->toBe(['newest', 'oldest'])
-        ->and(array_column(iterator_to_array($this->driver->allMessages($threadId)), 'text'))
-        ->toBe(['oldest', 'newest']);
+    expect(fn () => iterator_to_array($this->driver->messages($threadId)))
+        ->toThrow(BadMethodCallException::class)
+        ->and(fn () => iterator_to_array($this->driver->allMessages($threadId)))
+        ->toThrow(BadMethodCallException::class);
 });
 
 it('reacts with unicode emoji', function (): void {
@@ -259,15 +263,13 @@ it('emits added and removed reactions from a single update', function (): void {
         ->and($events[0]->emoji)->toBe('🎉')
         ->and($events[0]->added)->toBeTrue()
         ->and($events[0]->messageId)->toBe('7')
+        ->and($events[0]->id)->not->toBe($events[1]->id)
         ->and($events[1]->emoji)->toBe('👍')
         ->and($events[1]->added)->toBeFalse();
 });
 
 it('verifies the webhook secret with a timing-safe comparison', function (): void {
-    $driver = new TelegramDriver(
-        ['name' => 'telegram', 'webhook_secret' => 'shh'],
-        app(ThreadStore::class),
-    );
+    $driver = new TelegramDriver(['name' => 'telegram', 'webhook_secret' => 'shh']);
 
     $good = Request::create('/converse/demo', 'POST');
     $good->headers->set('X-Telegram-Bot-Api-Secret-Token', 'shh');
@@ -305,7 +307,7 @@ it('uploads an attachment as its own message', function (): void {
         'api.telegram.org/*/sendDocument' => Http::response(['ok' => true, 'result' => ['message_id' => 2]]),
     ]);
 
-    $sent = Converse::thread('telegram', '12345')->send('Here is the report.', [
+    $sent = Converse::threadFor(new ThreadId('telegram', '12345'))->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 

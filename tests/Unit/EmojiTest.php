@@ -28,19 +28,3 @@ it('passes custom emoji through untouched', function (): void {
     expect(Emoji::unicode('unicorn_face'))->toBe('unicorn_face')
         ->and(Emoji::shortcode(':unicorn_face:'))->toBe('unicorn_face');
 });
-
-it('renders registered custom emoji per platform', function (): void {
-    Emoji::register(['unicorn' => ['slack' => 'unicorn_face', 'unicode' => '🦄']]);
-
-    expect(Emoji::shortcode('unicorn'))->toBe('unicorn_face')
-        ->and(Emoji::unicode('unicorn'))->toBe('🦄')
-        ->and(Emoji::shortcode('🦄'))->toBe('unicorn_face')
-        ->and(Emoji::unicode(':unicorn_face:'))->toBe('🦄');
-});
-
-it('falls back to the registered name when a format is missing', function (): void {
-    Emoji::register(['company_logo' => ['slack' => 'company']]);
-
-    expect(Emoji::shortcode('company_logo'))->toBe('company')
-        ->and(Emoji::unicode('company'))->toBe('company_logo');
-});

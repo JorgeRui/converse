@@ -33,5 +33,10 @@ interface Driver
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
 
+    /**
+     * @param  iterable<int, string>  $deltas
+     */
+    public function stream(ThreadId $threadId, iterable $deltas): SentMessage;
+
     public function mention(Author|string $user): string;
 }

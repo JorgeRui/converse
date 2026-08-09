@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
@@ -173,7 +174,9 @@ it('normalizes Discord embed cards into readable history', function (): void {
     Http::fake(['discord.com/*' => Http::response([[
         'id' => 'm-card',
         'content' => '',
-        'author' => ['id' => 'bot', 'username' => 'support', 'bot' => true],
+        'timestamp' => '2026-08-09T10:20:30.000000+00:00',
+        'edited_timestamp' => '2026-08-09T10:21:30.000000+00:00',
+        'author' => ['id' => 'app-1', 'username' => 'support', 'global_name' => 'Support Bot', 'bot' => true],
         'embeds' => [[
             'title' => 'Refund request',
             'description' => 'Review required',
@@ -183,7 +186,12 @@ it('normalizes Discord embed cards into readable history', function (): void {
 
     [$message] = iterator_to_array($this->driver->messages(new ThreadId('discord', 'CH1')));
 
-    expect($message->text)->toBe("Refund request\n\nReview required\n\nCustomer: Jane");
+    expect($message->text)->toBe("Refund request\n\nReview required\n\nCustomer: Jane")
+        ->and($message->author->name)->toBe('Support Bot')
+        ->and($message->author->isCurrentBot)->toBeTrue()
+        ->and($message->sentAt?->format(DATE_ATOM))->toBe('2026-08-09T10:20:30+00:00')
+        ->and($message->editedAt?->format(DATE_ATOM))->toBe('2026-08-09T10:21:30+00:00')
+        ->and($message->isEdited())->toBeTrue();
 });
 
 it('paginates Discord history from oldest to newest', function (): void {
@@ -220,8 +228,8 @@ it('fetches channel information and flags private channels', function (): void {
         ->push(['id' => 'DM1', 'type' => 1]),
     ]);
 
-    $channel = $this->driver->channelInfo(new ThreadId('discord', 'CH1'));
-    $direct = $this->driver->channelInfo(new ThreadId('discord', 'DM1'));
+    $channel = $this->driver->channelInfo(new ChannelId('discord', 'CH1'));
+    $direct = $this->driver->channelInfo(new ChannelId('discord', 'DM1'));
 
     expect($channel->name)->toBe('general')
         ->and($channel->isDirectMessage)->toBeFalse()
@@ -275,7 +283,7 @@ it('does not resolve a channel interaction with a direct message', function (): 
 it('sends text and attachments in a single multipart message', function (): void {
     Http::fake(['discord.com/*' => Http::response(['id' => '999'])]);
 
-    $sent = Converse::thread('discord', 'C1')->send('Here is the report.', [
+    $sent = Converse::threadFor(new ThreadId('discord', 'C1'))->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 

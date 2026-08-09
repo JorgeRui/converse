@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use JsonSerializable;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;
 
-final class Attachment
+/** @implements Arrayable<string, mixed> */
+final class Attachment implements Arrayable, JsonSerializable
 {
     /**
      * @param  array<string, string>  $source
@@ -127,6 +130,29 @@ final class Attachment
         Storage::disk($disk)->put($path, $this->contents());
 
         return $path;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'type' => $this->type->value,
+            'name' => $this->name,
+            'mime_type' => $this->mimeType,
+            'size' => $this->size,
+            'width' => $this->width,
+            'height' => $this->height,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
     }
 
     protected function fetchFromConnection(): string

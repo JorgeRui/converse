@@ -184,8 +184,17 @@ it('prefers category handlers over the fallback handler', function (): void {
 it('never dispatches the bot own messages', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,
-        'author' => new Author('B1', isBot: true),
+        'author' => new Author('B1', isBot: true, isCurrentBot: true),
     ]));
 
     expect(RoutingHandler::$handled)->toBeEmpty();
+});
+
+it('dispatches messages from other bots', function (): void {
+    Converse::incoming('support', message([
+        'isDirectMessage' => true,
+        'author' => new Author('B2', isBot: true),
+    ]));
+
+    expect(RoutingHandler::$handled)->toBe(['dm']);
 });

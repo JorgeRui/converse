@@ -40,6 +40,20 @@ it('deduplicates redelivered payloads by event id', function (): void {
     expect($this->handled)->toBe(['Hello there']);
 });
 
+it('processes a later delivery for the same platform message', function (): void {
+    HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
+    $payload = payload('telegram/message');
+    $payload['update_id'] = 100002;
+    $payload['edited_message'] = $payload['message'];
+    $payload['edited_message']['text'] = 'Hello again';
+    $payload['edited_message']['edit_date'] = 1700000060;
+    unset($payload['message']);
+
+    HandleInboundEvent::dispatchSync('demo', 'telegram', $payload);
+
+    expect($this->handled)->toBe(['Hello there', 'Hello again']);
+});
+
 it('marks an event processed only after its handler succeeds', function (): void {
     DirectMessageHandler::$callback = function (): void {
         throw new RuntimeException('failed');

@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -108,17 +106,6 @@ it('collects deduplicated human participants from the thread history', function 
     expect(array_column($thread->participants(), 'id'))->toBe(['U1', 'U2']);
 });
 
-it('returns channel information only from drivers that support it', function (): void {
-    $store = app(ThreadStore::class);
-    $threadId = new ThreadId('custom', 'C1');
-
-    $info = new Thread($threadId, new ChannelInfoThreadDriver(['name' => 'custom']), $store)->channelInfo();
-
-    expect($info?->name)->toBe('general')
-        ->and($info?->memberCount)->toBe(12)
-        ->and(new Thread($threadId, new ThreadDriver(['name' => 'custom']), $store)->channelInfo())->toBeNull();
-});
-
 it('falls back to the plain user id when a driver has no mention syntax', function (): void {
     $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ThreadStore::class));
 
@@ -197,14 +184,6 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
         yield new Message($threadId, 'again', new Author('U1'));
         yield new Message($threadId, 'me too', new Author('U2'));
         yield new Message($threadId, 'anonymous', new Author(''));
-    }
-}
-
-class ChannelInfoThreadDriver extends ThreadDriver implements SupportsChannelInfo
-{
-    public function channelInfo(ThreadId $threadId): ChannelInfo
-    {
-        return new ChannelInfo($threadId->channel, 'general', false, 12);
     }
 }
 

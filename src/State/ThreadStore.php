@@ -19,8 +19,6 @@ class ThreadStore
 
     public const int DEDUPE_RETENTION = 600;
 
-    public const int HISTORY_LIMIT = 100;
-
     public function __construct(protected Factory $cache) {}
 
     public function subscribe(ThreadId $threadId): void
@@ -95,7 +93,7 @@ class ThreadStore
     }
 
     /**
-     * @return array{scheduled: bool, messages: array<int, array{id: string, message: Message}>}
+     * @return array{scheduled: bool, messages: array<int, Message>}
      */
     public function concurrencyState(string $bot, ThreadId $threadId): array
     {
@@ -105,21 +103,16 @@ class ThreadStore
             return ['scheduled' => false, 'messages' => []];
         }
 
-        $messages = [];
-
-        foreach ($state['messages'] as $entry) {
-            if (is_array($entry)
-                && is_string($entry['id'] ?? null)
-                && ($entry['message'] ?? null) instanceof Message) {
-                $messages[] = ['id' => $entry['id'], 'message' => $entry['message']];
-            }
-        }
+        $messages = array_values(array_filter(
+            $state['messages'],
+            fn (mixed $message): bool => $message instanceof Message,
+        ));
 
         return ['scheduled' => $state['scheduled'], 'messages' => $messages];
     }
 
     /**
-     * @param  array{scheduled: bool, messages: array<int, array{id: string, message: Message}>}  $state
+     * @param  array{scheduled: bool, messages: array<int, Message>}  $state
      */
     public function putConcurrencyState(string $bot, ThreadId $threadId, array $state): void
     {
@@ -129,30 +122,6 @@ class ThreadStore
     public function forgetConcurrencyState(string $bot, ThreadId $threadId): void
     {
         $this->store()->forget($this->concurrencyStateKey($bot, $threadId));
-    }
-
-    /**
-     * @param  array<string, mixed>  $message
-     */
-    public function pushHistory(ThreadId $threadId, array $message): void
-    {
-        $history = $this->history($threadId);
-
-        $history[] = $message;
-
-        $this->store()->put(
-            "converse:history:{$threadId}",
-            array_slice($history, -self::HISTORY_LIMIT),
-            self::RETENTION,
-        );
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    public function history(ThreadId $threadId): array
-    {
-        return (array) $this->store()->get("converse:history:{$threadId}", []);
     }
 
     public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string

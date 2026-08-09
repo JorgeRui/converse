@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Author;
+use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\State\ThreadStore;
@@ -61,15 +63,15 @@ it('asserts nothing was sent', function (): void {
 });
 
 it('posts into a thread without an inbound event', function (): void {
-    Converse::thread('telegram', 'C9', '42')->send('Deploy finished');
+    Converse::threadFor(new ThreadId('telegram', 'C9', '42'))->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
         && $threadId->channel === 'C9'
         && $threadId->thread === '42');
 });
 
-it('posts a top-level message to a thread channel', function (): void {
-    Converse::thread('telegram', 'C9', '42')->sendToChannel('Deploy finished');
+it('posts a message through an active channel', function (): void {
+    app(BotRegistrar::class)->channelFor(new ChannelId('telegram', 'C9'))->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy finished'
         && $threadId->channel === 'C9'

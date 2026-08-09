@@ -11,7 +11,7 @@ beforeEach(function (): void {
 });
 
 it('rejects webhooks for unknown bots', function (): void {
-    $this->postJson('/converse/nope', [])->assertNotFound();
+    $this->postJson('/converse/nope/telegram', [])->assertNotFound();
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
@@ -21,7 +21,7 @@ it('rejects webhooks that fail verification', function (): void {
 
     Converse::bot('demo')->connection('telegram');
 
-    $this->postJson('/converse/demo', payload('telegram/message'))->assertUnauthorized();
+    $this->postJson('/converse/demo/telegram', payload('telegram/message'))->assertUnauthorized();
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
@@ -31,7 +31,7 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
 
     Converse::bot('demo')->connection('telegram');
 
-    $this->postJson('/converse/demo', payload('telegram/message'), [
+    $this->postJson('/converse/demo/telegram', payload('telegram/message'), [
         'X-Telegram-Bot-Api-Secret-Token' => 'expected',
     ])->assertNoContent();
 
@@ -73,8 +73,8 @@ it('routes two connections of the same platform through their own webhook URLs',
     );
 });
 
-it('requires multi-connection bots to name their connection in the URL', function (): void {
-    Converse::bot('demo')->connection(['slack', 'discord']);
+it('requires every webhook to name its connection in the URL', function (): void {
+    Converse::bot('demo')->connection('slack');
 
     $this->postJson('/converse/demo', payload('slack/app_mention'))->assertNotFound();
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Closure;
+use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
@@ -129,6 +130,33 @@ class Bot
         return $this->connections !== []
             ? $this->connections
             : throw new RuntimeException("Bot [{$this->name}] has no connection. Call connection() when defining the bot.");
+    }
+
+    public function channel(string $connection, string $channel): Channel
+    {
+        return $this->registrar()->channelFor(new ChannelId($this->boundConnection($connection), $channel));
+    }
+
+    public function thread(string $connection, string $channel, ?string $thread = null): Thread
+    {
+        return $this->registrar()->threadFor(new ThreadId($this->boundConnection($connection), $channel, $thread));
+    }
+
+    public function sendDirectMessage(string $connection, Author|string $recipient): Thread
+    {
+        return $this->registrar()->sendDirectMessage($this->boundConnection($connection), $recipient);
+    }
+
+    protected function boundConnection(string $connection): string
+    {
+        return in_array($connection, $this->connectionNames(), true)
+            ? $connection
+            : throw new RuntimeException("Bot [{$this->name}] is not bound to the [{$connection}] connection.");
+    }
+
+    protected function registrar(): BotRegistrar
+    {
+        return Container::getInstance()->make(BotRegistrar::class);
     }
 
     /**

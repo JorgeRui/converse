@@ -11,6 +11,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Notifications\ConverseChannel;
 use Laravel\Converse\Notifications\ConverseMessage;
 use Laravel\Converse\Notifications\DirectMessageRoute;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
@@ -32,6 +33,16 @@ it('delivers notifications to existing threads', function (): void {
 
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content instanceof Card
         && $threadId->connection === 'slack'
+        && $threadId->channel === 'C123'
+        && $threadId->thread === '1700.1');
+});
+
+it('delivers notifications through a thread resolved from a bot', function (): void {
+    $thread = Converse::bot('support')->connection('slack')->thread('slack', 'C123', '1700.1');
+
+    new ConverseNotifiable($thread)->notify(new ConverseTestNotification('Deploy complete'));
+
+    $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $content === 'Deploy complete'
         && $threadId->channel === 'C123'
         && $threadId->thread === '1700.1');
 });
@@ -66,9 +77,9 @@ class ConverseNotifiable
 {
     use Notifiable;
 
-    public function __construct(public DirectMessageRoute|ThreadId|null $converseRoute = null) {}
+    public function __construct(public DirectMessageRoute|Thread|ThreadId|null $converseRoute = null) {}
 
-    public function routeNotificationForConverse(Notification $notification): DirectMessageRoute|ThreadId|null
+    public function routeNotificationForConverse(Notification $notification): DirectMessageRoute|Thread|ThreadId|null
     {
         return $this->converseRoute;
     }

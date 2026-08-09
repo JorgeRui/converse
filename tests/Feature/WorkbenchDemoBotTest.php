@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Tools\McpTool;
+use Laravel\Ai\Tools\Request as ToolRequest;
+use Laravel\Converse\Action;
+use Laravel\Converse\Author;
+use Laravel\Converse\Command;
+use Laravel\Converse\Emoji;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\Message;
+use Laravel\Converse\Reaction;
+use Laravel\Converse\ThreadId;
+use Laravel\Mcp\Client\Primitives\Tool;
+use Workbench\App\Ai\KnowledgeAgent;
+use Workbench\App\Bots\KnowledgeBot;
+
+beforeEach(function (): void {
+    Cache::flush();
+
+    Http::fake(['boost.laravel.com/*' => function (Request $request) {
+        $payload = json_decode($request->body(), true);
+        $id = $payload['id'] ?? null;
+
+        if ($id === null) {
+            return Http::response('', 202);
+        }
+
+        return Http::response(['jsonrpc' => '2.0', 'id' => $id, 'result' => match ($payload['method'] ?? '') {
+            'initialize' => [
+                'protocolVersion' => $payload['params']['protocolVersion'],
+                'capabilities' => ['tools' => ['listChanged' => false]],
+                'serverInfo' => ['name' => 'Boost Hosted Server', 'version' => '0.0.1'],
+            ],
+            'tools/list' => ['tools' => [[
+                'name' => KnowledgeAgent::DOCS_TOOL,
+                'description' => 'Search Laravel ecosystem documentation.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['queries' => ['type' => 'array']], 'required' => ['queries']],
+            ]]],
+            'tools/call' => ['content' => [['type' => 'text', 'text' => 'Laravel queues allow you to defer work.']]],
+            default => [],
+        }]);
+    }]);
+
+    $this->fake = Converse::fake();
+    $this->bot = new KnowledgeBot;
+    $this->threadId = new ThreadId('slack', 'C123', '1700.1');
+    $this->author = new Author('U1', 'Jane Doe', 'janedoe');
+
+    Converse::bot('knowledge')->connection('slack', 'telegram', 'discord');
+});
+
+$commands = [
+    'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'state',
+    'subscribe', 'unsubscribe', 'typing', 'whoami', 'channel', 'history',
+    'attach', 'ephemeral', 'dm', 'notify', 'stream', 'event', 'nonsense',
+];
+
+it('handles every demo command', function (string $name): void {
+    $this->bot->handleCommand(new Command($this->threadId, $name, $this->author));
+
+    $name === 'stream'
+        ? $this->fake->assertStreamed(fn (string $content): bool => str_contains($content, 'in place.'))
+        : $this->fake->assertSent();
+})->with($commands);
+
+it('searches the documentation over MCP', function (): void {
+    $this->bot->handleCommand(new Command($this->threadId, 'docs', $this->author, 'queue retries'));
+
+    $this->fake->assertSent(fn (Markdown $content): bool => str_contains((string) $content, 'Laravel queues allow you to defer work.'));
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'boost.laravel.com/mcp')
+        && ($body = json_decode($request->body(), true))['method'] === 'tools/call'
+        && $body['params']['name'] === KnowledgeAgent::DOCS_TOOL
+        && $body['params']['arguments']['queries'] === ['queue retries']);
+});
+
+it('explains how to search when no query is given', function (): void {
+    $this->bot->handleCommand(new Command($this->threadId, 'docs', $this->author));
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, '/docs queue retries'));
+
+    Http::assertNothingSent();
+});
+
+it('caches the discovered MCP tool list for an hour', function (): void {
+    $agent = new KnowledgeAgent;
+
+    expect(collect($agent->tools())->pluck('name'))->toContain(KnowledgeAgent::DOCS_TOOL);
+
+    $listCalls = fn (): int => collect(Http::recorded())
+        ->filter(fn (array $pair): bool => (json_decode($pair[0]->body(), true)['method'] ?? '') === 'tools/list')
+        ->count();
+
+    expect($listCalls())->toBe(1);
+
+    $agent->tools();
+
+    expect($listCalls())->toBe(1)
+        ->and(Cache::get(KnowledgeAgent::CACHE_KEY))->toHaveCount(1);
+});
+
+it('rebuilds cached MCP tools against a live client', function (): void {
+    new KnowledgeAgent()->tools();
+
+    $tool = collect(new KnowledgeAgent()->tools())
+        ->first(fn (object $tool): bool => $tool instanceof Tool && $tool->name === KnowledgeAgent::DOCS_TOOL);
+
+    expect(new McpTool($tool)->handle(new ToolRequest(['queries' => ['queues']])))
+        ->toContain('Laravel queues allow you to defer work.');
+});
+
+it('handles card button actions', function (string $actionId): void {
+    $this->bot->handleAction(new Action($this->threadId, $actionId, $this->author, '1042', '99'));
+
+    $this->fake->assertSent(fn (string $content): bool => $content !== '');
+})->with(['demo-approve', 'demo-deny', 'unknown-action']);
+
+it('handles reactions across platform emoji formats', function (): void {
+    $this->bot->handleReaction(new Reaction($this->threadId, Emoji::ThumbsUp->value, $this->author, '99'));
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'thumbs up'));
+});
+
+it('subscribes the thread on a mention', function (): void {
+    $message = new Message($this->threadId, 'hey there', $this->author, isMention: true);
+
+    $this->bot->handleMention($message);
+
+    expect($message->thread()->isSubscribed())->toBeTrue();
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
+});
+
+it('reports debounced messages batched into one turn', function (): void {
+    $message = new Message($this->threadId, 'second', $this->author);
+    $message->withSkipped([new Message($this->threadId, 'first', $this->author)]);
+
+    $this->bot->handleSubscribedMessage($message);
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Debounced 2 messages')
+        && str_contains($content, 'first | second'));
+});
+
+it('answers direct messages', function (): void {
+    $this->bot->handleDirectMessage(new Message($this->threadId, 'hello', $this->author, isDirectMessage: true));
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'direct message handler'));
+});
+
+it('only answers unsubscribed messages that match', function (): void {
+    $this->bot->handleMessage(new Message($this->threadId, 'unrelated chatter', $this->author));
+
+    $this->fake->assertNothingSent();
+
+    $this->bot->handleMessage(new Message($this->threadId, 'converse help', $this->author));
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Send /help'));
+});
+
+it('answers unroutable events through the fallback handler', function (): void {
+    $this->bot->handleFallback(new Reaction($this->threadId, '🎉', $this->author));
+
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'no matching handler'));
+});

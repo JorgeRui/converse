@@ -12,6 +12,8 @@ use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Channel;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Message;
@@ -25,12 +27,12 @@ use Laravel\Converse\ThreadId;
  * @method static bool has(string $name)
  * @method static array<string, Bot> bots()
  * @method static Driver connection(string $name)
- * @method static Driver connectionFor(string $bot, ?string $name = null)
+ * @method static Driver connectionFor(string $bot, string $name)
  * @method static void extend(string $driver, Closure $callback)
  * @method static void resolveUsersUsing(Closure $resolver)
  * @method static Authenticatable|null resolveUser(Author $author, string $connection)
- * @method static Thread thread(string $connection, string $channel, ?string $thread = null)
  * @method static Thread threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false)
+ * @method static Channel channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false)
  * @method static Thread sendDirectMessage(string $connection, Author|string $recipient)
  * @method static ConverseFake fake()
  * @method static ToolBuilder tools()

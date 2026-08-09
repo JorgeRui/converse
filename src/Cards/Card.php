@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Traits\Macroable;
 use InvalidArgumentException;
 
 /** @phpstan-consistent-constructor */
 class Card
 {
+    use Macroable;
+
     public ?string $text = null;
 
     public ?string $subtitle = null;

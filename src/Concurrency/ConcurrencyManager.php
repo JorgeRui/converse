@@ -6,7 +6,6 @@ namespace Laravel\Converse\Concurrency;
 
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Str;
 use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
@@ -39,7 +38,9 @@ class ConcurrencyManager
 
     public function enqueue(Bot $bot, Driver $driver, Message $message): void
     {
-        if ($message->id !== null && $this->store->wasProcessed($driver->connection(), $message->id)) {
+        $deduplicationId = $message->deduplicationId();
+
+        if ($deduplicationId !== null && $this->store->wasProcessed($driver->connection(), $deduplicationId)) {
             return;
         }
 
@@ -84,7 +85,7 @@ class ConcurrencyManager
         while (($batch = $this->batch($botName, $threadId)) !== []) {
             $this->processMessages($bot, $driver, $batch);
 
-            $this->complete($botName, $threadId, array_column($batch, 'id'));
+            $this->complete($botName, $threadId, count($batch));
         }
     }
 
@@ -118,32 +119,33 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  array{scheduled: bool, messages: array<int, array{id: string, message: Message}>}  $state
+     * @param  array{scheduled: bool, messages: array<int, Message>}  $state
      */
     protected function append(array &$state, Message $message): void
     {
-        $isPending = $message->id !== null && array_any(
+        $deduplicationId = $message->deduplicationId();
+        $isPending = $deduplicationId !== null && array_any(
             $state['messages'],
-            fn (array $entry): bool => $entry['message']->id === $message->id,
+            fn (Message $pending): bool => $pending->deduplicationId() === $deduplicationId,
         );
 
         if (! $isPending) {
-            $state['messages'][] = [
-                'id' => (string) Str::uuid(),
-                'message' => $message,
-            ];
+            $state['messages'][] = $message;
         }
     }
 
     /**
-     * @param  array<int, array{id: string, message: Message}>  $batch
+     * @param  array<int, Message>  $batch
      */
     protected function processMessages(Bot $bot, Driver $driver, array $batch): void
     {
-        $this->store->withThreadLock($batch[0]['message']->threadId, function () use ($batch, $bot, $driver): void {
+        $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot, $driver): void {
             $messages = collect($batch)
-                ->pluck('message')
-                ->filter(fn (Message $message): bool => $message->id === null || ! $this->store->wasProcessed($driver->connection(), $message->id))
+                ->filter(function (Message $message) use ($driver): bool {
+                    $deduplicationId = $message->deduplicationId();
+
+                    return $deduplicationId === null || ! $this->store->wasProcessed($driver->connection(), $deduplicationId);
+                })
                 ->values()
                 ->all();
 
@@ -161,15 +163,15 @@ class ConcurrencyManager
             );
 
             foreach ([...$messages, $message] as $processed) {
-                if ($processed->id !== null) {
-                    $this->store->markProcessed($driver->connection(), $processed->id);
+                if (($deduplicationId = $processed->deduplicationId()) !== null) {
+                    $this->store->markProcessed($driver->connection(), $deduplicationId);
                 }
             }
         });
     }
 
     /**
-     * @return array<int, array{id: string, message: Message}>
+     * @return array<int, Message>
      */
     protected function batch(string $bot, ThreadId $threadId): array
     {
@@ -184,17 +186,11 @@ class ConcurrencyManager
         });
     }
 
-    /**
-     * @param  array<int, string>  $ids
-     */
-    protected function complete(string $bot, ThreadId $threadId, array $ids): void
+    protected function complete(string $bot, ThreadId $threadId, int $processed): void
     {
-        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $ids): void {
+        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $processed): void {
             $state = $this->store->concurrencyState($bot, $threadId);
-            $state['messages'] = array_values(array_filter(
-                $state['messages'],
-                fn (array $entry): bool => ! in_array($entry['id'], $ids, true),
-            ));
+            $state['messages'] = array_slice($state['messages'], $processed);
 
             $this->store->putConcurrencyState($bot, $threadId, $state);
         });

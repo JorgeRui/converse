@@ -10,6 +10,7 @@ use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
@@ -79,7 +80,28 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
         ->and($event->isMention)->toBeTrue()
         ->and($event->threadId->channel)->toBe('C123')
         ->and($event->threadId->thread)->toBe('1700000000.000100')
-        ->and($event->id)->toBe('C123:1700000000.000100');
+        ->and($event->id)->toBe('1700000000.000100')
+        ->and($event->eventId)->toBe('Ev0001')
+        ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
+});
+
+it('distinguishes the current Slack bot from other bots', function (): void {
+    Http::fake(['slack.com/api/auth.test' => Http::response(['ok' => true, 'bot_id' => 'BSELF'])]);
+    $payload = payload('slack/channel_message');
+    unset($payload['event']['user']);
+    $payload['event']['subtype'] = 'bot_message';
+    $payload['event']['bot_id'] = 'BOTHER';
+
+    [$external] = iterator_to_array($this->driver->events($payload));
+
+    $payload['event']['bot_id'] = 'BSELF';
+    [$self] = iterator_to_array($this->driver->events($payload));
+
+    expect($external->author->isBot)->toBeTrue()
+        ->and($external->author->isCurrentBot)->toBeFalse()
+        ->and($self->author->isCurrentBot)->toBeTrue();
+
+    Http::assertSentCount(1);
 });
 
 it('normalizes an im message into a direct message', function (): void {
@@ -309,7 +331,9 @@ it('fetches thread history from conversations.replies', function (): void {
     expect($messages)->toHaveCount(2)
         ->and($messages[0]->text)->toBe('answer')
         ->and($messages[0]->author->isBot)->toBeTrue()
-        ->and($messages[1]->text)->toBe('question');
+        ->and($messages[1]->text)->toBe('question')
+        ->and($messages[1]->id)->toBe('1700.0')
+        ->and($messages[1]->sentAt?->getTimestamp())->toBe(1700);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies'));
 });
@@ -347,7 +371,7 @@ it('fetches channel information including the member count', function (): void {
         'num_members' => 42,
     ]])]);
 
-    $info = $this->driver->channelInfo(new ThreadId('slack', 'C123'));
+    $info = $this->driver->channelInfo(new ChannelId('slack', 'C123'));
 
     expect($info->name)->toBe('general')
         ->and($info->isDirectMessage)->toBeFalse()
@@ -398,7 +422,7 @@ it('uploads attachments through the external upload flow', function (): void {
         'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F9']]]),
     ]);
 
-    $sent = Converse::thread('slack', 'C1')->send('Here is the report.', [
+    $sent = Converse::threadFor(new ThreadId('slack', 'C1'))->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 

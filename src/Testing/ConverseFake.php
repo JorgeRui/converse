@@ -7,6 +7,7 @@ namespace Laravel\Converse\Testing;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
@@ -16,7 +17,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
@@ -24,8 +24,10 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsReactions, SupportsStreaming, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
+    use Macroable;
+
     /**
      * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}>
      */

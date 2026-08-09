@@ -15,7 +15,7 @@ class WebhookController
 {
     public function __construct(protected BotRegistrar $registrar) {}
 
-    public function __invoke(Request $request, string $bot, ?string $connection = null): Response
+    public function __invoke(Request $request, string $bot, string $connection): Response
     {
         abort_unless($this->registrar->has($bot), 404);
 

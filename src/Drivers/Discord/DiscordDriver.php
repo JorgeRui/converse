@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Discord;
 
+use DateTimeImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +12,7 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
@@ -330,24 +332,29 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             text: $this->messageText($message),
             author: new Author(
                 id: (string) ($message['author']['id'] ?? ''),
+                name: $message['author']['global_name'] ?? null,
                 username: $message['author']['username'] ?? null,
                 isBot: (bool) ($message['author']['bot'] ?? false),
+                raw: (array) ($message['author'] ?? []),
+                isCurrentBot: (string) ($message['author']['id'] ?? '') === (string) ($this->config['application_id'] ?? ''),
             ),
             id: $message['id'] ?? null,
             raw: $message,
             attachments: $this->attachments($message),
+            sentAt: $this->timestamp($message['timestamp'] ?? null),
+            editedAt: $this->timestamp($message['edited_timestamp'] ?? null),
         );
     }
 
-    public function channelInfo(ThreadId $threadId): ChannelInfo
+    public function channelInfo(ChannelId $channelId): ChannelInfo
     {
         $channel = (array) $this->http()
-            ->get("channels/{$threadId->channel}")
+            ->get("channels/{$channelId->channel}")
             ->throw()
             ->json();
 
         return new ChannelInfo(
-            id: (string) ($channel['id'] ?? $threadId->channel),
+            id: (string) ($channel['id'] ?? $channelId->channel),
             name: $channel['name'] ?? null,
             isDirectMessage: in_array((int) ($channel['type'] ?? -1), self::PRIVATE_CHANNELS, true),
             memberCount: isset($channel['member_count']) ? (int) $channel['member_count'] : null,
@@ -411,7 +418,21 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             username: $user['username'] ?? null,
             isBot: (bool) ($user['bot'] ?? false),
             raw: $user,
+            isCurrentBot: (string) ($user['id'] ?? '') === (string) ($this->config['application_id'] ?? ''),
         );
+    }
+
+    protected function timestamp(mixed $timestamp): ?DateTimeImmutable
+    {
+        if (! is_string($timestamp) || $timestamp === '') {
+            return null;
+        }
+
+        try {
+            return new DateTimeImmutable($timestamp);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     protected function http(): PendingRequest

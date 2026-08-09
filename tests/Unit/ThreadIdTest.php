@@ -26,7 +26,7 @@ it('round-trips identifiers containing colons and unicode', function (): void {
 it('encodes a missing thread as an empty segment', function (): void {
     $threadId = new ThreadId('discord', 'CH1');
 
-    expect($threadId->encode())->toBe('discord:'.rtrim(strtr(base64_encode('CH1'), '+/', '-_'), '=').':')
+    expect($threadId->encode())->toBe('discord:CH1:')
         ->and(ThreadId::decode($threadId->encode())->thread)->toBeNull();
 });
 

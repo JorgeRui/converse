@@ -6,12 +6,11 @@ namespace Laravel\Converse\Drivers;
 
 use Laravel\Converse\Author;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
-use Laravel\Converse\Contracts\Drivers\SupportsStreaming;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Streaming\StreamRelay;
 use Laravel\Converse\ThreadId;
 
-abstract class Driver implements DriverContract, SupportsStreaming
+abstract class Driver implements DriverContract
 {
     /**
      * @param  array<string, mixed>  $config

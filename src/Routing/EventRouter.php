@@ -36,7 +36,7 @@ class EventRouter
         $handler = $event instanceof Message ? $this->matchMessage($bot, $event, $thread) : null;
 
         if ($handler === null) {
-            if ($event instanceof Message && $event->author->isBot) {
+            if ($event instanceof Message && $event->author->isCurrentBot) {
                 return;
             }
 
@@ -62,7 +62,7 @@ class EventRouter
 
     protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
     {
-        if ($message->author->isBot || $bot->agentResolver() === null) {
+        if ($message->author->isCurrentBot || $bot->agentResolver() === null) {
             return false;
         }
 
@@ -80,7 +80,7 @@ class EventRouter
     /** @return array{class-string, string}|null */
     protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
-        if ($message->author->isBot) {
+        if ($message->author->isCurrentBot) {
             return null;
         }
 

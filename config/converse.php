@@ -42,8 +42,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Converse keeps all of its own state, including every thread subscription,
-    | locks, dedupe markers, and Telegram history, inside your cache store.
-    | When null, your application's own default cache store will be used.
+    | locks, and deduplication markers, inside of your own cache store. When
+    | null, your application's own default cache store will end up in use.
     |
     */
 
@@ -96,21 +96,6 @@ return [
     'attachments' => [
         'max_size' => (int) env('CONVERSE_ATTACHMENT_MAX_SIZE', 20 * 1024 * 1024),
         'timeout' => (int) env('CONVERSE_ATTACHMENT_TIMEOUT', 30),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Custom Emoji
-    |--------------------------------------------------------------------------
-    |
-    | Workspace emoji that the Emoji enum does not cover may be mapped to their
-    | per platform formats here, keyed by any name you like. Reaction handlers
-    | registered under that name then match every platform your bot serves.
-    |
-    */
-
-    'emoji' => [
-        // 'unicorn' => ['slack' => 'unicorn_face', 'unicode' => '🦄'],
     ],
 
     /*

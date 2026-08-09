@@ -65,17 +65,6 @@ it('binds approval continuations and consumes them once', function (): void {
         ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
 });
 
-it('caps cache-backed history at the retention limit', function (): void {
-    foreach (range(1, ThreadStore::HISTORY_LIMIT + 5) as $i) {
-        $this->store->pushHistory($this->threadId, ['id' => (string) $i]);
-    }
-
-    $history = $this->store->history($this->threadId);
-
-    expect($history)->toHaveCount(ThreadStore::HISTORY_LIMIT)
-        ->and($history[0]['id'])->toBe('6');
-});
-
 it('uses the configured cache store', function (): void {
     config()->set('cache.stores.dedicated', ['driver' => 'array']);
     config()->set('converse.cache.store', 'dedicated');

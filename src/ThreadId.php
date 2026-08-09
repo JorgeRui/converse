@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Contracts\Support\Arrayable;
 use InvalidArgumentException;
+use JsonSerializable;
 use Stringable;
 
-class ThreadId implements Stringable
+/** @implements Arrayable<string, string|null> */
+class ThreadId implements Arrayable, JsonSerializable, Stringable
 {
     public function __construct(
         public string $connection,
@@ -17,7 +20,7 @@ class ThreadId implements Stringable
 
     public function encode(): string
     {
-        return $this->connection.':'.self::encodeSegment($this->channel).':'.self::encodeSegment($this->thread ?? '');
+        return $this->connection.':'.rawurlencode($this->channel).':'.rawurlencode($this->thread ?? '');
     }
 
     public static function decode(string $encoded): self
@@ -28,29 +31,38 @@ class ThreadId implements Stringable
             throw new InvalidArgumentException("Invalid thread ID [{$encoded}].");
         }
 
-        $thread = self::decodeSegment($segments[2]);
+        $thread = rawurldecode($segments[2]);
 
-        return new self($segments[0], self::decodeSegment($segments[1]), $thread === '' ? null : $thread);
+        return new self($segments[0], rawurldecode($segments[1]), $thread === '' ? null : $thread);
     }
 
-    protected static function encodeSegment(string $segment): string
+    public function channelId(): ChannelId
     {
-        return rtrim(strtr(base64_encode($segment), '+/', '-_'), '=');
-    }
-
-    protected static function decodeSegment(string $segment): string
-    {
-        $decoded = base64_decode(strtr($segment, '-_', '+/'), true);
-
-        if ($decoded === false) {
-            throw new InvalidArgumentException("Invalid thread ID segment [{$segment}].");
-        }
-
-        return $decoded;
+        return new ChannelId($this->connection, $this->channel);
     }
 
     public function __toString(): string
     {
         return $this->encode();
+    }
+
+    /**
+     * @return array{connection: string, channel: string, thread: string|null}
+     */
+    public function toArray(): array
+    {
+        return [
+            'connection' => $this->connection,
+            'channel' => $this->channel,
+            'thread' => $this->thread,
+        ];
+    }
+
+    /**
+     * @return array{connection: string, channel: string, thread: string|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
     }
 }
