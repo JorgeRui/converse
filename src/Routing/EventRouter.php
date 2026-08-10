@@ -27,7 +27,7 @@ class EventRouter
             $event->withSkipped($skipped);
         }
 
-        if ($event instanceof Action && $this->agents->handles($event)) {
+        if ($event instanceof Action && $bot->agentResolver() !== null && $this->agents->handles($event)) {
             $this->agents->resolveApproval($bot, $event, $thread);
 
             return;

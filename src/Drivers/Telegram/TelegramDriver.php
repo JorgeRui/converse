@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Telegram;
 
-use BadMethodCallException;
 use Closure;
 use DateTimeImmutable;
 use Illuminate\Http\Client\RequestException;
@@ -22,7 +21,6 @@ use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
@@ -33,11 +31,12 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsHistory, SupportsListening, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -53,15 +52,20 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
 
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    public function __construct(array $config, protected ThreadStore $store)
+    {
+        parent::__construct($config);
+    }
+
     public function verify(Request $request): bool
     {
         $secret = (string) ($this->config['webhook_secret'] ?? '');
 
-        if ($secret === '') {
-            return true;
-        }
-
-        return hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'));
+        return $secret !== ''
+            && hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'));
     }
 
     /**
@@ -367,22 +371,6 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $this->api('sendChatAction', $params);
     }
 
-    /**
-     * @return iterable<int, Message>
-     */
-    public function messages(ThreadId $threadId): iterable
-    {
-        throw new BadMethodCallException('Telegram does not expose message history.');
-    }
-
-    /**
-     * @return iterable<int, Message>
-     */
-    public function allMessages(ThreadId $threadId): iterable
-    {
-        throw new BadMethodCallException('Telegram does not expose message history.');
-    }
-
     public function channelInfo(ChannelId $channelId): ChannelInfo
     {
         $chat = $this->api('getChat', ['chat_id' => $channelId->channel]);
@@ -421,15 +409,22 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     public function listen(Closure $dispatch, ?int $seconds = null, bool $once = false): void
     {
-        $offset = 0;
+        $offset = $this->store->listenerOffset($this->connection());
         $timeout = (int) ($this->config['poll_timeout'] ?? 30);
         $stopAt = $seconds === null ? null : time() + $seconds;
 
         do {
-            foreach ($this->updates($offset, $timeout) as $update) {
-                $offset = ((int) ($update['update_id'] ?? 0)) + 1;
+            $updates = $this->updates($offset, $timeout);
 
+            foreach ($updates as $update) {
                 $dispatch($update);
+
+                $offset = ((int) ($update['update_id'] ?? 0)) + 1;
+                $this->store->advanceListenerOffset($this->connection(), $offset);
+            }
+
+            if ($once && $updates !== []) {
+                $this->updates($offset, 0);
             }
         } while (! $once && ($stopAt === null || time() < $stopAt));
     }

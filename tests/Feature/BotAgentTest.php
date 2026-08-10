@@ -84,7 +84,7 @@ it('routes mentions to the agent and subscribes subsequent messages', function (
     SupportAgent::assertPrompted('hello');
     SupportAgent::assertPrompted('follow up');
 
-    expect(app(ThreadStore::class)->isSubscribed($threadId))->toBeTrue();
+    expect(app(ThreadStore::class)->isSubscribed($threadId, 'support'))->toBeTrue();
 });
 
 it('allows automatic mention subscriptions to be disabled', function (): void {

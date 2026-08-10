@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Action;
+use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\BotEvent;
@@ -118,11 +119,21 @@ it('routes direct messages ahead of everything else', function (): void {
 
 it('routes subscribed threads ahead of mentions', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
-    app(ThreadStore::class)->subscribe($threadId);
+    app(ThreadStore::class)->subscribe($threadId, 'support');
 
     Converse::incoming('support', message(['threadId' => $threadId, 'isMention' => true]));
 
     expect(RoutingHandler::$handled)->toBe(['subscribed']);
+});
+
+it('routes agent approval action names for bots without agents', function (): void {
+    Converse::incoming('support', new Action(
+        new ThreadId('telegram', 'C1'),
+        AgentRunner::APPROVE_ACTION,
+        new Author('U1'),
+    ));
+
+    expect(RoutingHandler::$handled)->toBe(['action:'.AgentRunner::APPROVE_ACTION]);
 });
 
 it('routes mentions ahead of general messages', function (): void {

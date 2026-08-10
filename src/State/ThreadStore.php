@@ -21,19 +21,28 @@ class ThreadStore
 
     public function __construct(protected Factory $cache) {}
 
-    public function subscribe(ThreadId $threadId): void
+    public function subscribe(ThreadId $threadId, ?string $bot = null): void
     {
-        $this->store()->put("converse:sub:{$threadId}", true, self::RETENTION);
+        $this->store()->put($this->subscriptionKey($threadId, $bot), true, self::RETENTION);
     }
 
-    public function unsubscribe(ThreadId $threadId): void
+    public function unsubscribe(ThreadId $threadId, ?string $bot = null): void
     {
-        $this->store()->forget("converse:sub:{$threadId}");
+        $this->store()->forget($this->subscriptionKey($threadId, $bot));
+
+        if ($bot !== null) {
+            $this->store()->forget($this->subscriptionKey($threadId, null));
+        }
     }
 
-    public function isSubscribed(ThreadId $threadId): bool
+    public function isSubscribed(ThreadId $threadId, ?string $bot = null): bool
     {
-        return (bool) $this->store()->get("converse:sub:{$threadId}", false);
+        if ((bool) $this->store()->get($this->subscriptionKey($threadId, $bot), false)) {
+            return true;
+        }
+
+        return $bot !== null
+            && (bool) $this->store()->get($this->subscriptionKey($threadId, null), false);
     }
 
     /**
@@ -62,14 +71,29 @@ class ThreadStore
         $this->store()->put("converse:state:{$threadId}", $state, self::RETENTION);
     }
 
-    public function wasProcessed(string $driver, string $eventId): bool
+    public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
     {
-        return $this->store()->has("converse:dedupe:{$driver}:{$eventId}");
+        return $this->store()->has($this->processedKey($connection, $eventId, $bot));
     }
 
-    public function markProcessed(string $driver, string $eventId): void
+    public function markProcessed(string $connection, string $eventId, ?string $bot = null): void
     {
-        $this->store()->put("converse:dedupe:{$driver}:{$eventId}", true, self::DEDUPE_RETENTION);
+        $this->store()->put($this->processedKey($connection, $eventId, $bot), true, self::DEDUPE_RETENTION);
+    }
+
+    public function listenerOffset(string $connection): int
+    {
+        return (int) $this->store()->get("converse:listener-offset:{$connection}", 0);
+    }
+
+    public function advanceListenerOffset(string $connection, int $offset): void
+    {
+        $this->lockProvider()->lock("converse:listener-offset-lock:{$connection}", 10)->block(5, function () use ($connection, $offset): void {
+            $key = "converse:listener-offset:{$connection}";
+            $current = (int) $this->store()->get($key, 0);
+
+            $this->store()->forever($key, max($current, $offset));
+        });
     }
 
     public function lock(ThreadId $threadId): Lock
@@ -144,6 +168,20 @@ class ThreadStore
     protected function concurrencyStateKey(string $bot, ThreadId $threadId): string
     {
         return 'converse:concurrency:'.hash('sha256', $bot.':'.$threadId->encode());
+    }
+
+    protected function subscriptionKey(ThreadId $threadId, ?string $bot): string
+    {
+        return $bot === null
+            ? "converse:sub:{$threadId}"
+            : 'converse:sub:'.hash('sha256', $bot.':'.$threadId->encode());
+    }
+
+    protected function processedKey(string $connection, string $eventId, ?string $bot): string
+    {
+        return $bot === null
+            ? "converse:dedupe:{$connection}:{$eventId}"
+            : 'converse:dedupe:'.hash('sha256', $bot.':'.$connection.':'.$eventId);
     }
 
     /**

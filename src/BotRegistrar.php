@@ -112,7 +112,7 @@ class BotRegistrar
         return new ToolBuilder(Container::getInstance()->make(AgentContext::class));
     }
 
-    public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false): Channel
+    public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Channel
     {
         return new Channel(
             $channelId,
@@ -120,10 +120,11 @@ class BotRegistrar
             Container::getInstance()->make(ThreadStore::class),
             $author,
             $directMessage,
+            $bot,
         );
     }
 
-    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false): Thread
+    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Thread
     {
         return new Thread(
             $threadId,
@@ -131,10 +132,11 @@ class BotRegistrar
             Container::getInstance()->make(ThreadStore::class),
             $author,
             $directMessage,
+            $bot,
         );
     }
 
-    public function sendDirectMessage(string $connection, Author|string $recipient): Thread
+    public function sendDirectMessage(string $connection, Author|string $recipient, ?string $bot = null): Thread
     {
         $driver = $this->connection($connection);
 
@@ -150,7 +152,7 @@ class BotRegistrar
             $driver->recordDirectMessage($threadId, $author->id);
         }
 
-        return $this->threadFor($threadId, $author, directMessage: true);
+        return $this->threadFor($threadId, $author, directMessage: true, bot: $bot);
     }
 
     public function incoming(string $bot, Message|Action|Reaction|Command $event): void

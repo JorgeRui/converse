@@ -14,13 +14,12 @@ use Throwable;
 
 class ListenCommand extends Command
 {
-    protected const int GRACE = 60;
-
     /**
      * @var string
      */
     protected $signature = 'converse:listen
                             {bot : The name of the bot to listen for}
+                            {connection? : The bot connection to listen on}
                             {--for= : How long to listen before exiting, matching your schedule cadence (e.g. 10m)}
                             {--once : Process a single batch of events and exit}';
 
@@ -31,14 +30,34 @@ class ListenCommand extends Command
 
     public function handle(BotRegistrar $registrar): int
     {
-        $bot = $registrar->bot((string) $this->argument('bot'));
+        $botName = (string) $this->argument('bot');
 
-        $driver = collect($bot->connectionNames())
-            ->map(fn (string $name): Driver => $registrar->connection($name))
-            ->first(fn (Driver $driver): bool => $driver instanceof SupportsListening);
+        if (! $registrar->has($botName)) {
+            $this->components->error("Bot [{$botName}] is not registered.");
+
+            return self::FAILURE;
+        }
+
+        $bot = $registrar->bot($botName);
+        $connection = $this->argument('connection');
+        $drivers = collect($bot->connectionNames())
+            ->mapWithKeys(fn (string $name): array => [$name => $registrar->connection($name)])
+            ->filter(fn (Driver $driver): bool => $driver instanceof SupportsListening);
+
+        if (is_string($connection)) {
+            $driver = $drivers->get($connection);
+        } elseif ($drivers->count() === 1) {
+            $driver = $drivers->first();
+        } else {
+            $driver = null;
+        }
 
         if (! $driver instanceof SupportsListening) {
-            $this->components->error("Bot [{$bot->name}] has no connection that can listen for events.");
+            $message = $drivers->count() > 1 && $connection === null
+                ? "Bot [{$bot->name}] has multiple connections that can listen for events. Specify one as the connection argument."
+                : "Bot [{$bot->name}] has no matching connection that can listen for events.";
+
+            $this->components->error($message);
 
             return self::FAILURE;
         }
@@ -75,6 +94,10 @@ class ListenCommand extends Command
             return null;
         }
 
-        return $interval === null ? null : (int) $interval->totalSeconds + self::GRACE;
+        if ($interval === null) {
+            return null;
+        }
+
+        return (int) $interval->totalSeconds;
     }
 }

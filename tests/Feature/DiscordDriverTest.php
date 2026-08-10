@@ -92,6 +92,28 @@ it('normalizes slash command interactions', function (): void {
         ->and($event->threadId->channel)->toBe('CH1');
 });
 
+it('normalizes nested slash command options', function (): void {
+    $payload = payload('discord/command');
+    $payload['data']['name'] = 'admin';
+    $payload['data']['options'] = [[
+        'type' => 2,
+        'name' => 'users',
+        'options' => [[
+            'type' => 1,
+            'name' => 'ban',
+            'options' => [
+                ['type' => 3, 'name' => 'target', 'value' => 'U1'],
+                ['type' => 5, 'name' => 'notify', 'value' => false],
+            ],
+        ]],
+    ]];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->command)->toBe('admin')
+        ->and($event->text)->toBe('users ban U1 false');
+});
+
 it('normalizes component interactions into actions', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('discord/component')));
 
@@ -296,6 +318,19 @@ it('sends text and attachments in a single multipart message', function (): void
         && str_contains($request->body(), 'Here is the report.'));
 });
 
+it('resolves a deferred command with a multipart attachment response', function (): void {
+    Http::fake(['discord.com/*' => Http::response(['id' => '999'])]);
+    iterator_to_array($this->driver->events(payload('discord/command')));
+
+    $this->driver->sendAttachments(new ThreadId('discord', 'CH1'), 'Report', [
+        Attachment::fromContent('pdf-bytes', 'report.pdf'),
+    ]);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
+        && str_contains($request->url(), 'webhooks/app-1/interaction-token/messages/@original')
+        && str_contains($request->body(), 'pdf-bytes'));
+});
+
 it('reads the selected value from Discord select menu interactions', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('discord/select')));
 
@@ -350,6 +385,40 @@ it('normalizes Gateway messages into mention events', function (): void {
         ->and($event->threadId->channel)->toBe('CH9');
 });
 
+it('hydrates partial Gateway message updates and uses their delivery id', function (): void {
+    Http::fake(['discord.com/api/v10/channels/CH9/messages/g-1' => Http::response([
+        'id' => 'g-1',
+        'channel_id' => 'CH9',
+        'guild_id' => 'G1',
+        'content' => 'edited content',
+        'author' => ['id' => 'U9', 'username' => 'casey'],
+        'mentions' => [],
+        'timestamp' => '2026-08-09T10:20:30+00:00',
+        'edited_timestamp' => '2026-08-09T10:21:30+00:00',
+    ])]);
+    $payload = ['op' => 0, 's' => 44, 't' => 'MESSAGE_UPDATE', 'd' => [
+        'id' => 'g-1',
+        'channel_id' => 'CH9',
+    ]];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->text)->toBe('edited content')
+        ->and($event->author->id)->toBe('U9')
+        ->and($event->eventId)->toBe('44')
+        ->and($event->deduplicationId())->toBe('44');
+});
+
+it('ignores Gateway message updates that cannot be hydrated', function (int $status): void {
+    Http::fake(['discord.com/*' => Http::response([], $status)]);
+    $payload = ['op' => 0, 's' => 44, 't' => 'MESSAGE_UPDATE', 'd' => [
+        'id' => 'missing',
+        'channel_id' => 'CH9',
+    ]];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+})->with([403, 404]);
+
 it('treats Gateway messages without a guild as direct messages', function (): void {
     $payload = payload('discord/gateway_message');
     unset($payload['d']['guild_id'], $payload['d']['mentions']);
@@ -387,6 +456,7 @@ it('normalizes Gateway reactions', function (): void {
 it('normalizes removed Gateway reactions', function (): void {
     $payload = payload('discord/gateway_reaction');
     $payload['t'] = 'MESSAGE_REACTION_REMOVE';
+    $payload['s']++;
 
     [$event] = iterator_to_array($this->driver->events($payload));
 

@@ -43,7 +43,7 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
     );
 });
 
-it('acknowledges platform retries without queueing them again', function (): void {
+it('queues verified platform retries for durable deduplication', function (): void {
     config()->set('converse.connections.slack.signing_secret', 'secret');
 
     Converse::bot('demo')->connection('slack');
@@ -64,13 +64,17 @@ it('acknowledges platform retries without queueing them again', function (): voi
         'HTTP_X_SLACK_RETRY_REASON' => 'http_timeout',
     ], $content)->assertNoContent();
 
-    Bus::assertNotDispatched(HandleInboundEvent::class);
+    Bus::assertDispatched(HandleInboundEvent::class);
 });
 
 it('routes each platform of a multi-driver bot through its own webhook URL', function (): void {
+    config()->set('converse.connections.telegram.webhook_secret', 'expected');
+
     Converse::bot('demo')->connection(['slack', 'telegram']);
 
-    $this->postJson('/converse/demo/telegram', payload('telegram/message'))->assertNoContent();
+    $this->postJson('/converse/demo/telegram', payload('telegram/message'), [
+        'X-Telegram-Bot-Api-Secret-Token' => 'expected',
+    ])->assertNoContent();
 
     Bus::assertDispatched(
         HandleInboundEvent::class,

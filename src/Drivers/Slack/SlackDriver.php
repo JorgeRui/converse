@@ -75,15 +75,16 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
+        $signingSecret = $this->config['signing_secret'] ?? null;
 
-        if ($timestamp === '' || abs(time() - (int) $timestamp) > 300) {
+        if (! is_string($signingSecret) || $signingSecret === '' || $timestamp === '' || abs(time() - (int) $timestamp) > 300) {
             return false;
         }
 
         $signature = 'v0='.hash_hmac(
             'sha256',
             "v0:{$timestamp}:{$request->getContent()}",
-            (string) ($this->config['signing_secret'] ?? ''),
+            $signingSecret,
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
@@ -269,6 +270,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
                 author: $author,
                 value: $action['value'] ?? $action['selected_option']['value'] ?? null,
                 messageId: $messageId,
+                id: isset($action['action_ts']) ? (string) $action['action_ts'] : null,
                 raw: $payload,
             );
         }
@@ -287,6 +289,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
                 username: $payload['user_name'] ?? null,
             ),
             text: (string) ($payload['text'] ?? ''),
+            id: isset($payload['trigger_id']) ? (string) $payload['trigger_id'] : null,
             raw: $payload,
         );
     }
@@ -352,12 +355,12 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
             'files' => json_encode($files),
             'channel_id' => $threadId->channel,
             'thread_ts' => $threadId->thread,
-            'initial_comment' => $content instanceof Card ? null : ((string) $content ?: null),
-        ]), asForm: true);
+            'initial_comment' => $content instanceof Card || (string) $content === '' ? null : (string) $content,
+        ], fn (mixed $value): bool => $value !== null), asForm: true);
 
         return $content instanceof Card
             ? $this->send($threadId, $content)
-            : new SentMessage($threadId, (string) ($result['files'][0]['id'] ?? ''), $result);
+            : new SentMessage($threadId, $this->uploadedMessageTimestamp($result, $threadId->channel), $result);
     }
 
     /**
@@ -464,7 +467,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
             'channel' => $threadId->channel,
             'ts' => $ts,
             'markdown_text' => $buffer,
-        ]));
+        ], fn (mixed $value): bool => $value !== ''));
 
         return new SentMessage($threadId, $ts, $result);
     }
@@ -639,6 +642,54 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);
 
         return array_replace($payload, ['channel' => $channel]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    protected function uploadedMessageTimestamp(array $result, string $channel): string
+    {
+        $file = (array) ($result['files'][0] ?? []);
+        $timestamp = $this->sharedMessageTimestamp($file, $channel);
+
+        if ($timestamp !== null) {
+            return $timestamp;
+        }
+
+        $fileId = (string) ($file['id'] ?? '');
+
+        if ($fileId !== '') {
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                $file = (array) ($this->api('files.info', ['file' => $fileId])['file'] ?? []);
+                $timestamp = $this->sharedMessageTimestamp($file, $channel);
+
+                if ($timestamp !== null) {
+                    return $timestamp;
+                }
+
+                if ($attempt < 2) {
+                    usleep(100_000);
+                }
+            }
+        }
+
+        throw new RuntimeException('Slack did not return a message timestamp for the uploaded files.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $file
+     */
+    protected function sharedMessageTimestamp(array $file, string $channel): ?string
+    {
+        foreach (['public', 'private'] as $visibility) {
+            $shares = $file['shares'][$visibility][$channel] ?? null;
+
+            if (is_array($shares) && isset($shares[0]['ts'])) {
+                return (string) $shares[0]['ts'];
+            }
+        }
+
+        return null;
     }
 
     /**

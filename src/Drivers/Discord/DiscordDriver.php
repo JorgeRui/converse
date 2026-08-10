@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Discord;
 use Closure;
 use DateTimeImmutable;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -103,9 +104,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             threadId: $this->threadId($payload),
             command: (string) ($payload['data']['name'] ?? ''),
             author: $this->author($payload),
-            text: collect((array) ($payload['data']['options'] ?? []))
-                ->map(fn (array $option): string => (string) ($option['value'] ?? ''))
-                ->implode(' '),
+            text: $this->commandOptionText((array) ($payload['data']['options'] ?? [])),
             id: (string) ($payload['id'] ?? ''),
             raw: $payload,
         );
@@ -167,6 +166,26 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
         $data = (array) ($payload['d'] ?? []);
         $threadId = new ThreadId($this->connection(), (string) ($data['channel_id'] ?? ''));
         $reaction = in_array($payload['t'], ['MESSAGE_REACTION_ADD', 'MESSAGE_REACTION_REMOVE'], true);
+        $eventId = isset($payload['_converse_event_id'])
+            ? (string) $payload['_converse_event_id']
+            : (isset($payload['s']) ? (string) $payload['s'] : null);
+
+        if ($payload['t'] === 'MESSAGE_UPDATE') {
+            try {
+                $remote = (array) $this->http()
+                    ->get("channels/{$threadId->channel}/messages/{$data['id']}")
+                    ->throw()
+                    ->json();
+            } catch (RequestException $exception) {
+                if (in_array($exception->response->status(), [403, 404], true)) {
+                    return;
+                }
+
+                throw $exception;
+            }
+
+            $data = array_replace($remote, $data);
+        }
 
         $author = $reaction
             ? $this->author($data + ['user' => ['id' => $data['user_id'] ?? '']])
@@ -183,7 +202,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
                 author: $author,
                 messageId: isset($data['message_id']) ? (string) $data['message_id'] : null,
                 added: $payload['t'] === 'MESSAGE_REACTION_ADD',
-                id: "{$payload['t']}:{$data['message_id']}:{$author->id}:{$data['emoji']['name']}",
+                id: $eventId ?? "{$payload['t']}:{$data['message_id']}:{$author->id}:{$data['emoji']['name']}",
                 raw: $data,
             );
 
@@ -196,6 +215,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             isMention: collect((array) ($data['mentions'] ?? []))
                 ->contains(fn (mixed $user): bool => is_array($user) && (string) ($user['id'] ?? '') === (string) ($this->config['application_id'] ?? '')),
             isDirectMessage: ! isset($data['guild_id']),
+            eventId: $eventId,
         );
     }
 
@@ -251,8 +271,20 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             $request = $request->attach("files[{$index}]", $attachment->contents(), $attachment->name ?? "file{$index}");
         }
 
+        if ($this->pendingInteractionToken !== null && $this->pendingInteractionThreadId?->encode() === $threadId->encode()) {
+            $application = (string) ($this->config['application_id'] ?? '');
+            $token = $this->pendingInteractionToken;
+            $this->pendingInteractionToken = null;
+            $this->pendingInteractionThreadId = null;
+            $method = 'patch';
+            $endpoint = "webhooks/{$application}/{$token}/messages/@original";
+        } else {
+            $method = 'post';
+            $endpoint = "channels/{$threadId->channel}/messages";
+        }
+
         $result = $request
-            ->post("channels/{$threadId->channel}/messages", [
+            ->{$method}($endpoint, [
                 'payload_json' => (string) json_encode($this->payload($content)),
             ])
             ->throw()
@@ -350,10 +382,15 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
                         }
 
                         if ($heartbeat === null && $gateway->interval > 0) {
-                            $heartbeat = $loop->addPeriodicTimer(
-                                $gateway->interval / 1000,
-                                fn (): mixed => $socket->send((string) json_encode($gateway->heartbeat())),
-                            );
+                            $heartbeat = $loop->addPeriodicTimer($gateway->interval / 1000, function () use ($gateway, $socket): void {
+                                if (! $gateway->heartbeatAcknowledged()) {
+                                    $socket->close(4000);
+
+                                    return;
+                                }
+
+                                $socket->send((string) json_encode($gateway->heartbeat()));
+                            });
                         }
 
                         if ($gateway->reconnect) {
@@ -363,6 +400,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
                         }
 
                         if ($gateway->dispatchable($frame)) {
+                            $frame['_converse_event_id'] = $gateway->eventId($frame);
                             $dispatch($frame);
 
                             if ($once) {
@@ -449,7 +487,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
     /**
      * @param  array<string, mixed>  $message
      */
-    protected function message(ThreadId $threadId, array $message, bool $isMention = false, bool $isDirectMessage = false): Message
+    protected function message(ThreadId $threadId, array $message, bool $isMention = false, bool $isDirectMessage = false, ?string $eventId = null): Message
     {
         if ((int) ($message['type'] ?? 0) === self::THREAD_STARTER && is_array($message['referenced_message'] ?? null)) {
             $message = $message['referenced_message'];
@@ -464,6 +502,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             id: $message['id'] ?? null,
             raw: $message,
             attachments: $this->attachments($message),
+            eventId: $eventId,
             sentAt: $this->timestamp($message['timestamp'] ?? null),
             editedAt: $this->timestamp($message['edited_timestamp'] ?? null),
         );
@@ -522,6 +561,42 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             ->merge($fields)
             ->filter(fn (mixed $value): bool => is_string($value) && $value !== '')
             ->implode("\n\n");
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $options
+     */
+    protected function commandOptionText(array $options): string
+    {
+        $parts = [];
+
+        foreach ($options as $option) {
+            if (in_array((int) ($option['type'] ?? 0), [1, 2], true)) {
+                $name = (string) ($option['name'] ?? '');
+
+                if ($name !== '') {
+                    $parts[] = $name;
+                }
+
+                $nested = $this->commandOptionText((array) ($option['options'] ?? []));
+
+                if ($nested !== '') {
+                    $parts[] = $nested;
+                }
+
+                continue;
+            }
+
+            if (! array_key_exists('value', $option)) {
+                continue;
+            }
+
+            $parts[] = is_bool($option['value'])
+                ? ($option['value'] ? 'true' : 'false')
+                : (string) $option['value'];
+        }
+
+        return implode(' ', $parts);
     }
 
     /**

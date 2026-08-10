@@ -7,14 +7,8 @@ namespace Laravel\Converse;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\State\ThreadStore;
-use RuntimeException;
 
 class Channel
 {
@@ -26,6 +20,7 @@ class Channel
         protected ThreadStore $store,
         public ?Author $author = null,
         protected bool $directMessage = false,
+        protected ?string $bot = null,
     ) {}
 
     public function connection(): string
@@ -45,13 +40,7 @@ class Channel
 
     public function thread(string $thread): Thread
     {
-        return new Thread(
-            $this->channelId->toThreadId($thread),
-            $this->driver,
-            $this->store,
-            $this->author,
-            $this->directMessage,
-        );
+        return $this->threadFor($thread);
     }
 
     /**
@@ -59,41 +48,13 @@ class Channel
      */
     public function send(Card|Markdown|string $content, array $attachments = []): SentMessage
     {
-        $threadId = $this->channelId->toThreadId();
-
-        if ($attachments === []) {
-            return $this->driver->send($threadId, $content);
-        }
-
-        if (! $this->driver instanceof SupportsAttachments) {
-            throw new RuntimeException("The [{$this->channelId->connection}] connection does not support attachments.");
-        }
-
-        return $this->driver->sendAttachments($threadId, $content, $attachments);
+        return $this->threadFor()->send($content, $attachments);
     }
 
     public function sendEphemeral(Card|Markdown|string $content, Author|string $recipient): SentMessage
     {
-        $author = $recipient instanceof Author ? $recipient : new Author($recipient);
-
-        if ($this->driver instanceof SupportsEphemeralMessages) {
-            return $this->driver->sendEphemeral($this->channelId->toThreadId(), $content, $author);
-        }
-
-        if ($this->directMessage) {
-            return $this->send($content);
-        }
-
-        if (! $this->driver instanceof SupportsDirectMessages) {
-            throw new RuntimeException("The [{$this->channelId->connection}] connection does not support ephemeral messages or direct messages.");
-        }
-
-        $directMessage = $this->driver->openDirectMessage($author->id);
-
-        return $this->driver->send(
-            new ThreadId($this->channelId->connection, $directMessage->channel, $directMessage->thread),
-            $content,
-        );
+        return $this->threadFor(author: $recipient instanceof Author ? $recipient : new Author($recipient))
+            ->sendEphemeral($content);
     }
 
     /**
@@ -101,9 +62,7 @@ class Channel
      */
     public function messages(): iterable
     {
-        return $this->driver instanceof SupportsHistory
-            ? $this->driver->messages($this->channelId->toThreadId())
-            : [];
+        return $this->threadFor()->messages();
     }
 
     /**
@@ -111,9 +70,7 @@ class Channel
      */
     public function allMessages(): iterable
     {
-        return $this->driver instanceof SupportsHistory
-            ? $this->driver->allMessages($this->channelId->toThreadId())
-            : [];
+        return $this->threadFor()->allMessages();
     }
 
     public function info(): ?ChannelInfo
@@ -125,30 +82,38 @@ class Channel
 
     public function state(?string $name = null, mixed $default = null): mixed
     {
-        $state = $this->store->state($this->channelId->toThreadId());
-
-        return $name === null ? $state : ($state[$name] ?? $default);
+        return $this->threadFor()->state($name, $default);
     }
 
     public function putState(string $name, mixed $value): void
     {
-        $this->store->putState($this->channelId->toThreadId(), $name, $value);
+        $this->threadFor()->putState($name, $value);
     }
 
     public function forgetState(string $name): void
     {
-        $this->store->forgetState($this->channelId->toThreadId(), $name);
+        $this->threadFor()->forgetState($name);
     }
 
     public function typing(): void
     {
-        if ($this->driver instanceof SupportsTyping) {
-            $this->driver->typing($this->channelId->toThreadId());
-        }
+        $this->threadFor()->typing();
     }
 
     public function mention(Author|string $user): string
     {
         return $this->driver->mention($user);
+    }
+
+    protected function threadFor(?string $thread = null, ?Author $author = null): Thread
+    {
+        return new Thread(
+            $this->channelId->toThreadId($thread),
+            $this->driver,
+            $this->store,
+            $author ?? $this->author,
+            $this->directMessage,
+            $this->bot,
+        );
     }
 }

@@ -70,6 +70,33 @@ it('answers heartbeat requests immediately', function (): void {
     expect($gateway->receive(['op' => 1]))->toBe([['op' => Gateway::HEARTBEAT, 'd' => 11]]);
 });
 
+it('tracks heartbeat acknowledgements', function (): void {
+    $gateway = new Gateway('bot-token');
+
+    expect($gateway->heartbeatAcknowledged())->toBeTrue();
+
+    $gateway->heartbeat();
+
+    expect($gateway->heartbeatAcknowledged())->toBeFalse();
+
+    $gateway->receive(['op' => Gateway::HEARTBEAT_ACK]);
+
+    expect($gateway->heartbeatAcknowledged())->toBeTrue();
+});
+
+it('scopes event ids to the Gateway session', function (): void {
+    $gateway = new Gateway('bot-token');
+    $gateway->receive([
+        'op' => Gateway::DISPATCH,
+        's' => 1,
+        't' => 'READY',
+        'd' => ['session_id' => 'session-1'],
+    ]);
+
+    expect($gateway->eventId(['s' => 42]))->toBe('session-1:42')
+        ->and($gateway->eventId([]))->toBeNull();
+});
+
 it('only queues the dispatch frames Converse understands', function (): void {
     $gateway = new Gateway('bot-token');
 

@@ -60,3 +60,60 @@ it('reports bots with no connection that can listen', function (): void {
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });
+
+it('reports unknown bots without registering them', function (): void {
+    $this->artisan('converse:listen missing --once')
+        ->expectsOutputToContain('Bot [missing] is not registered.')
+        ->assertFailed();
+
+    expect(Converse::has('missing'))->toBeFalse();
+});
+
+it('requires a connection when several bot connections can listen', function (): void {
+    config()->set('converse.connections.telegram-hr', [
+        'driver' => 'telegram',
+        'token' => 'hr-token',
+        'poll_timeout' => 5,
+    ]);
+    Converse::bot('demo')->connection('telegram', 'telegram-hr');
+    Http::fake();
+
+    $this->artisan('converse:listen demo --once')->assertFailed();
+
+    Http::assertNothingSent();
+});
+
+it('listens on the selected connection', function (): void {
+    config()->set('converse.connections.telegram-hr', [
+        'driver' => 'telegram',
+        'token' => 'hr-token',
+        'poll_timeout' => 5,
+    ]);
+    Converse::bot('demo')->connection('telegram', 'telegram-hr');
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+
+    $this->artisan('converse:listen demo telegram-hr --once')->assertSuccessful();
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'bothr-token'));
+});
+
+it('persists and confirms Telegram polling offsets', function (): void {
+    $offsets = [];
+    $responses = [
+        ['ok' => true, 'result' => [payload('telegram/message')]],
+        ['ok' => true, 'result' => []],
+        ['ok' => true, 'result' => []],
+    ];
+    Http::fake(function ($request) use (&$offsets, &$responses) {
+        $offsets[] = $request['offset'];
+
+        return Http::response(array_shift($responses));
+    });
+    Converse::bot('demo')->connection('telegram');
+
+    $this->artisan('converse:listen demo --once')->assertSuccessful();
+    $this->artisan('converse:listen demo --once')->assertSuccessful();
+
+    expect($offsets)->toBe([0, 100002, 100002]);
+    Bus::assertDispatchedTimes(HandleInboundEvent::class, 1);
+});

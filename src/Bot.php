@@ -134,17 +134,17 @@ class Bot
 
     public function channel(string $connection, string $channel): Channel
     {
-        return $this->registrar()->channelFor(new ChannelId($this->boundConnection($connection), $channel));
+        return $this->registrar()->channelFor(new ChannelId($this->boundConnection($connection), $channel), bot: $this->name);
     }
 
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
     {
-        return $this->registrar()->threadFor(new ThreadId($this->boundConnection($connection), $channel, $thread));
+        return $this->registrar()->threadFor(new ThreadId($this->boundConnection($connection), $channel, $thread), bot: $this->name);
     }
 
     public function sendDirectMessage(string $connection, Author|string $recipient): Thread
     {
-        return $this->registrar()->sendDirectMessage($this->boundConnection($connection), $recipient);
+        return $this->registrar()->sendDirectMessage($this->boundConnection($connection), $recipient, $this->name);
     }
 
     protected function boundConnection(string $connection): string

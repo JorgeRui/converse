@@ -26,7 +26,7 @@ PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and
 - Type coverage: `composer test:types`
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
-- Workbench server: `composer serve` (a Telegram demo bot is defined in `workbench/app/Providers/WorkbenchServiceProvider.php`; pair with `vendor/bin/testbench converse:poll demo`)
+- Workbench server: `composer serve` (a Telegram demo bot is defined in `workbench/app/Providers/WorkbenchServiceProvider.php`; pair with `vendor/bin/testbench converse:listen demo`)
 
 ## Local Skills
 

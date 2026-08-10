@@ -654,7 +654,13 @@ foreach ($thread->allMessages() as $message) {
 }
 ```
 
-Slack and Discord retrieve history from their platform APIs. Telegram has no bot history API, so its `messages()` and `allMessages()` methods throw a `BadMethodCallException`. Drivers that do not implement `SupportsHistory` return an empty iterable.
+| Platform | History | Notes |
+| --- | :-: | --- |
+| Slack | ✅ | `conversations.history` and `conversations.replies` |
+| Discord | ✅ | `channels/{id}/messages` |
+| Telegram | ❌ | No bot history API, so the driver does not implement `SupportsHistory` |
+
+Drivers that do not implement `SupportsHistory` return an empty iterable rather than throwing.
 
 `Thread::participants()` returns the deduplicated human authors found across the complete thread history, excluding bot authors.
 
@@ -848,9 +854,10 @@ During local development, remove the registered webhook and poll Telegram instea
 ```bash
 php artisan converse:listen support
 php artisan converse:listen support --once
+php artisan converse:listen support telegram
 ```
 
-The command uses the first connection on the bot that implements `SupportsListening`. Telegram long-polls; Discord opens a Gateway connection. Set `poll_timeout` on the connection to change Telegram's long-poll window.
+When exactly one bot connection implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store; Discord opens a Gateway connection. Set `poll_timeout` on the connection to change Telegram's long-poll window.
 
 ### Discord
 
@@ -941,18 +948,18 @@ Add a `whatsapp` connection to `converse.connections` and bind bots to it using 
 
 Optional platform capabilities are represented by contracts in `Laravel\Converse\Contracts\Drivers`:
 
-| Contract | Capability | Behavior When Unsupported |
-| --- | --- | --- |
-| `SupportsAttachments` | Sending and resolving attachments | Throws on send or resolution |
-| `SupportsChannelInfo` | Channel metadata | Returns `null` |
-| `SupportsDirectMessages` | Opening direct conversations | Throws |
-| `SupportsEphemeralMessages` | Native ephemeral messages | Attempts a direct-message fallback |
-| `SupportsHistory` | Channel and thread history | Returns an empty iterable |
-| `SupportsInlineResponses` | Platform-specific webhook acknowledgement | Returns `204 No Content` |
-| `SupportsMessageDeletion` | Message deletion | Throws |
-| `SupportsListening` | A persistent inbound connection | Listen command reports no supported connection |
-| `SupportsReactions` | Adding and removing reactions | Throws |
-| `SupportsTyping` | Typing indicators | Does nothing |
+| Contract | Capability | Slack | Telegram | Discord | Behavior When Unsupported |
+| --- | --- | :-: | :-: | :-: | --- |
+| `SupportsAttachments` | Sending and resolving attachments | ✅ | ✅ | ✅ | Throws on send or resolution |
+| `SupportsChannelInfo` | Channel metadata | ✅ | ✅ | ✅ | Returns `null` |
+| `SupportsDirectMessages` | Opening direct conversations | ✅ | ✅ | ✅ | Throws |
+| `SupportsEphemeralMessages` | Native ephemeral messages | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
+| `SupportsHistory` | Channel and thread history | ✅ | ❌ | ✅ | Returns an empty iterable |
+| `SupportsInlineResponses` | Platform-specific webhook acknowledgement | ✅ | ❌ | ✅ | Returns `204 No Content` |
+| `SupportsMessageDeletion` | Message deletion | ✅ | ✅ | ✅ | Throws |
+| `SupportsListening` | A persistent inbound connection | ❌ | ✅ | ✅ | Listen command reports no supported connection |
+| `SupportsReactions` | Adding and removing reactions | ✅ | ✅ | ✅ | Throws |
+| `SupportsTyping` | Typing indicators | ✅ | ✅ | ✅ | Does nothing |
 
 Override `mention()` when the platform has special mention syntax. Override `stream()` when it offers native streaming; otherwise the base driver sends a placeholder and edits it as text arrives.
 

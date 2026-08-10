@@ -34,6 +34,7 @@ class Thread
         protected ThreadStore $store,
         public ?Author $author = null,
         protected bool $directMessage = false,
+        protected ?string $bot = null,
     ) {}
 
     public function connection(): string
@@ -122,17 +123,17 @@ class Thread
 
     public function subscribe(): void
     {
-        $this->store->subscribe($this->threadId);
+        $this->store->subscribe($this->threadId, $this->bot);
     }
 
     public function unsubscribe(): void
     {
-        $this->store->unsubscribe($this->threadId);
+        $this->store->unsubscribe($this->threadId, $this->bot);
     }
 
     public function isSubscribed(): bool
     {
-        return $this->store->isSubscribed($this->threadId);
+        return $this->store->isSubscribed($this->threadId, $this->bot);
     }
 
     public function state(?string $name = null, mixed $default = null): mixed
@@ -222,6 +223,7 @@ class Thread
             $this->store,
             $this->author,
             $this->directMessage,
+            $this->bot,
         );
     }
 

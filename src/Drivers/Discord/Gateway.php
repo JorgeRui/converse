@@ -20,6 +20,8 @@ class Gateway
 
     public const int HELLO = 10;
 
+    public const int HEARTBEAT_ACK = 11;
+
     public const string URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
 
     public const int INTENTS = 13825;
@@ -36,6 +38,8 @@ class Gateway
     public int $interval = 0;
 
     public bool $reconnect = false;
+
+    protected bool $heartbeatAcknowledged = true;
 
     public function __construct(protected string $token, protected int $intents = self::INTENTS) {}
 
@@ -55,6 +59,7 @@ class Gateway
             self::HEARTBEAT => [$this->heartbeat()],
             self::RECONNECT => $this->disconnect(resumable: true),
             self::INVALID_SESSION => $this->disconnect(resumable: ($frame['d'] ?? false) === true),
+            self::HEARTBEAT_ACK => $this->acknowledgeHeartbeat(),
             default => [],
         };
     }
@@ -80,7 +85,28 @@ class Gateway
      */
     public function heartbeat(): array
     {
+        $this->heartbeatAcknowledged = false;
+
         return ['op' => self::HEARTBEAT, 'd' => $this->sequence];
+    }
+
+    public function heartbeatAcknowledged(): bool
+    {
+        return $this->heartbeatAcknowledged;
+    }
+
+    /**
+     * @param  array<string, mixed>  $frame
+     */
+    public function eventId(array $frame): ?string
+    {
+        if (! isset($frame['s'])) {
+            return null;
+        }
+
+        $sequence = (string) $frame['s'];
+
+        return $this->session === null ? $sequence : $this->session.':'.$sequence;
     }
 
     /**
@@ -91,6 +117,7 @@ class Gateway
     {
         $this->interval = (int) ($frame['d']['heartbeat_interval'] ?? 0);
         $this->reconnect = false;
+        $this->heartbeatAcknowledged = true;
 
         return [$this->session === null ? $this->identify() : $this->resume()];
     }
@@ -121,6 +148,16 @@ class Gateway
             $this->sequence = null;
             $this->resumeUrl = null;
         }
+
+        return [];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function acknowledgeHeartbeat(): array
+    {
+        $this->heartbeatAcknowledged = true;
 
         return [];
     }

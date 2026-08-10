@@ -40,7 +40,7 @@ class ConcurrencyManager
     {
         $deduplicationId = $message->deduplicationId();
 
-        if ($deduplicationId !== null && $this->store->wasProcessed($driver->connection(), $deduplicationId)) {
+        if ($deduplicationId !== null && $this->store->wasProcessed($message->threadId->connection, $deduplicationId, $bot->name)) {
             return;
         }
 
@@ -92,14 +92,14 @@ class ConcurrencyManager
     public function process(Bot $bot, Driver $driver, Action|Reaction|Command $event): void
     {
         $this->store->withThreadLock($event->threadId, function () use ($bot, $driver, $event): void {
-            if ($event->id !== null && $this->store->wasProcessed($driver->connection(), $event->id)) {
+            if ($event->id !== null && $this->store->wasProcessed($event->threadId->connection, $event->id, $bot->name)) {
                 return;
             }
 
-            $this->router->route($bot, $event, new Thread($event->threadId, $driver, $this->store, $event->author));
+            $this->router->route($bot, $event, new Thread($event->threadId, $driver, $this->store, $event->author, bot: $bot->name));
 
             if ($event->id !== null) {
-                $this->store->markProcessed($driver->connection(), $event->id);
+                $this->store->markProcessed($event->threadId->connection, $event->id, $bot->name);
             }
         });
     }
@@ -141,10 +141,10 @@ class ConcurrencyManager
     {
         $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot, $driver): void {
             $messages = collect($batch)
-                ->filter(function (Message $message) use ($driver): bool {
+                ->filter(function (Message $message) use ($bot): bool {
                     $deduplicationId = $message->deduplicationId();
 
-                    return $deduplicationId === null || ! $this->store->wasProcessed($driver->connection(), $deduplicationId);
+                    return $deduplicationId === null || ! $this->store->wasProcessed($message->threadId->connection, $deduplicationId, $bot->name);
                 })
                 ->values()
                 ->all();
@@ -158,13 +158,13 @@ class ConcurrencyManager
             $this->router->route(
                 $bot,
                 $message,
-                new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage),
+                new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name),
                 $messages,
             );
 
             foreach ([...$messages, $message] as $processed) {
                 if (($deduplicationId = $processed->deduplicationId()) !== null) {
-                    $this->store->markProcessed($driver->connection(), $deduplicationId);
+                    $this->store->markProcessed($processed->threadId->connection, $deduplicationId, $bot->name);
                 }
             }
         });

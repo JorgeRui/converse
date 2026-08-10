@@ -12,6 +12,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
+use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
@@ -62,6 +63,12 @@ it('rejects requests missing their signature headers', function (): void {
     expect($this->driver->verify($unsigned))->toBeFalse()
         ->and($this->driver->verify($withoutSignature))->toBeFalse()
         ->and($this->driver->verify($withoutTimestamp))->toBeFalse();
+});
+
+it('rejects requests when the signing secret is not configured', function (): void {
+    $driver = new SlackDriver(['name' => 'slack', 'bot_token' => 'xoxb-test']);
+
+    expect($driver->verify(signedSlackRequest('{}', '')))->toBeFalse();
 });
 
 it('answers the url_verification challenge inline', function (): void {
@@ -138,6 +145,7 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->actionId)->toBe('approve-refund')
         ->and($event->value)->toBe('1042')
         ->and($event->messageId)->toBe('1700000000.000400')
+        ->and($event->id)->toBe('1700000001.000000')
         ->and($event->author->id)->toBe('U123');
 });
 
@@ -181,7 +189,8 @@ it('normalizes slash commands', function (): void {
 
     expect($event)->toBeInstanceOf(Command::class)
         ->and($event->command)->toBe('status')
-        ->and($event->text)->toBe('production');
+        ->and($event->text)->toBe('production')
+        ->and($event->id)->toBe('13345224609.738474920.8088930838d88f008e1');
 });
 
 it('normalizes reactions', function (): void {
@@ -468,14 +477,17 @@ it('uploads attachments through the external upload flow', function (): void {
     Http::fake([
         'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/1', 'file_id' => 'F9']),
         'files.slack.com/upload/*' => Http::response('ok'),
-        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F9']]]),
+        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [[
+            'id' => 'F9',
+            'shares' => ['public' => ['C1' => [['ts' => '1700.9']]]],
+        ]]]),
     ]);
 
     $sent = Converse::threadFor(new ThreadId('slack', 'C1'))->send('Here is the report.', [
         Attachment::fromContent('pdf-bytes', 'report.pdf'),
     ]);
 
-    expect($sent->id)->toBe('F9');
+    expect($sent->id)->toBe('1700.9');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), 'files.completeUploadExternal')
         && $request['initial_comment'] === 'Here is the report.'

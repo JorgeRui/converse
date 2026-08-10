@@ -22,6 +22,23 @@ it('tracks thread subscriptions', function (): void {
     expect($this->store->isSubscribed($this->threadId))->toBeFalse();
 });
 
+it('isolates thread subscriptions between bots', function (): void {
+    $this->store->subscribe($this->threadId, 'support');
+
+    expect($this->store->isSubscribed($this->threadId, 'support'))->toBeTrue()
+        ->and($this->store->isSubscribed($this->threadId, 'sales'))->toBeFalse();
+});
+
+it('reads legacy thread subscriptions for bot-scoped threads', function (): void {
+    $this->store->subscribe($this->threadId);
+
+    expect($this->store->isSubscribed($this->threadId, 'support'))->toBeTrue();
+
+    $this->store->unsubscribe($this->threadId, 'support');
+
+    expect($this->store->isSubscribed($this->threadId, 'support'))->toBeFalse();
+});
+
 it('stores arbitrary thread state', function (): void {
     $this->store->putState($this->threadId, 'step', 'awaiting-approval');
     $this->store->putState($this->threadId, 'order', 1042);
@@ -38,6 +55,20 @@ it('records processed events per driver and event id', function (): void {
 
     expect($this->store->wasProcessed('telegram', 'e1'))->toBeTrue()
         ->and($this->store->wasProcessed('slack', 'e1'))->toBeFalse();
+});
+
+it('isolates processed events between bots', function (): void {
+    $this->store->markProcessed('telegram', 'e1', 'support');
+
+    expect($this->store->wasProcessed('telegram', 'e1', 'support'))->toBeTrue()
+        ->and($this->store->wasProcessed('telegram', 'e1', 'sales'))->toBeFalse();
+});
+
+it('never moves a listener offset backwards', function (): void {
+    $this->store->advanceListenerOffset('telegram', 100);
+    $this->store->advanceListenerOffset('telegram', 90);
+
+    expect($this->store->listenerOffset('telegram'))->toBe(100);
 });
 
 it('provides a per-thread lock for serialized work', function (): void {

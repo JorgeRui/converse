@@ -8,9 +8,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\AssertionFailedError;
 
@@ -81,11 +79,7 @@ it('posts a message through an active channel', function (): void {
 it('keeps real side effects like subscriptions observable', function (): void {
     Converse::incoming('support', directMessage('world'));
 
-    $thread = new Thread(
-        new ThreadId('telegram', 'C1'),
-        $this->fake,
-        app(ThreadStore::class),
-    );
+    $thread = Converse::bot('support')->thread('telegram', 'C1');
 
     expect($thread->isSubscribed())->toBeTrue();
 });

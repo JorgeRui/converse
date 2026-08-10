@@ -13,12 +13,14 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
@@ -278,13 +280,13 @@ it('renders Telegram mentions from usernames and falls back to inline links', fu
         ->and($this->driver->mention('3'))->toBe('[3](tg://user?id=3)');
 });
 
-it('refuses to read message history', function (): void {
-    $threadId = new ThreadId('telegram', '12345');
+it('does not support reading message history', function (): void {
+    expect($this->driver)->not->toBeInstanceOf(SupportsHistory::class);
 
-    expect(fn (): array => iterator_to_array($this->driver->messages($threadId)))
-        ->toThrow(BadMethodCallException::class)
-        ->and(fn (): array => iterator_to_array($this->driver->allMessages($threadId)))
-        ->toThrow(BadMethodCallException::class);
+    $thread = Converse::threadFor(new ThreadId('telegram', '12345'));
+
+    expect($thread->messages())->toBe([])
+        ->and($thread->allMessages())->toBe([]);
 });
 
 it('reacts with unicode emoji', function (): void {
@@ -384,13 +386,19 @@ it('dispatches callback actions when Telegram acknowledgement fails', function (
 });
 
 it('verifies the webhook secret with a timing-safe comparison', function (): void {
-    $driver = new TelegramDriver(['name' => 'telegram', 'webhook_secret' => 'shh']);
+    $driver = new TelegramDriver(['name' => 'telegram', 'webhook_secret' => 'shh'], app(ThreadStore::class));
 
     $good = Request::create('/converse/demo', 'POST');
     $good->headers->set('X-Telegram-Bot-Api-Secret-Token', 'shh');
 
     expect($driver->verify($good))->toBeTrue()
         ->and($driver->verify(Request::create('/converse/demo', 'POST')))->toBeFalse();
+});
+
+it('rejects webhooks when no secret is configured', function (): void {
+    $driver = new TelegramDriver(['name' => 'telegram'], app(ThreadStore::class));
+
+    expect($driver->verify(Request::create('/converse/demo', 'POST')))->toBeFalse();
 });
 
 it('normalizes photo and document attachments on an incoming message', function (): void {

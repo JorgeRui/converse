@@ -53,6 +53,39 @@ it('deduplicates redelivered payloads by event id', function (): void {
     expect($this->handled)->toBe(['Hello there']);
 });
 
+it('processes the same delivery once for each bot sharing a connection', function (): void {
+    Converse::bot('sales', DirectMessageHandler::class)->connection('telegram');
+
+    HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
+    HandleInboundEvent::dispatchSync('sales', 'telegram', payload('telegram/message'));
+
+    expect($this->handled)->toBe(['Hello there', 'Hello there']);
+});
+
+it('does not collapse fake events from different connections', function (): void {
+    Converse::fake();
+    Converse::bot('demo')->connection('slack', 'telegram');
+    $manager = app(ConcurrencyManager::class);
+    $bot = Converse::bot('demo')->debounce(0);
+
+    $manager->enqueue($bot, Converse::connection('slack'), new Message(
+        new ThreadId('slack', 'C1'),
+        'Slack',
+        new Author('1'),
+        isDirectMessage: true,
+        id: 'same',
+    ));
+    $manager->enqueue($bot, Converse::connection('telegram'), new Message(
+        new ThreadId('telegram', 'C1'),
+        'Telegram',
+        new Author('1'),
+        isDirectMessage: true,
+        id: 'same',
+    ));
+
+    expect($this->handled)->toBe(['Slack', 'Telegram']);
+});
+
 it('processes a later delivery for the same platform message', function (): void {
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
     $payload = payload('telegram/message');
