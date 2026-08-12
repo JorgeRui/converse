@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Workbench\App\Bots;
 
 use BadMethodCallException;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
@@ -32,7 +31,6 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 use RuntimeException;
 use Workbench\App\Ai\KnowledgeAgent;
-use Workbench\App\Notifications\DemoNotification;
 
 #[Debounce(1500)]
 class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -60,7 +58,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'attach' => $this->attach($thread),
             'ephemeral' => $thread->sendEphemeral('Only you can see this. Telegram falls back to a direct message.'),
             'dm' => $this->directMessage($command),
-            'notify' => $this->notify($command),
             'stream' => $thread->stream($this->deltas()),
             'event' => $this->event($command),
             default => $thread->send("Unknown command [/{$command->command}]. Try /help."),
@@ -142,7 +139,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/attach - Send a generated file attachment',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
             '/dm - Open a direct message with you',
-            '/notify - Deliver a Laravel notification through Converse',
             '/stream - Stream a reply, edited in place',
             '/event - Dump the normalized event object',
         ]);
@@ -352,12 +348,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         } catch (RuntimeException $e) {
             $command->thread()->send("Could not open a direct message: {$e->getMessage()}");
         }
-    }
-
-    protected function notify(Command $command): void
-    {
-        Notification::route('converse', $command->threadId)
-            ->notify(new DemoNotification('Delivered through the Converse notification channel.'));
     }
 
     protected function event(Command $command): void

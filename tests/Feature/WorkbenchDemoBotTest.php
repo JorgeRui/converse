@@ -58,7 +58,7 @@ beforeEach(function (): void {
 $commands = [
     'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'state',
     'subscribe', 'unsubscribe', 'typing', 'whoami', 'channel', 'history',
-    'attach', 'ephemeral', 'dm', 'notify', 'stream', 'event', 'nonsense',
+    'attach', 'ephemeral', 'dm', 'stream', 'event', 'nonsense',
 ];
 
 it('handles every demo command', function (string $name): void {

@@ -1,11 +1,7 @@
 <?php
 
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Notifications\DirectMessageRoute;
-use Laravel\Converse\ThreadId;
-use Workbench\App\Notifications\DemoNotification;
 
 Route::get('/', function () {
     return response()->json([
@@ -18,7 +14,6 @@ Route::get('/', function () {
             url('/demo/{connection}/channel/{channel}'),
             url('/demo/{connection}/thread/{channel}/{thread}'),
             url('/demo/{connection}/dm/{recipient}'),
-            url('/demo/{connection}/notify/{channel}'),
         ],
     ]);
 });
@@ -39,14 +34,4 @@ Route::get('/demo/{connection}/dm/{recipient}', function (string $connection, st
     $sent = Converse::bot('knowledge')->sendDirectMessage($connection, $recipient)->send('A private note, with no inbound event.');
 
     return response()->json($sent);
-});
-
-Route::get('/demo/{connection}/notify/{channel}', function (string $connection, string $channel) {
-    Notification::route('converse', new ThreadId($connection, $channel))
-        ->notify(new DemoNotification('An on-demand notification routed by ThreadId.'));
-
-    Notification::route('converse', DirectMessageRoute::make($connection, request()->query('recipient', $channel)))
-        ->notify(new DemoNotification('An on-demand notification routed to a direct message.'));
-
-    return response()->json(['notified' => true]);
 });

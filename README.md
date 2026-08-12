@@ -488,77 +488,6 @@ $this->converse->sendDirectMessage('slack', new Author('U123456'))
 
 Slack opens or resumes a conversation using its API. Discord uses its Create DM endpoint. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot.
 
-### Laravel Notifications
-
-Converse includes a Laravel notification channel. Return `ConverseChannel` from `via()` and define `toConverse()`:
-
-```php
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\Notifications\ConverseChannel;
-
-public function via(object $notifiable): array
-{
-    return [ConverseChannel::class];
-}
-
-public function toConverse(object $notifiable): Card|Markdown|string
-{
-    return Card::make('Invoice paid')
-        ->text("Invoice #{$this->invoice->id} has been paid.");
-}
-```
-
-Route the notification to a direct message, an existing `ThreadId`, or a resolved `Thread`:
-
-```php
-use Illuminate\Notifications\Notification;
-use Laravel\Converse\Notifications\DirectMessageRoute;
-
-public function routeNotificationForConverse(Notification $notification): DirectMessageRoute
-{
-    return DirectMessageRoute::make('slack', $this->slack_user_id);
-}
-```
-
-```php
-use Illuminate\Notifications\Notification;
-use Laravel\Converse\ThreadId;
-
-public function routeNotificationForConverse(Notification $notification): ThreadId
-{
-    return new ThreadId('slack', 'C123', '1700000000.000100');
-}
-```
-
-Return `null` from the route to skip delivery. A `Thread` route may be resolved from a named bot when bot-bound connection validation is desired.
-
-Notifications with attachments may return a `ConverseMessage` envelope:
-
-```php
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Notifications\ConverseMessage;
-
-public function toConverse(object $notifiable): ConverseMessage
-{
-    return ConverseMessage::make('Your receipt is attached.')->attach(
-        Attachment::fromStorage("receipts/{$this->invoice->id}.pdf"),
-    );
-}
-```
-
-On-demand notifications use the `converse` routing key:
-
-```php
-use Illuminate\Support\Facades\Notification;
-use Laravel\Converse\Notifications\DirectMessageRoute;
-
-Notification::route('converse', DirectMessageRoute::make('telegram', '123456789'))
-    ->notify(new InvoicePaid($invoice));
-```
-
-Implement Laravel's `ShouldQueue` contract on the notification when delivery should be queued. Converse does not dispatch an additional notification job.
-
 ## Thread State
 
 Threads and channels may store arbitrary cache-backed state:
@@ -927,8 +856,6 @@ $fake->assertDirectMessageSent('slack', 'U1', 'Your report is ready.');
 ```
 
 String assertions perform substring matching. Closures may inspect the sent content and `ThreadId` for more specific assertions.
-
-Laravel's `Notification::fake()` verifies that a notification was dispatched but does not execute custom notification channels. Use `Converse::fake()` with the real notification dispatcher when testing rendered content and Converse routing.
 
 ## Custom Drivers
 
