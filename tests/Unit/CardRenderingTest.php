@@ -26,20 +26,22 @@ it('renders a card as Slack Block Kit', function (): void {
     $payload = BlockKitRenderer::render(refundCard());
 
     expect($payload['text'])->toBe('Refund request for order #1042')
-        ->and($payload['blocks'][0])->toBe(['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => 'Refund request', 'emoji' => true]])
-        ->and($payload['blocks'][1]['elements'][0]['text'])->toBe('Review required')
-        ->and($payload['blocks'][2])->toMatchArray(['type' => 'image', 'image_url' => 'https://example.com/refund.png', 'alt_text' => 'Refund receipt'])
-        ->and($payload['blocks'][3]['text']['text'])->toBe('*Order #1042* — $49.00')
-        ->and($payload['blocks'][4]['fields'][0]['text'])->toBe("*Customer*\nJane")
-        ->and($payload['blocks'][5]['elements'][0])->toBe([
+        ->and($payload['blocks'])->toHaveCount(1)
+        ->and($payload['blocks'][0]['type'])->toBe('container')
+        ->and($payload['blocks'][0]['title'])->toBe(['type' => 'plain_text', 'text' => 'Refund request', 'emoji' => true])
+        ->and($payload['blocks'][0]['subtitle'])->toBe(['type' => 'mrkdwn', 'text' => 'Review required'])
+        ->and($payload['blocks'][0]['child_blocks'][0])->toMatchArray(['type' => 'image', 'image_url' => 'https://example.com/refund.png', 'alt_text' => 'Refund receipt'])
+        ->and($payload['blocks'][0]['child_blocks'][1]['text']['text'])->toBe('*Order #1042* — $49.00')
+        ->and($payload['blocks'][0]['child_blocks'][2]['fields'][0]['text'])->toBe("*Customer*\nJane")
+        ->and($payload['blocks'][0]['child_blocks'][3]['elements'][0])->toBe([
             'type' => 'button',
             'action_id' => 'approve-refund',
             'text' => ['type' => 'plain_text', 'text' => 'Approve', 'emoji' => true],
             'value' => '1042',
             'style' => 'primary',
         ])
-        ->and($payload['blocks'][5]['elements'][1]['style'])->toBe('danger')
-        ->and($payload['blocks'][5]['elements'][1])->not->toHaveKey('value');
+        ->and($payload['blocks'][0]['child_blocks'][3]['elements'][1]['style'])->toBe('danger')
+        ->and($payload['blocks'][0]['child_blocks'][3]['elements'][1])->not->toHaveKey('value');
 });
 
 it('renders a card as a Telegram inline keyboard', function (): void {
@@ -88,7 +90,7 @@ it('chunks fields and actions to each platform layout', function (): void {
     );
     $card = Card::make('Layout')->fields($fields)->actions(...$buttons);
 
-    expect(BlockKitRenderer::render($card)['blocks'])->toHaveCount(4)
+    expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'])->toHaveCount(3)
         ->and(ComponentRenderer::render($card)['components'])->toHaveCount(2)
         ->and(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'])->toHaveCount(3);
 });
@@ -96,7 +98,7 @@ it('chunks fields and actions to each platform layout', function (): void {
 it('preserves legal zero values across renderers', function (): void {
     $card = Card::make('0')->text('0')->actions(Button::make('zero')->value(0));
 
-    expect(BlockKitRenderer::render($card)['blocks'][2]['elements'][0]['value'])->toBe('0')
+    expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'][1]['elements'][0]['value'])->toBe('0')
         ->and(ComponentRenderer::render($card)['embeds'][0]['title'])->toBe('0')
         ->and(KeyboardRenderer::render($card)['text'])->toContain('<b>0</b>', "\n0");
 });
@@ -145,7 +147,7 @@ it('rejects Telegram cards without visible text', function (): void {
 it('preserves inline code and word underscores while converting card formatting', function (): void {
     $card = Card::make('Formatting')->text('Use `**literal**` with order_id, _emphasis_, ~~old~~, and **bold `code`**.');
 
-    expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])
+    expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'][0]['text']['text'])
         ->toBe('Use `**literal**` with order_id, _emphasis_, ~old~, and *bold `code`*.')
         ->and(KeyboardRenderer::render($card)['text'])
         ->toContain('<code>**literal**</code>', 'order_id', '<i>emphasis</i>', '<s>old</s>', '<b>bold </b><code>code</code>')
@@ -179,8 +181,8 @@ it('renders link buttons and dividers across renderers', function (): void {
     $telegram = KeyboardRenderer::render($card);
     $discord = ComponentRenderer::render($card);
 
-    expect($slack['blocks'][2])->toBe(['type' => 'divider'])
-        ->and($slack['blocks'][3]['elements'][1])->toBe([
+    expect($slack['blocks'][0]['child_blocks'][1])->toBe(['type' => 'divider'])
+        ->and($slack['blocks'][0]['child_blocks'][2]['elements'][1])->toBe([
             'type' => 'button',
             'action_id' => 'open-build',
             'text' => ['type' => 'plain_text', 'text' => 'View logs', 'emoji' => true],
@@ -193,6 +195,17 @@ it('renders link buttons and dividers across renderers', function (): void {
             'label' => 'View logs',
             'url' => 'https://example.com/builds/42',
         ]);
+});
+
+it('keeps title-only cards and long subtitles on classic Slack blocks', function (): void {
+    $title = BlockKitRenderer::render(Card::make('Complete'));
+    $subtitle = BlockKitRenderer::render(Card::make('Notice')->subtitle(str_repeat('a', 151))->text('Details'));
+
+    expect($title['blocks'])->toBe([
+        ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => 'Complete', 'emoji' => true]],
+    ])->and($subtitle['blocks'][0]['type'])->toBe('header')
+        ->and($subtitle['blocks'][1]['type'])->toBe('context')
+        ->and($subtitle['blocks'][2]['type'])->toBe('section');
 });
 
 it('rejects action URLs that are not absolute HTTP links', function (): void {

@@ -25,6 +25,7 @@ class BlockKitRenderer
         self::validateContent($card);
 
         $blocks = [];
+        $content = [];
 
         if ($card->title !== null) {
             $blocks[] = ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title, 'emoji' => true]];
@@ -35,7 +36,7 @@ class BlockKitRenderer
         }
 
         if ($card->imageUrl !== null) {
-            $blocks[] = [
+            $content[] = [
                 'type' => 'image',
                 'image_url' => $card->imageUrl,
                 'alt_text' => $card->imageAlt ?? $card->title ?? 'Card image',
@@ -43,11 +44,11 @@ class BlockKitRenderer
         }
 
         if ($card->text !== null) {
-            $blocks[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($card->text)]];
+            $content[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($card->text)]];
         }
 
         foreach (array_chunk($card->fields, 10, true) as $fields) {
-            $blocks[] = [
+            $content[] = [
                 'type' => 'section',
                 'fields' => collect($fields)
                     ->map(fn (string $value, string $label): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($label)."*\n".self::mrkdwn($value)])
@@ -56,17 +57,28 @@ class BlockKitRenderer
             ];
         }
 
-        if ($card->divider && $blocks !== []) {
-            $blocks[] = ['type' => 'divider'];
+        if ($card->divider && ($blocks !== [] || $content !== [])) {
+            $content[] = ['type' => 'divider'];
         }
 
         if ($card->actions !== []) {
-            $blocks[] = [
+            $content[] = [
                 'type' => 'actions',
                 'elements' => collect($card->actions)
                     ->map(self::button(...))
                     ->all(),
             ];
+        }
+
+        if ($card->title !== null && $content !== [] && Str::length(self::mrkdwn($card->subtitle ?? '')) <= 150) {
+            $blocks = [[
+                'type' => 'container',
+                'title' => ['type' => 'plain_text', 'text' => $card->title, 'emoji' => true],
+                ...($card->subtitle === null ? [] : ['subtitle' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle)]]),
+                'child_blocks' => $content,
+            ]];
+        } else {
+            array_push($blocks, ...$content);
         }
 
         if ($blocks === [] && $card->fallbackText() === '') {
