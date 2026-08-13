@@ -46,9 +46,8 @@ it('prefers a catch-all message handler over the agent', function (): void {
         $handled = true;
     };
 
-    Converse::bot('support', MessageHandler::class)
-        ->connection('telegram')
-        ->agent(SupportAgent::class);
+    Converse::bot('support', MessageHandler::class, SupportAgent::class)
+        ->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -57,20 +56,9 @@ it('prefers a catch-all message handler over the agent', function (): void {
     SupportAgent::assertNeverPrompted();
 });
 
-it('registers an agent class as the bot handler', function (): void {
-    Converse::bot('support', SupportAgent::class)->connection('telegram');
-
-    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
-
-    SupportAgent::assertPrompted('hello');
-
-    expect(Converse::bot('support')->agentResolver())->toBe(SupportAgent::class);
-});
-
 it('accepts multiple drivers and routes direct messages to a fresh agent', function (): void {
-    Converse::bot('support')
-        ->connection('slack', 'telegram', 'discord')
-        ->agent(SupportAgent::class);
+    Converse::bot('support', SupportAgent::class)
+        ->connection('slack', 'telegram', 'discord');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
     Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));
@@ -86,7 +74,7 @@ it('accepts multiple drivers and routes direct messages to a fresh agent', funct
 it('routes mentions to the agent and subscribes subsequent messages', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    Converse::bot('support')->connection('telegram')->agent(SupportAgent::class);
+    Converse::bot('support', SupportAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['threadId' => $threadId, 'isMention' => true]));
     Converse::incoming('support', agentMessage(['threadId' => $threadId, 'text' => 'follow up']));
@@ -100,7 +88,7 @@ it('routes mentions to the agent and subscribes subsequent messages', function (
 it('allows automatic mention subscriptions to be disabled', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    Converse::bot('support')->connection('telegram')->agent(SupportAgent::class, subscribe: false);
+    Converse::bot('support', SupportAgent::class)->connection('telegram')->subscribeMentions(false);
 
     Converse::incoming('support', agentMessage(['threadId' => $threadId, 'isMention' => true]));
 
@@ -113,9 +101,8 @@ it('prefers explicit handlers over the agent fallback', function (): void {
         $handled = true;
     };
 
-    Converse::bot('support', DirectMessageHandler::class)
-        ->connection('telegram')
-        ->agent(SupportAgent::class);
+    Converse::bot('support', DirectMessageHandler::class, SupportAgent::class)
+        ->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -130,9 +117,8 @@ it('runs the fallback only when the agent does not handle the message', function
         $handled = true;
     };
 
-    Converse::bot('support', FallbackHandler::class)
-        ->connection('telegram')
-        ->agent(SupportAgent::class);
+    Converse::bot('support', FallbackHandler::class, SupportAgent::class)
+        ->connection('telegram');
 
     Converse::incoming('support', agentMessage());
 
@@ -144,9 +130,8 @@ it('runs the fallback only when the agent does not handle the message', function
 });
 
 it('resolves tenant-specific agents from a closure', function (): void {
-    Converse::bot('support')
-        ->connection('telegram')
-        ->agent(fn (Message $message, Thread $thread): SupportAgent => new SupportAgent);
+    Converse::bot('support', fn (Message $message, Thread $thread): SupportAgent => new SupportAgent)
+        ->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -158,13 +143,11 @@ it('injects the identified user into an agent closure', function (): void {
     $resolved = null;
 
     Converse::resolveUsersUsing(fn (): User => $identified);
-    Converse::bot('support')
-        ->connection('telegram')
-        ->agent(function (User $user) use (&$resolved): SupportAgent {
-            $resolved = $user;
+    Converse::bot('support', function (User $user) use (&$resolved): SupportAgent {
+        $resolved = $user;
 
-            return new SupportAgent;
-        });
+        return new SupportAgent;
+    })->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -174,13 +157,11 @@ it('injects the identified user into an agent closure', function (): void {
 it('injects null into an agent closure for an unidentified author', function (): void {
     $resolved = new User;
 
-    Converse::bot('support')
-        ->connection('telegram')
-        ->agent(function (?User $user) use (&$resolved): SupportAgent {
-            $resolved = $user;
+    Converse::bot('support', function (?User $user) use (&$resolved): SupportAgent {
+        $resolved = $user;
 
-            return new SupportAgent;
-        });
+        return new SupportAgent;
+    })->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
@@ -192,7 +173,7 @@ it('starts memory once and continues the mapped AI conversation', function (): v
     MemoryAgent::$continued = [];
 
     Converse::resolveUsersUsing(fn (): User => new User);
-    Converse::bot('support')->connection('telegram')->agent(MemoryAgent::class);
+    Converse::bot('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
     Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));
@@ -203,7 +184,7 @@ it('starts memory once and continues the mapped AI conversation', function (): v
 
 it('requests approval and resumes it only for the original participant', function (): void {
     Converse::resolveUsersUsing(fn (): User => new User);
-    Converse::bot('support')->connection('telegram')->agent(ApprovalAgent::class);
+    Converse::bot('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
 
