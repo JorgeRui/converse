@@ -11,6 +11,8 @@ use RuntimeException;
 
 class ComponentRenderer
 {
+    public const int FLAG = 1 << 15;
+
     protected const array STYLES = ['default' => 2, 'primary' => 1, 'danger' => 4];
 
     /**
@@ -24,26 +26,42 @@ class ComponentRenderer
             return $card->raw['discord'];
         }
 
-        $description = collect([
-            $card->subtitle === null ? null : "*{$card->subtitle}*",
-            $card->text,
-        ])->filter(fn (?string $value): bool => $value !== null)->implode("\n\n");
-        self::validateContent($card, $description);
-        $embed = array_filter([
-            'title' => $card->title,
-            'description' => $description === '' ? null : $description,
-            'image' => $card->imageUrl === null ? null : ['url' => $card->imageUrl],
-            'fields' => $card->fields === [] ? null : collect($card->fields)
-                ->map(fn (string $value, string $label): array => ['name' => $label, 'value' => $value, 'inline' => Str::length($value) <= 80])
-                ->values()
-                ->all(),
-        ], fn (mixed $value): bool => $value !== null);
+        $components = [];
 
-        if ($embed !== []) {
-            $embed['color'] = 0x5865F2;
+        if ($card->title !== null) {
+            $components[] = ['type' => 10, 'content' => '# '.$card->title];
         }
 
-        $payload = $embed === [] ? [] : ['embeds' => [$embed]];
+        if ($card->subtitle !== null) {
+            $components[] = ['type' => 10, 'content' => '-# '.$card->subtitle];
+        }
+
+        if ($card->imageUrl !== null) {
+            $components[] = [
+                'type' => 12,
+                'items' => [[
+                    'media' => ['url' => $card->imageUrl],
+                    ...($card->imageAlt === null ? [] : ['description' => $card->imageAlt]),
+                ]],
+            ];
+        }
+
+        if ($card->text !== null) {
+            $components[] = ['type' => 10, 'content' => $card->text];
+        }
+
+        if ($card->fields !== []) {
+            $components[] = [
+                'type' => 10,
+                'content' => collect($card->fields)
+                    ->map(fn (string $value, string $label): string => "**{$label}**\n{$value}")
+                    ->implode("\n\n"),
+            ];
+        }
+
+        if ($card->divider && $components !== []) {
+            $components[] = ['type' => 14, 'divider' => true, 'spacing' => 1];
+        }
 
         $buttons = array_map(self::button(...), $card->actions);
         $customIds = array_column($buttons, 'custom_id');
@@ -53,17 +71,26 @@ class ComponentRenderer
         }
 
         foreach (array_chunk($buttons, 5) as $row) {
-            $payload['components'][] = [
+            $components[] = [
                 'type' => 1,
                 'components' => $row,
             ];
         }
 
-        if ($payload === []) {
+        if ($components === []) {
             throw new RuntimeException('A Discord card must contain visible content or actions.');
         }
 
-        return $payload;
+        self::validateContent($card, $components);
+
+        return [
+            'flags' => self::FLAG,
+            'components' => [[
+                'type' => 17,
+                'accent_color' => 0x5865F2,
+                'components' => $components,
+            ]],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -95,26 +122,20 @@ class ComponentRenderer
         ];
     }
 
-    protected static function validateContent(Card $card, string $description): void
+    /** @param array<int, array<string, mixed>> $components */
+    protected static function validateContent(Card $card, array $components): void
     {
-        $length = Str::length($card->title ?? '') + Str::length($description);
+        $length = collect($components)->sum(fn (array $component): int => Str::length((string) ($component['content'] ?? '')));
+        $count = 1 + collect($components)->sum(fn (array $component): int => 1 + count((array) ($component['components'] ?? [])) + count((array) ($component['items'] ?? [])));
 
-        if (Str::length($card->title ?? '') > 256
-            || Str::length($description) > 4096
-            || Str::length($card->imageUrl ?? '') > 2048) {
-            throw new RuntimeException('Discord card content exceeds an embed limit.');
+        if (Str::length($card->title ?? '') > 256 || Str::length($card->imageUrl ?? '') > 2048 || $length > 4000 || $count > 40) {
+            throw new RuntimeException('Discord card content exceeds a Components V2 limit.');
         }
 
         foreach ($card->fields as $label => $value) {
             if (Str::length($label) > 256 || Str::length($value) > 1024) {
-                throw new RuntimeException("Discord card field [{$label}] exceeds an embed limit.");
+                throw new RuntimeException("Discord card field [{$label}] exceeds a Components V2 limit.");
             }
-
-            $length += Str::length($label) + Str::length($value);
-        }
-
-        if ($length > 6000) {
-            throw new RuntimeException('Discord card content exceeds the 6000 character embed limit.');
         }
     }
 }

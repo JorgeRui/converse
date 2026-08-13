@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Emoji;
@@ -181,6 +182,29 @@ it('clears obsolete Discord card content and actions when editing', function ():
         && $request['components'] === []);
 });
 
+it('keeps Components V2 enabled when editing a Discord card', function (): void {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
+    $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3', ['flags' => 32768]);
+
+    $this->driver->edit($message, Card::make('Resolved'));
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
+        && $request['flags'] === 32768
+        && $request['embeds'] === []
+        && $request['components'][0]['type'] === 17);
+});
+
+it('keeps plain edits inside existing Discord Components V2 messages', function (): void {
+    Http::fake(['discord.com/*' => Http::response(['id' => 'm3'])]);
+    $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3', ['flags' => 32768]);
+
+    $this->driver->edit($message, 'Resolved');
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
+        && $request['flags'] === 32768
+        && $request['components'] === [['type' => 10, 'content' => 'Resolved']]);
+});
+
 it('deletes messages and removes Discord reactions', function (): void {
     Http::fake(['discord.com/*' => Http::response(null, 204)]);
     $message = new SentMessage(new ThreadId('discord', 'CH1'), 'm3');
@@ -216,6 +240,26 @@ it('normalizes Discord embed cards into readable history', function (): void {
         ->and($message->sentAt?->format(DATE_ATOM))->toBe('2026-08-09T10:20:30+00:00')
         ->and($message->editedAt?->format(DATE_ATOM))->toBe('2026-08-09T10:21:30+00:00')
         ->and($message->isEdited())->toBeTrue();
+});
+
+it('normalizes Discord Components V2 cards into readable history', function (): void {
+    Http::fake(['discord.com/*' => Http::response([[
+        'id' => 'm-card',
+        'content' => '',
+        'author' => ['id' => 'app-1', 'bot' => true],
+        'components' => [[
+            'type' => 17,
+            'components' => [
+                ['type' => 10, 'content' => '# Refund request'],
+                ['type' => 10, 'content' => "**Customer**\nJane"],
+                ['type' => 1, 'components' => [['type' => 2, 'label' => 'Approve']]],
+            ],
+        ]],
+    ]])]);
+
+    [$message] = iterator_to_array($this->driver->messages(new ThreadId('discord', 'CH1')));
+
+    expect($message->text)->toBe("# Refund request\n\n**Customer**\nJane");
 });
 
 it('paginates Discord history from oldest to newest', function (): void {
@@ -316,6 +360,17 @@ it('sends text and attachments in a single multipart message', function (): void
     Http::assertSent(fn ($request): bool => str_contains($request->body(), 'name="files[0]"')
         && str_contains($request->body(), 'pdf-bytes')
         && str_contains($request->body(), 'Here is the report.'));
+});
+
+it('exposes attachments inside Discord Components V2 cards', function (): void {
+    Http::fake(['discord.com/*' => Http::response(['id' => '999'])]);
+
+    Converse::threadFor(new ThreadId('discord', 'C1'))->send(Card::make('Report'), [
+        Attachment::fromContent('pdf-bytes', 'report.pdf'),
+    ]);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->body(), 'attachment:\/\/report.pdf')
+        && str_contains($request->body(), '"type":13'));
 });
 
 it('resolves a deferred command with a multipart attachment response', function (): void {

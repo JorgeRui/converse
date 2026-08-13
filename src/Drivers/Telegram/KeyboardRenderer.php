@@ -59,6 +59,41 @@ class KeyboardRenderer
         return $params;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public static function renderRich(Card $card): array
+    {
+        $params = self::render($card);
+
+        if (isset($card->raw['telegram'])) {
+            return $params;
+        }
+
+        $html = collect([
+            $card->title === null ? null : '<h1>'.self::escape($card->title).'</h1>',
+            $card->subtitle === null ? null : '<footer>'.self::escape($card->subtitle).'</footer>',
+            $card->imageUrl === null ? null : '<figure><img src="'.self::escape($card->imageUrl).'"/>'.($card->imageAlt === null ? '' : '<figcaption>'.self::escape($card->imageAlt).'</figcaption>').'</figure>',
+            $card->text === null ? null : '<p>'.self::format($card->text).'</p>',
+            $card->fields === [] ? null : '<table bordered>'.collect($card->fields)
+                ->map(fn (string $value, string $label): string => '<tr><th>'.self::escape($label).'</th><td>'.self::format($value).'</td></tr>')
+                ->implode('').'</table>',
+            $card->divider ? '<hr/>' : null,
+        ])->filter(fn (?string $value): bool => $value !== null)->implode('');
+
+        if ($html === '') {
+            $html = '<p>'.self::escape($card->fallbackText()).'</p>';
+        }
+
+        $rich = ['rich_message' => ['html' => $html]];
+
+        if (isset($params['reply_markup'])) {
+            $rich['reply_markup'] = $params['reply_markup'];
+        }
+
+        return $rich;
+    }
+
     /** @return array<string, string> */
     protected static function button(Button $button): array
     {

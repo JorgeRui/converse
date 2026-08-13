@@ -247,6 +247,10 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
+        if ($content instanceof Card && ! isset($content->raw['telegram'])) {
+            return $this->sendRichCard($threadId, $content);
+        }
+
         $params = $this->params($content);
 
         $params['chat_id'] = $threadId->channel;
@@ -260,6 +264,43 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
 
+    protected function sendRichCard(ThreadId $threadId, Card $card): SentMessage
+    {
+        $params = KeyboardRenderer::renderRich($card);
+        $params['chat_id'] = $threadId->channel;
+
+        if ($threadId->thread !== null) {
+            $params['message_thread_id'] = (int) $threadId->thread;
+        }
+
+        try {
+            $result = $this->api('sendRichMessage', $params);
+        } catch (RequestException $requestException) {
+            if (! $this->unsupportedRichMessage($requestException)) {
+                throw $requestException;
+            }
+
+            $fallback = KeyboardRenderer::render($card);
+            $fallback['chat_id'] = $threadId->channel;
+
+            if ($threadId->thread !== null) {
+                $fallback['message_thread_id'] = (int) $threadId->thread;
+            }
+
+            $result = $this->apiWithMarkdown('sendMessage', $fallback);
+        }
+
+        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
+    }
+
+    protected function unsupportedRichMessage(RequestException $requestException): bool
+    {
+        return Str::contains(
+            Str::lower((string) $requestException->response->json('description')),
+            ['method not found', 'unsupported', 'rich_message', 'parse entities', "can't find end"],
+        );
+    }
+
     public function openDirectMessage(string $recipient): ThreadId
     {
         return new ThreadId($this->connection(), $recipient);
@@ -267,12 +308,25 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        $params = $this->params($content);
+        $params = $content instanceof Card && ! isset($content->raw['telegram'])
+            ? KeyboardRenderer::renderRich($content)
+            : $this->params($content);
 
         $params['chat_id'] = $message->threadId->channel;
         $params['message_id'] = (int) $message->id;
 
-        $result = $this->apiWithMarkdown('editMessageText', $params, $content instanceof Markdown ? $content->content : null);
+        try {
+            $result = $this->apiWithMarkdown('editMessageText', $params, $content instanceof Markdown ? $content->content : null);
+        } catch (RequestException $requestException) {
+            if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($requestException)) {
+                throw $requestException;
+            }
+
+            $params = KeyboardRenderer::render($content);
+            $params['chat_id'] = $message->threadId->channel;
+            $params['message_id'] = (int) $message->id;
+            $result = $this->apiWithMarkdown('editMessageText', $params);
+        }
 
         return new SentMessage($message->threadId, $message->id, $result);
     }

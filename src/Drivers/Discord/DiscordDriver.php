@@ -266,9 +266,18 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
     public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         $request = $this->http();
+        $payload = $this->payload($content);
 
         foreach ($attachments as $index => $attachment) {
-            $request = $request->attach("files[{$index}]", $attachment->contents(), $attachment->name ?? "file{$index}");
+            $name = $attachment->name ?? "file{$index}";
+            $request = $request->attach("files[{$index}]", $attachment->contents(), $name);
+
+            if (((int) ($payload['flags'] ?? 0) & ComponentRenderer::FLAG) !== 0) {
+                $payload['components'][0]['components'][] = [
+                    'type' => 13,
+                    'file' => ['url' => "attachment://{$name}"],
+                ];
+            }
         }
 
         if ($this->pendingInteractionToken !== null && $this->pendingInteractionThreadId?->encode() === $threadId->encode()) {
@@ -285,7 +294,7 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
 
         $result = $request
             ->{$method}($endpoint, [
-                'payload_json' => (string) json_encode($this->payload($content)),
+                'payload_json' => (string) json_encode($payload),
             ])
             ->throw()
             ->json();
@@ -329,6 +338,19 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             'embeds' => [],
             'components' => [],
         ], $this->payload($content));
+
+        if (((int) ($message->raw['flags'] ?? 0) & ComponentRenderer::FLAG) !== 0 && ! $content instanceof Card) {
+            $payload = [
+                'content' => null,
+                'embeds' => [],
+                'flags' => ComponentRenderer::FLAG,
+                'components' => [[
+                    'type' => 10,
+                    'content' => (string) $content,
+                ]],
+            ];
+        }
+
         $result = $this->http()
             ->patch("channels/{$message->threadId->channel}/messages/{$message->id}", $payload)
             ->throw()
@@ -553,6 +575,15 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             return $content;
         }
 
+        $componentText = collect((array) ($message['components'] ?? []))
+            ->flatMap(self::componentText(...))
+            ->filter()
+            ->implode("\n\n");
+
+        if ($componentText !== '') {
+            return $componentText;
+        }
+
         $embed = (array) ($message['embeds'][0] ?? []);
         $fields = collect((array) ($embed['fields'] ?? []))
             ->map(fn (array $field): string => ($field['name'] ?? '').': '.($field['value'] ?? ''));
@@ -561,6 +592,23 @@ class DiscordDriver extends Driver implements SupportsAttachments, SupportsChann
             ->merge($fields)
             ->filter(fn (mixed $value): bool => is_string($value) && $value !== '')
             ->implode("\n\n");
+    }
+
+    /**
+     * @param  array<string, mixed>  $component
+     * @return array<int, string>
+     */
+    protected static function componentText(array $component): array
+    {
+        $text = isset($component['content']) && is_string($component['content']) ? [$component['content']] : [];
+
+        foreach ((array) ($component['components'] ?? []) as $child) {
+            if (is_array($child)) {
+                array_push($text, ...self::componentText($child));
+            }
+        }
+
+        return $text;
     }
 
     /**

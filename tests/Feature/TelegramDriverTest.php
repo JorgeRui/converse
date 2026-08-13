@@ -194,8 +194,41 @@ it('renders cards as inline keyboards', function (): void {
         Card::make('Hi')->actions(Button::make('go')->label('Go')),
     );
 
-    Http::assertSent(fn ($request): bool => isset($request['reply_markup']['inline_keyboard'])
-        && $request['parse_mode'] === 'HTML');
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
+        && isset($request['reply_markup']['inline_keyboard'])
+        && isset($request['rich_message']['html']));
+});
+
+it('falls back to regular Telegram cards when rich messages are unavailable', function (): void {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => 'Bad Request: method not found'], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 9]]),
+    ]);
+
+    $sent = $this->driver->send(
+        new ThreadId('telegram', '12345'),
+        Card::make('Hi')->actions(Button::make('go')->label('Go')),
+    );
+
+    expect($sent->id)->toBe('9');
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage'));
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendMessage')
+        && $request['text'] === '<b>Hi</b>'
+        && $request['parse_mode'] === 'HTML'
+        && isset($request['reply_markup']['inline_keyboard']));
+});
+
+it('edits Telegram cards as rich messages', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
+    $message = new SentMessage(new ThreadId('telegram', '12345'), '9');
+
+    $this->driver->edit($message, Card::make('Resolved'));
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
+        && $request['rich_message']['html'] === '<h1>Resolved</h1>'
+        && $request['message_id'] === 9);
 });
 
 it('escapes dynamic Telegram card content', function (): void {
@@ -206,19 +239,21 @@ it('escapes dynamic Telegram card content', function (): void {
         Card::make('R&D <review>')->fields(['Owner' => 'Jane & John']),
     );
 
-    Http::assertSent(fn ($request): bool => $request['text'] === "<b>R&amp;D &lt;review&gt;</b>\n\n<b>Owner</b>\nJane &amp; John");
+    Http::assertSent(fn ($request): bool => $request['rich_message']['html'] === '<h1>R&amp;D &lt;review&gt;</h1><table bordered><tr><th>Owner</th><td>Jane &amp; John</td></tr></table>');
 });
 
 it('falls back from Telegram card HTML without exposing tags', function (): void {
     Http::fake([
         'api.telegram.org/*' => Http::sequence()
             ->push(['ok' => false, 'description' => "Bad Request: can't parse entities"], 400)
+            ->push(['ok' => false, 'description' => "Bad Request: can't parse entities"], 400)
             ->push(['ok' => true, 'result' => ['message_id' => 11]]),
     ]);
 
     $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->text('**Important**'));
 
-    Http::assertSent(fn ($request): bool => $request['text'] === "Review\n\nImportant"
+    Http::assertSent(fn ($request): bool => isset($request['text'])
+        && $request['text'] === "Review\n\nImportant"
         && ! isset($request['parse_mode']));
 });
 

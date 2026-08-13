@@ -46,28 +46,41 @@ it('renders a card as Slack Block Kit', function (): void {
 
 it('renders a card as a Telegram inline keyboard', function (): void {
     $payload = KeyboardRenderer::render(refundCard());
+    $rich = KeyboardRenderer::renderRich(refundCard());
 
     expect($payload['parse_mode'])->toBe('HTML')
         ->and($payload['text'])->toBe("<b>Refund request</b>\n<i>Review required</i>\n\n<b>Order #1042</b> — $49.00\n\n<b>Customer</b>\nJane\n\n<b>Plan</b>\nPro")
         ->and($payload['reply_markup']['inline_keyboard'][0][0])->toBe(['text' => 'Approve', 'callback_data' => 'approve-refund|1042'])
-        ->and($payload['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'Deny', 'callback_data' => 'deny-refund']);
+        ->and($payload['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'Deny', 'callback_data' => 'deny-refund'])
+        ->and($rich['rich_message']['html'])->toBe('<h1>Refund request</h1><footer>Review required</footer><figure><img src="https://example.com/refund.png"/><figcaption>Refund receipt</figcaption></figure><p><b>Order #1042</b> — $49.00</p><table bordered><tr><th>Customer</th><td>Jane</td></tr><tr><th>Plan</th><td>Pro</td></tr></table>')
+        ->and($rich['reply_markup'])->toBe($payload['reply_markup']);
 });
 
-it('renders a card as Discord embeds and components', function (): void {
+it('renders a card as Discord Components V2', function (): void {
     $payload = ComponentRenderer::render(refundCard());
 
-    expect($payload['embeds'][0]['title'])->toBe('Refund request')
-        ->and($payload['embeds'][0]['description'])->toBe("*Review required*\n\n**Order #1042** — $49.00")
-        ->and($payload['embeds'][0]['color'])->toBe(5793266)
-        ->and($payload['embeds'][0]['image'])->toBe(['url' => 'https://example.com/refund.png'])
-        ->and($payload['embeds'][0]['fields'][0])->toBe(['name' => 'Customer', 'value' => 'Jane', 'inline' => true])
-        ->and($payload['components'][0]['components'][0])->toBe([
+    expect($payload['flags'])->toBe(32768)
+        ->and($payload['components'])->toHaveCount(1)
+        ->and($payload['components'][0]['type'])->toBe(17)
+        ->and($payload['components'][0]['accent_color'])->toBe(5793266)
+        ->and($payload['components'][0]['components'][0])->toBe(['type' => 10, 'content' => '# Refund request'])
+        ->and($payload['components'][0]['components'][1])->toBe(['type' => 10, 'content' => '-# Review required'])
+        ->and($payload['components'][0]['components'][2])->toBe([
+            'type' => 12,
+            'items' => [[
+                'media' => ['url' => 'https://example.com/refund.png'],
+                'description' => 'Refund receipt',
+            ]],
+        ])
+        ->and($payload['components'][0]['components'][3])->toBe(['type' => 10, 'content' => '**Order #1042** — $49.00'])
+        ->and($payload['components'][0]['components'][4])->toBe(['type' => 10, 'content' => "**Customer**\nJane\n\n**Plan**\nPro"])
+        ->and($payload['components'][0]['components'][5]['components'][0])->toBe([
             'type' => 2,
             'style' => 1,
             'label' => 'Approve',
             'custom_id' => 'approve-refund|1042',
         ])
-        ->and($payload['components'][0]['components'][1]['style'])->toBe(4);
+        ->and($payload['components'][0]['components'][5]['components'][1]['style'])->toBe(4);
 });
 
 it('lets a raw payload bypass the renderer per driver', function (): void {
@@ -91,7 +104,7 @@ it('chunks fields and actions to each platform layout', function (): void {
     $card = Card::make('Layout')->fields($fields)->actions(...$buttons);
 
     expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'])->toHaveCount(3)
-        ->and(ComponentRenderer::render($card)['components'])->toHaveCount(2)
+        ->and(ComponentRenderer::render($card)['components'][0]['components'])->toHaveCount(4)
         ->and(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'])->toHaveCount(3);
 });
 
@@ -99,7 +112,7 @@ it('preserves legal zero values across renderers', function (): void {
     $card = Card::make('0')->text('0')->actions(Button::make('zero')->value(0));
 
     expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'][1]['elements'][0]['value'])->toBe('0')
-        ->and(ComponentRenderer::render($card)['embeds'][0]['title'])->toBe('0')
+        ->and(ComponentRenderer::render($card)['components'][0]['components'][0]['content'])->toBe('# 0')
         ->and(KeyboardRenderer::render($card)['text'])->toContain('<b>0</b>', "\n0");
 });
 
@@ -189,7 +202,7 @@ it('renders link buttons and dividers across renderers', function (): void {
             'url' => 'https://example.com/builds/42',
         ])
         ->and($telegram['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'View logs', 'url' => 'https://example.com/builds/42'])
-        ->and($discord['components'][0]['components'][1])->toBe([
+        ->and($discord['components'][0]['components'][3]['components'][1])->toBe([
             'type' => 2,
             'style' => 5,
             'label' => 'View logs',
