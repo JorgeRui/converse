@@ -57,6 +57,16 @@ it('prefers a catch-all message handler over the agent', function (): void {
     SupportAgent::assertNeverPrompted();
 });
 
+it('registers an agent class as the bot handler', function (): void {
+    Converse::bot('support', SupportAgent::class)->connection('telegram');
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    SupportAgent::assertPrompted('hello');
+
+    expect(Converse::bot('support')->agentResolver())->toBe(SupportAgent::class);
+});
+
 it('accepts multiple drivers and routes direct messages to a fresh agent', function (): void {
     Converse::bot('support')
         ->connection('slack', 'telegram', 'discord')

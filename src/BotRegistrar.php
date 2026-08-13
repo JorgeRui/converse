@@ -35,19 +35,19 @@ class BotRegistrar
     public function __construct(protected ConverseManager $manager) {}
 
     /**
-     * @param  class-string|null  $handler
+     * @param  class-string|Closure  ...$handlers
      */
-    public function bot(string $name, ?string $handler = null): Bot
+    public function bot(string $name, string|Closure ...$handlers): Bot
     {
         if (isset($this->bots[$name])) {
-            if ($handler !== null && $handler !== $this->bots[$name]->handler) {
+            if ($handlers !== [] && array_values($handlers) !== $this->bots[$name]->registered) {
                 throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
             }
 
             return $this->bots[$name];
         }
 
-        return $this->bots[$name] = new Bot($name, $handler);
+        return $this->bots[$name] = new Bot($name, ...$handlers);
     }
 
     public function has(string $name): bool

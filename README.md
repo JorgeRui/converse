@@ -605,21 +605,20 @@ composer require "laravel/ai:^0.10.3"
 
 ### Attaching An Agent
 
-Attach an agent in `routes/bots.php`:
+Register an agent class as the bot in `routes/bots.php`, exactly like a handler class:
 
 ```php
 use App\Ai\Agents\SupportAgent;
 use Laravel\Converse\Facades\Converse;
 
-Converse::bot('support')
-    ->connection('slack', 'telegram')
-    ->agent(SupportAgent::class);
+Converse::bot('support', SupportAgent::class)
+    ->connection('slack', 'telegram');
 ```
 
-An eligible direct message, mention, or subscribed-thread message invokes a fresh agent instance. Mentions automatically subscribe their thread so subsequent messages can continue the conversation. Disable automatic mention subscriptions when necessary:
+An eligible direct message, mention, or subscribed-thread message invokes a fresh agent instance. Mentions automatically subscribe their thread so subsequent messages can continue the conversation. Use `agent()` to pair an agent with a handler class, or to disable automatic mention subscriptions:
 
 ```php
-Converse::bot('support')
+Converse::bot('support', SupportBot::class)
     ->connection('slack')
     ->agent(SupportAgent::class, subscribe: false);
 ```

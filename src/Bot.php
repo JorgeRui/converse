@@ -42,17 +42,34 @@ class Bot
     /** @var class-string<Agent>|Closure|null */
     protected Closure|string|null $agent = null;
 
+    /** @var array<int, class-string|Closure> */
+    public array $registered;
+
     protected bool $subscribeToMentions = true;
 
     protected ?int $debounce = null;
 
     /**
-     * @param  class-string|null  $handler
+     * @param  class-string|Closure  ...$handlers
      */
-    public function __construct(public string $name, public ?string $handler = null)
+    public function __construct(public string $name, string|Closure ...$handlers)
     {
-        if ($handler === null) {
-            return;
+        $this->registered = array_values($handlers);
+
+        foreach ($handlers as $handler) {
+            $handler instanceof Closure
+                ? $this->registerAgent($handler)
+                : $this->register($handler);
+        }
+    }
+
+    /**
+     * @param  class-string  $handler
+     */
+    protected function register(string $handler): void
+    {
+        if (is_subclass_of($handler, Agent::class)) {
+            $this->registerAgent($handler);
         }
 
         $this->registerHandler($handler);
@@ -62,6 +79,18 @@ class Bot
         if ($attribute !== null) {
             $this->debounce($attribute->newInstance()->milliseconds);
         }
+    }
+
+    /**
+     * @param  class-string<Agent>|Closure  $agent
+     */
+    protected function registerAgent(string|Closure $agent): void
+    {
+        if (! interface_exists(Agent::class)) {
+            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
+        }
+
+        $this->agent = $agent;
     }
 
     /**
@@ -78,16 +107,8 @@ class Bot
         return $this;
     }
 
-    /**
-     * @param  class-string<Agent>|Closure  $agent
-     */
-    public function agent(string|Closure $agent, bool $subscribe = true): static
+    public function subscribeMentions(bool $subscribe = true): static
     {
-        if (! interface_exists(Agent::class)) {
-            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
-        }
-
-        $this->agent = $agent;
         $this->subscribeToMentions = $subscribe;
 
         return $this;

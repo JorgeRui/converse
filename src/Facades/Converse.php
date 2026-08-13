@@ -23,7 +23,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 
 /**
- * @method static Bot bot(string $name, class-string|null $handler = null)
+ * @method static Bot bot(string $name, class-string|Closure ...$handlers)
  * @method static bool has(string $name)
  * @method static array<string, Bot> bots()
  * @method static Driver connection(string $name)
