@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Tests\Fixtures;
+
+use Laravel\Converse\Contracts\HandlesReactions;
+use Laravel\Converse\Reaction;
+
+class ReactionHandler implements HandlesReactions
+{
+    /** @var array<int, Reaction> */
+    public static array $handled = [];
+
+    public function handleReaction(Reaction $reaction): void
+    {
+        self::$handled[] = $reaction;
+    }
+}

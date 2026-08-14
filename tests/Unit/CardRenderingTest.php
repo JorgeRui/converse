@@ -167,13 +167,15 @@ it('rejects duplicate WhatsApp action identifiers', function (): void {
     ));
 })->throws(RuntimeException::class, 'must be unique');
 
-it('falls back from WhatsApp buttons without losing oversized content', function (): void {
-    $text = str_repeat('a', 1025);
-    $payload = CardRenderer::render(Card::make(str_repeat('t', 61))->text($text)->actions(Button::make('confirm')));
+it('falls back from WhatsApp buttons without losing oversized content', function (Card $card, string $expected): void {
+    $payload = CardRenderer::render($card);
 
     expect($payload['type'])->toBe('text')
-        ->and($payload['text']['body'])->toContain($text);
-});
+        ->and($payload['text']['body'])->toContain($expected);
+})->with([
+    'header limit' => [Card::make(str_repeat('t', 61))->actions(Button::make('confirm')), str_repeat('t', 61)],
+    'body limit' => [Card::make('Title')->text(str_repeat('a', 1025))->actions(Button::make('confirm')), str_repeat('a', 1025)],
+]);
 
 it('falls back from duplicate WhatsApp button labels', function (): void {
     $payload = CardRenderer::render(Card::make('Choose')->actions(

@@ -98,7 +98,11 @@ it('rejects unavailable message mutations', function (): void {
         ->and(fn () => $thread->edit($message, 'Updated'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support reactions.');
+        ->toThrow(RuntimeException::class, 'The [custom] connection does not support reactions.')
+        ->and(fn () => $thread->sendTemplate('reminder', 'en'))
+        ->toThrow(RuntimeException::class, 'The [custom] connection does not support templates.')
+        ->and(fn () => $thread->markAsRead('M1'))
+        ->toThrow(RuntimeException::class, 'The [custom] connection does not support read receipts.');
 });
 
 it('collects deduplicated human participants from the thread history', function (): void {

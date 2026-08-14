@@ -14,6 +14,7 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\ThreadId;
 
 function signedWhatsAppRequest(array $payload, string $secret = 'app-secret'): Request
@@ -80,6 +81,15 @@ it('ignores webhook changes for another business phone number', function (): voi
     expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
 });
 
+it('processes matching changes while ignoring other business phone numbers', function (): void {
+    $payload = payload('whatsapp/message');
+    $other = $payload['entry'][0]['changes'][0];
+    $other['value']['metadata']['phone_number_id'] = 'PHONE2';
+    array_unshift($payload['entry'][0]['changes'], $other);
+
+    expect(iterator_to_array($this->driver->events($payload)))->toHaveCount(1);
+});
+
 it('normalizes shared locations', function (): void {
     $payload = payload('whatsapp/message');
     $payload['entry'][0]['changes'][0]['value']['messages'][0] = [
@@ -117,6 +127,22 @@ it('normalizes media as lazy attachments', function (): void {
         ->and($event->attachments[0]->mimeType)->toBe('image/jpeg');
 });
 
+it('recognizes voice notes within audio messages', function (): void {
+    $payload = payload('whatsapp/message');
+    $payload['entry'][0]['changes'][0]['value']['messages'][0] = [
+        'from' => '15551234567',
+        'id' => 'wamid.voice-1',
+        'timestamp' => '1700000001',
+        'type' => 'audio',
+        'audio' => ['id' => 'VOICE1', 'mime_type' => 'audio/ogg', 'voice' => true],
+    ];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->text)->toBe('[Voice message]')
+        ->and($event->attachments)->toHaveCount(1);
+});
+
 it('normalizes interactive replies and reactions', function (): void {
     $payload = payload('whatsapp/message');
     $message = &$payload['entry'][0]['changes'][0]['value']['messages'][0];
@@ -148,11 +174,49 @@ it('normalizes interactive replies and reactions', function (): void {
         ->and($action->actionId)->toBe('approve')
         ->and($action->value)->toBe('1042')
         ->and($action->messageId)->toBe('wamid.original')
+        ->and($action->thread()->isDirectMessage())->toBeTrue()
         ->and($reaction)->toBeInstanceOf(Reaction::class)
         ->and($reaction->added)->toBeFalse()
         ->and($reaction->messageId)->toBe('wamid.original')
         ->and($reaction->id)->not->toBe($addition->id)
         ->and($reaction->thread()->isDirectMessage())->toBeTrue();
+});
+
+it('ignores unsupported interactive response types', function (): void {
+    $payload = payload('whatsapp/message');
+    $payload['entry'][0]['changes'][0]['value']['messages'][0] = [
+        'from' => '15551234567',
+        'id' => 'wamid.flow-1',
+        'timestamp' => '1700000002',
+        'type' => 'interactive',
+        'interactive' => ['type' => 'nfm_reply', 'nfm_reply' => ['response_json' => '{}']],
+    ];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+});
+
+it('routes reaction additions and removals as distinct events', function (): void {
+    ReactionHandler::$handled = [];
+    Converse::bot('reactions', ReactionHandler::class)->connection('whatsapp');
+    $payload = payload('whatsapp/message');
+    $message = &$payload['entry'][0]['changes'][0]['value']['messages'][0];
+    $message = [
+        'from' => '15551234567',
+        'id' => 'wamid.reaction-1',
+        'timestamp' => '1700000003',
+        'type' => 'reaction',
+        'reaction' => ['message_id' => 'wamid.original', 'emoji' => '👍'],
+    ];
+    [$addition] = iterator_to_array($this->driver->events($payload));
+    unset($message['reaction']['emoji']);
+    [$removal] = iterator_to_array($this->driver->events($payload));
+
+    Converse::incoming('reactions', $addition);
+    Converse::incoming('reactions', $removal);
+
+    expect(ReactionHandler::$handled)->toHaveCount(2)
+        ->and(ReactionHandler::$handled[0]->added)->toBeTrue()
+        ->and(ReactionHandler::$handled[1]->added)->toBeFalse();
 });
 
 it('sends text, markdown, cards, and reactions through the Graph API', function (): void {
@@ -211,6 +275,14 @@ it('sends typing indicators with inbound message context', function (): void {
 
     Http::assertSent(fn ($request): bool => ($request['message_id'] ?? null) === 'wamid.message-1'
         && ($request['typing_indicator']['type'] ?? null) === 'text');
+});
+
+it('does not send a typing indicator without inbound message context', function (): void {
+    Http::fake();
+
+    Converse::threadFor(new ThreadId('whatsapp', '15551234567'))->typing();
+
+    Http::assertNothingSent();
 });
 
 it('splits text at the WhatsApp message limit', function (): void {
@@ -279,6 +351,57 @@ it('uses captions and returns the final attachment message', function (): void {
 
     expect($sent->id)->toBe('wamid.media-2');
     Http::assertSent(fn ($request): bool => ($request['image']['caption'] ?? null) === '*Photos*');
+});
+
+it('sends oversized captions as text before media', function (): void {
+    Http::fake(['graph.facebook.com/*' => Http::sequence()
+        ->push(['messages' => [['id' => 'wamid.text']]])
+        ->push(['id' => 'MEDIA1'])
+        ->push(['messages' => [['id' => 'wamid.media']]])]);
+    $text = str_repeat('a', 1025);
+
+    $sent = $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), $text, [
+        Attachment::fromContent('one', 'one.jpg', 'image/jpeg'),
+    ]);
+
+    expect($sent->id)->toBe('wamid.media');
+    Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === $text);
+    Http::assertSent(fn ($request): bool => isset($request['image']) && ! isset($request['image']['caption']));
+});
+
+it('sends audio text separately because audio does not support captions', function (): void {
+    Http::fake(['graph.facebook.com/*' => Http::sequence()
+        ->push(['messages' => [['id' => 'wamid.text']]])
+        ->push(['id' => 'AUDIO1'])
+        ->push(['messages' => [['id' => 'wamid.audio']]])]);
+
+    $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), 'Listen', [
+        Attachment::fromContent('audio', 'voice.ogg', 'audio/ogg'),
+    ]);
+
+    Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === 'Listen');
+    Http::assertSent(fn ($request): bool => isset($request['audio']) && ! isset($request['audio']['caption']));
+});
+
+it('sends media before interactive cards', function (): void {
+    Http::fake(['graph.facebook.com/*' => Http::sequence()
+        ->push(['id' => 'MEDIA1'])
+        ->push(['messages' => [['id' => 'wamid.media']]])
+        ->push(['messages' => [['id' => 'wamid.card']]])]);
+
+    $sent = $this->driver->sendAttachments(
+        new ThreadId('whatsapp', '15551234567'),
+        Card::make('Choose')->actions(Button::make('confirm')),
+        [Attachment::fromContent('one', 'one.jpg', 'image/jpeg')],
+    );
+    $messageTypes = Http::recorded()
+        ->filter(fn (array $record): bool => str_ends_with($record[0]->url(), '/messages'))
+        ->map(fn (array $record): mixed => $record[0]['type'] ?? null)
+        ->values()
+        ->all();
+
+    expect($sent->id)->toBe('wamid.card')
+        ->and($messageTypes)->toBe(['image', 'interactive']);
 });
 
 it('maps WebP images to stickers and other unsupported images to documents', function (): void {
