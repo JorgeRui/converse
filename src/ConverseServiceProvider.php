@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\ListenCommand;
+use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Override;
 
@@ -36,6 +38,9 @@ class ConverseServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
             $this->registerCommands();
+            $this->app->booted(function (): void {
+                $this->registerDevCommands();
+            });
         }
     }
 
@@ -50,8 +55,8 @@ class ConverseServiceProvider extends ServiceProvider
 
     protected function registerBots(): void
     {
-        if (file_exists($bots = $this->app->basePath('routes/bots.php'))) {
-            require $bots;
+        if (file_exists($bot = $this->app->basePath('routes/bot.php'))) {
+            require $bot;
         }
     }
 
@@ -62,7 +67,7 @@ class ConverseServiceProvider extends ServiceProvider
         ], 'converse-config');
 
         $this->publishes([
-            __DIR__.'/../routes/bots.php' => base_path('routes/bots.php'),
+            __DIR__.'/../routes/bot.php' => base_path('routes/bot.php'),
         ], 'converse-bots');
     }
 
@@ -72,5 +77,20 @@ class ConverseServiceProvider extends ServiceProvider
             BotMakeCommand::class,
             ListenCommand::class,
         ]);
+    }
+
+    protected function registerDevCommands(): void
+    {
+        $registrar = $this->app->make(BotRegistrar::class);
+
+        foreach ($registrar->bots() as $bot) {
+            foreach ($bot->connectionNames() as $connection) {
+                if ($registrar->connection($connection) instanceof SupportsListening) {
+                    DevCommands::artisan('converse:listen', 'converse');
+
+                    return;
+                }
+            }
+        }
     }
 }

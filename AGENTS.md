@@ -4,7 +4,7 @@ This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and Discor
 
 ## Architecture
 
-- `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bots.php`, registers `POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
+- `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bot.php`, registers `POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
 - Webhooks verify and acknowledge before dispatching `HandleInboundEvent`; messages are deduplicated, debounced, and serialized per thread by `ConcurrencyManager`. Do not move handler work into the HTTP request path.
 - `ThreadStore` keeps subscriptions, thread state, locks, pending messages, approvals, and deduplication markers in the configured cache store. The package deliberately has no migrations.
 - Platform features are capability contracts under `src/Contracts/Drivers`; preserve capability checks rather than branching on platform names.
@@ -24,7 +24,7 @@ This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and Discor
 - Run one file with `vendor/bin/pest tests/Feature/WebhookTest.php`; filter while iterating with `composer test:unit -- --filter Webhook`.
 - Fix formatting with `composer lint`; check it without changes using `composer lint:check`.
 - The Pest suite randomizes execution and fails on warnings, risky tests, or unexpected output.
-- Build the Testbench workbench with `composer build`; `composer serve` builds it first. The demo bot is registered in `workbench/routes/bots.php` and can be paired with `vendor/bin/testbench converse:listen demo`.
+- Build the Testbench workbench with `composer build`; `composer serve` builds it first. The demo bot is registered in `workbench/routes/bot.php` and can be paired with `vendor/bin/testbench converse:listen demo`.
 
 ## API Inspiration
 

@@ -27,7 +27,7 @@ php artisan vendor:publish --tag=converse-config
 php artisan vendor:publish --tag=converse-bots
 ```
 
-These commands create `config/converse.php` and `routes/bots.php` in your application.
+These commands create `config/converse.php` and `routes/bot.php` in your application.
 
 ## Configuration
 
@@ -87,7 +87,7 @@ Converse dispatches webhook work to the configured queue before returning the pl
 
 ## Defining Bots
 
-Bots are defined in your application's `routes/bots.php` file. Give each bot a name, an optional handler class, and one or more connection names:
+Bots are defined in your application's `routes/bot.php` file. Give each bot a name, an optional handler class, and one or more connection names:
 
 ```php
 <?php
@@ -605,7 +605,7 @@ composer require "laravel/ai:^0.10.3"
 
 ### Attaching An Agent
 
-Register an agent class as the bot in `routes/bots.php`, exactly like a handler class:
+Register an agent class as the bot in `routes/bot.php`, exactly like a handler class:
 
 ```php
 use App\Ai\Agents\SupportAgent;
@@ -780,12 +780,15 @@ The `message_reaction` update must be requested explicitly because Telegram excl
 During local development, remove the registered webhook and poll Telegram instead:
 
 ```bash
+php artisan converse:listen
 php artisan converse:listen support
 php artisan converse:listen support --once
 php artisan converse:listen support telegram
 ```
 
-When exactly one bot connection implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store; Discord opens a Gateway connection. Set `poll_timeout` on the connection to change Telegram's long-poll window.
+Without a bot argument, the command listens to every registered bot connection that implements `SupportsListening`. When a bot is given and exactly one of its connections implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store; Discord opens a Gateway connection. Set `poll_timeout` on the connection to change Telegram's long-poll window.
+
+Running `php artisan dev` automatically starts a `converse:listen` process for every bot connection that implements `SupportsListening`. Use `php artisan dev:list` to see the registered processes.
 
 ### Discord
 

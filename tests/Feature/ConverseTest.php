@@ -162,10 +162,10 @@ it('refuses to open a channel on a connection the bot is not bound to', function
     Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
 
-it('loads bot definitions from routes/bots.php broadcasting-style', function (): void {
+it('loads bot definitions from routes/bot.php broadcasting-style', function (): void {
     $provider = new ConverseServiceProvider(app());
 
-    file_put_contents(base_path('routes/bots.php'), <<<'PHP'
+    file_put_contents(base_path('routes/bot.php'), <<<'PHP'
     <?php
 
     Laravel\Converse\Facades\Converse::bot('from-routes-file')->connection('telegram');
@@ -176,7 +176,7 @@ it('loads bot definitions from routes/bots.php broadcasting-style', function ():
 
         expect(Converse::has('from-routes-file'))->toBeTrue();
     } finally {
-        unlink(base_path('routes/bots.php'));
+        unlink(base_path('routes/bot.php'));
     }
 });
 
