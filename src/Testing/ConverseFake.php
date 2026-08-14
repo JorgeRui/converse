@@ -78,11 +78,6 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
         return true;
     }
 
-    public function isRetry(Request $request): bool
-    {
-        return false;
-    }
-
     /**
      * @param  array<string, mixed>  $payload
      * @return iterable<int, never>

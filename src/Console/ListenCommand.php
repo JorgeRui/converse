@@ -41,12 +41,18 @@ class ListenCommand extends Command
             return $this->listen($registrar, $botName, is_string($connection) ? $connection : null);
         }
 
-        $listeners = collect($registrar->bots())
-            ->flatMap(fn ($bot): array => collect($bot->connectionNames())
-                ->filter(fn (string $connection): bool => $registrar->connection($connection) instanceof SupportsListening)
-                ->map(fn (string $connection): array => ['bot' => $bot->name, 'connection' => $connection])
-                ->all())
-            ->values();
+        /** @var array<int, array{bot: string, connection: string}> $listeners */
+        $listeners = [];
+
+        foreach ($registrar->bots() as $bot) {
+            foreach ($bot->connectionNames() as $connection) {
+                if ($registrar->connection($connection) instanceof SupportsListening) {
+                    $listeners[] = ['bot' => $bot->name, 'connection' => $connection];
+                }
+            }
+        }
+
+        $listeners = collect($listeners);
 
         if ($listeners->isEmpty()) {
             $this->components->error('No registered bot connections can listen for events.');

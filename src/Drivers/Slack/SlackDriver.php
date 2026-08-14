@@ -39,18 +39,8 @@ use Traversable;
 
 class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
 {
-    protected ?string $botId = null;
-
-    protected ?string $botUserId = null;
-
-    protected ?string $appId = null;
-
-    protected bool $botIdResolved = false;
-
-    /**
-     * @var array<int, string>
-     */
-    protected array $ignoredSubtypes = [
+    /** @var array<int, string> */
+    protected const array IGNORED_SUBTYPES = [
         'message_changed',
         'message_deleted',
         'message_replied',
@@ -72,6 +62,14 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         'group_unarchive',
     ];
 
+    protected ?string $botId = null;
+
+    protected ?string $botUserId = null;
+
+    protected ?string $appId = null;
+
+    protected bool $botIdResolved = false;
+
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
@@ -88,12 +86,6 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
-    }
-
-    #[Override]
-    public function isRetry(Request $request): bool
-    {
-        return (int) $request->header('X-Slack-Retry-Num', '0') > 0;
     }
 
     public function respond(Request $request): ?Response
@@ -166,7 +158,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function plainMessageEvents(array $event, string $botUserId, ?string $eventId): iterable
     {
-        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, $this->ignoredSubtypes, true)) {
+        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, self::IGNORED_SUBTYPES, true)) {
             return;
         }
 
