@@ -96,7 +96,15 @@ class ConcurrencyManager
                 return;
             }
 
-            $this->router->route($bot, $event, new Thread($event->threadId, $driver, $this->store, $event->author, bot: $bot->name));
+            $this->router->route($bot, $event, new Thread(
+                $event->threadId,
+                $driver,
+                $this->store,
+                $event->author,
+                $event->isDirectMessage,
+                $bot->name,
+                $event->id,
+            ));
 
             if ($event->id !== null) {
                 $this->store->markProcessed($event->threadId->connection, $event->id, $bot->name);
@@ -158,7 +166,7 @@ class ConcurrencyManager
             $this->router->route(
                 $bot,
                 $message,
-                new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name),
+                new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name, $message->id),
                 $messages,
             );
 

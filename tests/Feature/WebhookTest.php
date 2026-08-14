@@ -43,6 +43,18 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
     );
 });
 
+it('answers WhatsApp verification challenges without dispatching a job', function (): void {
+    config()->set('converse.connections.whatsapp.verify_token', 'expected');
+
+    Converse::bot('demo')->connection('whatsapp');
+
+    $this->get('/converse/demo/whatsapp?hub.mode=subscribe&hub.verify_token=expected&hub.challenge=challenge-1')
+        ->assertOk()
+        ->assertContent('challenge-1');
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
 it('queues verified platform retries for durable deduplication', function (): void {
     config()->set('converse.connections.slack.signing_secret', 'secret');
 

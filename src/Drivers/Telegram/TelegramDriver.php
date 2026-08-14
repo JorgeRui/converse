@@ -23,6 +23,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
@@ -36,7 +37,7 @@ use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -414,7 +415,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         ]);
     }
 
-    public function typing(ThreadId $threadId): void
+    public function typing(ThreadId $threadId, ?string $messageId = null): void
     {
         $params = ['chat_id' => $threadId->channel, 'action' => 'typing'];
 

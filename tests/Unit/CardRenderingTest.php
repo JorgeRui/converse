@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Drivers\Discord\ComponentRenderer;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Drivers\Telegram\KeyboardRenderer;
+use Laravel\Converse\Drivers\WhatsApp\CardRenderer;
 
 function refundCard(): Card
 {
@@ -56,38 +56,24 @@ it('renders a card as a Telegram inline keyboard', function (): void {
         ->and($rich['reply_markup'])->toBe($payload['reply_markup']);
 });
 
-it('renders a card as Discord Components V2', function (): void {
-    $payload = ComponentRenderer::render(refundCard());
+it('renders a card as WhatsApp reply buttons', function (): void {
+    $payload = CardRenderer::render(refundCard());
 
-    expect($payload['flags'])->toBe(32768)
-        ->and($payload['components'])->toHaveCount(1)
-        ->and($payload['components'][0]['type'])->toBe(17)
-        ->and($payload['components'][0]['accent_color'])->toBe(5793266)
-        ->and($payload['components'][0]['components'][0])->toBe(['type' => 10, 'content' => '# Refund request'])
-        ->and($payload['components'][0]['components'][1])->toBe(['type' => 10, 'content' => '-# Review required'])
-        ->and($payload['components'][0]['components'][2])->toBe([
-            'type' => 12,
-            'items' => [[
-                'media' => ['url' => 'https://example.com/refund.png'],
-                'description' => 'Refund receipt',
-            ]],
-        ])
-        ->and($payload['components'][0]['components'][3])->toBe(['type' => 10, 'content' => '**Order #1042** — $49.00'])
-        ->and($payload['components'][0]['components'][4])->toBe(['type' => 10, 'content' => "**Customer**\nJane\n\n**Plan**\nPro"])
-        ->and($payload['components'][0]['components'][5]['components'][0])->toBe([
-            'type' => 2,
-            'style' => 1,
-            'label' => 'Approve',
-            'custom_id' => 'approve-refund|1042',
-        ])
-        ->and($payload['components'][0]['components'][5]['components'][1]['style'])->toBe(4);
+    expect($payload['type'])->toBe('interactive')
+        ->and($payload['interactive']['header']['text'])->toBe('Refund request')
+        ->and($payload['interactive']['body']['text'])->toContain('Review required', '*Customer:* Jane')
+        ->and($payload['interactive']['action']['buttons'][0]['reply'])->toBe([
+            'id' => 'approve-refund|1042',
+            'title' => 'Approve',
+        ]);
 });
 
 it('lets a raw payload bypass the renderer per driver', function (): void {
     $card = Card::make('Portable')->raw('slack', ['blocks' => [['type' => 'divider']]]);
 
     expect(BlockKitRenderer::render($card))->toBe(['blocks' => [['type' => 'divider']], 'text' => 'Portable'])
-        ->and(KeyboardRenderer::render($card)['text'])->toBe('<b>Portable</b>');
+        ->and(KeyboardRenderer::render($card)['text'])->toBe('<b>Portable</b>')
+        ->and(CardRenderer::render(Card::make('Portable')->raw('whatsapp', ['type' => 'location'])))->toBe(['type' => 'location']);
 });
 
 it('chunks fields and actions to each platform layout', function (): void {
@@ -104,7 +90,7 @@ it('chunks fields and actions to each platform layout', function (): void {
     $card = Card::make('Layout')->fields($fields)->actions(...$buttons);
 
     expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'])->toHaveCount(3)
-        ->and(ComponentRenderer::render($card)['components'][0]['components'])->toHaveCount(4)
+        ->and(CardRenderer::render($card)['type'])->toBe('text')
         ->and(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'])->toHaveCount(3);
 });
 
@@ -112,7 +98,7 @@ it('preserves legal zero values across renderers', function (): void {
     $card = Card::make('0')->text('0')->actions(Button::make('zero')->value(0));
 
     expect(BlockKitRenderer::render($card)['blocks'][0]['child_blocks'][1]['elements'][0]['value'])->toBe('0')
-        ->and(ComponentRenderer::render($card)['components'][0]['components'][0]['content'])->toBe('# 0')
+        ->and(CardRenderer::render($card)['interactive']['action']['buttons'][0]['reply']['id'])->toBe('zero|0')
         ->and(KeyboardRenderer::render($card)['text'])->toContain('<b>0</b>', "\n0");
 });
 
@@ -142,7 +128,7 @@ it('revalidates mutable card state at render time', function (): void {
     $card = Card::make('Mutable');
     $card->actions = [$button];
 
-    ComponentRenderer::render($card);
+    CardRenderer::render($card);
 })->throws(InvalidArgumentException::class, 'may not contain');
 
 it('validates native platform content limits', function (): void {
@@ -174,12 +160,35 @@ it('rejects invalid mutable button presentation', function (): void {
     BlockKitRenderer::render(Card::make('Invalid')->actions($button));
 })->throws(InvalidArgumentException::class, 'Unsupported');
 
-it('rejects duplicate Discord action identifiers', function (): void {
-    ComponentRenderer::render(Card::make('Duplicate')->actions(
+it('rejects duplicate WhatsApp action identifiers', function (): void {
+    CardRenderer::render(Card::make('Duplicate')->actions(
         Button::make('same'),
         Button::make('same'),
     ));
 })->throws(RuntimeException::class, 'must be unique');
+
+it('falls back from WhatsApp buttons without losing oversized content', function (): void {
+    $text = str_repeat('a', 1025);
+    $payload = CardRenderer::render(Card::make(str_repeat('t', 61))->text($text)->actions(Button::make('confirm')));
+
+    expect($payload['type'])->toBe('text')
+        ->and($payload['text']['body'])->toContain($text);
+});
+
+it('falls back from duplicate WhatsApp button labels', function (): void {
+    $payload = CardRenderer::render(Card::make('Choose')->actions(
+        Button::make('first')->label('Same'),
+        Button::make('second')->label('Same'),
+    ));
+
+    expect($payload['type'])->toBe('text');
+});
+
+it('converts Markdown in WhatsApp cards', function (): void {
+    $payload = CardRenderer::render(Card::make('Status')->text('**Ready** and ~~waiting~~')->actions(Button::make('confirm')));
+
+    expect($payload['interactive']['body']['text'])->toBe('*Ready* and ~waiting~');
+});
 
 it('renders link buttons and dividers across renderers', function (): void {
     $card = Card::make('Deployment')
@@ -192,7 +201,7 @@ it('renders link buttons and dividers across renderers', function (): void {
 
     $slack = BlockKitRenderer::render($card);
     $telegram = KeyboardRenderer::render($card);
-    $discord = ComponentRenderer::render($card);
+    $whatsapp = CardRenderer::render($card);
 
     expect($slack['blocks'][0]['child_blocks'][1])->toBe(['type' => 'divider'])
         ->and($slack['blocks'][0]['child_blocks'][2]['elements'][1])->toBe([
@@ -202,12 +211,7 @@ it('renders link buttons and dividers across renderers', function (): void {
             'url' => 'https://example.com/builds/42',
         ])
         ->and($telegram['reply_markup']['inline_keyboard'][0][1])->toBe(['text' => 'View logs', 'url' => 'https://example.com/builds/42'])
-        ->and($discord['components'][0]['components'][3]['components'][1])->toBe([
-            'type' => 2,
-            'style' => 5,
-            'label' => 'View logs',
-            'url' => 'https://example.com/builds/42',
-        ]);
+        ->and($whatsapp['interactive']['body']['text'])->toContain('View logs: https://example.com/builds/42');
 });
 
 it('keeps title-only cards and long subtitles on classic Slack blocks', function (): void {
@@ -224,9 +228,3 @@ it('keeps title-only cards and long subtitles on classic Slack blocks', function
 it('rejects action URLs that are not absolute HTTP links', function (): void {
     Button::make('open')->url('/builds/42');
 })->throws(InvalidArgumentException::class, 'must start with');
-
-it('rejects link buttons that exceed native URL limits', function (): void {
-    ComponentRenderer::render(Card::make('Long')->actions(
-        Button::make('open')->url('https://example.com/'.str_repeat('a', 512)),
-    ));
-})->throws(RuntimeException::class, '512 character URL limit');

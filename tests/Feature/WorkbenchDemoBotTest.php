@@ -52,7 +52,7 @@ beforeEach(function (): void {
     $this->threadId = new ThreadId('slack', 'C123', '1700.1');
     $this->author = new Author('U1', 'Jane Doe', 'janedoe');
 
-    Converse::bot('knowledge')->connection('slack', 'telegram', 'discord');
+    Converse::bot('knowledge')->connection('slack', 'telegram', 'whatsapp');
 });
 
 $commands = [

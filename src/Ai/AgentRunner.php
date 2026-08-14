@@ -117,8 +117,11 @@ class AgentRunner
 
         if ($continuation['card'] instanceof SentMessage) {
             $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
+            $card = Card::make("{$decision} tool request");
 
-            $thread->edit($continuation['card'], Card::make("{$decision} tool request"));
+            $thread->supportsEditing()
+                ? $thread->edit($continuation['card'], $card)
+                : $thread->send($card);
         }
 
         if ($completed?->pendingApprovals->isNotEmpty()) {

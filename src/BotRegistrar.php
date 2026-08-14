@@ -124,7 +124,7 @@ class BotRegistrar
         );
     }
 
-    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Thread
+    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): Thread
     {
         return new Thread(
             $threadId,
@@ -133,6 +133,7 @@ class BotRegistrar
             $author,
             $directMessage,
             $bot,
+            $messageId,
         );
     }
 

@@ -1,14 +1,14 @@
 # Laravel Converse
 
-This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and Discord bots. It has optional `laravel/ai` agent support.
+This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and WhatsApp bots. It has optional `laravel/ai` agent support.
 
 ## Architecture
 
-- `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bot.php`, registers `POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
+- `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bot.php`, registers `GET|POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
 - Webhooks verify and acknowledge before dispatching `HandleInboundEvent`; messages are deduplicated, debounced, and serialized per thread by `ConcurrencyManager`. Do not move handler work into the HTTP request path.
 - `ThreadStore` keeps subscriptions, thread state, locks, pending messages, approvals, and deduplication markers in the configured cache store. The package deliberately has no migrations.
 - Platform features are capability contracts under `src/Contracts/Drivers`; preserve capability checks rather than branching on platform names.
-- `laravel/ai` is optional for consumers despite being installed in development. `ratchet/pawl` is optional and only required for Discord Gateway listening.
+- `laravel/ai` is optional for consumers despite being installed in development.
 
 ## Constraints
 

@@ -50,7 +50,7 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::post('/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+        Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
     }
 
     protected function registerBots(): void

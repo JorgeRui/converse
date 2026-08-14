@@ -9,10 +9,10 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ConverseServiceProvider;
-use Laravel\Converse\Drivers\Discord\DiscordDriver;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
@@ -23,7 +23,7 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('username', null)
-        ->and(config('converse.connections.discord.driver'))->toBe('discord')
+        ->and(config('converse.connections.whatsapp.driver'))->toBe('whatsapp')
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
@@ -48,7 +48,7 @@ it('registers the publishable config and routes stub', function (): void {
 it('resolves each built-in connection from the manager by name', function (): void {
     expect(Converse::connection('slack'))->toBeInstanceOf(SlackDriver::class)
         ->and(Converse::connection('telegram'))->toBeInstanceOf(TelegramDriver::class)
-        ->and(Converse::connection('discord'))->toBeInstanceOf(DiscordDriver::class)
+        ->and(Converse::connection('whatsapp'))->toBeInstanceOf(WhatsAppDriver::class)
         ->and(Converse::connection('slack')->connection())->toBe('slack');
 });
 
@@ -124,9 +124,9 @@ it('requires a non-negative debounce', function (): void {
 })->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function (): void {
-    $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'discord'])->connection('slack');
+    $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'whatsapp'])->connection('slack');
 
-    expect($bot->connectionNames())->toBe(['slack', 'telegram', 'discord'])
+    expect($bot->connectionNames())->toBe(['slack', 'telegram', 'whatsapp'])
         ->and(Converse::connectionFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 

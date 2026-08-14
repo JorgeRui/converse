@@ -15,7 +15,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\State\ThreadStore;
 use RuntimeException;
@@ -35,6 +38,7 @@ class Thread
         public ?Author $author = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
+        protected ?string $messageId = null,
     ) {}
 
     public function connection(): string
@@ -104,7 +108,16 @@ class Thread
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
+        if (! $this->driver instanceof SupportsMessageEditing) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support editing messages.");
+        }
+
         return $this->driver->edit($message, $content);
+    }
+
+    public function supportsEditing(): bool
+    {
+        return $this->driver instanceof SupportsMessageEditing;
     }
 
     public function delete(SentMessage $message): void
@@ -156,8 +169,29 @@ class Thread
     public function typing(): void
     {
         if ($this->driver instanceof SupportsTyping) {
-            $this->driver->typing($this->threadId);
+            $this->driver->typing($this->threadId, $this->messageId);
         }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $components
+     */
+    public function sendTemplate(string $name, string $language, array $components = []): SentMessage
+    {
+        if (! $this->driver instanceof SupportsTemplates) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support templates.");
+        }
+
+        return $this->driver->sendTemplate($this->threadId, $name, $language, $components);
+    }
+
+    public function markAsRead(string $messageId): void
+    {
+        if (! $this->driver instanceof SupportsReadReceipts) {
+            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support read receipts.");
+        }
+
+        $this->driver->markAsRead($messageId);
     }
 
     public function supportsReactions(): bool

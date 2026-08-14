@@ -28,12 +28,13 @@ return [
             'poll_timeout' => env('TELEGRAM_POLL_TIMEOUT', 30),
         ],
 
-        'discord' => [
-            'driver' => 'discord',
-            'bot_token' => env('DISCORD_BOT_TOKEN'),
-            'public_key' => env('DISCORD_PUBLIC_KEY'),
-            'application_id' => env('DISCORD_APPLICATION_ID'),
-            'intents' => env('DISCORD_INTENTS'),
+        'whatsapp' => [
+            'driver' => 'whatsapp',
+            'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+            'app_secret' => env('WHATSAPP_APP_SECRET'),
+            'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+            'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+            'api_version' => env('WHATSAPP_API_VERSION', 'v25.0'),
         ],
 
     ],

@@ -172,7 +172,7 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsAttachme
         yield new Message($threadId, 'newest', new Author('U2'));
     }
 
-    public function typing(ThreadId $threadId): void
+    public function typing(ThreadId $threadId, ?string $messageId = null): void
     {
         $this->typed[] = $threadId;
     }

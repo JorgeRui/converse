@@ -22,5 +22,6 @@ class Action implements BotEvent
         public ?string $messageId = null,
         public ?string $id = null,
         public array $raw = [],
+        public bool $isDirectMessage = false,
     ) {}
 }

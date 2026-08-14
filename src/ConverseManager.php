@@ -6,9 +6,9 @@ namespace Laravel\Converse;
 
 use Illuminate\Support\MultipleInstanceManager;
 use InvalidArgumentException;
-use Laravel\Converse\Drivers\Discord\DiscordDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\State\ThreadStore;
 
 class ConverseManager extends MultipleInstanceManager
@@ -60,8 +60,8 @@ class ConverseManager extends MultipleInstanceManager
     /**
      * @param  array<string, mixed>  $config
      */
-    protected function createDiscordDriver(array $config): DiscordDriver
+    protected function createWhatsAppDriver(array $config): WhatsAppDriver
     {
-        return new DiscordDriver($config);
+        return new WhatsAppDriver($config);
     }
 }

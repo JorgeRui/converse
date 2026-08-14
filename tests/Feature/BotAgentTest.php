@@ -58,7 +58,7 @@ it('prefers a catch-all message handler over the agent', function (): void {
 
 it('accepts multiple drivers and routes direct messages to a fresh agent', function (): void {
     Converse::bot('support', SupportAgent::class)
-        ->connection('slack', 'telegram', 'discord');
+        ->connection('slack', 'telegram', 'whatsapp');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
     Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));

@@ -22,6 +22,7 @@ class Reaction implements BotEvent
         public bool $added = true,
         public ?string $id = null,
         public array $raw = [],
+        public bool $isDirectMessage = false,
     ) {}
 
     public function is(Emoji|string $emoji): bool

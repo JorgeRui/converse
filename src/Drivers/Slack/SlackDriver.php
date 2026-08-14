@@ -22,6 +22,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
@@ -37,7 +38,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Traversable;
 
-class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -401,7 +402,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         ]);
     }
 
-    public function typing(ThreadId $threadId): void
+    public function typing(ThreadId $threadId, ?string $messageId = null): void
     {
         if ($threadId->thread === null) {
             return;

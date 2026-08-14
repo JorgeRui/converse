@@ -23,4 +23,4 @@ Converse::resolveUsersUsing(function (Author $author, string $connection): ?User
 Converse::bot('knowledge', ...array_filter([
     KnowledgeBot::class,
     config('converse.demo.agent', false) ? KnowledgeAgent::class : null,
-]))->connection('slack', 'telegram', 'discord');
+]))->connection('slack', 'telegram', 'whatsapp');

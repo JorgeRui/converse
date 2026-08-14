@@ -7,7 +7,6 @@ namespace Laravel\Converse\Concerns;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
 
 trait InteractsWithThread
@@ -28,7 +27,8 @@ trait InteractsWithThread
             ->threadFor(
                 $this->threadId,
                 $this->author,
-                directMessage: $this instanceof Message && $this->isDirectMessage,
+                directMessage: $this->isDirectMessage,
+                messageId: $this->id,
             );
     }
 

@@ -16,7 +16,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
@@ -24,7 +27,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsReactions, SupportsTyping
+class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
 {
     use Macroable;
 
@@ -55,6 +58,14 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
      * @var array<int, array{message: SentMessage, emoji: string}>
      */
     public array $removedReactions = [];
+
+    /**
+     * @var array<int, array{threadId: ThreadId, name: string, language: string, components: array<int, array<string, mixed>>}>
+     */
+    public array $templates = [];
+
+    /** @var array<int, string> */
+    public array $readReceipts = [];
 
     /**
      * @var array<string, string>
@@ -157,7 +168,20 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
         $this->removedReactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
-    public function typing(ThreadId $threadId): void {}
+    /** @param  array<int, array<string, mixed>>  $components */
+    public function sendTemplate(ThreadId $threadId, string $name, string $language, array $components = []): SentMessage
+    {
+        $this->templates[] = compact('threadId', 'name', 'language', 'components');
+
+        return new SentMessage($threadId, 'fake-'.++$this->nextId);
+    }
+
+    public function markAsRead(string $messageId): void
+    {
+        $this->readReceipts[] = $messageId;
+    }
+
+    public function typing(ThreadId $threadId, ?string $messageId = null): void {}
 
     public function mention(Author|string $user): string
     {
@@ -178,6 +202,20 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
     public function assertNothingSent(): void
     {
         Assert::assertSame([], $this->sent, 'Messages were unexpectedly sent.');
+    }
+
+    public function assertTemplateSent(string $name, ?string $language = null): void
+    {
+        Assert::assertTrue(
+            array_any($this->templates, fn (array $template): bool => $template['name'] === $name
+                && ($language === null || $template['language'] === $language)),
+            "The [{$name}] template was not sent.",
+        );
+    }
+
+    public function assertMarkedAsRead(string $messageId): void
+    {
+        Assert::assertContains($messageId, $this->readReceipts, 'The message was not marked as read.');
     }
 
     /**

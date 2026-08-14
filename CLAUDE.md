@@ -1,11 +1,11 @@
 # Laravel Converse
 
-This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, and Discord, with Socialite-style extensible drivers and optional `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
+This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, and WhatsApp, with Socialite-style extensible drivers and optional `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
 
 ## Package Conventions
 
 - Use Laravel-native package APIs and the existing service provider shape before adding abstractions.
-- Package name is `laravel/converse`, namespace `Laravel\Converse`, config file `config/converse.php`, publish tags `converse-*`, env prefix per platform (`SLACK_*`, `TELEGRAM_*`, `DISCORD_*`, `CONVERSE_*`).
+- Package name is `laravel/converse`, namespace `Laravel\Converse`, config file `config/converse.php`, publish tags `converse-*`, env prefix per platform (`SLACK_*`, `TELEGRAM_*`, `WHATSAPP_*`, `CONVERSE_*`).
 - Every class under `Laravel\Converse` declares `declare(strict_types=1)` and carries native parameter, return, and property types. Type coverage is gated at 100%.
 - No unnecessary comments. Code is self-documenting; a comment states only a non-obvious constraint the code cannot show, and never spans more than one line. Docblocks carry type annotations (`@param`, `@return`, `@var`, `@method`) only — no prose descriptions. Laravel's cascading section banners in `config/` are the one exception.
 - Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
@@ -26,7 +26,7 @@ PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and
 - Type coverage: `composer test:types`
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
-- Workbench server: `composer serve` (a Telegram demo bot is defined in `workbench/app/Providers/WorkbenchServiceProvider.php`; pair with `vendor/bin/testbench converse:listen demo`)
+- Workbench server: `composer serve` (the demo bot is registered in `workbench/routes/bot.php`; pair Telegram with `vendor/bin/testbench converse:listen demo`)
 
 ## Local Skills
 

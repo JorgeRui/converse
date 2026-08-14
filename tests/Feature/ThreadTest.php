@@ -95,6 +95,8 @@ it('rejects unavailable message mutations', function (): void {
 
     expect(fn () => $thread->delete($message))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support deleting messages.')
+        ->and(fn () => $thread->edit($message, 'Updated'))
+        ->toThrow(RuntimeException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support reactions.');
 });

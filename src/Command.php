@@ -21,5 +21,6 @@ class Command implements BotEvent
         public string $text = '',
         public ?string $id = null,
         public array $raw = [],
+        public bool $isDirectMessage = false,
     ) {}
 }
