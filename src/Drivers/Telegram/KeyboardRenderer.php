@@ -49,11 +49,10 @@ class KeyboardRenderer
 
         $params = ['text' => $text, 'parse_mode' => 'HTML'];
 
-        if ($card->actions !== []) {
-            $params['reply_markup'] = ['inline_keyboard' => array_map(
-                fn (array $row): array => array_map(self::button(...), $row),
-                array_chunk($card->actions, 2),
-            )];
+        $keyboard = self::keyboard($card);
+
+        if ($keyboard !== null) {
+            $params['reply_markup'] = $keyboard;
         }
 
         return $params;
@@ -64,10 +63,10 @@ class KeyboardRenderer
      */
     public static function renderRich(Card $card): array
     {
-        $params = self::render($card);
+        $card->validate();
 
         if (isset($card->raw['telegram'])) {
-            return $params;
+            return $card->raw['telegram'];
         }
 
         $html = collect([
@@ -86,12 +85,26 @@ class KeyboardRenderer
         }
 
         $rich = ['rich_message' => ['html' => $html]];
+        $keyboard = self::keyboard($card);
 
-        if (isset($params['reply_markup'])) {
-            $rich['reply_markup'] = $params['reply_markup'];
+        if ($keyboard !== null) {
+            $rich['reply_markup'] = $keyboard;
         }
 
         return $rich;
+    }
+
+    /** @return array{inline_keyboard: array<int, array<int, array<string, string>>>}|null */
+    protected static function keyboard(Card $card): ?array
+    {
+        if ($card->actions === []) {
+            return null;
+        }
+
+        return ['inline_keyboard' => array_map(
+            fn (array $row): array => array_map(self::button(...), $row),
+            array_chunk($card->actions, 2),
+        )];
     }
 
     /** @return array<string, string> */

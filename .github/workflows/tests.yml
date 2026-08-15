@@ -24,8 +24,19 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: [8.4, 8.5]
-        stability: [prefer-lowest, prefer-stable]
+        include:
+          - php: 8.4
+            stability: prefer-stable
+            command: composer test
+          - php: 8.4
+            stability: prefer-lowest
+            command: composer test:unit
+          - php: 8.5
+            stability: prefer-stable
+            command: composer test:unit
+          - php: 8.5
+            stability: prefer-lowest
+            command: composer test:unit
 
     name: PHP ${{ matrix.php }} - ${{ matrix.stability }}
 
@@ -46,4 +57,4 @@ jobs:
         run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress
 
       - name: Execute tests
-        run: composer test:unit
+        run: ${{ matrix.command }}

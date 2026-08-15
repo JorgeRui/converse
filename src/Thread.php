@@ -151,19 +151,19 @@ class Thread
 
     public function state(?string $name = null, mixed $default = null): mixed
     {
-        $state = $this->store->state($this->threadId);
+        $state = $this->store->state($this->threadId, $this->bot);
 
         return $name === null ? $state : ($state[$name] ?? $default);
     }
 
     public function putState(string $name, mixed $value): void
     {
-        $this->store->putState($this->threadId, $name, $value);
+        $this->store->putState($this->threadId, $name, $value, $this->bot);
     }
 
     public function forgetState(string $name): void
     {
-        $this->store->forgetState($this->threadId, $name);
+        $this->store->forgetState($this->threadId, $name, $this->bot);
     }
 
     public function typing(): void

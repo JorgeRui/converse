@@ -48,27 +48,33 @@ class ThreadStore
     /**
      * @return array<string, mixed>
      */
-    public function state(ThreadId $threadId): array
+    public function state(ThreadId $threadId, ?string $bot = null): array
     {
-        return (array) $this->store()->get("converse:state:{$threadId}", []);
+        $key = $this->stateKey($threadId, $bot);
+
+        if ($bot !== null && ! $this->store()->has($key)) {
+            return (array) $this->store()->get($this->stateKey($threadId, null), []);
+        }
+
+        return (array) $this->store()->get($key, []);
     }
 
-    public function putState(ThreadId $threadId, string $name, mixed $value): void
+    public function putState(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void
     {
-        $state = $this->state($threadId);
+        $state = $this->state($threadId, $bot);
 
         $state[$name] = $value;
 
-        $this->store()->put("converse:state:{$threadId}", $state, self::RETENTION);
+        $this->store()->put($this->stateKey($threadId, $bot), $state, self::RETENTION);
     }
 
-    public function forgetState(ThreadId $threadId, string $name): void
+    public function forgetState(ThreadId $threadId, string $name, ?string $bot = null): void
     {
-        $state = $this->state($threadId);
+        $state = $this->state($threadId, $bot);
 
         unset($state[$name]);
 
-        $this->store()->put("converse:state:{$threadId}", $state, self::RETENTION);
+        $this->store()->put($this->stateKey($threadId, $bot), $state, self::RETENTION);
     }
 
     public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
@@ -117,14 +123,14 @@ class ThreadStore
     }
 
     /**
-     * @return array{scheduled: bool, messages: array<int, Message>}
+     * @return array{scheduled: bool, claimed: bool, messages: array<int, Message>, owner: string|null}
      */
     public function concurrencyState(string $bot, ThreadId $threadId): array
     {
         $state = $this->store()->get($this->concurrencyStateKey($bot, $threadId));
 
         if (! is_array($state) || ! is_bool($state['scheduled'] ?? null) || ! is_array($state['messages'] ?? null)) {
-            return ['scheduled' => false, 'messages' => []];
+            return ['scheduled' => false, 'claimed' => false, 'messages' => [], 'owner' => null];
         }
 
         $messages = array_values(array_filter(
@@ -132,11 +138,16 @@ class ThreadStore
             fn (mixed $message): bool => $message instanceof Message,
         ));
 
-        return ['scheduled' => $state['scheduled'], 'messages' => $messages];
+        return [
+            'scheduled' => $state['scheduled'],
+            'claimed' => is_bool($state['claimed'] ?? null) ? $state['claimed'] : false,
+            'messages' => $messages,
+            'owner' => is_string($state['owner'] ?? null) ? $state['owner'] : null,
+        ];
     }
 
     /**
-     * @param  array{scheduled: bool, messages: array<int, Message>}  $state
+     * @param  array{scheduled: bool, claimed: bool, messages: array<int, Message>, owner: string|null}  $state
      */
     public function putConcurrencyState(string $bot, ThreadId $threadId, array $state): void
     {
@@ -168,6 +179,13 @@ class ThreadStore
     protected function concurrencyStateKey(string $bot, ThreadId $threadId): string
     {
         return 'converse:concurrency:'.hash('sha256', $bot.':'.$threadId->encode());
+    }
+
+    protected function stateKey(ThreadId $threadId, ?string $bot): string
+    {
+        return $bot === null
+            ? "converse:state:{$threadId}"
+            : 'converse:state:'.hash('sha256', $bot.':'.$threadId->encode());
     }
 
     protected function subscriptionKey(ThreadId $threadId, ?string $bot): string

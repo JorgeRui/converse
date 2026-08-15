@@ -10,7 +10,7 @@ use JsonSerializable;
 use Stringable;
 
 /** @implements Arrayable<string, string> */
-class ChannelId implements Arrayable, JsonSerializable, Stringable
+readonly class ChannelId implements Arrayable, JsonSerializable, Stringable
 {
     public function __construct(
         public string $connection,

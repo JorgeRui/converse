@@ -383,6 +383,24 @@ it('sends audio text separately because audio does not support captions', functi
     Http::assertSent(fn ($request): bool => isset($request['audio']) && ! isset($request['audio']['caption']));
 });
 
+it('uses the first caption-capable attachment after non-captionable media', function (): void {
+    Http::fake(['graph.facebook.com/*' => Http::sequence()
+        ->push(['id' => 'AUDIO1'])
+        ->push(['messages' => [['id' => 'wamid.audio']]])
+        ->push(['id' => 'IMAGE1'])
+        ->push(['messages' => [['id' => 'wamid.image']]])]);
+
+    $sent = $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), 'Listen and look', [
+        Attachment::fromContent('audio', 'voice.ogg', 'audio/ogg'),
+        Attachment::fromContent('image', 'photo.jpg', 'image/jpeg'),
+    ]);
+
+    expect($sent->id)->toBe('wamid.image');
+    Http::assertSent(fn ($request): bool => isset($request['audio']) && ! isset($request['audio']['caption']));
+    Http::assertSent(fn ($request): bool => ($request['image']['caption'] ?? null) === 'Listen and look');
+    Http::assertNotSent(fn ($request): bool => ($request['type'] ?? null) === 'text');
+});
+
 it('sends media before interactive cards', function (): void {
     Http::fake(['graph.facebook.com/*' => Http::sequence()
         ->push(['id' => 'MEDIA1'])

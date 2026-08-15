@@ -3,18 +3,23 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Tools\McpTool;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Laravel\Converse\Action;
 use Laravel\Converse\Author;
+use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
+use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use Laravel\Mcp\Client\Primitives\Tool;
 use Workbench\App\Ai\KnowledgeAgent;
@@ -47,12 +52,11 @@ beforeEach(function (): void {
         }]);
     }]);
 
+    require __DIR__.'/../../workbench/routes/bot.php';
+
     $this->fake = Converse::fake();
-    $this->bot = new KnowledgeBot;
     $this->threadId = new ThreadId('slack', 'C123', '1700.1');
     $this->author = new Author('U1', 'Jane Doe', 'janedoe');
-
-    Converse::bot('knowledge')->connection('slack', 'telegram', 'whatsapp');
 });
 
 $commands = [
@@ -62,7 +66,7 @@ $commands = [
 ];
 
 it('handles every demo command', function (string $name): void {
-    $this->bot->handleCommand(new Command($this->threadId, $name, $this->author));
+    Converse::incoming('knowledge', new Command($this->threadId, $name, $this->author));
 
     $name === 'stream'
         ? $this->fake->assertStreamed(fn (string $content): bool => str_contains($content, 'in place.'))
@@ -70,7 +74,7 @@ it('handles every demo command', function (string $name): void {
 })->with($commands);
 
 it('searches the documentation over MCP', function (): void {
-    $this->bot->handleCommand(new Command($this->threadId, 'docs', $this->author, 'queue retries'));
+    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->author, 'queue retries'));
 
     $this->fake->assertSent(fn (Markdown $content): bool => str_contains((string) $content, 'Laravel queues allow you to defer work.'));
 
@@ -81,7 +85,7 @@ it('searches the documentation over MCP', function (): void {
 });
 
 it('explains how to search when no query is given', function (): void {
-    $this->bot->handleCommand(new Command($this->threadId, 'docs', $this->author));
+    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->author));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, '/docs queue retries'));
 
@@ -116,13 +120,13 @@ it('rebuilds cached MCP tools against a live client', function (): void {
 });
 
 it('handles card button actions', function (string $actionId): void {
-    $this->bot->handleAction(new Action($this->threadId, $actionId, $this->author, '1042', '99'));
+    Converse::incoming('knowledge', new Action($this->threadId, $actionId, $this->author, '1042', '99'));
 
     $this->fake->assertSent(fn (string $content): bool => $content !== '');
 })->with(['demo-approve', 'demo-deny', 'unknown-action']);
 
 it('handles reactions across platform emoji formats', function (): void {
-    $this->bot->handleReaction(new Reaction($this->threadId, Emoji::ThumbsUp->value, $this->author, '99'));
+    Converse::incoming('knowledge', new Reaction($this->threadId, Emoji::ThumbsUp->value, $this->author, '99'));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'thumbs up'));
 });
@@ -130,40 +134,47 @@ it('handles reactions across platform emoji formats', function (): void {
 it('subscribes the thread on a mention', function (): void {
     $message = new Message($this->threadId, 'hey there', $this->author, isMention: true);
 
-    $this->bot->handleMention($message);
+    Converse::incoming('knowledge', $message);
 
     expect($message->thread()->isSubscribed())->toBeTrue();
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
 });
 
 it('reports debounced messages batched into one turn', function (): void {
-    $message = new Message($this->threadId, 'second', $this->author);
-    $message->withSkipped([new Message($this->threadId, 'first', $this->author)]);
+    Bus::fake();
+    Converse::bot('knowledge')->thread('slack', 'C123', '1700.1')->subscribe();
 
-    $this->bot->handleSubscribedMessage($message);
+    Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author));
+
+    Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
+    $owner = app(ThreadStore::class)->concurrencyState('knowledge', $this->threadId)['owner'];
+    app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, $owner);
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Debounced 2 messages')
         && str_contains($content, 'first | second'));
 });
 
 it('answers direct messages', function (): void {
-    $this->bot->handleDirectMessage(new Message($this->threadId, 'hello', $this->author, isDirectMessage: true));
+    Converse::incoming('knowledge', new Message($this->threadId, 'hello', $this->author, isDirectMessage: true));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'direct message handler'));
 });
 
 it('only answers unsubscribed messages that match', function (): void {
-    $this->bot->handleMessage(new Message($this->threadId, 'unrelated chatter', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'unrelated chatter', $this->author));
 
     $this->fake->assertNothingSent();
 
-    $this->bot->handleMessage(new Message($this->threadId, 'converse help', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'converse help', $this->author));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Send /help'));
 });
 
-it('answers unroutable events through the fallback handler', function (): void {
-    $this->bot->handleFallback(new Reaction($this->threadId, '🎉', $this->author));
+it('loads the demo composition from the workbench routes', function (): void {
+    $bot = Converse::bot('knowledge');
 
-    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'no matching handler'));
+    expect($bot->registered)->toBe([KnowledgeBot::class])
+        ->and($bot->connectionNames())->toBe(['slack', 'telegram', 'whatsapp'])
+        ->and($bot->handlerFor(Bot::FALLBACK))->toBe([KnowledgeBot::class, 'handleFallback']);
 });

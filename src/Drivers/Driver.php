@@ -6,6 +6,8 @@ namespace Laravel\Converse\Drivers;
 
 use Laravel\Converse\Author;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Streaming\StreamRelay;
 use Laravel\Converse\ThreadId;
@@ -32,6 +34,18 @@ abstract class Driver implements DriverContract
      */
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
+        if (! $this instanceof SupportsMessageEditing) {
+            $content = '';
+
+            foreach ($deltas as $delta) {
+                $content .= $delta;
+            }
+
+            return $content === ''
+                ? new SentMessage($threadId, '')
+                : $this->send($threadId, Markdown::make($content));
+        }
+
         return new StreamRelay($this, $threadId, (int) config('converse.streaming.interval'))->relay($deltas);
     }
 

@@ -119,6 +119,34 @@ it('falls back to the plain user id when a driver has no mention syntax', functi
         ->and($thread->mention('U2'))->toBe('U2');
 });
 
+it('isolates state for bot-bound threads while preserving botless state', function (): void {
+    $threadId = new ThreadId('custom', 'C1');
+    $driver = new ThreadDriver(['name' => 'custom']);
+    $store = app(ThreadStore::class);
+    $legacy = new Thread($threadId, $driver, $store);
+    $support = new Thread($threadId, $driver, $store, bot: 'support');
+    $sales = new Thread($threadId, $driver, $store, bot: 'sales');
+
+    $legacy->putState('shared', true);
+    $support->putState('owner', 'support');
+    $sales->putState('owner', 'sales');
+
+    expect($support->state())->toBe(['shared' => true, 'owner' => 'support'])
+        ->and($sales->state())->toBe(['shared' => true, 'owner' => 'sales'])
+        ->and($legacy->state())->toBe(['shared' => true]);
+});
+
+it('buffers streams for drivers without message editing', function (): void {
+    $driver = new ThreadDriver(['name' => 'custom']);
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class));
+
+    $message = $thread->stream(['Hello', ' ', 'world']);
+
+    expect($driver->sent)->toHaveCount(1)
+        ->and($driver->sent[0]['content'])->toEqual(Markdown::make('Hello world'))
+        ->and($message->id)->toBe('sent-1');
+});
+
 class ThreadDriver extends Driver
 {
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}> */
@@ -140,11 +168,6 @@ class ThreadDriver extends Driver
         $this->sent[] = ['threadId' => $threadId, 'content' => $content];
 
         return new SentMessage($threadId, 'sent-'.count($this->sent));
-    }
-
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
-    {
-        return $message;
     }
 }
 

@@ -28,9 +28,9 @@ class HandleInboundEvent implements ShouldQueue
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency): void
     {
-        $bot = $registrar->bot($this->bot);
+        $bot = $registrar->registered($this->bot);
 
-        $driver = $registrar->connection($this->chatConnection);
+        $driver = $registrar->connectionFor($this->bot, $this->chatConnection);
 
         foreach ($driver->events($this->payload) as $event) {
             $concurrency->dispatch($bot, $driver, $event);

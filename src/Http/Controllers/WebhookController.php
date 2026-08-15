@@ -29,10 +29,14 @@ class WebhookController
 
         $response = $driver instanceof SupportsInlineResponses ? $driver->respond($request) : null;
 
+        if ($response !== null) {
+            return $response;
+        }
+
         if ($request->isMethod('POST')) {
             HandleInboundEvent::dispatch($bot, $driver->connection(), $request->all());
         }
 
-        return $response ?? response()->noContent();
+        return response()->noContent();
     }
 }

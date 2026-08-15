@@ -4,4 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-interface SupportsMessageEditing extends Driver {}
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
+
+interface SupportsMessageEditing extends Driver
+{
+    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
+}

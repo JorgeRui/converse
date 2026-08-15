@@ -80,9 +80,4 @@ class UnsupportedDirectMessageDriver extends Driver
     {
         return new SentMessage($threadId, '1');
     }
-
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
-    {
-        return $message;
-    }
 }

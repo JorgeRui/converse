@@ -503,7 +503,7 @@ $thread->state();
 $thread->forgetState('step');
 ```
 
-State is scoped by connection, channel, and thread. Channel state uses the channel root and is isolated from child-thread state. Stored state expires after 30 days.
+State is scoped by bot, connection, channel, and thread. Channel state uses the channel root and is isolated from child-thread state. Threads created without a bot retain shared state for direct package integrations. Stored state expires after 30 days.
 
 Threads may also be subscribed. Messages in a subscribed thread are routed to `HandlesSubscribedMessages` until the subscription is removed or expires after 30 days:
 

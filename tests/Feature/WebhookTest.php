@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
+use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 
@@ -53,6 +55,43 @@ it('answers WhatsApp verification challenges without dispatching a job', functio
         ->assertContent('challenge-1');
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
+it('answers Slack verification challenges without dispatching a job', function (): void {
+    config()->set('converse.connections.slack.signing_secret', 'secret');
+
+    Converse::bot('demo')->connection('slack');
+
+    $payload = ['type' => 'url_verification', 'challenge' => 'challenge-1'];
+    $content = (string) json_encode($payload);
+    $timestamp = (string) time();
+
+    $this->call('POST', '/converse/demo/slack', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_SLACK_REQUEST_TIMESTAMP' => $timestamp,
+        'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$timestamp}:{$content}", 'secret'),
+    ], $content)
+        ->assertOk()
+        ->assertExactJson(['challenge' => 'challenge-1']);
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
+it('does not declare an unknown bot when an inbound job runs', function (): void {
+    $job = new HandleInboundEvent('missing', 'telegram', payload('telegram/message'));
+
+    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class)))
+        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->and(Converse::has('missing'))->toBeFalse();
+});
+
+it('rejects an inbound job for a connection the bot is not bound to', function (): void {
+    Converse::bot('demo')->connection('slack');
+
+    $job = new HandleInboundEvent('demo', 'telegram', payload('telegram/message'));
+
+    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class)))
+        ->toThrow(RuntimeException::class, 'not bound to the [telegram] connection');
 });
 
 it('queues verified platform retries for durable deduplication', function (): void {

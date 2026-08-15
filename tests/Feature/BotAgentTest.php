@@ -56,6 +56,18 @@ it('prefers a catch-all message handler over the agent', function (): void {
     SupportAgent::assertNeverPrompted();
 });
 
+it('rejects a second agent class', function (): void {
+    Converse::bot('support', SupportAgent::class, MemoryAgent::class);
+})->throws(LogicException::class, 'may only register one agent');
+
+it('rejects a second agent closure', function (): void {
+    Converse::bot(
+        'support',
+        fn (): SupportAgent => new SupportAgent,
+        fn (): SupportAgent => new SupportAgent,
+    );
+})->throws(LogicException::class, 'may only register one agent');
+
 it('accepts multiple drivers and routes direct messages to a fresh agent', function (): void {
     Converse::bot('support', SupportAgent::class)
         ->connection('slack', 'telegram', 'whatsapp');

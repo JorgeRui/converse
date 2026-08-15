@@ -31,8 +31,6 @@ interface Driver
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage;
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
-
     /**
      * @param  iterable<int, string>  $deltas
      */

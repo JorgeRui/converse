@@ -11,6 +11,7 @@ use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
+use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesReactions;
@@ -69,6 +70,26 @@ class BotAwareHandler implements HandlesMentions
 #[Debounce(-1)]
 class InvalidDebounceHandler extends BotAwareHandler {}
 
+class ActionHandler implements HandlesActions
+{
+    public function handleAction(Action $action): void
+    {
+        SupportBot::$handled[] = 'separate-action:'.$action->actionId;
+    }
+}
+
+#[Debounce(250)]
+class DirectMessageHandler implements HandlesDirectMessages
+{
+    public function handleDirectMessage(Message $message): void {}
+}
+
+#[Debounce(500)]
+class ConflictingDebounceHandler implements HandlesDirectMessages
+{
+    public function handleDirectMessage(Message $message): void {}
+}
+
 function botMessage(array $overrides = []): Message
 {
     return new Message(
@@ -103,6 +124,28 @@ it('requires a non-negative handler debounce', function (): void {
 it('rejects a different handler for an existing bot', function (): void {
     Converse::bot('support', BotAwareHandler::class);
 })->throws(LogicException::class, 'already been registered with a different handler');
+
+it('composes handlers that own different routing slots', function (): void {
+    Converse::bot('composed', BotAwareHandler::class, ActionHandler::class)->connection('telegram');
+
+    Converse::incoming('composed', new Action(new ThreadId('telegram', 'C1', 'T1'), 'approve', new Author('U1')));
+
+    expect(SupportBot::$handled)->toBe(['separate-action:approve']);
+});
+
+it('rejects handlers that own the same routing slot', function (): void {
+    Converse::bot('duplicate', SupportBot::class, BotAwareHandler::class);
+})->throws(LogicException::class, 'multiple handlers for routing slot [mention]');
+
+it('accepts matching debounce attributes across handlers', function (): void {
+    $bot = Converse::bot('matching-debounce', SupportBot::class, DirectMessageHandler::class);
+
+    expect($bot->debounceMilliseconds())->toBe(250);
+});
+
+it('rejects conflicting debounce attributes across handlers', function (): void {
+    Converse::bot('conflicting-debounce', SupportBot::class, ConflictingDebounceHandler::class);
+})->throws(LogicException::class, 'conflicting debounce attributes');
 
 it('routes each event to the contract method the handler implements', function (): void {
     Converse::incoming('support', botMessage(['isMention' => true]));

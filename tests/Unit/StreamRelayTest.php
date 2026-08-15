@@ -18,6 +18,7 @@ it('posts a placeholder, edits, and flushes the final text', function (): void {
 
     expect($this->driver->sent)->toHaveCount(1)
         ->and($this->driver->sent[0]['content'])->toBe('…')
+        ->and($this->driver->edited)->toHaveCount(3)
         ->and(end($this->driver->edited)['content'])->toBe('Hello world')
         ->and($sent->id)->toBe('fake-1');
 });
@@ -36,7 +37,8 @@ it('repairs unclosed markdown mid-stream but not in the final text', function ()
 
     $relay->relay(['```php', "\necho 1;"]);
 
-    expect($this->driver->edited[0]['content'])->toBe("```php\n```")
+    expect($this->driver->edited)->toHaveCount(3)
+        ->and($this->driver->edited[0]['content'])->toBe("```php\n```")
         ->and($this->driver->edited[1]['content'])->toBe("```php\necho 1;\n```")
         ->and(end($this->driver->edited)['content'])->toBe("```php\necho 1;");
 });
@@ -46,7 +48,8 @@ it('repairs unclosed bold and inline code', function (): void {
 
     $relay->relay(['**bold', ' and `code']);
 
-    expect($this->driver->edited[0]['content'])->toBe('**bold**')
+    expect($this->driver->edited)->toHaveCount(3)
+        ->and($this->driver->edited[0]['content'])->toBe('**bold**')
         ->and($this->driver->edited[1]['content'])->toBe('**bold and `code**`');
 });
 

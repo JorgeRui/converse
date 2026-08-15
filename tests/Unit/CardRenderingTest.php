@@ -56,6 +56,15 @@ it('renders a card as a Telegram inline keyboard', function (): void {
         ->and($rich['reply_markup'])->toBe($payload['reply_markup']);
 });
 
+it('renders image-only Telegram rich cards without weakening classic text validation', function (): void {
+    $card = Card::make()->image('https://example.com/photo.jpg', 'A photo');
+
+    expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])
+        ->toBe('<figure><img src="https://example.com/photo.jpg"/><figcaption>A photo</figcaption></figure>')
+        ->and(fn (): array => KeyboardRenderer::render($card))
+        ->toThrow(RuntimeException::class, 'between 1 and 4096');
+});
+
 it('renders a card as WhatsApp reply buttons', function (): void {
     $payload = CardRenderer::render(refundCard());
 
@@ -70,9 +79,11 @@ it('renders a card as WhatsApp reply buttons', function (): void {
 
 it('lets a raw payload bypass the renderer per driver', function (): void {
     $card = Card::make('Portable')->raw('slack', ['blocks' => [['type' => 'divider']]]);
+    $telegram = Card::make('Portable')->raw('telegram', ['rich_message' => ['html' => '<p>Native</p>']]);
 
     expect(BlockKitRenderer::render($card))->toBe(['blocks' => [['type' => 'divider']], 'text' => 'Portable'])
         ->and(KeyboardRenderer::render($card)['text'])->toBe('<b>Portable</b>')
+        ->and(KeyboardRenderer::renderRich($telegram))->toBe(['rich_message' => ['html' => '<p>Native</p>']])
         ->and(CardRenderer::render(Card::make('Portable')->raw('whatsapp', ['type' => 'location'])))->toBe(['type' => 'location']);
 });
 
@@ -111,6 +122,13 @@ it('rejects platform action payloads that exceed native limits', function (): vo
 
     KeyboardRenderer::render($card);
 })->throws(RuntimeException::class, '64 bytes');
+
+it('applies card and keyboard validation to Telegram rich cards', function (Card $card, string $exception, string $message): void {
+    expect(fn (): array => KeyboardRenderer::renderRich($card))->toThrow($exception, $message);
+})->with([
+    'card validation' => [tap(Card::make('Valid'), fn (Card $card) => $card->title = ''), InvalidArgumentException::class, 'must not be empty'],
+    'keyboard validation' => [Card::make('Too long')->actions(Button::make(str_repeat('a', 65))), RuntimeException::class, '64 bytes'],
+]);
 
 it('enforces portable field and action counts', function (): void {
     $fields = [];

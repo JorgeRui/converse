@@ -180,10 +180,80 @@ it('delays the first batch by the configured debounce', function (): void {
 
     Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay !== null);
 
-    new ProcessPendingMessages('demo', $threadId)->handle($manager);
+    $owner = app(ThreadStore::class)->concurrencyState('demo', $threadId)['owner'];
+    new ProcessPendingMessages('demo', $threadId, $owner)->handle($manager);
 
     expect($this->handled)->toBe(['Latest'])
         ->and($contexts[0][0]->text)->toBe('First');
+});
+
+it('ignores stale pending jobs after a newer generation is scheduled', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $manager = app(ConcurrencyManager::class);
+    $store = app(ThreadStore::class);
+    $bot = Converse::bot('demo')->debounce(0);
+    $driver = Converse::connection('telegram');
+    $threadId = new ThreadId('telegram', '12345');
+
+    $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
+    $firstOwner = $store->concurrencyState('demo', $threadId)['owner'];
+    $stale = new ProcessPendingMessages('demo', $threadId, $firstOwner);
+    $manager->release('demo', $threadId, $firstOwner);
+
+    $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '2'));
+    $secondOwner = $store->concurrencyState('demo', $threadId)['owner'];
+
+    $stale->handle($manager);
+    $stale->failed(null);
+
+    expect($store->concurrencyState('demo', $threadId))
+        ->toMatchArray(['scheduled' => true, 'owner' => $secondOwner])
+        ->and($store->concurrencyState('demo', $threadId)['messages'])->toHaveCount(2)
+        ->and($this->handled)->toBeEmpty();
+
+    new ProcessPendingMessages('demo', $threadId, $secondOwner)->handle($manager);
+
+    expect($this->handled)->toBe(['Latest']);
+});
+
+it('allows only one delivery of a pending job to claim its generation', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $manager = app(ConcurrencyManager::class);
+    $store = app(ThreadStore::class);
+    $bot = Converse::bot('demo')->debounce(0);
+    $driver = Converse::connection('telegram');
+    $threadId = new ThreadId('telegram', '12345');
+
+    $manager->enqueue($bot, $driver, new Message($threadId, 'Only once', new Author('1'), isDirectMessage: true, id: '1'));
+    $owner = $store->concurrencyState('demo', $threadId)['owner'];
+    $job = new ProcessPendingMessages('demo', $threadId, $owner);
+
+    $state = $store->concurrencyState('demo', $threadId);
+    $state['claimed'] = true;
+    $store->putConcurrencyState('demo', $threadId, $state);
+
+    $job->handle($manager);
+
+    expect($this->handled)->toBeEmpty()
+        ->and($store->concurrencyState('demo', $threadId)['messages'])->toHaveCount(1);
+});
+
+it('processes legacy tokenless pending state without dropping messages', function (): void {
+    $threadId = new ThreadId('telegram', '12345');
+    $message = new Message($threadId, 'Legacy', new Author('1'), isDirectMessage: true, id: 'legacy');
+    $key = 'converse:concurrency:'.hash('sha256', 'demo:'.$threadId->encode());
+
+    cache()->store(config('converse.cache.store'))->put($key, [
+        'scheduled' => true,
+        'messages' => [$message],
+    ]);
+
+    new ProcessPendingMessages('demo', $threadId)->handle(app(ConcurrencyManager::class));
+
+    expect($this->handled)->toBe(['Legacy'])
+        ->and(cache()->store(config('converse.cache.store'))->has($key))->toBeFalse();
 });
 
 it('releases a batch after its processing job fails to dispatch', function (): void {

@@ -343,15 +343,26 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
 
         $payload = $this->payload($content);
         $body = ($payload['type'] ?? null) === 'text' ? (string) ($payload['text']['body'] ?? '') : '';
-        $caption = $body !== '' && mb_strlen($body) <= 1024 && $this->supportsCaption($attachments[0]) ? $body : null;
+        $captionIndex = null;
+
+        if ($body !== '' && mb_strlen($body) <= 1024) {
+            foreach ($attachments as $index => $attachment) {
+                if ($this->supportsCaption($attachment)) {
+                    $captionIndex = $index;
+
+                    break;
+                }
+            }
+        }
+
         $sent = null;
 
-        if ($caption === null && $body !== '' && ($payload['type'] ?? null) === 'text') {
+        if ($captionIndex === null && $body !== '' && ($payload['type'] ?? null) === 'text') {
             $sent = $this->send($threadId, $content);
         }
 
         foreach ($attachments as $index => $attachment) {
-            $sent = $this->upload($threadId, $attachment, $index === 0 ? $caption : null);
+            $sent = $this->upload($threadId, $attachment, $index === $captionIndex ? $body : null);
         }
 
         if (($payload['type'] ?? null) !== 'text') {

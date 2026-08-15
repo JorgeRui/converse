@@ -50,6 +50,28 @@ it('stores arbitrary thread state', function (): void {
     expect($this->store->state($this->threadId))->toBe(['order' => 1042]);
 });
 
+it('isolates arbitrary thread state between bots', function (): void {
+    $this->store->putState($this->threadId, 'step', 'supporting', 'support');
+    $this->store->putState($this->threadId, 'step', 'selling', 'sales');
+
+    expect($this->store->state($this->threadId, 'support'))->toBe(['step' => 'supporting'])
+        ->and($this->store->state($this->threadId, 'sales'))->toBe(['step' => 'selling'])
+        ->and($this->store->state($this->threadId))->toBeEmpty();
+});
+
+it('copies legacy state on the first bot-scoped write', function (): void {
+    $this->store->putState($this->threadId, 'legacy', true);
+
+    expect($this->store->state($this->threadId, 'support'))->toBe(['legacy' => true]);
+
+    $this->store->putState($this->threadId, 'step', 'supporting', 'support');
+    $this->store->forgetState($this->threadId, 'legacy', 'support');
+
+    expect($this->store->state($this->threadId, 'support'))->toBe(['step' => 'supporting'])
+        ->and($this->store->state($this->threadId))->toBe(['legacy' => true])
+        ->and($this->store->state($this->threadId, 'sales'))->toBe(['legacy' => true]);
+});
+
 it('records processed events per driver and event id', function (): void {
     $this->store->markProcessed('telegram', 'e1');
 

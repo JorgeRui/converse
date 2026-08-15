@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
@@ -103,6 +104,14 @@ it('requires bots to declare a connection', function (): void {
     Converse::bot('lost')->connectionNames();
 })->throws(RuntimeException::class, 'has no connection');
 
+it('strictly looks up registered bots without declaring missing bots', function (): void {
+    $registrar = app(BotRegistrar::class);
+
+    expect(fn () => $registrar->registered('missing'))
+        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->and($registrar->has('missing'))->toBeFalse();
+});
+
 it('binds bots to connections given as a string or an array', function (): void {
     expect(Converse::bot('by-string')->connection('slack')->connectionNames())->toBe(['slack'])
         ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames())->toBe(['slack', 'telegram']);
@@ -146,6 +155,35 @@ it('rejects connections the bot is not bound to', function (): void {
 
     Converse::connectionFor('slack-only', 'telegram');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+
+it('does not declare unknown bots while resolving their connections', function (): void {
+    $registrar = app(BotRegistrar::class);
+
+    expect(fn () => $registrar->connectionFor('missing', 'telegram'))
+        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->and($registrar->has('missing'))->toBeFalse();
+});
+
+it('requires incoming events to use a connection bound to a registered bot', function (): void {
+    Converse::bot('slack-only')->connection('slack');
+
+    Converse::incoming('slack-only', new Message(
+        threadId: new ThreadId('telegram', 'C1'),
+        text: 'hi',
+        author: new Author('U1'),
+    ));
+})->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+
+it('does not declare unknown bots receiving incoming events', function (): void {
+    $registrar = app(BotRegistrar::class);
+
+    expect(fn () => Converse::incoming('missing', new Message(
+        threadId: new ThreadId('telegram', 'C1'),
+        text: 'hi',
+        author: new Author('U1'),
+    )))->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->and($registrar->has('missing'))->toBeFalse();
+});
 
 it('opens channels and threads from a bot bound to the connection', function (): void {
     $bot = Converse::bot('support')->connection('slack');

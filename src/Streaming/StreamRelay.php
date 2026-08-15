@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Streaming;
 
-use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 
 class StreamRelay
 {
     public function __construct(
-        protected Driver $driver,
+        protected SupportsMessageEditing $driver,
         protected ThreadId $threadId,
         protected int $intervalMs,
     ) {}
@@ -24,6 +24,7 @@ class StreamRelay
         $message = $this->driver->send($this->threadId, '…');
 
         $buffer = '';
+        $rendered = '';
         $lastEdit = microtime(true);
 
         foreach ($deltas as $delta) {
@@ -37,12 +38,13 @@ class StreamRelay
                 continue;
             }
 
-            $message = $this->driver->edit($message, $this->repair($buffer));
+            $rendered = $this->repair($buffer);
+            $message = $this->driver->edit($message, $rendered);
 
             $lastEdit = microtime(true);
         }
 
-        return $buffer === '' ? $message : $this->driver->edit($message, $buffer);
+        return $buffer === '' || $rendered === $buffer ? $message : $this->driver->edit($message, $buffer);
     }
 
     protected function repair(string $text): string

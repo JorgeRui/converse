@@ -18,6 +18,7 @@ use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
+use LogicException;
 use ReflectionClass;
 use RuntimeException;
 
@@ -77,7 +78,13 @@ class Bot
         $attribute = new ReflectionClass($handler)->getAttributes(Debounce::class)[0] ?? null;
 
         if ($attribute !== null) {
-            $this->debounce($attribute->newInstance()->milliseconds);
+            $milliseconds = $attribute->newInstance()->milliseconds;
+
+            if ($this->debounce !== null && $this->debounce !== $milliseconds) {
+                throw new LogicException("Bot [{$this->name}] has conflicting debounce attributes.");
+            }
+
+            $this->debounce($milliseconds);
         }
     }
 
@@ -88,6 +95,10 @@ class Bot
     {
         if (! interface_exists(Agent::class)) {
             throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
+        }
+
+        if ($this->agent !== null) {
+            throw new LogicException("Bot [{$this->name}] may only register one agent.");
         }
 
         $this->agent = $agent;
@@ -206,6 +217,10 @@ class Bot
 
         foreach ($contracts as $contract => [$slot, $method]) {
             if (is_subclass_of($handler, $contract)) {
+                if (isset($this->handlers[$slot])) {
+                    throw new LogicException("Bot [{$this->name}] has multiple handlers for routing slot [{$slot}].");
+                }
+
                 $this->handlers[$slot] = [$handler, $method];
             }
         }

@@ -55,6 +55,11 @@ class BotRegistrar
         return isset($this->bots[$name]);
     }
 
+    public function registered(string $name): Bot
+    {
+        return $this->bots[$name] ?? throw new RuntimeException("Bot [{$name}] is not registered.");
+    }
+
     /**
      * @return array<string, Bot>
      */
@@ -70,7 +75,7 @@ class BotRegistrar
 
     public function connectionFor(string $bot, string $name): Driver
     {
-        $connections = $this->bot($bot)->connectionNames();
+        $connections = $this->registered($bot)->connectionNames();
 
         if (! in_array($name, $connections, true)) {
             throw new RuntimeException("Bot [{$bot}] is not bound to the [{$name}] connection.");
@@ -158,9 +163,12 @@ class BotRegistrar
 
     public function incoming(string $bot, Message|Action|Reaction|Command $event): void
     {
+        $registered = $this->registered($bot);
+        $driver = $this->connectionFor($bot, $event->threadId->connection);
+
         Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
-            $this->bot($bot),
-            $this->connection($event->threadId->connection),
+            $registered,
+            $driver,
             $event,
         );
     }

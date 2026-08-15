@@ -378,6 +378,89 @@ it('falls back to throttled edits when native streaming is unavailable', functio
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update') && $request['text'] === 'Hello');
 });
 
+it('falls back before consuming deltas when Slack does not acquire a stream', function (): void {
+    config()->set('converse.streaming.interval', 0);
+    $consumed = 0;
+    $deltas = (function () use (&$consumed): iterable {
+        $consumed++;
+        yield 'Hello';
+    })();
+
+    Http::fake(function ($request) use (&$consumed) {
+        if (str_ends_with($request->url(), '/chat.startStream')) {
+            expect($consumed)->toBe(0);
+
+            return Http::response(['ok' => true]);
+        }
+
+        return Http::response(['ok' => true, 'ts' => '1700.4']);
+    });
+
+    $sent = $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), $deltas);
+
+    expect($sent->id)->toBe('1700.4')
+        ->and($consumed)->toBe(1);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage'));
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'chat.appendStream'));
+});
+
+it('stops an acquired stream and preserves append failures without replaying deltas', function (): void {
+    config()->set('converse.streaming.interval', 0);
+    $consumed = 0;
+    $deltas = (function () use (&$consumed): iterable {
+        $consumed++;
+        yield 'Hello';
+        $consumed++;
+        yield ' again';
+    })();
+
+    Http::fake(function ($request) {
+        return match (true) {
+            str_ends_with($request->url(), '/chat.startStream') => Http::response(['ok' => true, 'ts' => '1700.3']),
+            str_ends_with($request->url(), '/chat.appendStream') => Http::response(['ok' => false, 'error' => 'append_failed']),
+            default => Http::response(['ok' => false, 'error' => 'cleanup_failed']),
+        };
+    });
+
+    try {
+        $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), $deltas);
+        test()->fail('Expected native streaming to fail.');
+    } catch (RuntimeException $exception) {
+        expect($exception->getMessage())->toContain('append_failed')
+            ->and($consumed)->toBe(1);
+    }
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.stopStream'));
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage'));
+});
+
+it('stops an acquired stream and preserves generator failures', function (): void {
+    config()->set('converse.streaming.interval', 60_000);
+    $deltas = (function (): iterable {
+        yield 'Hello';
+
+        throw new RuntimeException('generator_failed');
+    })();
+
+    Http::fake(function ($request) {
+        if (str_ends_with($request->url(), '/chat.startStream')) {
+            return Http::response(['ok' => true, 'ts' => '1700.3']);
+        }
+
+        return Http::response(['ok' => false, 'error' => 'cleanup_failed']);
+    });
+
+    try {
+        $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), $deltas);
+        test()->fail('Expected the delta generator to fail.');
+    } catch (RuntimeException $exception) {
+        expect($exception->getMessage())->toBe('generator_failed');
+    }
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.stopStream'));
+});
+
 it('fetches thread history from conversations.replies', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'messages' => [
         ['ts' => '1700.0', 'user' => 'U123', 'text' => 'question'],
@@ -394,6 +477,51 @@ it('fetches thread history from conversations.replies', function (): void {
         ->and($messages[1]->sentAt?->getTimestamp())->toBe(1700);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies'));
+});
+
+it('recognizes current bot history before callbacks with one identity lookup', function (): void {
+    Http::fake([
+        'slack.com/api/conversations.replies' => Http::response(['ok' => true, 'messages' => [
+            ['ts' => '1700.0', 'user' => 'UBOT', 'text' => 'by user identity'],
+            ['ts' => '1700.1', 'bot_id' => 'BSELF', 'text' => 'by bot identity'],
+            ['ts' => '1700.2', 'bot_id' => 'BOTHER', 'text' => 'other bot'],
+        ]]),
+        'slack.com/api/auth.test' => Http::response([
+            'ok' => true,
+            'user_id' => 'UBOT',
+            'bot_id' => 'BSELF',
+        ]),
+    ]);
+
+    $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123', '1700.0')));
+
+    expect($messages[0]->author->isCurrentBot)->toBeTrue()
+        ->and($messages[1]->author->isCurrentBot)->toBeTrue()
+        ->and($messages[2]->author->isCurrentBot)->toBeFalse();
+
+    Http::assertSentCount(2);
+});
+
+it('keeps callback authorization authoritative after history identity resolution', function (): void {
+    Http::fake([
+        'slack.com/api/conversations.replies' => Http::response(['ok' => true, 'messages' => [
+            ['ts' => '1700.0', 'user' => 'USTALE', 'text' => 'old identity'],
+        ]]),
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'USTALE', 'bot_id' => 'BSELF']),
+    ]);
+
+    iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+    $payload = payload('slack/channel_message');
+    $payload['authorizations'][0]['user_id'] = 'UCURRENT';
+    $payload['event']['user'] = 'USTALE';
+    [$external] = iterator_to_array($this->driver->events($payload));
+    $payload['event']['user'] = 'UCURRENT';
+    [$current] = iterator_to_array($this->driver->events($payload));
+
+    expect($external->author->isCurrentBot)->toBeFalse()
+        ->and($current->author->isCurrentBot)->toBeTrue();
+
+    Http::assertSentCount(2);
 });
 
 it('paginates Slack history from oldest to newest', function (): void {
@@ -418,7 +546,7 @@ it('paginates Slack history from oldest to newest', function (): void {
     expect(array_column($messages, 'text'))->toBe(['newest', 'oldest'])
         ->and(array_column($allMessages, 'text'))->toBe(['oldest', 'newest']);
 
-    Http::assertSentCount(4);
+    Http::assertSentCount(5);
 });
 
 it('fetches channel information including the member count', function (): void {

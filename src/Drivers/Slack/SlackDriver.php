@@ -69,7 +69,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
 
     protected ?string $appId = null;
 
-    protected bool $botIdResolved = false;
+    protected bool $botIdentityResolved = false;
 
     public function verify(Request $request): bool
     {
@@ -189,9 +189,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
                 id: $userId,
                 name: $event['username'] ?? null,
                 isBot: $botId !== '',
-                isCurrentBot: ($botUserId !== '' && $userId === $botUserId)
-                    || ($appId !== '' && $appId === $this->appId)
-                    || ($botId !== '' && $botId === $this->resolveBotId()),
+                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId, isset($event['user']) ? $botUserId : ''),
             ),
             isMention: $isMention,
             isDirectMessage: ($event['channel_type'] ?? null) === 'im',
@@ -435,25 +433,39 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         }
 
         $ts = (string) ($stream['ts'] ?? '');
+
+        if ($ts === '') {
+            return parent::stream($threadId, $deltas);
+        }
+
         $intervalMs = (int) config('converse.streaming.interval');
         $buffer = '';
         $lastAppend = microtime(true);
 
-        foreach ($deltas as $delta) {
-            $buffer .= $delta;
+        try {
+            foreach ($deltas as $delta) {
+                $buffer .= $delta;
 
-            if ($buffer === '') {
-                continue;
+                if ($buffer === '') {
+                    continue;
+                }
+
+                if ((microtime(true) - $lastAppend) * 1000 < $intervalMs) {
+                    continue;
+                }
+
+                $this->api('chat.appendStream', ['channel' => $threadId->channel, 'ts' => $ts, 'markdown_text' => $buffer]);
+
+                $buffer = '';
+                $lastAppend = microtime(true);
+            }
+        } catch (Throwable $exception) {
+            try {
+                $this->api('chat.stopStream', ['channel' => $threadId->channel, 'ts' => $ts]);
+            } catch (Throwable) {
             }
 
-            if ((microtime(true) - $lastAppend) * 1000 < $intervalMs) {
-                continue;
-            }
-
-            $this->api('chat.appendStream', ['channel' => $threadId->channel, 'ts' => $ts, 'markdown_text' => $buffer]);
-
-            $buffer = '';
-            $lastAppend = microtime(true);
+            throw $exception;
         }
 
         $result = $this->api('chat.stopStream', array_filter([
@@ -545,6 +557,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     {
         $userId = (string) ($message['user'] ?? $message['bot_id'] ?? '');
         $botId = (string) ($message['bot_id'] ?? '');
+        $appId = (string) ($message['bot_profile']['app_id'] ?? $message['app_id'] ?? '');
 
         return new Message(
             threadId: $threadId,
@@ -553,8 +566,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
                 id: $userId,
                 name: $message['username'] ?? null,
                 isBot: $botId !== '',
-                isCurrentBot: ($this->botUserId !== null && $userId === $this->botUserId)
-                    || ($botId !== '' && $botId === $this->resolveBotId()),
+                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId),
             ),
             id: $message['ts'] ?? null,
             raw: $message,
@@ -564,27 +576,40 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         );
     }
 
-    protected function resolveBotId(): string
+    protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId = ''): bool
     {
-        if ($this->botIdResolved) {
-            return (string) $this->botId;
+        if ($authorizedUserId !== '') {
+            return $userId === $authorizedUserId;
         }
 
-        $this->botIdResolved = true;
+        if ($appId !== '' && $appId === $this->appId) {
+            return true;
+        }
+
+        $this->resolveBotIdentity();
+
+        return ($userId !== '' && $userId === $this->botUserId)
+            || ($botId !== '' && $botId === $this->botId)
+            || ($appId !== '' && $appId === $this->appId);
+    }
+
+    protected function resolveBotIdentity(): void
+    {
+        if ($this->botIdentityResolved) {
+            return;
+        }
+
+        $this->botIdentityResolved = true;
         $this->botId = (string) ($this->config['bot_id'] ?? '');
-
-        if ($this->botId !== '') {
-            return $this->botId;
-        }
 
         try {
             $result = $this->api('auth.test', []);
-            $this->botId = (string) ($result['bot_id'] ?? '');
+            $this->botId = $this->botId !== '' ? $this->botId : (string) ($result['bot_id'] ?? '');
+            $this->botUserId ??= (string) ($result['user_id'] ?? '');
+            $this->appId ??= (string) ($result['app_id'] ?? '');
         } catch (Throwable) {
-            $this->botId = '';
+            return;
         }
-
-        return $this->botId;
     }
 
     protected function timestamp(string $timestamp): ?DateTimeImmutable

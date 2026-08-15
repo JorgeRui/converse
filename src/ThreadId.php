@@ -10,7 +10,7 @@ use JsonSerializable;
 use Stringable;
 
 /** @implements Arrayable<string, string|null> */
-class ThreadId implements Arrayable, JsonSerializable, Stringable
+readonly class ThreadId implements Arrayable, JsonSerializable, Stringable
 {
     public function __construct(
         public string $connection,

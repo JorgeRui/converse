@@ -44,26 +44,33 @@ class ConcurrencyManager
             return;
         }
 
-        $shouldDispatch = $this->store->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): bool {
+        $owner = $this->store->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): ?string {
             $state = $this->store->concurrencyState($bot->name, $message->threadId);
             $this->append($state, $message);
 
-            $shouldDispatch = ! $state['scheduled'];
+            if ($state['scheduled']) {
+                $this->store->putConcurrencyState($bot->name, $message->threadId, $state);
+
+                return null;
+            }
+
             $state['scheduled'] = true;
+            $state['claimed'] = false;
+            $state['owner'] = bin2hex(random_bytes(16));
 
             $this->store->putConcurrencyState($bot->name, $message->threadId, $state);
 
-            return $shouldDispatch;
+            return $state['owner'];
         });
 
-        if (! $shouldDispatch) {
+        if ($owner === null) {
             return;
         }
 
         $debounce = $bot->debounceMilliseconds();
 
         try {
-            $job = new ProcessPendingMessages($bot->name, $message->threadId);
+            $job = new ProcessPendingMessages($bot->name, $message->threadId, $owner);
 
             if ($debounce > 0) {
                 $job->delay(Date::now()->addMilliseconds($debounce));
@@ -71,22 +78,32 @@ class ConcurrencyManager
 
             $this->bus->dispatch($job);
         } catch (Throwable $throwable) {
-            $this->release($bot->name, $message->threadId);
+            $this->release($bot->name, $message->threadId, $owner);
 
             throw $throwable;
         }
     }
 
-    public function processPending(string $botName, ThreadId $threadId): void
+    public function processPending(string $botName, ThreadId $threadId, ?string $owner = null): void
     {
-        $bot = $this->registrar->bot($botName);
-        $driver = $this->registrar->connection($threadId->connection);
+        if (! $this->claim($botName, $threadId, $owner)) {
+            return;
+        }
 
-        while (($batch = $this->batch($botName, $threadId)) !== []) {
+        $batch = $this->batch($botName, $threadId, $owner);
+
+        if ($batch === null) {
+            return;
+        }
+
+        $bot = $this->registrar->registered($botName);
+        $driver = $this->registrar->connectionFor($botName, $threadId->connection);
+
+        do {
             $this->processMessages($bot, $driver, $batch);
 
-            $this->complete($botName, $threadId, count($batch));
-        }
+            $this->complete($botName, $threadId, count($batch), $owner);
+        } while (($batch = $this->batch($botName, $threadId, $owner)) !== null);
     }
 
     public function process(Bot $bot, Driver $driver, Action|Reaction|Command $event): void
@@ -112,22 +129,28 @@ class ConcurrencyManager
         });
     }
 
-    public function release(string $bot, ThreadId $threadId): void
+    public function release(string $bot, ThreadId $threadId, ?string $owner = null): void
     {
-        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId): void {
+        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): void {
             $state = $this->store->concurrencyState($bot, $threadId);
+
+            if (! $state['scheduled'] || $state['owner'] !== $owner) {
+                return;
+            }
 
             if ($state['messages'] === []) {
                 $this->store->forgetConcurrencyState($bot, $threadId);
             } else {
                 $state['scheduled'] = false;
+                $state['claimed'] = false;
+                $state['owner'] = null;
                 $this->store->putConcurrencyState($bot, $threadId, $state);
             }
         });
     }
 
     /**
-     * @param  array{scheduled: bool, messages: array<int, Message>}  $state
+     * @param  array{scheduled: bool, claimed: bool, messages: array<int, Message>, owner: string|null}  $state
      */
     protected function append(array &$state, Message $message): void
     {
@@ -179,25 +202,52 @@ class ConcurrencyManager
     }
 
     /**
-     * @return array<int, Message>
+     * @return array<int, Message>|null
      */
-    protected function batch(string $bot, ThreadId $threadId): array
+    protected function batch(string $bot, ThreadId $threadId, ?string $owner): ?array
     {
-        return $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId): array {
+        return $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): ?array {
             $state = $this->store->concurrencyState($bot, $threadId);
+
+            if (! $state['scheduled'] || $state['owner'] !== $owner) {
+                return null;
+            }
 
             if ($state['messages'] === []) {
                 $this->store->forgetConcurrencyState($bot, $threadId);
+
+                return null;
             }
 
             return $state['messages'];
         });
     }
 
-    protected function complete(string $bot, ThreadId $threadId, int $processed): void
+    protected function claim(string $bot, ThreadId $threadId, ?string $owner): bool
     {
-        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $processed): void {
+        return $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): bool {
             $state = $this->store->concurrencyState($bot, $threadId);
+
+            if (! $state['scheduled'] || $state['claimed'] || $state['owner'] !== $owner) {
+                return false;
+            }
+
+            $state['claimed'] = true;
+            $this->store->putConcurrencyState($bot, $threadId, $state);
+
+            return true;
+        });
+    }
+
+    protected function complete(string $bot, ThreadId $threadId, int $processed, ?string $owner): void
+    {
+        $this->store->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $processed, $owner): void {
+            $state = $this->store->concurrencyState($bot, $threadId);
+
+            if (! $state['scheduled'] || $state['owner'] !== $owner) {
+                return;
+            }
+
             $state['messages'] = array_slice($state['messages'], $processed);
 
             $this->store->putConcurrencyState($bot, $threadId, $state);
