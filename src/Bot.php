@@ -46,7 +46,9 @@ class Bot
     /** @var array<int, class-string|Closure> */
     public array $registered;
 
-    protected bool $subscribeToMentions = true;
+    protected bool $subscribeToMentions = false;
+
+    protected bool $agentFirst = false;
 
     protected ?int $debounce = null;
 
@@ -58,10 +60,36 @@ class Bot
         $this->registered = array_values($handlers);
 
         foreach ($handlers as $handler) {
-            $handler instanceof Closure
-                ? $this->registerAgent($handler)
-                : $this->register($handler);
+            if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
+                throw new LogicException("Bot [{$name}] may not register an agent. Use Converse::agent() to define an agent-driven bot.");
+            }
+
+            $this->register($handler);
         }
+    }
+
+    /**
+     * @param  class-string<Agent>|Closure  $agent
+     * @param  class-string  ...$handlers
+     */
+    public static function agent(string $name, Closure|string $agent, string ...$handlers): self
+    {
+        $bot = new self($name);
+
+        $bot->agentFirst = true;
+        $bot->registered = [$agent, ...array_values($handlers)];
+        $bot->registerAgent($agent);
+
+        foreach ($handlers as $handler) {
+            $bot->register($handler);
+        }
+
+        return $bot;
+    }
+
+    public function isAgentBot(): bool
+    {
+        return $this->agentFirst;
     }
 
     /**
@@ -69,10 +97,6 @@ class Bot
      */
     protected function register(string $handler): void
     {
-        if (is_subclass_of($handler, Agent::class)) {
-            $this->registerAgent($handler);
-        }
-
         $this->registerHandler($handler);
 
         $attribute = new ReflectionClass($handler)->getAttributes(Debounce::class)[0] ?? null;
@@ -95,10 +119,6 @@ class Bot
     {
         if (! interface_exists(Agent::class)) {
             throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
-        }
-
-        if ($this->agent !== null) {
-            throw new LogicException("Bot [{$this->name}] may only register one agent.");
         }
 
         $this->agent = $agent;

@@ -68,6 +68,11 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
     public array $readReceipts = [];
 
     /**
+     * @var array<int, array{threadId: ThreadId, status: string|null}>
+     */
+    public array $typings = [];
+
+    /**
      * @var array<string, string>
      */
     protected array $directMessageRecipients = [];
@@ -181,7 +186,10 @@ class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessage
         $this->readReceipts[] = $messageId;
     }
 
-    public function typing(ThreadId $threadId, ?string $messageId = null): void {}
+    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
+    {
+        $this->typings[] = ['threadId' => $threadId, 'status' => $status];
+    }
 
     public function mention(Author|string $user): string
     {

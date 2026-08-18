@@ -159,6 +159,21 @@ class ThreadStore
         $this->store()->forget($this->concurrencyStateKey($bot, $threadId));
     }
 
+    public function steerEpoch(string $bot, ThreadId $threadId): int
+    {
+        return (int) $this->store()->get($this->steerKey($bot, $threadId), 0);
+    }
+
+    public function bumpSteerEpoch(string $bot, ThreadId $threadId): void
+    {
+        $this->store()->put($this->steerKey($bot, $threadId), $this->steerEpoch($bot, $threadId) + 1, self::RETENTION);
+    }
+
+    protected function steerKey(string $bot, ThreadId $threadId): string
+    {
+        return 'converse:steer:'.hash('sha256', $bot.':'.$threadId->encode());
+    }
+
     public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string
     {
         $conversationId = $this->store()->get($this->agentConversationKey($bot, $threadId, $agent));

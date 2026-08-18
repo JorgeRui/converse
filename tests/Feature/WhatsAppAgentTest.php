@@ -18,7 +18,7 @@ it('completes approvals without editing WhatsApp messages', function (): void {
     config()->set('converse.processing.concurrency.debounce', 0);
     Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.sent']]])]);
     Converse::resolveUsersUsing(fn (): User => new User);
-    Converse::bot('support', ApprovalAgent::class)->connection('whatsapp');
+    Converse::agent('support', ApprovalAgent::class)->connection('whatsapp');
     $threadId = new ThreadId('whatsapp', '15551234567');
 
     Converse::incoming('support', new Message(
@@ -46,7 +46,7 @@ it('completes approvals without editing WhatsApp messages', function (): void {
         isDirectMessage: true,
     ));
 
-    Http::assertSentCount(3);
+    Http::assertSentCount(5);
     Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === 'Deployment deleted.');
     Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === '*Approved tool request*');
 });

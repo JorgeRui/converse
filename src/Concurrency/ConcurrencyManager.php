@@ -46,10 +46,14 @@ class ConcurrencyManager
 
         $owner = $this->store->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): ?string {
             $state = $this->store->concurrencyState($bot->name, $message->threadId);
-            $this->append($state, $message);
+            $appended = $this->append($state, $message);
 
             if ($state['scheduled']) {
                 $this->store->putConcurrencyState($bot->name, $message->threadId, $state);
+
+                if ($appended && $state['claimed'] && $bot->isAgentBot()) {
+                    $this->store->bumpSteerEpoch($bot->name, $message->threadId);
+                }
 
                 return null;
             }
@@ -100,9 +104,9 @@ class ConcurrencyManager
         $driver = $this->registrar->connectionFor($botName, $threadId->connection);
 
         do {
-            $this->processMessages($bot, $driver, $batch);
-
-            $this->complete($botName, $threadId, count($batch), $owner);
+            if (! $this->processMessages($bot, $driver, $batch)) {
+                $this->complete($botName, $threadId, count($batch), $owner);
+            }
         } while (($batch = $this->batch($botName, $threadId, $owner)) !== null);
     }
 
@@ -152,7 +156,7 @@ class ConcurrencyManager
     /**
      * @param  array{scheduled: bool, claimed: bool, messages: array<int, Message>, owner: string|null}  $state
      */
-    protected function append(array &$state, Message $message): void
+    protected function append(array &$state, Message $message): bool
     {
         $deduplicationId = $message->deduplicationId();
         $isPending = $deduplicationId !== null && array_any(
@@ -163,14 +167,16 @@ class ConcurrencyManager
         if (! $isPending) {
             $state['messages'][] = $message;
         }
+
+        return ! $isPending;
     }
 
     /**
      * @param  array<int, Message>  $batch
      */
-    protected function processMessages(Bot $bot, Driver $driver, array $batch): void
+    protected function processMessages(Bot $bot, Driver $driver, array $batch): bool
     {
-        $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot, $driver): void {
+        return (bool) $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot, $driver): bool {
             $messages = collect($batch)
                 ->filter(function (Message $message) use ($bot): bool {
                     $deduplicationId = $message->deduplicationId();
@@ -183,21 +189,27 @@ class ConcurrencyManager
             $message = array_pop($messages);
 
             if (! $message instanceof Message) {
-                return;
+                return false;
             }
 
-            $this->router->route(
-                $bot,
-                $message,
-                new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name, $message->id),
-                $messages,
-            );
+            try {
+                $this->router->route(
+                    $bot,
+                    $message,
+                    new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name, $message->id),
+                    $messages,
+                );
+            } catch (Steered) {
+                return true;
+            }
 
             foreach ([...$messages, $message] as $processed) {
                 if (($deduplicationId = $processed->deduplicationId()) !== null) {
                     $this->store->markProcessed($processed->threadId->connection, $deduplicationId, $bot->name);
                 }
             }
+
+            return false;
         });
     }
 

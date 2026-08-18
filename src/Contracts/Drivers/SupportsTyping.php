@@ -8,5 +8,5 @@ use Laravel\Converse\ThreadId;
 
 interface SupportsTyping extends Driver
 {
-    public function typing(ThreadId $threadId, ?string $messageId = null): void;
+    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void;
 }

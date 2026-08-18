@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Traits\Macroable;
+use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
@@ -48,6 +49,23 @@ class BotRegistrar
         }
 
         return $this->bots[$name] = new Bot($name, ...$handlers);
+    }
+
+    /**
+     * @param  class-string<Agent>|Closure  $agent
+     * @param  class-string  ...$handlers
+     */
+    public function agent(string $name, string|Closure $agent, string ...$handlers): Bot
+    {
+        if (isset($this->bots[$name])) {
+            if ([$agent, ...array_values($handlers)] !== $this->bots[$name]->registered) {
+                throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
+            }
+
+            return $this->bots[$name];
+        }
+
+        return $this->bots[$name] = Bot::agent($name, $agent, ...$handlers);
     }
 
     public function has(string $name): bool

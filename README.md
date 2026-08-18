@@ -10,7 +10,7 @@
 
 Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, attachments, streams, or portable cards.
 
-Bots may respond through handler classes or an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and stores subscriptions, thread state, concurrency state, and deduplication markers in a configurable cache store. No database migrations are required by Converse itself.
+Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and stores subscriptions, thread state, concurrency state, and deduplication markers in a configurable cache store. No database migrations are required by Converse itself.
 
 ## Installation
 
@@ -105,6 +105,8 @@ Each connection receives webhooks at `POST /converse/{bot}/{connection}`. The sa
 
 After defining a bot, configure the corresponding [Slack](#slack), [Telegram](#telegram), or [WhatsApp](#whatsapp) application to deliver events to its webhook URL.
 
+Agent-driven bots are registered with `Converse::agent()` instead and are covered in [Integrating Laravel AI](#integrating-laravel-ai).
+
 Every webhook URL must name its connection. Naming an unbound connection or unknown bot returns a `404` response.
 
 A named bot may have one handler class. You may bind several bots to the same connection, but they will use the same platform credentials and identity.
@@ -167,7 +169,7 @@ The following handler contracts are available:
 | `HandlesCommands` | `handleCommand(Command $command)` | Slash or application commands |
 | `HandlesActions` | `handleAction(Action $action)` | Portable card button actions |
 | `HandlesReactions` | `handleReaction(Reaction $reaction)` | Added or removed reactions |
-| `HandlesFallback` | `handleFallback(BotEvent $event)` | Events with no matching handler or agent |
+| `HandlesFallback` | `handleFallback(BotEvent $event)` | Events with no matching handler |
 
 Commands, actions, and reactions are routed by category. Branch on `$command->command`, `$action->actionId`, or `$reaction->emoji` inside the corresponding method. Platform drivers remove a command's leading slash.
 
@@ -555,7 +557,7 @@ public function handleDirectMessage(Message $message): void
 }
 ```
 
-Messages that arrive while a handler is running are drained after it completes. Handler and agent execution is serialized with a cache lock for the thread. Actions, reactions, and commands are processed individually under the same lock.
+Messages that arrive while a handler is running are drained after it completes. On agent bots, a message that arrives while the agent is running instead cancels the run and starts a replacement with the combined messages. Handler and agent execution is serialized with a cache lock for the thread. Actions, reactions, and commands are processed individually under the same lock.
 
 Override the application debounce for a handler using the `Debounce` attribute:
 
@@ -605,27 +607,51 @@ Everything described above works without AI. To let a Laravel AI agent answer on
 composer require "laravel/ai:^0.10.3"
 ```
 
-### Attaching An Agent
+### Defining An Agent Bot
 
-Register an agent class as the bot in `routes/bot.php`, exactly like a handler class:
+Agent-driven bots are registered with `Converse::agent()` in `routes/bot.php`. Classic `Converse::bot()` bots never run agents, and registering an agent through `Converse::bot()` throws:
 
 ```php
 use App\Ai\Agents\SupportAgent;
 use Laravel\Converse\Facades\Converse;
 
-Converse::bot('support', SupportAgent::class)
+Converse::agent('support', SupportAgent::class)
     ->connection('slack', 'telegram');
 ```
 
-An eligible direct message, mention, or subscribed-thread message invokes a fresh agent instance. Mentions automatically subscribe their thread so subsequent messages can continue the conversation. Use `agent()` to pair an agent with a handler class, or to disable automatic mention subscriptions:
+By default the agent answers mentions, direct messages, and messages on subscribed threads with a fresh agent instance per turn. Everything else — plain channel messages, reactions, actions, and slash commands — is dropped. Mentions do not subscribe their thread unless you opt in:
 
 ```php
-Converse::bot('support', SupportBot::class)
+Converse::agent('support', SupportAgent::class)
     ->connection('slack')
-    ->agent(SupportAgent::class, subscribe: false);
+    ->subscribeMentions();
 ```
 
-Explicit message handlers always take precedence over the agent. For example, implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. Actions, reactions, and commands are handled by their contracts and do not invoke the conversational agent.
+While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes. `Thread::stream()` remains available for manual streaming.
+
+If a new message arrives on the thread while a run is in flight, Converse steers: the active run is cancelled before anything is posted and a replacement run starts with the earlier and new messages combined into one prompt.
+
+### Overriding Agent Behavior
+
+Pass ordinary handler classes after the agent to take over specific events manually. Handlers use the same contracts as classic bots and always take precedence over the agent — an event claimed by a handler never reaches the agent:
+
+```php
+use Laravel\Converse\Contracts\HandlesCommands;
+use Laravel\Converse\Command;
+
+class SupportCommands implements HandlesCommands
+{
+    public function handleCommand(Command $command): void
+    {
+        $command->thread()->send('Commands are handled manually.');
+    }
+}
+
+Converse::agent('support', SupportAgent::class, SupportCommands::class)
+    ->connection('slack');
+```
+
+This is how reactions, actions, and slash commands are supported on agent bots — implement `HandlesReactions`, `HandlesActions`, or `HandlesCommands` and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent, and `HandlesFallback` receives events neither a handler nor the agent handled.
 
 ### Writing An Agent
 
@@ -661,7 +687,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 }
 ```
 
-Converse combines debounced message text into one prompt, forwards incoming attachments as the matching Laravel AI file types, streams text deltas back to the platform, and propagates failures so the queue job may be retried.
+Converse combines debounced message text into one prompt, forwards incoming attachments as the matching Laravel AI file types, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
 For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and expire after 30 days. Unidentified authors are handled without Converse-managed durable memory.
 
@@ -673,12 +699,11 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
 
-Converse::bot('support')
-    ->connection('slack')
-    ->agent(
-        fn (Message $message, Thread $thread, ?User $user): Agent =>
-            SupportAgent::make(account: $user?->account),
-    );
+Converse::agent(
+    'support',
+    fn (Message $message, Thread $thread, ?User $user): Agent =>
+        SupportAgent::make(account: $user?->account),
+)->connection('slack');
 ```
 
 ### Agent Tools
@@ -716,7 +741,7 @@ $converse = Converse::fake();
 Converse::incoming('support', $message);
 
 SupportAgent::assertPrompted('hello');
-$converse->assertStreamed('Hello!');
+$converse->assertSent('Hello!');
 ```
 
 ## Configuring Platforms

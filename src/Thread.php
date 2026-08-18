@@ -166,10 +166,10 @@ class Thread
         $this->store->forgetState($this->threadId, $name, $this->bot);
     }
 
-    public function typing(): void
+    public function typing(?string $status = null): void
     {
         if ($this->driver instanceof SupportsTyping) {
-            $this->driver->typing($this->threadId, $this->messageId);
+            $this->driver->typing($this->threadId, $this->messageId, $status);
         }
     }
 

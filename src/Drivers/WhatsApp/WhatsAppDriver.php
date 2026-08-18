@@ -304,7 +304,7 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
         ])->throw();
     }
 
-    public function typing(ThreadId $threadId, ?string $messageId = null): void
+    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
     {
         if ($messageId === null || $messageId === '') {
             return;

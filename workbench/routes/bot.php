@@ -20,7 +20,8 @@ Converse::resolveUsersUsing(function (Author $author, string $connection): ?User
     });
 });
 
-Converse::bot('knowledge', ...array_filter([
-    KnowledgeBot::class,
-    config('converse.demo.agent', false) ? KnowledgeAgent::class : null,
-]))->connection('slack', 'telegram', 'whatsapp');
+Converse::bot('knowledge', KnowledgeBot::class)->connection('slack', 'telegram', 'whatsapp');
+
+if (config('converse.demo.agent', false)) {
+    Converse::agent('assistant', KnowledgeAgent::class)->connection('slack', 'telegram', 'whatsapp');
+}

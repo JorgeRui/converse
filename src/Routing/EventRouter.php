@@ -27,7 +27,7 @@ class EventRouter
             $event->withSkipped($skipped);
         }
 
-        if ($event instanceof Action && $bot->agentResolver() !== null && $this->agents->handles($event)) {
+        if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handles($event)) {
             $this->agents->resolveApproval($bot, $event, $thread);
 
             return;
@@ -62,7 +62,7 @@ class EventRouter
 
     protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
     {
-        if ($message->author->isCurrentBot || $bot->agentResolver() === null) {
+        if (! $bot->isAgentBot() || $message->author->isCurrentBot) {
             return false;
         }
 

@@ -415,7 +415,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         ]);
     }
 
-    public function typing(ThreadId $threadId, ?string $messageId = null): void
+    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
     {
         $params = ['chat_id' => $threadId->channel, 'action' => 'typing'];
 

@@ -400,7 +400,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         ]);
     }
 
-    public function typing(ThreadId $threadId, ?string $messageId = null): void
+    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
     {
         if ($threadId->thread === null) {
             return;
@@ -409,7 +409,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         $this->api('assistant.threads.setStatus', [
             'channel_id' => $threadId->channel,
             'thread_ts' => $threadId->thread,
-            'status' => 'is thinking...',
+            'status' => $status ?? 'is thinking...',
         ]);
     }
 

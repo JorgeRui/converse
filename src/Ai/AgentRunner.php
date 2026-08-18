@@ -13,10 +13,13 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
+use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\Steered;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
@@ -49,12 +52,14 @@ class AgentRunner
         }
 
         $messages = collect([...$message->skipped, $message]);
+        $epoch = $this->store->steerEpoch($bot->name, $message->threadId);
 
         $completed = $this->run(
             $agent,
             $messages->pluck('text')->implode("\n\n"),
             $thread,
             Files::from($messages->flatMap(fn (Message $message): array => $message->attachments)->all()),
+            interrupted: fn (): bool => $this->store->steerEpoch($bot->name, $message->threadId) !== $epoch,
         );
 
         if ($user instanceof Authenticatable && $completed?->conversationId !== null) {
@@ -131,23 +136,65 @@ class AgentRunner
 
     /**
      * @param  array<int, File>  $files
+     * @param  (Closure(): bool)|null  $interrupted
      */
-    protected function run(Agent $agent, mixed $prompt, Thread $thread, array $files = []): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, Thread $thread, array $files = [], ?Closure $interrupted = null): ?StreamedAgentResponse
     {
         $completed = null;
         $this->context->enter($thread);
 
         try {
-            $thread->stream($agent->stream($prompt, $files)->then(
-                function (StreamedAgentResponse $response) use (&$completed): void {
-                    $completed = $response;
-                },
-            ));
+            $thread->typing();
+
+            $text = $this->consume(
+                $agent->stream($prompt, $files)->then(
+                    function (StreamedAgentResponse $response) use (&$completed): void {
+                        $completed = $response;
+                    },
+                ),
+                $thread,
+                $interrupted,
+            );
+
+            if (trim($text) !== '') {
+                $thread->send($text);
+            }
         } finally {
             $this->context->leave();
         }
 
         return $completed;
+    }
+
+    /**
+     * @param  iterable<int, mixed>  $stream
+     * @param  (Closure(): bool)|null  $interrupted
+     */
+    protected function consume(iterable $stream, Thread $thread, ?Closure $interrupted): string
+    {
+        $text = '';
+        $lastMessageId = null;
+        $checkedAt = microtime(true);
+
+        foreach ($stream as $event) {
+            if ($event instanceof TextDelta) {
+                $boundary = $lastMessageId !== null && $event->messageId !== $lastMessageId;
+                $lastMessageId = $event->messageId;
+                $text .= $boundary ? "\n\n".$event->delta : $event->delta;
+            } elseif ($event instanceof ToolCall) {
+                $thread->typing("Running {$event->toolCall->name}...");
+            }
+
+            if ($interrupted !== null && microtime(true) - $checkedAt >= 1.0) {
+                $checkedAt = microtime(true);
+
+                if ($interrupted()) {
+                    throw new Steered;
+                }
+            }
+        }
+
+        return $text;
     }
 
     protected function resolve(Bot $bot, Message $message, Thread $thread, ?Authenticatable $user): Agent
