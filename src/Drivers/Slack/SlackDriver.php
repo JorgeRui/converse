@@ -537,7 +537,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
                 'ts' => $threadId->thread,
                 'limit' => 200,
                 'cursor' => $cursor,
-            ], fn (mixed $value): bool => $value !== null));
+            ], fn (mixed $value): bool => $value !== null), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
@@ -629,7 +629,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         $result = $this->api('conversations.info', [
             'channel' => $channelId->channel,
             'include_num_members' => true,
-        ]);
+        ], asForm: true);
         $channel = (array) ($result['channel'] ?? []);
 
         return new ChannelInfo(
@@ -678,7 +678,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
 
         if ($fileId !== '') {
             for ($attempt = 0; $attempt < 3; $attempt++) {
-                $file = (array) ($this->api('files.info', ['file' => $fileId])['file'] ?? []);
+                $file = (array) ($this->api('files.info', ['file' => $fileId], asForm: true)['file'] ?? []);
                 $timestamp = $this->sharedMessageTimestamp($file, $channel);
 
                 if ($timestamp !== null) {

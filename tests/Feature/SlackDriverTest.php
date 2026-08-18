@@ -476,7 +476,9 @@ it('fetches thread history from conversations.replies', function (): void {
         ->and($messages[1]->id)->toBe('1700.0')
         ->and($messages[1]->sentAt?->getTimestamp())->toBe(1700);
 
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies'));
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies')
+        && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'
+        && $request->data() === ['channel' => 'C123', 'ts' => '1700.0', 'limit' => 200]);
 });
 
 it('recognizes current bot history before callbacks with one identity lookup', function (): void {
@@ -564,6 +566,7 @@ it('fetches channel information including the member count', function (): void {
         ->and($info->memberCount)->toBe(42);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.info')
+        && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'
         && $request['channel'] === 'C123'
         && $request['include_num_members'] === true);
 });
