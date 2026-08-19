@@ -13,6 +13,8 @@ use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\State\ThreadStore;
@@ -28,7 +30,7 @@ class ConcurrencyManager
         protected Dispatcher $bus,
     ) {}
 
-    public function dispatch(Bot $bot, Driver $driver, Message|Action|Reaction|Command $event): void
+    public function dispatch(Bot $bot, Driver $driver, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
         $event instanceof Message
             ? $this->enqueue($bot, $driver, $event)
@@ -109,7 +111,7 @@ class ConcurrencyManager
         } while (($batch = $this->batch($botName, $threadId, $owner)) !== null);
     }
 
-    public function process(Bot $bot, Driver $driver, Action|Reaction|Command $event): void
+    public function process(Bot $bot, Driver $driver, MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
         $this->store->withThreadLock($event->threadId, function () use ($bot, $event): void {
             if ($event->id !== null && $this->store->wasProcessed($event->threadId->connection, $event->id, $bot->name)) {

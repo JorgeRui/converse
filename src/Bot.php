@@ -13,9 +13,12 @@ use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
+use Laravel\Converse\Contracts\HandlesEvents;
 use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
+use Laravel\Converse\Contracts\HandlesMessageDeletions;
 use Laravel\Converse\Contracts\HandlesMessages;
+use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use LogicException;
@@ -31,6 +34,8 @@ class Bot
     public const string SUBSCRIBED_MESSAGE = 'subscribed-message';
 
     public const string FALLBACK = 'fallback';
+
+    public const string EVENT = 'event';
 
     /**
      * @var array<int, string>
@@ -224,7 +229,10 @@ class Bot
             HandlesDirectMessages::class => [self::DIRECT_MESSAGE, 'handleDirectMessage'],
             HandlesSubscribedMessages::class => [self::SUBSCRIBED_MESSAGE, 'handleSubscribedMessage'],
             HandlesFallback::class => [self::FALLBACK, 'handleFallback'],
+            HandlesEvents::class => [self::EVENT, 'handle'],
             HandlesMessages::class => [Message::class, 'handleMessage'],
+            HandlesMessageUpdates::class => [MessageUpdated::class, 'handleMessageUpdate'],
+            HandlesMessageDeletions::class => [MessageDeleted::class, 'handleMessageDeleted'],
             HandlesActions::class => [Action::class, 'handleAction'],
             HandlesReactions::class => [Reaction::class, 'handleReaction'],
             HandlesCommands::class => [Command::class, 'handleCommand'],

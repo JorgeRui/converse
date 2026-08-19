@@ -187,7 +187,7 @@ class BotRegistrar
         return $this->threadFor($threadId, $author, directMessage: true, bot: $bot);
     }
 
-    public function incoming(string $bot, Message|Action|Reaction|Command $event): void
+    public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
         $registered = $this->registered($bot);
         $driver = $this->connectionFor($bot, $event->threadId->connection);

@@ -17,6 +17,8 @@ use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\Thread;
@@ -38,7 +40,7 @@ use Laravel\Converse\ThreadId;
  * @method static Thread sendDirectMessage(string $connection, Author|string $recipient, ?string $bot = null)
  * @method static ConverseFake fake()
  * @method static ToolBuilder tools()
- * @method static void incoming(string $bot, Message|Action|Reaction|Command $event)
+ * @method static void incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event)
  *
  * @see BotRegistrar
  */

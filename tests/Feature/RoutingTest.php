@@ -10,6 +10,7 @@ use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
+use Laravel\Converse\Contracts\HandlesEvents;
 use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
@@ -17,6 +18,8 @@ use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
@@ -89,6 +92,38 @@ class ActionFallbackRoutingHandler implements HandlesActions, HandlesFallback
     }
 }
 
+class GlobalRoutingHandler implements HandlesEvents, HandlesMessages
+{
+    /** @var array<int, string> */
+    public static array $handled = [];
+
+    public function handle(BotEvent $event): void
+    {
+        self::$handled[] = 'event:'.$event::class;
+    }
+
+    public function handleMessage(Message $message): void
+    {
+        self::$handled[] = 'message';
+    }
+}
+
+class GlobalFallbackRoutingHandler implements HandlesEvents, HandlesFallback
+{
+    /** @var array<int, string> */
+    public static array $handled = [];
+
+    public function handle(BotEvent $event): void
+    {
+        self::$handled[] = 'event';
+    }
+
+    public function handleFallback(BotEvent $event): void
+    {
+        self::$handled[] = 'fallback';
+    }
+}
+
 function message(array $overrides = []): Message
 {
     return new Message(
@@ -106,6 +141,8 @@ beforeEach(function (): void {
     RoutingHandler::$handled = [];
     FallbackRoutingHandler::$handled = [];
     ActionFallbackRoutingHandler::$handled = [];
+    GlobalRoutingHandler::$handled = [];
+    GlobalFallbackRoutingHandler::$handled = [];
 
     Converse::bot('support', RoutingHandler::class)
         ->connection('telegram');
@@ -208,4 +245,45 @@ it('dispatches messages from other bots', function (): void {
     ]));
 
     expect(RoutingHandler::$handled)->toBe(['dm']);
+});
+
+it('does not run the global handler when specialized routing handles the event', function (): void {
+    Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
+
+    Converse::incoming('global', message());
+
+    expect(GlobalRoutingHandler::$handled)->toBe(['message']);
+});
+
+it('routes events without specialized handlers to the global handler', function (): void {
+    Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
+    $updated = new MessageUpdated(message(['text' => 'updated']));
+    $deleted = new MessageDeleted(new ThreadId('telegram', 'C1', 'T1'), '42', new Author('U1'));
+
+    Converse::incoming('global', $updated);
+    Converse::incoming('global', $deleted);
+
+    expect(GlobalRoutingHandler::$handled)->toBe([
+        'event:'.MessageUpdated::class,
+        'event:'.MessageDeleted::class,
+    ]);
+});
+
+it('prefers the global handler over the final fallback', function (): void {
+    Converse::bot('global-fallback', GlobalFallbackRoutingHandler::class)->connection('telegram');
+
+    Converse::incoming('global-fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new Author('U1')));
+
+    expect(GlobalFallbackRoutingHandler::$handled)->toBe(['event']);
+});
+
+it('does not globally or specially dispatch current bot message updates', function (): void {
+    Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
+    $updated = new MessageUpdated(message([
+        'author' => new Author('B1', isBot: true, isCurrentBot: true),
+    ]));
+
+    Converse::incoming('global', $updated);
+
+    expect(GlobalRoutingHandler::$handled)->toBeEmpty();
 });

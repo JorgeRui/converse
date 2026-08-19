@@ -13,6 +13,7 @@ use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Thread;
 
 class EventRouter
@@ -25,6 +26,11 @@ class EventRouter
     public function route(Bot $bot, BotEvent $event, Thread $thread, array $skipped = []): void
     {
         $event->withThread($thread);
+
+        if (($event instanceof Message && $event->author->isCurrentBot)
+            || ($event instanceof MessageUpdated && $event->author->isCurrentBot)) {
+            return;
+        }
 
         if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) !== null) {
             $event->value = $callback->value;
@@ -44,10 +50,6 @@ class EventRouter
         $handler = $event instanceof Message ? $this->matchMessage($bot, $event, $thread) : null;
 
         if ($handler === null) {
-            if ($event instanceof Message && $event->author->isCurrentBot) {
-                return;
-            }
-
             $handler = $bot->handlerFor($event::class);
         }
 
@@ -58,13 +60,19 @@ class EventRouter
                 return;
             }
 
-            $handler = $bot->handlerFor(Bot::FALLBACK);
+            $handler = $bot->handlerFor(Bot::EVENT) ?? $bot->handlerFor(Bot::FALLBACK);
         }
 
         if ($handler === null) {
             return;
         }
 
+        $this->invoke($bot, $handler, $event);
+    }
+
+    /** @param  array{class-string, string}  $handler */
+    protected function invoke(Bot $bot, array $handler, BotEvent $event): void
+    {
         $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
     }
 

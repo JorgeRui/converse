@@ -11,6 +11,8 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -25,7 +27,7 @@ interface Driver
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|Action|Reaction|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command>
      */
     public function events(array $payload): iterable;
 

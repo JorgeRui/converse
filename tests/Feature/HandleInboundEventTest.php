@@ -11,8 +11,11 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\Tests\Fixtures\LifecycleHandler;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
@@ -98,6 +101,24 @@ it('processes a later delivery for the same platform message', function (): void
     HandleInboundEvent::dispatchSync('demo', 'telegram', $payload);
 
     expect($this->handled)->toBe(['Hello there', 'Hello again']);
+});
+
+it('routes Slack lifecycle fixtures end to end and deduplicates redeliveries', function (): void {
+    config()->set('converse.connections.slack.bot_token', 'test-token');
+    $handled = [];
+    LifecycleHandler::$callback = function (string $route, MessageUpdated|MessageDeleted $event) use (&$handled): void {
+        $handled[] = [$route, $event::class, $event->thread()->threadId->thread];
+    };
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('slack');
+
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', payload('slack/message_changed'));
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', payload('slack/message_changed'));
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', payload('slack/message_deleted'));
+
+    expect($handled)->toBe([
+        ['updated', MessageUpdated::class, '1700000000.000100'],
+        ['deleted', MessageDeleted::class, '1700000000.000100'],
+    ]);
 });
 
 it('marks an event processed only after its handler succeeds', function (): void {

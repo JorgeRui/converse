@@ -17,6 +17,8 @@ use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -184,6 +186,45 @@ it('keeps content carrying message subtypes', function (): void {
         expect(iterator_to_array($this->driver->events($payload)))->toHaveCount(1);
     }
 });
+
+it('normalizes the Chat SDK Slack message update fixture', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/message_changed')));
+
+    expect($event)->toBeInstanceOf(MessageUpdated::class)
+        ->and($event->message->text)->toBe('deploy web to production')
+        ->and($event->message->id)->toBe('1700000000.000300')
+        ->and($event->message->eventId)->toBe('Ev0004')
+        ->and($event->message->editedAt?->getTimestamp())->toBe(1700000060)
+        ->and($event->previous?->text)->toBe('deploy api to production')
+        ->and($event->threadId->thread)->toBe('1700000000.000100')
+        ->and($event->id)->toBe('Ev0004');
+});
+
+it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/message_deleted')));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->messageId)->toBe('1700000000.000300')
+        ->and($event->previous?->text)->toBe('deploy web to production')
+        ->and($event->deletedAt?->getTimestamp())->toBe(1700000070)
+        ->and($event->threadId->thread)->toBe('1700000000.000100')
+        ->and($event->id)->toBe('Ev0005');
+});
+
+it('ignores malformed Slack message lifecycle events', function (string $fixture, array $forget): void {
+    $payload = payload($fixture);
+
+    foreach ($forget as $key) {
+        data_forget($payload, $key);
+    }
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+})->with([
+    'updated message without content' => ['slack/message_changed', ['event.message']],
+    'updated message without identity' => ['slack/message_changed', ['event.message.ts']],
+    'deleted message without identity' => ['slack/message_deleted', ['event.deleted_ts', 'event.previous_message.ts']],
+    'lifecycle event without channel' => ['slack/message_deleted', ['event.channel']],
+]);
 
 it('normalizes slash commands', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/slash_command')));

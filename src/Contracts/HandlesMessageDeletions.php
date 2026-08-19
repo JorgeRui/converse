@@ -1,0 +1,12 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Contracts;
+
+use Laravel\Converse\MessageDeleted;
+
+interface HandlesMessageDeletions
+{
+    public function handleMessageDeleted(MessageDeleted $event): void;
+}

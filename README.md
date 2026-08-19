@@ -174,12 +174,15 @@ The following handler contracts are available:
 | `HandlesSubscribedMessages` | `handleSubscribedMessage(Message $message)` | Messages in subscribed threads |
 | `HandlesMentions` | `handleMention(Message $message)` | Messages that mention the bot |
 | `HandlesMessages` | `handleMessage(Message $message)` | Otherwise unmatched messages |
+| `HandlesMessageUpdates` | `handleMessageUpdate(MessageUpdated $event)` | Updated messages where supported |
+| `HandlesMessageDeletions` | `handleMessageDeleted(MessageDeleted $event)` | Deleted messages where supported |
 | `HandlesCommands` | `handleCommand(Command $command)` | Slash or application commands |
 | `HandlesActions` | `handleAction(Action $action)` | Portable card button and select actions |
 | `HandlesReactions` | `handleReaction(Reaction $reaction)` | Added or removed reactions |
+| `HandlesEvents` | `handle(BotEvent $event)` | Events with no matching specialized handler |
 | `HandlesFallback` | `handleFallback(BotEvent $event)` | Events with no matching handler |
 
-Commands, actions, and reactions are routed by category. Branch on `$command->command`, `$action->actionId`, or `$reaction->emoji` inside the corresponding method. Platform drivers remove a command's leading slash.
+Commands, actions, reactions, updates, and deletions are routed by category. Branch on `$command->command`, `$action->actionId`, or `$reaction->emoji` inside the corresponding method. Platform drivers remove a command's leading slash. If no specialized handler claims an event, `HandlesEvents` runs before the final `HandlesFallback` handler.
 
 ### Routing Messages
 
@@ -207,16 +210,20 @@ public function handleMessage(Message $message): void
 
 ## Events
 
-Handlers receive one of four event objects. Each object contains its `ThreadId`, author, normalized fields, and the untouched platform payload in `raw`:
+Handlers receive normalized event objects containing a `ThreadId`, author, normalized fields, and the untouched platform payload in `raw`:
 
 | Event | Properties |
 | --- | --- |
 | `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `raw`, `attachments`, `skipped` |
+| `MessageUpdated` | `message`, `previous`, `threadId`, `author`, `isDirectMessage`, `id` |
+| `MessageDeleted` | `threadId`, `messageId`, `author`, `previous`, `deletedAt`, `id`, `raw`, `isDirectMessage` |
 | `Action` | `threadId`, `actionId`, `author`, `value`, `messageId`, `id`, `raw` |
 | `Reaction` | `threadId`, `emoji`, `author`, `messageId`, `added`, `id`, `raw` |
 | `Command` | `threadId`, `command`, `author`, `text`, `id`, `raw` |
 
 Every event provides `thread()` to access its active `Thread` and `user()` to access the application user resolved for its author.
+
+Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram and WhatsApp do not provide general inbound message deletion events.
 
 The event's `Author` contains `id`, `name`, `username`, `email`, `isBot`, `isCurrentBot`, and any platform-specific data supplied by the driver in `raw`.
 
@@ -775,7 +782,7 @@ Converse::agent('support', SupportAgent::class, SupportCommands::class)
     ->connection('slack');
 ```
 
-This is how reactions, actions, and slash commands are supported on agent bots — implement `HandlesReactions`, `HandlesActions`, or `HandlesCommands` and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent, and `HandlesFallback` receives events neither a handler nor the agent handled.
+This is how reactions, actions, slash commands, message updates, and message deletions are supported on agent bots — implement their specialized handler contracts and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. `HandlesEvents` receives events with no specialized handler, and `HandlesFallback` remains the final fallback.
 
 ### Writing An Agent
 

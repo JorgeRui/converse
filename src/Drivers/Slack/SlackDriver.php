@@ -31,6 +31,8 @@ use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
+use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
@@ -44,8 +46,6 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
-        'message_changed',
-        'message_deleted',
         'message_replied',
         'tombstone',
         'ekm_access_denied',
@@ -102,7 +102,7 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|Action|Reaction|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command>
      */
     public function events(array $payload): iterable
     {
@@ -129,7 +129,7 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|Reaction>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Reaction>
      */
     protected function callbackEvents(array $payload): iterable
     {
@@ -157,10 +157,30 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
 
     /**
      * @param  array<string, mixed>  $event
-     * @return iterable<int, Message>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
     protected function plainMessageEvents(array $event, string $botUserId, ?string $eventId): iterable
     {
+        if (($event['subtype'] ?? null) === 'message_changed') {
+            $message = (array) ($event['message'] ?? []);
+
+            if (($event['channel'] ?? '') !== '' && ($message['ts'] ?? '') !== '') {
+                yield $this->messageUpdatedEvent($event, $botUserId, $eventId);
+            }
+
+            return;
+        }
+
+        if (($event['subtype'] ?? null) === 'message_deleted') {
+            $previous = (array) ($event['previous_message'] ?? []);
+
+            if (($event['channel'] ?? '') !== '' && (($event['deleted_ts'] ?? $previous['ts'] ?? '') !== '')) {
+                yield $this->messageDeletedEvent($event, $botUserId, $eventId);
+            }
+
+            return;
+        }
+
         if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, self::IGNORED_SUBTYPES, true)) {
             return;
         }
@@ -170,6 +190,45 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
             $botUserId,
             $eventId,
             isMention: $botUserId !== '' && Str::contains((string) ($event['text'] ?? ''), "<@{$botUserId}>"),
+        );
+    }
+
+    /** @param  array<string, mixed>  $event */
+    protected function messageUpdatedEvent(array $event, string $botUserId, ?string $eventId): MessageUpdated
+    {
+        $message = (array) ($event['message'] ?? []);
+        $previous = (array) ($event['previous_message'] ?? []);
+        $channel = (string) ($event['channel'] ?? '');
+        $thread = $message['thread_ts'] ?? $message['ts'] ?? null;
+        $threadId = new ThreadId($this->connection(), $channel, $thread);
+        $directMessage = ($event['channel_type'] ?? null) === 'im';
+
+        return new MessageUpdated(
+            $this->normalizeMessage($message, $threadId, $eventId, isDirectMessage: $directMessage, authorizedUserId: isset($message['user']) ? $botUserId : ''),
+            $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
+        );
+    }
+
+    /** @param  array<string, mixed>  $event */
+    protected function messageDeletedEvent(array $event, string $botUserId, ?string $eventId): MessageDeleted
+    {
+        $previous = (array) ($event['previous_message'] ?? []);
+        $messageId = (string) ($event['deleted_ts'] ?? $previous['ts'] ?? '');
+        $channel = (string) ($event['channel'] ?? '');
+        $thread = $previous['thread_ts'] ?? $previous['ts'] ?? ($messageId !== '' ? $messageId : null);
+        $threadId = new ThreadId($this->connection(), $channel, $thread);
+        $directMessage = ($event['channel_type'] ?? null) === 'im';
+        $authorId = (string) ($previous['user'] ?? '');
+
+        return new MessageDeleted(
+            threadId: $threadId,
+            messageId: $messageId,
+            author: new Author($authorId, isCurrentBot: $authorId !== '' && $authorId === $botUserId),
+            previous: $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
+            deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
+            id: $eventId,
+            raw: $event,
+            isDirectMessage: $directMessage,
         );
     }
 
