@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Ai\Tools;
+
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
+use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\AgentContext;
+
+class Subscribe implements Approvable, Tool
+{
+    use InteractsWithApprovals;
+
+    public function __construct(protected AgentContext $context) {}
+
+    public function description(): string
+    {
+        return 'Subscribe the bot to future messages in the active thread.';
+    }
+
+    public function handle(Request $request): string
+    {
+        $this->context->thread()->subscribe();
+
+        return 'Subscribed to the active thread.';
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [];
+    }
+}

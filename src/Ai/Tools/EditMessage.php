@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Ai\Tools;
+
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
+use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\SentMessage;
+
+class EditMessage implements Approvable, Tool
+{
+    use InteractsWithApprovals;
+
+    public function __construct(protected AgentContext $context) {}
+
+    public function description(): string
+    {
+        return 'Edit a message sent by this bot in the active thread.';
+    }
+
+    public function handle(Request $request): string
+    {
+        $thread = $this->context->thread();
+
+        if (! $thread->supportsEditing()) {
+            return 'The active platform does not support editing messages.';
+        }
+
+        $message = $thread->edit(
+            new SentMessage($thread->threadId, (string) $request->string('message_id')),
+            (string) $request->string('text'),
+        );
+
+        return "Message [{$message->id}] edited.";
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'message_id' => $schema->string()->description('The ID of a message sent by this bot in the active thread.')->required(),
+            'text' => $schema->string()->description('The replacement message text.')->required(),
+        ];
+    }
+}

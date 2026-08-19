@@ -25,6 +25,27 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
+    public function channelMessages(): static
+    {
+        $this->tools[] = new ChannelMessages($this->context);
+
+        return $this;
+    }
+
+    public function participants(): static
+    {
+        $this->tools[] = new Participants($this->context);
+
+        return $this;
+    }
+
+    public function channel(): static
+    {
+        $this->tools[] = new ChannelInfo($this->context);
+
+        return $this;
+    }
+
     public function send(bool $requireApproval = true): static
     {
         $tool = new SendMessage($this->context);
@@ -39,6 +60,56 @@ class ToolBuilder implements IteratorAggregate
         $tool = new React($this->context);
 
         $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function removeReaction(bool $requireApproval = true): static
+    {
+        $tool = new RemoveReaction($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function edit(bool $requireApproval = true): static
+    {
+        $tool = new EditMessage($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function delete(bool $requireApproval = true): static
+    {
+        $tool = new DeleteMessage($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function subscribe(bool $requireApproval = true): static
+    {
+        $tool = new Subscribe($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function unsubscribe(): static
+    {
+        $this->tools[] = new Unsubscribe($this->context);
+
+        return $this;
+    }
+
+    public function typing(): static
+    {
+        $this->tools[] = new Typing($this->context);
 
         return $this;
     }
