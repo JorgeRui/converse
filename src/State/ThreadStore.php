@@ -23,26 +23,26 @@ class ThreadStore
 
     public function subscribe(ThreadId $threadId, ?string $bot = null): void
     {
-        $this->store()->put($this->subscriptionKey($threadId, $bot), true, self::RETENTION);
+        $this->store()->put($this->key('sub', $bot, $threadId->encode()), true, self::RETENTION);
     }
 
     public function unsubscribe(ThreadId $threadId, ?string $bot = null): void
     {
-        $this->store()->forget($this->subscriptionKey($threadId, $bot));
+        $this->store()->forget($this->key('sub', $bot, $threadId->encode()));
 
         if ($bot !== null) {
-            $this->store()->forget($this->subscriptionKey($threadId, null));
+            $this->store()->forget($this->key('sub', null, $threadId->encode()));
         }
     }
 
     public function isSubscribed(ThreadId $threadId, ?string $bot = null): bool
     {
-        if ((bool) $this->store()->get($this->subscriptionKey($threadId, $bot), false)) {
+        if ((bool) $this->store()->get($this->key('sub', $bot, $threadId->encode()), false)) {
             return true;
         }
 
         return $bot !== null
-            && (bool) $this->store()->get($this->subscriptionKey($threadId, null), false);
+            && (bool) $this->store()->get($this->key('sub', null, $threadId->encode()), false);
     }
 
     /**
@@ -50,10 +50,10 @@ class ThreadStore
      */
     public function state(ThreadId $threadId, ?string $bot = null): array
     {
-        $key = $this->stateKey($threadId, $bot);
+        $key = $this->key('state', $bot, $threadId->encode());
 
         if ($bot !== null && ! $this->store()->has($key)) {
-            return (array) $this->store()->get($this->stateKey($threadId, null), []);
+            return (array) $this->store()->get($this->key('state', null, $threadId->encode()), []);
         }
 
         return (array) $this->store()->get($key, []);
@@ -65,7 +65,7 @@ class ThreadStore
 
         $state[$name] = $value;
 
-        $this->store()->put($this->stateKey($threadId, $bot), $state, self::RETENTION);
+        $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
     }
 
     public function forgetState(ThreadId $threadId, string $name, ?string $bot = null): void
@@ -74,28 +74,28 @@ class ThreadStore
 
         unset($state[$name]);
 
-        $this->store()->put($this->stateKey($threadId, $bot), $state, self::RETENTION);
+        $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
     }
 
     public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
     {
-        return $this->store()->has($this->processedKey($connection, $eventId, $bot));
+        return $this->store()->has($this->key('dedupe', $bot, $connection, $eventId));
     }
 
     public function markProcessed(string $connection, string $eventId, ?string $bot = null): void
     {
-        $this->store()->put($this->processedKey($connection, $eventId, $bot), true, self::DEDUPE_RETENTION);
+        $this->store()->put($this->key('dedupe', $bot, $connection, $eventId), true, self::DEDUPE_RETENTION);
     }
 
     public function listenerOffset(string $connection): int
     {
-        return (int) $this->store()->get("converse:listener-offset:{$connection}", 0);
+        return (int) $this->store()->get($this->key('listener-offset', null, $connection), 0);
     }
 
     public function advanceListenerOffset(string $connection, int $offset): void
     {
-        $this->lockProvider()->lock("converse:listener-offset-lock:{$connection}", 10)->block(5, function () use ($connection, $offset): void {
-            $key = "converse:listener-offset:{$connection}";
+        $this->lockProvider()->lock($this->key('listener-offset-lock', null, $connection), 10)->block(5, function () use ($connection, $offset): void {
+            $key = $this->key('listener-offset', null, $connection);
             $current = (int) $this->store()->get($key, 0);
 
             $this->store()->forever($key, max($current, $offset));
@@ -105,7 +105,7 @@ class ThreadStore
     public function lock(ThreadId $threadId): Lock
     {
         return $this->lockProvider()->lock(
-            "converse:lock:{$threadId}",
+            $this->key('lock', null, $threadId->encode()),
             (int) config('converse.processing.concurrency.lock_seconds'),
         );
     }
@@ -118,7 +118,7 @@ class ThreadStore
     public function withConcurrencyLock(string $bot, ThreadId $threadId, Closure $callback): mixed
     {
         return $this->lockProvider()
-            ->lock('converse:concurrency-lock:'.hash('sha256', $bot.':'.$threadId->encode()), 10)
+            ->lock($this->key('concurrency-lock', $bot, $threadId->encode()), 10)
             ->block($this->waitSeconds(), $callback);
     }
 
@@ -127,7 +127,7 @@ class ThreadStore
      */
     public function concurrencyState(string $bot, ThreadId $threadId): array
     {
-        $state = $this->store()->get($this->concurrencyStateKey($bot, $threadId));
+        $state = $this->store()->get($this->key('concurrency', $bot, $threadId->encode()));
 
         if (! is_array($state) || ! is_bool($state['scheduled'] ?? null) || ! is_array($state['messages'] ?? null)) {
             return ['scheduled' => false, 'claimed' => false, 'messages' => [], 'owner' => null];
@@ -151,70 +151,34 @@ class ThreadStore
      */
     public function putConcurrencyState(string $bot, ThreadId $threadId, array $state): void
     {
-        $this->store()->put($this->concurrencyStateKey($bot, $threadId), $state, self::RETENTION);
+        $this->store()->put($this->key('concurrency', $bot, $threadId->encode()), $state, self::RETENTION);
     }
 
     public function forgetConcurrencyState(string $bot, ThreadId $threadId): void
     {
-        $this->store()->forget($this->concurrencyStateKey($bot, $threadId));
+        $this->store()->forget($this->key('concurrency', $bot, $threadId->encode()));
     }
 
     public function steerEpoch(string $bot, ThreadId $threadId): int
     {
-        return (int) $this->store()->get($this->steerKey($bot, $threadId), 0);
+        return (int) $this->store()->get($this->key('steer', $bot, $threadId->encode()), 0);
     }
 
     public function bumpSteerEpoch(string $bot, ThreadId $threadId): void
     {
-        $this->store()->put($this->steerKey($bot, $threadId), $this->steerEpoch($bot, $threadId) + 1, self::RETENTION);
-    }
-
-    protected function steerKey(string $bot, ThreadId $threadId): string
-    {
-        return 'converse:steer:'.hash('sha256', $bot.':'.$threadId->encode());
+        $this->store()->put($this->key('steer', $bot, $threadId->encode()), $this->steerEpoch($bot, $threadId) + 1, self::RETENTION);
     }
 
     public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string
     {
-        $conversationId = $this->store()->get($this->agentConversationKey($bot, $threadId, $agent));
+        $conversationId = $this->store()->get($this->key('agent', $bot, $threadId->encode(), $agent));
 
         return is_string($conversationId) ? $conversationId : null;
     }
 
     public function putAgentConversation(string $bot, ThreadId $threadId, string $agent, string $conversationId): void
     {
-        $this->store()->put($this->agentConversationKey($bot, $threadId, $agent), $conversationId, self::RETENTION);
-    }
-
-    protected function agentConversationKey(string $bot, ThreadId $threadId, string $agent): string
-    {
-        return 'converse:agent:'.hash('sha256', $bot.':'.$threadId->encode().':'.$agent);
-    }
-
-    protected function concurrencyStateKey(string $bot, ThreadId $threadId): string
-    {
-        return 'converse:concurrency:'.hash('sha256', $bot.':'.$threadId->encode());
-    }
-
-    protected function stateKey(ThreadId $threadId, ?string $bot): string
-    {
-        return $bot === null
-            ? "converse:state:{$threadId}"
-            : 'converse:state:'.hash('sha256', $bot.':'.$threadId->encode());
-    }
-
-    protected function subscriptionKey(ThreadId $threadId, ?string $bot): string
-    {
-        return $bot === null
-            ? "converse:sub:{$threadId}"
-            : 'converse:sub:'.hash('sha256', $bot.':'.$threadId->encode());
-    }
-
-    protected function processedKey(string $connection, string $eventId, ?string $bot): string
-    {
-        return $bot === null
-            ? "converse:dedupe:{$connection}:{$eventId}"
-            : 'converse:dedupe:'.hash('sha256', $bot.':'.$connection.':'.$eventId);
+        $this->store()->put($this->key('agent', $bot, $threadId->encode(), $agent), $conversationId, self::RETENTION);
     }
 
     /**
@@ -223,7 +187,7 @@ class ThreadStore
     public function putApproval(string $token, array $continuation): void
     {
         $this->store()->put(
-            "converse:approval:{$token}",
+            $this->key('approval', null, $token),
             $continuation,
             (int) config('converse.processing.approval_ttl'),
         );
@@ -234,8 +198,8 @@ class ThreadStore
      */
     public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?array
     {
-        return $this->lockProvider()->lock("converse:approval-lock:{$token}", 10)->block(5, function () use ($token, $bot, $threadId, $author): ?array {
-            $cacheKey = "converse:approval:{$token}";
+        return $this->lockProvider()->lock($this->key('approval-lock', null, $token), 10)->block(5, function () use ($token, $bot, $threadId, $author): ?array {
+            $cacheKey = $this->key('approval', null, $token);
             $continuation = $this->store()->get($cacheKey);
 
             if (! is_array($continuation)
@@ -249,6 +213,13 @@ class ThreadStore
 
             return $continuation;
         });
+    }
+
+    protected function key(string $prefix, ?string $bot, string ...$parts): string
+    {
+        return "converse:{$prefix}:".($bot === null
+            ? implode(':', $parts)
+            : hash('sha256', implode(':', [$bot, ...$parts])));
     }
 
     protected function waitSeconds(): int

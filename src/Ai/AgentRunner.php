@@ -13,7 +13,6 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
-use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
@@ -177,13 +176,11 @@ class AgentRunner
         $checkedAt = microtime(true);
 
         foreach ($stream as $event) {
-            if ($event instanceof TextDelta) {
-                $boundary = $lastMessageId !== null && $event->messageId !== $lastMessageId;
-                $lastMessageId = $event->messageId;
-                $text .= $boundary ? "\n\n".$event->delta : $event->delta;
-            } elseif ($event instanceof ToolCall) {
+            if ($event instanceof ToolCall) {
                 $thread->typing("Running {$event->toolCall->name}...");
             }
+
+            $text .= StreamAdapter::text($event, $lastMessageId);
 
             if ($interrupted !== null && microtime(true) - $checkedAt >= 1.0) {
                 $checkedAt = microtime(true);

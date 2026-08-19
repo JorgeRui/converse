@@ -25,7 +25,7 @@ class KeyboardRenderer
         $heading = collect([
             $card->title === null ? null : '<b>'.self::escape($card->title).'</b>',
             $card->subtitle === null ? null : '<i>'.self::escape($card->subtitle).'</i>',
-        ])->filter(fn (?string $value): bool => $value !== null)->implode("\n");
+        ])->whereNotNull()->implode("\n");
         $body = $card->text === null ? null : self::format($card->text);
 
         $fields = collect($card->fields)
@@ -34,7 +34,7 @@ class KeyboardRenderer
 
         $text = collect([$heading === '' ? null : $heading, $body])
             ->merge($fields)
-            ->filter(fn (?string $value): bool => $value !== null)
+            ->whereNotNull()
             ->implode("\n\n");
 
         if ($text === '') {
@@ -78,7 +78,7 @@ class KeyboardRenderer
                 ->map(fn (string $value, string $label): string => '<tr><th>'.self::escape($label).'</th><td>'.self::format($value).'</td></tr>')
                 ->implode('').'</table>',
             $card->divider ? '<hr/>' : null,
-        ])->filter(fn (?string $value): bool => $value !== null)->implode('');
+        ])->whereNotNull()->implode('');
 
         if ($html === '') {
             $html = '<p>'.self::escape($card->fallbackText()).'</p>';

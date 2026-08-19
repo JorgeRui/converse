@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\WhatsApp;
 
+use Illuminate\Support\Arr;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use RuntimeException;
@@ -35,7 +36,7 @@ class CardRenderer
             && mb_strlen($body) <= 1024) {
             return [
                 'type' => 'interactive',
-                'interactive' => array_filter([
+                'interactive' => Arr::whereNotNull([
                     'type' => 'button',
                     'header' => $card->title === null ? null : ['type' => 'text', 'text' => $card->title],
                     'body' => ['text' => $body === '' ? 'Choose an action' : $body],
@@ -46,7 +47,7 @@ class CardRenderer
                             'title' => $button->label,
                         ],
                     ], $buttons)],
-                ], fn (mixed $value): bool => $value !== null),
+                ]),
             ];
         }
 

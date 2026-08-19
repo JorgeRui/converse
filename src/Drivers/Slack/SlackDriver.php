@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use DateTimeImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Action;
@@ -302,9 +303,9 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('chat.postMessage', array_replace($this->payload($threadId->channel, $content), array_filter([
+        $result = $this->api('chat.postMessage', array_replace($this->payload($threadId->channel, $content), Arr::whereNotNull([
             'thread_ts' => $threadId->thread,
-        ], fn (mixed $value): bool => $value !== null)));
+        ])));
 
         return new SentMessage($threadId, (string) ($result['ts'] ?? ''), $result);
     }
@@ -323,10 +324,10 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
 
     public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
     {
-        $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId->channel, $content), array_filter([
+        $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId->channel, $content), Arr::whereNotNull([
             'thread_ts' => $threadId->thread,
             'user' => $to->id,
-        ], fn (mixed $value): bool => $value !== null)));
+        ])));
 
         return new SentMessage($threadId, (string) ($result['message_ts'] ?? ''), $result);
     }
@@ -342,12 +343,12 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
             $files[] = $this->upload($attachment);
         }
 
-        $result = $this->api('files.completeUploadExternal', array_filter([
+        $result = $this->api('files.completeUploadExternal', Arr::whereNotNull([
             'files' => json_encode($files),
             'channel_id' => $threadId->channel,
             'thread_ts' => $threadId->thread,
             'initial_comment' => $content instanceof Card || (string) $content === '' ? null : (string) $content,
-        ], fn (mixed $value): bool => $value !== null), asForm: true);
+        ]), asForm: true);
 
         return $content instanceof Card
             ? $this->send($threadId, $content)
@@ -532,12 +533,12 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
         $cursor = null;
 
         do {
-            $result = $this->api($method, array_filter([
+            $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $threadId->channel,
                 'ts' => $threadId->thread,
                 'limit' => 200,
                 'cursor' => $cursor,
-            ], fn (mixed $value): bool => $value !== null), asForm: true);
+            ]), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {

@@ -37,7 +37,7 @@ class StreamAdapter
         }
     }
 
-    protected static function text(mixed $chunk, ?string &$lastMessageId): string
+    public static function text(mixed $chunk, ?string &$lastMessageId): string
     {
         if ($chunk instanceof TextDelta) {
             $boundary = $lastMessageId !== null && $chunk->messageId !== $lastMessageId;

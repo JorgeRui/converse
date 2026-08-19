@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\WhatsApp;
 use DateTimeImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
@@ -256,25 +257,6 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
         return $sent;
     }
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
-    {
-        throw new RuntimeException('WhatsApp does not support editing messages.');
-    }
-
-    /** @param  iterable<int, string>  $deltas */
-    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
-    {
-        $content = '';
-
-        foreach ($deltas as $delta) {
-            $content .= $delta;
-        }
-
-        return $content === ''
-            ? new SentMessage($threadId, '')
-            : $this->send($threadId, Markdown::make($content));
-    }
-
     public function openDirectMessage(string $recipient): ThreadId
     {
         return new ThreadId($this->connection(), $recipient);
@@ -287,11 +269,11 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
     {
         return $this->sendPayload($threadId, [
             'type' => 'template',
-            'template' => array_filter([
+            'template' => Arr::whereNotNull([
                 'name' => $name,
                 'language' => ['code' => $language],
                 'components' => $components === [] ? null : $components,
-            ], fn (mixed $value): bool => $value !== null),
+            ]),
         ]);
     }
 
@@ -410,11 +392,11 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
 
         return $this->sendPayload($threadId, [
             'type' => $type,
-            $type => array_filter([
+            $type => Arr::whereNotNull([
                 'id' => $mediaId,
                 'filename' => $type === 'document' ? $name : null,
                 'caption' => $this->supportsCaption($attachment) ? $caption : null,
-            ], fn (?string $value): bool => $value !== null),
+            ]),
         ]);
     }
 

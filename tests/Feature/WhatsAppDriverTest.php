@@ -438,5 +438,7 @@ it('maps WebP images to stickers and other unsupported images to documents', fun
 });
 
 it('reports that WhatsApp messages cannot be edited', function (): void {
-    $this->driver->edit(new SentMessage(new ThreadId('whatsapp', '15551234567'), 'wamid.1'), 'Updated');
+    $threadId = new ThreadId('whatsapp', '15551234567');
+
+    Converse::threadFor($threadId)->edit(new SentMessage($threadId, 'wamid.1'), 'Updated');
 })->throws(RuntimeException::class, 'does not support editing');

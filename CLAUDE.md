@@ -30,11 +30,7 @@ PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and
 
 ## Local Skills
 
-- `package-scaffold`: adding package capabilities or wiring them through the service provider — commands, routes, config, publish tags, and workbench files.
 - `package-testing`: writing or changing tests with Pest 5 and Orchestra Testbench.
-- `package-compatibility`: reviewing code, dependencies, or CI against the PHP and Laravel support matrix.
-- `package-release`: changelog, release notes, tags, and release workflows.
-- `package-generate-skill`: updating the bundled Boost skill under `resources/boost/skills`.
 
 
 MOST IMPORTANT THING - no need of unnecessary comments. Write self-documenting code; comment only to state a non-obvious constraint the code can't show. Never multi-linet. Docblocks carry type annotations (`@return`, `@param`, `@var`) only,

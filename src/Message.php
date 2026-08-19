@@ -98,20 +98,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
      */
     public function __serialize(): array
     {
-        return [
-            'threadId' => $this->threadId,
-            'text' => $this->text,
-            'author' => $this->author,
-            'isMention' => $this->isMention,
-            'isDirectMessage' => $this->isDirectMessage,
-            'id' => $this->id,
-            'raw' => $this->raw,
-            'attachments' => $this->attachments,
-            'eventId' => $this->eventId,
-            'sentAt' => $this->sentAt,
-            'editedAt' => $this->editedAt,
-            'skipped' => $this->skipped,
-        ];
+        return array_diff_key(get_object_vars($this), ['thread' => null]);
     }
 
     /**
