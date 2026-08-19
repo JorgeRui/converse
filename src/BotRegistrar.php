@@ -137,9 +137,13 @@ class BotRegistrar
 
     public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Channel
     {
+        $driver = $bot === null
+            ? $this->connection($channelId->connection)
+            : $this->connectionFor($bot, $channelId->connection);
+
         return new Channel(
             $channelId,
-            $this->connection($channelId->connection),
+            $driver,
             Container::getInstance()->make(ThreadStore::class),
             $author,
             $directMessage,
@@ -149,9 +153,13 @@ class BotRegistrar
 
     public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): Thread
     {
+        $driver = $bot === null
+            ? $this->connection($threadId->connection)
+            : $this->connectionFor($bot, $threadId->connection);
+
         return new Thread(
             $threadId,
-            $this->connection($threadId->connection),
+            $driver,
             Container::getInstance()->make(ThreadStore::class),
             $author,
             $directMessage,

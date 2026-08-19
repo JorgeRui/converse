@@ -16,7 +16,6 @@ use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\State\ThreadStore;
-use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 use Throwable;
 
@@ -112,15 +111,13 @@ class ConcurrencyManager
 
     public function process(Bot $bot, Driver $driver, Action|Reaction|Command $event): void
     {
-        $this->store->withThreadLock($event->threadId, function () use ($bot, $driver, $event): void {
+        $this->store->withThreadLock($event->threadId, function () use ($bot, $event): void {
             if ($event->id !== null && $this->store->wasProcessed($event->threadId->connection, $event->id, $bot->name)) {
                 return;
             }
 
-            $this->router->route($bot, $event, new Thread(
+            $this->router->route($bot, $event, $this->registrar->threadFor(
                 $event->threadId,
-                $driver,
-                $this->store,
                 $event->author,
                 $event->isDirectMessage,
                 $bot->name,
@@ -176,7 +173,7 @@ class ConcurrencyManager
      */
     protected function processMessages(Bot $bot, Driver $driver, array $batch): bool
     {
-        return (bool) $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot, $driver): bool {
+        return (bool) $this->store->withThreadLock($batch[0]->threadId, function () use ($batch, $bot): bool {
             $messages = collect($batch)
                 ->filter(function (Message $message) use ($bot): bool {
                     $deduplicationId = $message->deduplicationId();
@@ -196,7 +193,7 @@ class ConcurrencyManager
                 $this->router->route(
                     $bot,
                     $message,
-                    new Thread($message->threadId, $driver, $this->store, $message->author, $message->isDirectMessage, $bot->name, $message->id),
+                    $this->registrar->threadFor($message->threadId, $message->author, $message->isDirectMessage, $bot->name, $message->id),
                     $messages,
                 );
             } catch (Steered) {

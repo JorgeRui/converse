@@ -74,7 +74,8 @@ it('normalizes a bot command into a command event', function (): void {
 
     expect($event)->toBeInstanceOf(Command::class)
         ->and($event->command)->toBe('status')
-        ->and($event->text)->toBe('production');
+        ->and($event->text)->toBe('production')
+        ->and($event->isDirectMessage)->toBeTrue();
 });
 
 it('normalizes bot commands in media captions', function (): void {
@@ -124,7 +125,8 @@ it('normalizes a callback query into an action and answers it', function (): voi
         ->and($event->actionId)->toBe('approve-refund')
         ->and($event->value)->toBe('1042')
         ->and($event->threadId->channel)->toBe('-1002001')
-        ->and($event->messageId)->toBe('60');
+        ->and($event->messageId)->toBe('60')
+        ->and($event->isDirectMessage)->toBeFalse();
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'answerCallbackQuery')
         && $request['callback_query_id'] === '4382bfdwdsb323b2d9');
@@ -389,9 +391,11 @@ it('emits added and removed reactions from a single update', function (): void {
         ->and($events[0]->emoji)->toBe('🎉')
         ->and($events[0]->added)->toBeTrue()
         ->and($events[0]->messageId)->toBe('7')
+        ->and($events[0]->isDirectMessage)->toBeTrue()
         ->and($events[0]->id)->not->toBe($events[1]->id)
         ->and($events[1]->emoji)->toBe('👍')
-        ->and($events[1]->added)->toBeFalse();
+        ->and($events[1]->added)->toBeFalse()
+        ->and($events[1]->isDirectMessage)->toBeTrue();
 });
 
 it('normalizes custom reactions from an anonymous actor chat', function (): void {

@@ -12,6 +12,7 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
@@ -27,7 +28,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
+class ConverseFake implements Driver, ResolvesAttachments, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
 {
     use Macroable;
 

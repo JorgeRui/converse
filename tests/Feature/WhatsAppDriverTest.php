@@ -35,6 +35,38 @@ beforeEach(function (): void {
     $this->driver = Converse::connection('whatsapp');
 });
 
+it('ignores malformed webhook envelopes and event identities', function (): void {
+    $payload = payload('whatsapp/message');
+    $message = $payload['entry'][0]['changes'][0]['value']['messages'][0];
+
+    $payload['entry'][] = 'invalid';
+    $payload['entry'][0]['changes'][] = 'invalid';
+    $payload['entry'][0]['changes'][0]['value']['messages'] = [
+        array_diff_key($message, ['from' => true]),
+        array_diff_key($message, ['id' => true]),
+        array_diff_key($message, ['type' => true]),
+    ];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+});
+
+it('ignores malformed interactive and reaction identifiers', function (): void {
+    $payload = payload('whatsapp/message');
+    $message = $payload['entry'][0]['changes'][0]['value']['messages'][0];
+
+    $interactive = array_replace($message, [
+        'type' => 'interactive',
+        'interactive' => ['button_reply' => ['title' => 'Approve']],
+    ]);
+    $reaction = array_replace($message, [
+        'type' => 'reaction',
+        'reaction' => ['emoji' => '👍'],
+    ]);
+    $payload['entry'][0]['changes'][0]['value']['messages'] = [$interactive, $reaction];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+});
+
 it('verifies webhook challenges and signed payloads', function (): void {
     $challenge = Request::create('/converse/demo/whatsapp', 'GET', [
         'hub.mode' => 'subscribe',

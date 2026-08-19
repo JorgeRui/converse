@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use JsonSerializable;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;
@@ -18,9 +18,6 @@ use Symfony\Component\Mime\MimeTypes;
 /** @implements Arrayable<string, mixed> */
 class Attachment implements Arrayable, JsonSerializable
 {
-    /**
-     * @param  array<string, string>  $source
-     */
     protected function __construct(
         public AttachmentType $type,
         public ?string $name = null,
@@ -28,7 +25,7 @@ class Attachment implements Arrayable, JsonSerializable
         public ?int $size = null,
         public ?int $width = null,
         public ?int $height = null,
-        protected array $source = [],
+        protected AttachmentSource $source = new AttachmentSource('', ''),
     ) {}
 
     public static function fromConnection(
@@ -50,7 +47,7 @@ class Attachment implements Arrayable, JsonSerializable
             $size,
             $width,
             $height,
-            ['driver' => 'connection', 'connection' => $connection, 'reference' => $reference],
+            new AttachmentSource('connection', $reference, $connection),
         );
     }
 
@@ -62,7 +59,7 @@ class Attachment implements Arrayable, JsonSerializable
             AttachmentType::fromMimeType($mimeType),
             basename($path),
             $mimeType,
-            source: ['driver' => 'disk', 'disk' => (string) $disk, 'path' => $path],
+            source: new AttachmentSource('disk', $path, $disk),
         );
     }
 
@@ -74,7 +71,7 @@ class Attachment implements Arrayable, JsonSerializable
             AttachmentType::fromMimeType($mimeType),
             basename($path),
             $mimeType,
-            source: ['driver' => 'path', 'path' => $path],
+            source: new AttachmentSource('path', $path),
         );
     }
 
@@ -87,7 +84,7 @@ class Attachment implements Arrayable, JsonSerializable
             $name,
             $mimeType,
             strlen($contents),
-            source: ['driver' => 'content', 'contents' => $contents],
+            source: new AttachmentSource('content', $contents),
         );
     }
 
@@ -100,7 +97,7 @@ class Attachment implements Arrayable, JsonSerializable
             AttachmentType::fromMimeType($mimeType),
             $name,
             $mimeType,
-            source: ['driver' => 'url', 'url' => $url],
+            source: new AttachmentSource('url', $url),
         );
     }
 
@@ -113,11 +110,11 @@ class Attachment implements Arrayable, JsonSerializable
 
     public function contents(): string
     {
-        return match ($this->source['driver'] ?? '') {
-            'content' => $this->source['contents'],
-            'path' => self::read($this->source['path']),
-            'disk' => (string) Storage::disk($this->source['disk'] ?: null)->get($this->source['path']),
-            'url' => $this->fetch($this->source['url']),
+        return match ($this->source->type) {
+            'content' => $this->source->value,
+            'path' => self::read($this->source->value),
+            'disk' => (string) Storage::disk($this->source->context)->get($this->source->value),
+            'url' => $this->fetch($this->source->value),
             'connection' => $this->fetchFromConnection(),
             default => throw new RuntimeException('This attachment has no resolvable source.'),
         };
@@ -157,15 +154,15 @@ class Attachment implements Arrayable, JsonSerializable
 
     protected function fetchFromConnection(): string
     {
-        $connection = $this->source['connection'];
+        $connection = $this->source->context ?? '';
 
         $driver = Container::getInstance()->make(BotRegistrar::class)->connection($connection);
 
-        if (! $driver instanceof SupportsAttachments) {
-            throw new RuntimeException("The [{$connection}] connection does not support attachments.");
+        if (! $driver instanceof ResolvesAttachments) {
+            throw new RuntimeException("The [{$connection}] connection cannot resolve attachments.");
         }
 
-        ['url' => $url, 'headers' => $headers] = $driver->attachment($this->source['reference']);
+        ['url' => $url, 'headers' => $headers] = $driver->attachment($this->source->value);
 
         return $this->fetch($url, $headers);
     }

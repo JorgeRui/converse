@@ -9,6 +9,7 @@ use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
+use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Message;
 use Laravel\Converse\ThreadId;
 use RuntimeException;
@@ -61,20 +62,24 @@ class ThreadStore
 
     public function putState(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void
     {
-        $state = $this->state($threadId, $bot);
+        $this->withStateLock($threadId, $bot, function () use ($threadId, $name, $value, $bot): void {
+            $state = $this->state($threadId, $bot);
 
-        $state[$name] = $value;
+            $state[$name] = $value;
 
-        $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
+            $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
+        });
     }
 
     public function forgetState(ThreadId $threadId, string $name, ?string $bot = null): void
     {
-        $state = $this->state($threadId, $bot);
+        $this->withStateLock($threadId, $bot, function () use ($threadId, $name, $bot): void {
+            $state = $this->state($threadId, $bot);
 
-        unset($state[$name]);
+            unset($state[$name]);
 
-        $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
+            $this->store()->put($this->key('state', $bot, $threadId->encode()), $state, self::RETENTION);
+        });
     }
 
     public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
@@ -159,6 +164,13 @@ class ThreadStore
         $this->store()->forget($this->key('concurrency', $bot, $threadId->encode()));
     }
 
+    protected function withStateLock(ThreadId $threadId, ?string $bot, Closure $callback): mixed
+    {
+        return $this->lockProvider()
+            ->lock($this->key('state-lock', $bot, $threadId->encode()), 10)
+            ->block($this->waitSeconds(), $callback);
+    }
+
     public function steerEpoch(string $bot, ThreadId $threadId): int
     {
         return (int) $this->store()->get($this->key('steer', $bot, $threadId->encode()), 0);
@@ -181,10 +193,7 @@ class ThreadStore
         $this->store()->put($this->key('agent', $bot, $threadId->encode(), $agent), $conversationId, self::RETENTION);
     }
 
-    /**
-     * @param  array<string, mixed>  $continuation
-     */
-    public function putApproval(string $token, array $continuation): void
+    public function putApproval(string $token, ApprovalContinuation $continuation): void
     {
         $this->store()->put(
             $this->key('approval', null, $token),
@@ -193,19 +202,16 @@ class ThreadStore
         );
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
-    public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?array
+    public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?ApprovalContinuation
     {
-        return $this->lockProvider()->lock($this->key('approval-lock', null, $token), 10)->block(5, function () use ($token, $bot, $threadId, $author): ?array {
+        return $this->lockProvider()->lock($this->key('approval-lock', null, $token), 10)->block(5, function () use ($token, $bot, $threadId, $author): ?ApprovalContinuation {
             $cacheKey = $this->key('approval', null, $token);
             $continuation = $this->store()->get($cacheKey);
 
-            if (! is_array($continuation)
-                || ($continuation['bot'] ?? null) !== $bot
-                || ($continuation['threadId'] ?? null) !== $threadId->encode()
-                || ($continuation['author'] ?? null) !== $author) {
+            if (! $continuation instanceof ApprovalContinuation
+                || $continuation->bot !== $bot
+                || $continuation->threadId !== $threadId->encode()
+                || $continuation->author !== $author) {
                 return null;
             }
 

@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
@@ -35,6 +37,20 @@ it('reads an attachment from a disk', function (): void {
     expect($attachment->name)->toBe('annual.pdf')
         ->and($attachment->mimeType)->toBe('application/pdf')
         ->and($attachment->contents())->toBe('pdf-bytes');
+});
+
+it('reads an attachment from a path after serialization', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'converse-');
+    file_put_contents($path, 'path-bytes');
+
+    try {
+        $attachment = unserialize(serialize(Attachment::fromPath($path)));
+
+        expect($attachment)->toBeInstanceOf(Attachment::class)
+            ->and($attachment->contents())->toBe('path-bytes');
+    } finally {
+        unlink($path);
+    }
 });
 
 it('downloads a remote attachment only when its contents are read', function (): void {
@@ -98,6 +114,24 @@ it('fails when the connection does not support attachments', function (): void {
     Converse::threadFor(new ThreadId('carrier', 'C1'))->send('Hello', [Attachment::fromContent('bytes', 'a.txt')]);
 })->throws(RuntimeException::class, 'The [carrier] connection does not support attachments.');
 
+it('separates attachment sending from inbound reference resolution', function (): void {
+    Http::fake(['example.com/*' => Http::response('resolved')]);
+
+    Converse::extend('sender', fn ($app, array $config): SendingOnlyDriver => new SendingOnlyDriver($config));
+    Converse::extend('resolver', fn ($app, array $config): ResolvingOnlyDriver => new ResolvingOnlyDriver($config));
+    config()->set('converse.connections.sender', ['driver' => 'sender']);
+    config()->set('converse.connections.resolver', ['driver' => 'resolver']);
+
+    expect(Converse::threadFor(new ThreadId('sender', 'C1'))->send('Hello', [Attachment::fromContent('bytes', 'a.txt')]))
+        ->toBeInstanceOf(SentMessage::class)
+        ->and(Attachment::fromConnection('resolver', 'file')->contents())->toBe('resolved');
+
+    expect(fn () => Attachment::fromConnection('sender', 'file')->contents())
+        ->toThrow(RuntimeException::class, 'cannot resolve attachments')
+        ->and(fn () => Converse::threadFor(new ThreadId('resolver', 'C1'))->send('Hello', [Attachment::fromContent('bytes', 'a.txt')]))
+        ->toThrow(RuntimeException::class, 'does not support attachments');
+});
+
 class AttachmentlessDriver extends BaseDriver
 {
     public function verify(Request $request): bool
@@ -118,5 +152,21 @@ class AttachmentlessDriver extends BaseDriver
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $message;
+    }
+}
+
+class SendingOnlyDriver extends AttachmentlessDriver implements SupportsAttachments
+{
+    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
+    {
+        return new SentMessage($threadId, 'sent');
+    }
+}
+
+class ResolvingOnlyDriver extends AttachmentlessDriver implements ResolvesAttachments
+{
+    public function attachment(string $reference): array
+    {
+        return ['url' => 'https://example.com/'.$reference, 'headers' => []];
     }
 }

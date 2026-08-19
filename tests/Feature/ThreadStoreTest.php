@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Author;
+use Laravel\Converse\Message;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 
@@ -72,6 +76,22 @@ it('copies legacy state on the first bot-scoped write', function (): void {
         ->and($this->store->state($this->threadId, 'sales'))->toBe(['legacy' => true]);
 });
 
+it('serializes thread state mutations with a bot-scoped lock', function (): void {
+    $store = Mockery::mock(ThreadStore::class, [app('cache')])
+        ->makePartial()
+        ->shouldAllowMockingProtectedMethods();
+
+    $store->shouldReceive('withStateLock')
+        ->twice()
+        ->with($this->threadId, 'support', Mockery::type(Closure::class))
+        ->andReturnUsing(fn (ThreadId $threadId, ?string $bot, Closure $callback): mixed => $callback());
+
+    $store->putState($this->threadId, 'step', 'supporting', 'support');
+    $store->forgetState($this->threadId, 'step', 'support');
+
+    expect($store->state($this->threadId, 'support'))->toBeEmpty();
+});
+
 it('records processed events per driver and event id', function (): void {
     $this->store->markProcessed('telegram', 'e1');
 
@@ -105,16 +125,19 @@ it('provides a per-thread lock for serialized work', function (): void {
 });
 
 it('binds approval continuations and consumes them once', function (): void {
-    $this->store->putApproval('secret', [
-        'bot' => 'support',
-        'threadId' => $this->threadId->encode(),
-        'author' => 'U1',
-        'conversation_id' => 'conversation-one',
-    ]);
+    $continuation = new ApprovalContinuation(
+        'support',
+        $this->threadId->encode(),
+        'U1',
+        new Message($this->threadId, 'Hello', new Author('U1')),
+        'conversation-one',
+        ['approval-one'],
+        new SentMessage($this->threadId, 'M1'),
+    );
+    $this->store->putApproval('secret', $continuation);
 
     expect($this->store->consumeApproval('secret', 'support', $this->threadId, 'U2'))->toBeNull()
-        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))
-        ->toMatchArray(['conversation_id' => 'conversation-one'])
+        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBe($continuation)
         ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
 });
 

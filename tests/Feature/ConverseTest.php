@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Author;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ChannelId;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
@@ -199,6 +200,15 @@ it('opens channels and threads from a bot bound to the connection', function ():
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+
+it('validates bot bindings in registrar conversation factories', function (): void {
+    Converse::bot('slack-only')->connection('slack');
+
+    expect(fn () => Converse::threadFor(new ThreadId('telegram', 'C123'), bot: 'slack-only'))
+        ->toThrow(RuntimeException::class, 'not bound to the [telegram] connection')
+        ->and(fn () => Converse::channelFor(new ChannelId('telegram', 'C123'), bot: 'missing'))
+        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered');
+});
 
 it('loads bot definitions from routes/bot.php broadcasting-style', function (): void {
     $provider = new ConverseServiceProvider(app());

@@ -15,6 +15,7 @@ use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
@@ -32,7 +33,7 @@ use Laravel\Converse\ThreadId;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDirectMessages, SupportsInlineResponses, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
+class WhatsAppDriver extends Driver implements ResolvesAttachments, SupportsAttachments, SupportsDirectMessages, SupportsInlineResponses, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
 {
     public function verify(Request $request): bool
     {
@@ -66,7 +67,15 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
     public function events(array $payload): iterable
     {
         foreach ((array) ($payload['entry'] ?? []) as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
             foreach ((array) ($entry['changes'] ?? []) as $change) {
+                if (! is_array($change)) {
+                    continue;
+                }
+
                 if (($change['field'] ?? null) !== 'messages') {
                     continue;
                 }
@@ -100,21 +109,32 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
     protected function messageEvents(array $message, array $contact): iterable
     {
         $from = (string) ($message['from'] ?? '');
+        $id = (string) ($message['id'] ?? '');
+        $type = (string) ($message['type'] ?? '');
+
+        if ($from === '' || $id === '' || $type === '') {
+            return;
+        }
+
         $author = new Author($from, name: $contact['profile']['name'] ?? $from, raw: $contact);
         $threadId = new ThreadId($this->connection(), $from);
-        $type = (string) ($message['type'] ?? '');
 
         if ($type === 'reaction' && is_array($message['reaction'] ?? null)) {
             $emoji = (string) ($message['reaction']['emoji'] ?? '');
+            $messageId = (string) ($message['reaction']['message_id'] ?? '');
+
+            if ($messageId === '') {
+                return;
+            }
 
             yield new Reaction(
                 $threadId,
                 $emoji,
                 $author,
-                messageId: (string) ($message['reaction']['message_id'] ?? ''),
+                messageId: $messageId,
                 added: $emoji !== '',
                 id: implode(':', [
-                    (string) ($message['id'] ?? ''),
+                    $id,
                     (string) ($message['timestamp'] ?? ''),
                     $emoji === '' ? 'removed' : $emoji,
                 ]),
@@ -127,16 +147,21 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
 
         if ($type === 'interactive' && is_array($message['interactive'] ?? null)) {
             $reply = (array) ($message['interactive']['button_reply'] ?? $message['interactive']['list_reply'] ?? []);
+            $replyId = (string) ($reply['id'] ?? '');
 
-            if ($reply !== []) {
-                yield $this->action($threadId, $author, $message, (string) ($reply['id'] ?? ''), (string) ($reply['title'] ?? ''));
+            if ($replyId !== '') {
+                yield $this->action($threadId, $author, $message, $replyId, (string) ($reply['title'] ?? ''));
             }
 
             return;
         }
 
         if ($type === 'button' && is_array($message['button'] ?? null)) {
-            yield $this->action($threadId, $author, $message, (string) ($message['button']['payload'] ?? ''), (string) ($message['button']['text'] ?? ''));
+            $payload = (string) ($message['button']['payload'] ?? '');
+
+            if ($payload !== '') {
+                yield $this->action($threadId, $author, $message, $payload, (string) ($message['button']['text'] ?? ''));
+            }
 
             return;
         }
@@ -152,10 +177,10 @@ class WhatsAppDriver extends Driver implements SupportsAttachments, SupportsDire
             $text,
             $author,
             isDirectMessage: true,
-            id: (string) ($message['id'] ?? ''),
+            id: $id,
             raw: $message,
             attachments: $this->attachments($message),
-            eventId: (string) ($message['id'] ?? ''),
+            eventId: $id,
             sentAt: isset($message['timestamp']) ? new DateTimeImmutable('@'.(int) $message['timestamp']) : null,
         );
     }

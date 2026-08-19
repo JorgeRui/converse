@@ -18,6 +18,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
@@ -37,7 +38,7 @@ use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
 
-class TelegramDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<string, AttachmentType> */
     protected const array ATTACHMENTS = [
@@ -101,11 +102,12 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
         $threadId = $this->threadId($message);
         $author = $this->author($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
+        $isDirectMessage = ($message['chat']['type'] ?? null) === 'private';
 
         if ($this->isCommand($message)) {
             [$command, $arguments] = $this->parseCommand($text);
 
-            yield new Command($threadId, $command, $author, $arguments, $eventId, $message);
+            yield new Command($threadId, $command, $author, $arguments, $eventId, $message, $isDirectMessage);
 
             return;
         }
@@ -115,7 +117,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             text: $text,
             author: $author,
             isMention: $this->isMention($text),
-            isDirectMessage: ($message['chat']['type'] ?? null) === 'private',
+            isDirectMessage: $isDirectMessage,
             id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
             raw: $message,
             attachments: $this->attachments($message),
@@ -192,6 +194,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             messageId: isset($query['message']['message_id']) ? (string) $query['message']['message_id'] : null,
             id: $id,
             raw: $query,
+            isDirectMessage: ($query['message']['chat']['type'] ?? null) === 'private',
         );
     }
 
@@ -243,6 +246,7 @@ class TelegramDriver extends Driver implements SupportsAttachments, SupportsChan
             added: $added,
             id: $id,
             raw: $update,
+            isDirectMessage: ($update['chat']['type'] ?? null) === 'private',
         );
     }
 

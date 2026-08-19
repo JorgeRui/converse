@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Ai;
+
+use Laravel\Converse\Message;
+use Laravel\Converse\SentMessage;
+
+final readonly class ApprovalContinuation
+{
+    /**
+     * @param  array<int, string>  $approvalIds
+     */
+    public function __construct(
+        public string $bot,
+        public string $threadId,
+        public string $author,
+        public Message $message,
+        public string $conversationId,
+        public array $approvalIds,
+        public SentMessage $card,
+    ) {}
+}

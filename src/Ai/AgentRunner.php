@@ -20,7 +20,6 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Concurrency\Steered;
 use Laravel\Converse\Message;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Thread;
 use RuntimeException;
@@ -84,7 +83,7 @@ class AgentRunner
             $action->author->id,
         );
 
-        if ($continuation === null || ! $continuation['message'] instanceof Message) {
+        if ($continuation === null) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
 
             return;
@@ -98,20 +97,20 @@ class AgentRunner
             return;
         }
 
-        $message = $continuation['message'];
+        $message = $continuation->message;
         $agent = $this->resolve($bot, $message, $thread, $user);
 
-        if (! $agent instanceof RemembersConversations || ! is_string($continuation['conversation_id'])) {
+        if (! $agent instanceof RemembersConversations) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
 
             return;
         }
 
-        $ids = collect((array) $continuation['approval_ids'])
+        $ids = collect($continuation->approvalIds)
             ->mapWithKeys(fn (string $id): array => [$id => $action->actionId === self::APPROVE_ACTION])
             ->all();
 
-        $agent->continue($continuation['conversation_id'], as: $user);
+        $agent->continue($continuation->conversationId, as: $user);
 
         $completed = $this->run($agent, Decisions::from($ids), $thread);
 
@@ -119,14 +118,12 @@ class AgentRunner
             $this->store->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
         }
 
-        if ($continuation['card'] instanceof SentMessage) {
-            $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
-            $card = Card::make("{$decision} tool request");
+        $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
+        $card = Card::make("{$decision} tool request");
 
-            $thread->supportsEditing()
-                ? $thread->edit($continuation['card'], $card)
-                : $thread->send($card);
-        }
+        $thread->supportsEditing()
+            ? $thread->edit($continuation->card, $card)
+            : $thread->send($card);
 
         if ($completed?->pendingApprovals->isNotEmpty()) {
             $this->requestApproval($bot, $message, $thread, $completed);
@@ -222,19 +219,7 @@ class AgentRunner
         $token = Str::random(40);
         $tools = $response->pendingApprovals->pluck('tool')->join(', ');
 
-        $continuation = [
-            'bot' => $bot->name,
-            'threadId' => $message->threadId->encode(),
-            'author' => $message->author->id,
-            'message' => $message,
-            'conversation_id' => $response->conversationId,
-            'approval_ids' => $response->pendingApprovals->pluck('id')->all(),
-            'card' => null,
-        ];
-
-        $this->store->putApproval($token, $continuation);
-
-        $continuation['card'] = $thread->send(
+        $card = $thread->send(
             Card::make('Approval required')
                 ->text("The agent wants to use: {$tools}")
                 ->actions(
@@ -243,6 +228,14 @@ class AgentRunner
                 ),
         );
 
-        $this->store->putApproval($token, $continuation);
+        $this->store->putApproval($token, new ApprovalContinuation(
+            $bot->name,
+            $message->threadId->encode(),
+            $message->author->id,
+            $message,
+            $response->conversationId,
+            $response->pendingApprovals->pluck('id')->all(),
+            $card,
+        ));
     }
 }

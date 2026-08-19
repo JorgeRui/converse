@@ -186,24 +186,19 @@ class Bot
 
     public function channel(string $connection, string $channel): Channel
     {
-        return $this->registrar()->channelFor(new ChannelId($this->boundConnection($connection), $channel), bot: $this->name);
+        return $this->registrar()->channelFor(new ChannelId($connection, $channel), bot: $this->name);
     }
 
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
     {
-        return $this->registrar()->threadFor(new ThreadId($this->boundConnection($connection), $channel, $thread), bot: $this->name);
+        return $this->registrar()->threadFor(new ThreadId($connection, $channel, $thread), bot: $this->name);
     }
 
     public function sendDirectMessage(string $connection, Author|string $recipient): Thread
     {
-        return $this->registrar()->sendDirectMessage($this->boundConnection($connection), $recipient, $this->name);
-    }
+        $this->registrar()->connectionFor($this->name, $connection);
 
-    protected function boundConnection(string $connection): string
-    {
-        return in_array($connection, $this->connectionNames(), true)
-            ? $connection
-            : throw new RuntimeException("Bot [{$this->name}] is not bound to the [{$connection}] connection.");
+        return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
     }
 
     protected function registrar(): BotRegistrar

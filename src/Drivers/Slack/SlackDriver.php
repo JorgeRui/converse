@@ -16,6 +16,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
+use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
@@ -39,7 +40,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Traversable;
 
-class SlackDriver extends Driver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -179,27 +180,45 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
     {
         $channel = (string) ($event['channel'] ?? '');
         $ts = (string) ($event['ts'] ?? '');
-        $userId = (string) ($event['user'] ?? $event['bot_id'] ?? '');
-        $botId = (string) ($event['bot_id'] ?? '');
-        $appId = (string) ($event['bot_profile']['app_id'] ?? $event['app_id'] ?? '');
+        $threadId = new ThreadId($this->connection(), $channel, $event['thread_ts'] ?? ($ts !== '' ? $ts : null));
+
+        return $this->normalizeMessage(
+            $event,
+            $threadId,
+            $eventId,
+            $isMention,
+            ($event['channel_type'] ?? null) === 'im',
+            isset($event['user']) ? $botUserId : '',
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    protected function normalizeMessage(array $message, ThreadId $threadId, ?string $eventId = null, bool $isMention = false, bool $isDirectMessage = false, string $authorizedUserId = ''): Message
+    {
+        $ts = (string) ($message['ts'] ?? '');
+        $userId = (string) ($message['user'] ?? $message['bot_id'] ?? '');
+        $botId = (string) ($message['bot_id'] ?? '');
+        $appId = (string) ($message['bot_profile']['app_id'] ?? $message['app_id'] ?? '');
 
         return new Message(
-            threadId: new ThreadId($this->connection(), $channel, $event['thread_ts'] ?? ($ts !== '' ? $ts : null)),
-            text: (string) ($event['text'] ?? ''),
+            threadId: $threadId,
+            text: (string) ($message['text'] ?? ''),
             author: new Author(
                 id: $userId,
-                name: $event['username'] ?? null,
+                name: $message['username'] ?? null,
                 isBot: $botId !== '',
-                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId, isset($event['user']) ? $botUserId : ''),
+                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId, $authorizedUserId),
             ),
             isMention: $isMention,
-            isDirectMessage: ($event['channel_type'] ?? null) === 'im',
+            isDirectMessage: $isDirectMessage,
             id: $ts !== '' ? $ts : null,
-            raw: $event,
-            attachments: $this->attachments($event),
+            raw: $message,
+            attachments: $this->attachments($message),
             eventId: $eventId,
             sentAt: $this->timestamp($ts),
-            editedAt: $this->timestamp((string) ($event['edited']['ts'] ?? '')),
+            editedAt: $this->timestamp((string) ($message['edited']['ts'] ?? '')),
         );
     }
 
@@ -556,25 +575,7 @@ class SlackDriver extends Driver implements SupportsAttachments, SupportsChannel
      */
     protected function historyMessage(ThreadId $threadId, array $message): Message
     {
-        $userId = (string) ($message['user'] ?? $message['bot_id'] ?? '');
-        $botId = (string) ($message['bot_id'] ?? '');
-        $appId = (string) ($message['bot_profile']['app_id'] ?? $message['app_id'] ?? '');
-
-        return new Message(
-            threadId: $threadId,
-            text: (string) ($message['text'] ?? ''),
-            author: new Author(
-                id: $userId,
-                name: $message['username'] ?? null,
-                isBot: $botId !== '',
-                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId),
-            ),
-            id: $message['ts'] ?? null,
-            raw: $message,
-            attachments: $this->attachments($message),
-            sentAt: $this->timestamp((string) ($message['ts'] ?? '')),
-            editedAt: $this->timestamp((string) ($message['edited']['ts'] ?? '')),
-        );
+        return $this->normalizeMessage($message, $threadId);
     }
 
     protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId = ''): bool
