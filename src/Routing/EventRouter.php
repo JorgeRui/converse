@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Str;
 use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
+use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
 
 class EventRouter
 {
-    public function __construct(protected Container $container, protected AgentRunner $agents) {}
+    public function __construct(protected Container $container, protected AgentRunner $agents, protected CallbackRegistry $callbacks) {}
 
     /**
      * @param  array<int, Message>  $skipped
@@ -22,6 +25,11 @@ class EventRouter
     public function route(Bot $bot, BotEvent $event, Thread $thread, array $skipped = []): void
     {
         $event->withThread($thread);
+
+        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) !== null) {
+            $event->value = $callback->value;
+            DeliverActionCallback::dispatch($callback->url, $event, (string) Str::uuid());
+        }
 
         if ($event instanceof Message) {
             $event->withSkipped($skipped);

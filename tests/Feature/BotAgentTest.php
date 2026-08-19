@@ -6,6 +6,7 @@ use Illuminate\Foundation\Auth\User;
 use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
@@ -291,12 +292,15 @@ it('requests approval and resumes it only for the original participant', functio
     $card = $this->converse->sent[0]['content'];
 
     expect($card)->toBeInstanceOf(Card::class);
+    $actions = $card->children[1];
+
+    expect($actions)->toBeInstanceOf(Actions::class);
 
     Converse::incoming('support', new Action(
         threadId: new ThreadId('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
         author: new Author('U1'),
-        value: $card->actions[0]->value,
+        value: $actions->children[0]->value,
     ));
 
     $this->converse->assertSent('Deployment deleted.');

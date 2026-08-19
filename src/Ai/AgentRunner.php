@@ -16,8 +16,10 @@ use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\Steered;
 use Laravel\Converse\Message;
 use Laravel\Converse\State\ThreadStore;
@@ -221,10 +223,12 @@ class AgentRunner
 
         $card = $thread->send(
             Card::make('Approval required')
-                ->text("The agent wants to use: {$tools}")
-                ->actions(
-                    Button::make(self::APPROVE_ACTION)->label('Approve')->value($token)->primary(),
-                    Button::make(self::REJECT_ACTION)->label('Reject')->value($token)->danger(),
+                ->children(
+                    Text::make("The agent wants to use: {$tools}"),
+                    Actions::make(
+                        Button::make(self::APPROVE_ACTION)->label('Approve')->value($token)->primary(),
+                        Button::make(self::REJECT_ACTION)->label('Reject')->value($token)->danger(),
+                    ),
                 ),
         );
 

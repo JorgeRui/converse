@@ -9,6 +9,7 @@ use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\ListenCommand;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
@@ -28,6 +29,7 @@ class ConverseServiceProvider extends ServiceProvider
 
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(AgentContext::class);
+        $this->app->singleton(CallbackRegistry::class);
     }
 
     public function boot(): void

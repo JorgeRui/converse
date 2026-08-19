@@ -10,8 +10,13 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Attributes\Debounce;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
@@ -170,16 +175,18 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $thread->send(
             Card::make('Refund request')
                 ->subtitle('Review required')
-                ->image('https://laravel.com/img/logomark.min.svg', 'Laravel logomark')
-                ->text('**Order #1042** - $49.00 on the _Pro_ plan')
-                ->fields([
-                    'Customer' => 'Jane Doe',
-                    'Connection' => $thread->connection(),
-                    'Platform' => $thread->platform(),
-                ])
-                ->actions(
-                    Button::make('demo-approve')->label('Approve')->value('1042')->primary(),
-                    Button::make('demo-deny')->label('Deny')->danger(),
+                ->children(
+                    Image::make('https://laravel.com/img/logomark.min.svg', 'Laravel logomark'),
+                    Text::make('**Order #1042** - $49.00 on the _Pro_ plan'),
+                    Fields::make(
+                        Field::make('Customer', 'Jane Doe'),
+                        Field::make('Connection', $thread->connection()),
+                        Field::make('Platform', $thread->platform()),
+                    ),
+                    Actions::make(
+                        Button::make('demo-approve')->label('Approve')->value('1042')->primary(),
+                        Button::make('demo-deny')->label('Deny')->danger(),
+                    ),
                 )
                 ->fallback('Refund request for order #1042'),
         );
@@ -189,7 +196,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread->send(
             Card::make('Raw payload')
-                ->text('Slack receives a raw Block Kit payload. Every other platform renders this portable card.')
+                ->children(Text::make('Slack receives a raw Block Kit payload. Every other platform renders this portable card.'))
                 ->fallback('Raw payload demo')
                 ->raw('slack', ['blocks' => [
                     ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Raw Block Kit* bypasses portable rendering.']],

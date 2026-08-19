@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Jobs;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Laravel\Converse\Action;
+use RuntimeException;
+
+class DeliverActionCallback implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $tries;
+
+    /** @var array<int, int> */
+    public array $backoff;
+
+    public function __construct(public string $url, public Action $action, public string $deliveryId)
+    {
+        $this->tries = (int) config('converse.callbacks.tries');
+        $this->backoff = array_map(intval(...), (array) config('converse.callbacks.backoff'));
+        $this->onConnection(config('converse.callbacks.queue.connection'));
+        $this->onQueue(config('converse.callbacks.queue.queue'));
+    }
+
+    public function handle(): void
+    {
+        $this->validateDestination();
+
+        $payload = [
+            'type' => 'action',
+            'actionId' => $this->action->actionId,
+            'value' => $this->action->value,
+            'user' => ['id' => $this->action->author->id, 'name' => $this->action->author->name],
+            'threadId' => $this->action->threadId->encode(),
+            'messageId' => $this->action->messageId,
+            'deliveryId' => $this->deliveryId,
+        ];
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        $timestamp = (string) time();
+        $nonce = Str::random(32);
+        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, (string) config('converse.callbacks.signing_secret'));
+
+        Http::withBody($body, 'application/json')
+            ->withHeaders([
+                'Converse-Delivery' => $this->deliveryId,
+                'Converse-Timestamp' => $timestamp,
+                'Converse-Nonce' => $nonce,
+                'Converse-Signature' => 'v1='.$signature,
+            ])
+            ->timeout((int) config('converse.callbacks.timeout'))
+            ->throw()
+            ->post($this->url);
+    }
+
+    protected function validateDestination(): void
+    {
+        $scheme = parse_url($this->url, PHP_URL_SCHEME);
+        $host = parse_url($this->url, PHP_URL_HOST);
+
+        if (! is_string($host) || ($scheme !== 'https' && ! (bool) config('converse.callbacks.allow_http'))) {
+            throw new RuntimeException('Action callback destinations must use HTTPS.');
+        }
+
+        if ((bool) config('converse.callbacks.allow_private_networks')) {
+            return;
+        }
+
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : gethostbynamel($host);
+
+        if ($addresses === false || collect($addresses)->contains(fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
+            throw new RuntimeException('Action callback destinations must resolve only to public IP addresses.');
+        }
+    }
+}

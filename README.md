@@ -75,6 +75,14 @@ The remaining configuration options control package infrastructure and processin
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.queue` | `CONVERSE_QUEUE` | Application queue |
+| `callbacks.signing_secret` | `CONVERSE_CALLBACK_SECRET` | `APP_KEY` |
+| `callbacks.ttl` | `CONVERSE_CALLBACK_TTL` | `2592000` seconds |
+| `callbacks.timeout` | `CONVERSE_CALLBACK_TIMEOUT` | `10` seconds |
+| `callbacks.tries` | `CONVERSE_CALLBACK_TRIES` | `3` attempts |
+| `callbacks.allow_http` | `CONVERSE_CALLBACK_ALLOW_HTTP` | Enabled in `local` and `testing` environments |
+| `callbacks.allow_private_networks` | `CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS` | Enabled in `local` and `testing` environments |
+| `callbacks.queue.connection` | `CONVERSE_CALLBACK_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
+| `callbacks.queue.queue` | `CONVERSE_CALLBACK_QUEUE` | `CONVERSE_QUEUE` |
 | `streaming.interval` | `CONVERSE_STREAM_INTERVAL` | `1000` milliseconds |
 | `attachments.max_size` | `CONVERSE_ATTACHMENT_MAX_SIZE` | `20971520` bytes |
 | `attachments.timeout` | `CONVERSE_ATTACHMENT_TIMEOUT` | `30` seconds |
@@ -167,7 +175,7 @@ The following handler contracts are available:
 | `HandlesMentions` | `handleMention(Message $message)` | Messages that mention the bot |
 | `HandlesMessages` | `handleMessage(Message $message)` | Otherwise unmatched messages |
 | `HandlesCommands` | `handleCommand(Command $command)` | Slash or application commands |
-| `HandlesActions` | `handleAction(Action $action)` | Portable card button actions |
+| `HandlesActions` | `handleAction(Action $action)` | Portable card button and select actions |
 | `HandlesReactions` | `handleReaction(Reaction $reaction)` | Added or removed reactions |
 | `HandlesFallback` | `handleFallback(BotEvent $event)` | Events with no matching handler |
 
@@ -308,27 +316,143 @@ $thread->send(Markdown::make(
 
 ### Cards
 
-Portable cards provide a shared representation for structured content and button actions:
+Portable cards describe semantic content once and let each driver choose its best native rendering. Card children retain their source order and may be grouped into sections:
 
 ```php
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Section;
+use Laravel\Converse\Cards\Text;
 
 $thread->send(
     Card::make('Refund request')
         ->subtitle('Review required')
-        ->image('https://example.com/refunds/1042.png', 'Refund receipt')
-        ->text('**Order #1042** - $49.00')
-        ->fields(['Customer' => 'Jane', 'Plan' => 'Pro'])
-        ->actions(
-            Button::make('approve-refund')->label('Approve')->value($order->id)->primary(),
-            Button::make('deny-refund')->label('Deny')->danger(),
+        ->children(
+            Image::make('https://example.com/refunds/1042.png', 'Refund receipt'),
+            Section::make(
+                Text::make('**Order #1042** - $49.00'),
+                Fields::make(
+                    Field::make('Customer', 'Jane'),
+                    Field::make('Plan', 'Pro'),
+                ),
+            ),
+            Divider::make(),
+            Actions::make(
+                Button::make('approve-refund')->label('Approve')->value($order->id)->primary(),
+                Button::make('deny-refund')->label('Deny')->danger(),
+            ),
         )
         ->fallback('Refund request for order #1042'),
 );
 ```
 
-Cards support at most 25 fields and 25 actions. Action IDs must not be empty or contain `|`. Converse validates each platform's callback limits before sending.
+The portable element types are:
+
+| Element | Purpose |
+| --- | --- |
+| `Text` | Markdown-formatted card content |
+| `Image` | An absolute HTTP image URL with optional alt text |
+| `Fields` and `Field` | A labeled group of values, with 1 to 25 fields |
+| `Divider` | A semantic content separator |
+| `Section` | An ordered, nested group of card elements |
+| `Actions` | An action group containing 1 to 25 controls |
+| `Button` | An action sent back to Converse |
+| `LinkButton` | A button that opens a URL without requiring an action handler |
+| `Select` | A compact single-choice menu |
+| `RadioSelect` | A visible single-choice list |
+| `CardLink` | An informational inline link among card content |
+| `Table` | Structured headers and rows |
+
+Action and select IDs must not be empty or contain `|`, since Telegram and WhatsApp use that character to encode the selected value. Selects require 1 to 100 options. Tables support 1 to 20 headers and up to 100 rows, and every row must match the header column count.
+
+#### Selects
+
+Both select types produce the same normalized `Action`: `actionId` contains the select ID and `value` contains the selected option value.
+
+```php
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\RadioSelect;
+use Laravel\Converse\Cards\Select;
+
+$card = Card::make('Update order')->children(
+    Actions::make(
+        Select::make('priority')
+            ->label('Priority')
+            ->placeholder('Choose priority')
+            ->option('High', 'high', 'Requires immediate attention')
+            ->option('Medium', 'medium')
+            ->option('Low', 'low'),
+        RadioSelect::make('status')
+            ->option('Open', 'open')
+            ->option('In progress', 'in_progress')
+            ->option('Done', 'done'),
+    ),
+);
+```
+
+Slack renders native static selects and radio buttons. Telegram renders each option as an inline callback button. WhatsApp renders a single select as a native list when the card fits list-message limits; mixed or unsupported action layouts fall back to numbered text.
+
+#### Tables And Links
+
+```php
+use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\Table;
+
+$card = Card::make('Invoices')->children(
+    Table::make()
+        ->headers(['Name', 'Status', 'Amount'])
+        ->row(['Alice', 'Paid', '$100'])
+        ->row(['Bob', 'Pending', '$75'])
+        ->align(['left', 'center', 'right'])
+        ->caption('Latest invoices')
+        ->pageSize(10),
+    CardLink::make('View all invoices', 'https://example.com/invoices'),
+    Actions::make(
+        LinkButton::make('Open billing')->url('https://example.com/billing'),
+    ),
+);
+```
+
+Slack uses its native table block. Telegram uses a rich HTML table when available and a plain preformatted representation otherwise. WhatsApp uses a plain-text table. Inline links become platform-formatted links, while link buttons use native URL controls where available.
+
+Portable means semantic equivalence, not identical presentation. Unsupported layouts are flattened without discarding their text or choices. Use a raw payload when an experience depends on a platform-specific layout system.
+
+#### Action Callback Webhooks
+
+An action button may deliver its normalized action directly to another HTTP endpoint:
+
+```php
+Button::make('approve')
+    ->label('Approve')
+    ->value($order->id)
+    ->callbackUrl('https://example.com/webhooks/approval');
+```
+
+Converse stores the callback URL and original value in the configured cache and sends only an opaque token through the chat platform. When the user clicks the button, Converse restores the original value, queues a `DeliverActionCallback` job, and continues routing the same action to the bot's local `HandlesActions` handler.
+
+The callback receives JSON in this form:
+
+```json
+{
+    "type": "action",
+    "actionId": "approve",
+    "value": "1042",
+    "user": { "id": "U123", "name": "Alice" },
+    "threadId": "slack:C123:T123",
+    "messageId": "1700000000.000100",
+    "deliveryId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using `callbacks.signing_secret`. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
+
+Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Override `CONVERSE_CALLBACK_ALLOW_HTTP` or `CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS` only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
 
 When a platform needs a specialized payload, provide raw presentation data for that driver:
 
@@ -860,9 +984,9 @@ After verification, send a message from an allowed test recipient to the test nu
 
 #### Messages
 
-WhatsApp conversations are direct messages identified by the customer's phone number. The driver supports text, Markdown, media attachments, locations, reactions, typing indicators, and portable cards with up to three reply buttons. Incoming media is downloaded lazily from the Cloud API.
+WhatsApp conversations are direct messages identified by the customer's phone number. The driver supports text, Markdown, media attachments, locations, reactions, typing indicators, portable cards with up to three reply buttons, and portable selects rendered as list messages when possible. Incoming media is downloaded lazily from the Cloud API.
 
-Outgoing text longer than 4,096 characters is sent as multiple messages. Cards with three or fewer uniquely labeled actions use native reply buttons, whose labels may contain at most 20 characters; cards that cannot fit WhatsApp's native limits fall back to formatted text. Multiple attachments are sent as sequential media messages and the first eligible media item carries text of up to 1,024 characters as its caption.
+Outgoing text longer than 4,096 characters is sent as multiple messages. Cards containing only three or fewer eligible actions use native reply buttons, whose labels may contain at most 20 characters. Cards containing one select and no other actions use a native list with up to 10 options. Cards that cannot fit WhatsApp's native limits fall back to formatted text, including numbered select choices. Multiple attachments are sent as sequential media messages and the first eligible media item carries text of up to 1,024 characters as its caption.
 
 #### Templates
 

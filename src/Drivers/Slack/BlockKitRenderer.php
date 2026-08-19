@@ -5,27 +5,44 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Slack;
 
 use Illuminate\Support\Str;
+use Laravel\Converse\Callbacks\CallbackRegistry;
+use Laravel\Converse\Cards\ActionElement;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\CardElement;
+use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\Option;
+use Laravel\Converse\Cards\RadioSelect;
+use Laravel\Converse\Cards\Section;
+use Laravel\Converse\Cards\Select;
+use Laravel\Converse\Cards\Table;
+use Laravel\Converse\Cards\Text;
 use RuntimeException;
 
 class BlockKitRenderer
 {
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
         $card->validate();
+
+        app(CallbackRegistry::class)->register($card);
 
         if (isset($card->raw['slack'])) {
             return $card->raw['slack'] + ['text' => $card->fallbackText()];
         }
 
-        self::validateContent($card);
+        if (Str::length($card->title ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000 || Str::length($card->fallbackText()) > 4000) {
+            throw new RuntimeException('Slack card content exceeds a Block Kit limit.');
+        }
 
         $blocks = [];
-        $content = [];
 
         if ($card->title !== null) {
             $blocks[] = ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title, 'emoji' => true]];
@@ -35,50 +52,8 @@ class BlockKitRenderer
             $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle)]]];
         }
 
-        if ($card->imageUrl !== null) {
-            $content[] = [
-                'type' => 'image',
-                'image_url' => $card->imageUrl,
-                'alt_text' => $card->imageAlt ?? $card->title ?? 'Card image',
-            ];
-        }
-
-        if ($card->text !== null) {
-            $content[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($card->text)]];
-        }
-
-        foreach (array_chunk($card->fields, 10, true) as $fields) {
-            $content[] = [
-                'type' => 'section',
-                'fields' => collect($fields)
-                    ->map(fn (string $value, string $label): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($label)."*\n".self::mrkdwn($value)])
-                    ->values()
-                    ->all(),
-            ];
-        }
-
-        if ($card->divider && ($blocks !== [] || $content !== [])) {
-            $content[] = ['type' => 'divider'];
-        }
-
-        if ($card->actions !== []) {
-            $content[] = [
-                'type' => 'actions',
-                'elements' => collect($card->actions)
-                    ->map(self::button(...))
-                    ->all(),
-            ];
-        }
-
-        if ($card->title !== null && $content !== [] && Str::length(self::mrkdwn($card->subtitle ?? '')) <= 150) {
-            $blocks = [[
-                'type' => 'container',
-                'title' => ['type' => 'plain_text', 'text' => $card->title, 'emoji' => true],
-                ...($card->subtitle === null ? [] : ['subtitle' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle)]]),
-                'child_blocks' => $content,
-            ]];
-        } else {
-            array_push($blocks, ...$content);
+        foreach ($card->children as $child) {
+            array_push($blocks, ...self::element($child));
         }
 
         if ($blocks === [] && $card->fallbackText() === '') {
@@ -88,29 +63,98 @@ class BlockKitRenderer
         return ['blocks' => $blocks, 'text' => $card->fallbackText()];
     }
 
-    /** @return array<string, mixed> */
-    protected static function button(Button $button): array
+    /** @return array<int, array<string, mixed>> */
+    protected static function element(CardElement $element): array
     {
-        if (Str::length($button->id) > 255 || Str::length($button->label) > 75 || Str::length($button->value ?? '') > 2000 || Str::length($button->url ?? '') > 3000) {
-            throw new RuntimeException("Slack card action [{$button->id}] exceeds a Block Kit limit.");
+        if ($element instanceof Text) {
+            if (Str::length(self::mrkdwn($element->text)) > 3000) {
+                throw new RuntimeException('Slack card text exceeds the 3000 character limit.');
+            }
+
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($element->text)]]];
         }
 
-        $payload = [
-            'type' => 'button',
-            'action_id' => $button->id,
-            'text' => ['type' => 'plain_text', 'text' => $button->label, 'emoji' => true],
-        ];
-
-        if ($button->url !== null) {
-            $payload['url'] = $button->url;
+        if ($element instanceof Image) {
+            return [['type' => 'image', 'image_url' => $element->url, 'alt_text' => $element->alt ?? 'Card image']];
         }
 
-        if ($button->value !== null) {
-            $payload['value'] = $button->value;
+        if ($element instanceof Divider) {
+            return [['type' => 'divider']];
         }
 
-        if ($button->style !== 'default') {
-            $payload['style'] = $button->style;
+        if ($element instanceof CardLink) {
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '<'.$element->url.'|'.self::mrkdwn($element->label).'>']]];
+        }
+
+        if ($element instanceof Fields) {
+            return array_map(fn (array $fields): array => [
+                'type' => 'section',
+                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($field->label)."*\n".self::mrkdwn($field->value)], $fields),
+            ], array_chunk($element->children, 10));
+        }
+
+        if ($element instanceof Section) {
+            $blocks = [];
+
+            foreach ($element->children as $child) {
+                array_push($blocks, ...self::element($child));
+            }
+
+            return $blocks;
+        }
+
+        if ($element instanceof Actions) {
+            return [['type' => 'actions', 'elements' => array_map(fn (ActionElement $action): array => self::action($action), $element->children)]];
+        }
+
+        if ($element instanceof Table) {
+            $rows = array_map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row), [$element->headers, ...$element->rows]);
+            $block = ['type' => $element->rows === [] ? 'table' : 'data_table', 'rows' => $rows];
+
+            if ($element->caption !== null) {
+                $block['title'] = $element->caption;
+            }
+
+            if ($element->pageSize !== null) {
+                $block['page_size'] = $element->pageSize;
+            }
+
+            return [$block];
+        }
+
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    protected static function action(ActionElement $action): array
+    {
+        if ($action instanceof LinkButton) {
+            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url ?? $action->label), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true], 'url' => $action->url];
+        }
+
+        if ($action instanceof Select) {
+            return [
+                'type' => $action instanceof RadioSelect ? 'radio_buttons' : 'static_select',
+                'action_id' => $action->id,
+                ...($action->placeholder === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder, 'emoji' => true]]),
+                'options' => array_map(fn (Option $option): array => [
+                    'text' => ['type' => 'plain_text', 'text' => $option->label, 'emoji' => true],
+                    'value' => $option->value,
+                    ...($option->description === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description, 'emoji' => true]]),
+                ], $action->options),
+            ];
+        }
+
+        if (! $action instanceof Button) {
+            return [];
+        }
+
+        $payload = ['type' => 'button', 'action_id' => $action->id, 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true]];
+
+        foreach (['url', 'value', 'style'] as $property) {
+            if ($action->{$property} !== null && $action->{$property} !== 'default') {
+                $payload[$property] = $action->{$property};
+            }
         }
 
         return $payload;
@@ -125,27 +169,7 @@ class BlockKitRenderer
 
             return $token;
         }, $text) ?? $text;
-        $text = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $text) ?? $text;
-        $text = preg_replace('/~~(.+?)~~/s', '~$1~', $text) ?? $text;
 
-        return strtr($text, $code);
-    }
-
-    protected static function validateContent(Card $card): void
-    {
-        if (Str::length($card->title ?? '') > 150
-            || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000
-            || Str::length(self::mrkdwn($card->text ?? '')) > 3000
-            || Str::length($card->imageUrl ?? '') > 3000
-            || Str::length($card->imageAlt ?? '') > 2000
-            || Str::length($card->fallbackText()) > 4000) {
-            throw new RuntimeException('Slack card content exceeds a Block Kit limit.');
-        }
-
-        foreach ($card->fields as $label => $value) {
-            if (Str::length('*'.self::mrkdwn($label)."*\n".self::mrkdwn($value)) > 2000) {
-                throw new RuntimeException("Slack card field [{$label}] exceeds the 2000 character limit.");
-            }
-        }
+        return strtr(preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s'], ['*$1*', '~$1~'], $text) ?? $text, $code);
     }
 }

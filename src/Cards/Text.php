@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Cards;
+
+use InvalidArgumentException;
+
+/** @phpstan-consistent-constructor */
+class Text implements CardElement
+{
+    public function __construct(public string $text)
+    {
+        $this->validate();
+    }
+
+    public static function make(string $text): static
+    {
+        return new static($text);
+    }
+
+    public function fallbackText(): string
+    {
+        return $this->text;
+    }
+
+    public function validate(): void
+    {
+        if ($this->text === '') {
+            throw new InvalidArgumentException('Portable card text must not be empty.');
+        }
+    }
+}

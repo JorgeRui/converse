@@ -8,6 +8,7 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
@@ -259,7 +260,7 @@ it('posts cards as Block Kit with a fallback text', function (): void {
 
     $this->driver->send(
         new ThreadId('slack', 'C123'),
-        Card::make('Hi')->actions(Button::make('go')->label('Go')),
+        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
     );
 
     Http::assertSent(fn ($request): bool => isset($request['blocks']) && $request['text'] === 'Hi');

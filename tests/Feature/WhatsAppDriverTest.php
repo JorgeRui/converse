@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Emoji;
@@ -260,9 +261,9 @@ it('sends text, markdown, cards, and reactions through the Graph API', function 
 
     $sent = $this->driver->send($threadId, 'Hello');
     $this->driver->send($threadId, Markdown::make('**Important**'));
-    $this->driver->send($threadId, Card::make('Approve?')->actions(
+    $this->driver->send($threadId, Card::make('Approve?')->children(Actions::make(
         Button::make('approve')->label('Approve')->value('1042'),
-    ));
+    )));
     $this->driver->react($sent, Emoji::ThumbsUp);
     $this->driver->removeReaction($sent, Emoji::ThumbsUp);
 
@@ -441,7 +442,7 @@ it('sends media before interactive cards', function (): void {
 
     $sent = $this->driver->sendAttachments(
         new ThreadId('whatsapp', '15551234567'),
-        Card::make('Choose')->actions(Button::make('confirm')),
+        Card::make('Choose')->children(Actions::make(Button::make('confirm'))),
         [Attachment::fromContent('one', 'one.jpg', 'image/jpeg')],
     );
     $messageTypes = Http::recorded()

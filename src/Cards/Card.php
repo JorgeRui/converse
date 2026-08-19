@@ -12,31 +12,14 @@ class Card
 {
     use Macroable;
 
-    public ?string $text = null;
+    /** @var array<int, CardElement> */
+    public array $children = [];
 
     public ?string $subtitle = null;
 
-    public ?string $imageUrl = null;
-
-    public ?string $imageAlt = null;
-
-    /**
-     * @var array<string, string>
-     */
-    public array $fields = [];
-
-    /**
-     * @var array<int, Button>
-     */
-    public array $actions = [];
-
-    public bool $divider = false;
-
     public ?string $fallback = null;
 
-    /**
-     * @var array<string, array<string, mixed>>
-     */
+    /** @var array<string, array<string, mixed>> */
     public array $raw = [];
 
     public function __construct(public ?string $title = null) {}
@@ -46,13 +29,6 @@ class Card
         return new static($title);
     }
 
-    public function text(string $text): static
-    {
-        $this->text = $text;
-
-        return $this;
-    }
-
     public function subtitle(string $subtitle): static
     {
         $this->subtitle = $subtitle;
@@ -60,36 +36,16 @@ class Card
         return $this;
     }
 
-    public function image(string $url, ?string $alt = null): static
+    public function children(CardElement ...$children): static
     {
-        $this->imageUrl = $url;
-        $this->imageAlt = $alt;
+        $this->children = array_values($children);
 
         return $this;
     }
 
-    /**
-     * @param  array<string, string>  $fields
-     */
-    public function fields(array $fields): static
+    public function add(CardElement $child): static
     {
-        $this->fields = $fields;
-        $this->validate();
-
-        return $this;
-    }
-
-    public function actions(Button ...$buttons): static
-    {
-        $this->actions = array_values($buttons);
-        $this->validate();
-
-        return $this;
-    }
-
-    public function divider(bool $divider = true): static
-    {
-        $this->divider = $divider;
+        $this->children[] = $child;
 
         return $this;
     }
@@ -101,9 +57,7 @@ class Card
         return $this;
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
+    /** @param  array<string, mixed>  $payload */
     public function raw(string $driver, array $payload): static
     {
         $this->raw[$driver] = $payload;
@@ -113,48 +67,29 @@ class Card
 
     public function fallbackText(): string
     {
-        $fallback = $this->fallback
-            ?? $this->title
-            ?? $this->text
-            ?? null;
-
-        if ($fallback !== null) {
-            return $fallback;
+        if ($this->fallback !== null || $this->title !== null) {
+            return $this->fallback ?? $this->title;
         }
 
-        $label = array_key_first($this->fields);
-
-        if ($label !== null) {
-            return $label.': '.$this->fields[$label];
+        foreach ($this->children as $child) {
+            if (($fallback = $child->fallbackText()) !== '') {
+                return $fallback;
+            }
         }
 
-        return $this->actions !== [] ? 'Choose an action' : '';
+        return '';
     }
 
     public function validate(): void
     {
-        foreach (['title', 'subtitle', 'text', 'imageUrl', 'imageAlt', 'fallback'] as $property) {
+        foreach (['title', 'subtitle', 'fallback'] as $property) {
             if ($this->{$property} === '') {
                 throw new InvalidArgumentException("Card [{$property}] must not be empty.");
             }
         }
 
-        if (count($this->fields) > 25) {
-            throw new InvalidArgumentException('Portable cards support at most 25 fields.');
-        }
-
-        foreach ($this->fields as $label => $value) {
-            if ($label === '' || $value === '') {
-                throw new InvalidArgumentException('Portable card field labels and values must not be empty.');
-            }
-        }
-
-        if (count($this->actions) > 25) {
-            throw new InvalidArgumentException('Portable cards support at most 25 actions.');
-        }
-
-        foreach ($this->actions as $button) {
-            $button->validate();
+        foreach ($this->children as $child) {
+            $child->validate();
         }
     }
 }

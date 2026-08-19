@@ -9,8 +9,12 @@ use Laravel\Converse\Action;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\AttachmentType;
 use Laravel\Converse\Author;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -193,7 +197,7 @@ it('renders cards as inline keyboards', function (): void {
 
     $this->driver->send(
         new ThreadId('telegram', '12345'),
-        Card::make('Hi')->actions(Button::make('go')->label('Go')),
+        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
     );
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
@@ -210,7 +214,7 @@ it('falls back to regular Telegram cards when rich messages are unavailable', fu
 
     $sent = $this->driver->send(
         new ThreadId('telegram', '12345'),
-        Card::make('Hi')->actions(Button::make('go')->label('Go')),
+        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
     );
 
     expect($sent->id)->toBe('9');
@@ -238,7 +242,7 @@ it('escapes dynamic Telegram card content', function (): void {
 
     $this->driver->send(
         new ThreadId('telegram', '12345'),
-        Card::make('R&D <review>')->fields(['Owner' => 'Jane & John']),
+        Card::make('R&D <review>')->children(Fields::make(Field::make('Owner', 'Jane & John'))),
     );
 
     Http::assertSent(fn ($request): bool => $request['rich_message']['html'] === '<h1>R&amp;D &lt;review&gt;</h1><table bordered><tr><th>Owner</th><td>Jane &amp; John</td></tr></table>');
@@ -252,7 +256,7 @@ it('falls back from Telegram card HTML without exposing tags', function (): void
             ->push(['ok' => true, 'result' => ['message_id' => 11]]),
     ]);
 
-    $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->text('**Important**'));
+    $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->children(Text::make('**Important**')));
 
     Http::assertSent(fn ($request): bool => isset($request['text'])
         && $request['text'] === "Review\n\nImportant"

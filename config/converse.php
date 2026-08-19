@@ -72,6 +72,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Action Callback Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | Button callbacks are signed and delivered asynchronously with stable
+    | delivery identifiers. Local environments may call private HTTP services,
+    | while production defaults to public HTTPS destinations only.
+    |
+    */
+
+    'callbacks' => [
+        'signing_secret' => env('CONVERSE_CALLBACK_SECRET', env('APP_KEY')),
+        'ttl' => (int) env('CONVERSE_CALLBACK_TTL', 60 * 60 * 24 * 30),
+        'timeout' => (int) env('CONVERSE_CALLBACK_TIMEOUT', 10),
+        'tries' => (int) env('CONVERSE_CALLBACK_TRIES', 3),
+        'backoff' => [10, 60, 300],
+        'allow_http' => (bool) env('CONVERSE_CALLBACK_ALLOW_HTTP', app()->environment('local', 'testing')),
+        'allow_private_networks' => (bool) env('CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
+        'queue' => [
+            'connection' => env('CONVERSE_CALLBACK_QUEUE_CONNECTION', env('CONVERSE_QUEUE_CONNECTION')),
+            'queue' => env('CONVERSE_CALLBACK_QUEUE', env('CONVERSE_QUEUE')),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Streaming Edit Interval
     |--------------------------------------------------------------------------
     |

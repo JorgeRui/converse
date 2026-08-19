@@ -5,157 +5,181 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Illuminate\Support\Str;
+use Laravel\Converse\Callbacks\CallbackRegistry;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\CardElement;
+use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\Section;
+use Laravel\Converse\Cards\Select;
+use Laravel\Converse\Cards\Table;
+use Laravel\Converse\Cards\Text;
 use RuntimeException;
 
 class KeyboardRenderer
 {
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
+        return self::renderCard($card, false);
+    }
+
+    /** @return array<string, mixed> */
+    public static function renderRich(Card $card): array
+    {
+        return self::renderCard($card, true);
+    }
+
+    /** @return array<string, mixed> */
+    protected static function renderCard(Card $card, bool $rich): array
+    {
         $card->validate();
+
+        app(CallbackRegistry::class)->register($card);
 
         if (isset($card->raw['telegram'])) {
             return $card->raw['telegram'];
         }
 
-        $heading = collect([
-            $card->title === null ? null : '<b>'.self::escape($card->title).'</b>',
-            $card->subtitle === null ? null : '<i>'.self::escape($card->subtitle).'</i>',
-        ])->whereNotNull()->implode("\n");
-        $body = $card->text === null ? null : self::format($card->text);
+        $parts = [];
 
-        $fields = collect($card->fields)
-            ->map(fn (string $value, string $label): string => '<b>'.self::escape($label)."</b>\n".self::format($value))
-            ->values();
-
-        $text = collect([$heading === '' ? null : $heading, $body])
-            ->merge($fields)
-            ->whereNotNull()
-            ->implode("\n\n");
-
-        if ($text === '') {
-            $text = self::escape($card->fallbackText());
+        if ($card->title !== null) {
+            $parts[] = $rich ? '<h1>'.self::escape($card->title).'</h1>' : '<b>'.self::escape($card->title).'</b>';
         }
 
-        $visibleText = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($card->subtitle !== null) {
+            $parts[] = $rich ? '<footer>'.self::escape($card->subtitle).'</footer>' : '<i>'.self::escape($card->subtitle).'</i>';
+        }
 
-        if ($visibleText === '' || Str::length($visibleText) > 4096) {
+        foreach ($card->children as $child) {
+            $html = self::element($child, $rich);
+
+            if ($html !== '') {
+                $parts[] = $html;
+            }
+        }
+
+        $html = implode($rich ? '' : "\n\n", $parts);
+
+        if ($html === '') {
+            $html = self::escape($card->fallbackText());
+        }
+
+        $keyboard = self::keyboard($card->children);
+
+        if ($rich) {
+            return ['rich_message' => ['html' => $html], ...($keyboard === null ? [] : ['reply_markup' => $keyboard])];
+        }
+
+        $visible = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        if ($visible === '' || Str::length($visible) > 4096) {
             throw new RuntimeException('Telegram card text must contain between 1 and 4096 characters.');
         }
 
-        $params = ['text' => $text, 'parse_mode' => 'HTML'];
+        return ['text' => $html, 'parse_mode' => 'HTML', ...($keyboard === null ? [] : ['reply_markup' => $keyboard])];
+    }
 
-        $keyboard = self::keyboard($card);
-
-        if ($keyboard !== null) {
-            $params['reply_markup'] = $keyboard;
+    protected static function element(CardElement $element, bool $rich): string
+    {
+        if ($element instanceof Text) {
+            return $rich ? '<p>'.self::format($element->text).'</p>' : self::format($element->text);
         }
 
-        return $params;
+        if ($element instanceof Image) {
+            return $rich ? '<figure><img src="'.self::escape($element->url).'"/>'.($element->alt === null ? '' : '<figcaption>'.self::escape($element->alt).'</figcaption>').'</figure>' : self::escape($element->fallbackText());
+        }
+
+        if ($element instanceof Divider) {
+            return $rich ? '<hr/>' : '———';
+        }
+
+        if ($element instanceof CardLink) {
+            return '<a href="'.self::escape($element->url).'">'.self::escape($element->label).'</a>';
+        }
+
+        if ($element instanceof Fields) {
+            if ($rich) {
+                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.self::escape($field->label).'</th><td>'.self::format($field->value).'</td></tr>', $element->children)).'</table>';
+            }
+
+            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.self::escape($field->label)."</b>\n".self::format($field->value), $element->children));
+        }
+
+        if ($element instanceof Table) {
+            $rows = [$element->headers, ...$element->rows];
+
+            if ($rich) {
+                return '<table bordered>'.implode('', array_map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').self::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>', $rows, array_keys($rows))).'</table>';
+            }
+
+            return '<pre>'.self::escape($element->fallbackText()).'</pre>';
+        }
+
+        if ($element instanceof Section) {
+            return implode($rich ? '' : "\n\n", array_filter(array_map(fn (CardElement $child): string => self::element($child, $rich), $element->children)));
+        }
+
+        return '';
     }
 
     /**
-     * @return array<string, mixed>
+     * @param  array<int, CardElement>  $elements
+     * @return array{inline_keyboard: array<int, array<int, array<string, string>>>}|null
      */
-    public static function renderRich(Card $card): array
+    protected static function keyboard(array $elements): ?array
     {
-        $card->validate();
+        $buttons = [];
 
-        if (isset($card->raw['telegram'])) {
-            return $card->raw['telegram'];
+        foreach ($elements as $element) {
+            if ($element instanceof Section) {
+                $nested = self::keyboard($element->children);
+                array_push($buttons, ...($nested['inline_keyboard'] ?? []));
+            }
+
+            if (! $element instanceof Actions) {
+                continue;
+            }
+
+            foreach ($element->children as $action) {
+                if ($action instanceof Select) {
+                    foreach ($action->options as $option) {
+                        $buttons[] = [['text' => $option->label, 'callback_data' => self::callback($action->id, $option->value)]];
+                    }
+                } elseif ($action instanceof LinkButton) {
+                    $buttons[] = [['text' => $action->label, 'url' => (string) $action->url]];
+                } elseif ($action instanceof Button) {
+                    $buttons[] = [['text' => $action->label, ...($action->url === null ? ['callback_data' => self::callback($action->id, $action->value)] : ['url' => $action->url])]];
+                }
+            }
         }
 
-        $html = collect([
-            $card->title === null ? null : '<h1>'.self::escape($card->title).'</h1>',
-            $card->subtitle === null ? null : '<footer>'.self::escape($card->subtitle).'</footer>',
-            $card->imageUrl === null ? null : '<figure><img src="'.self::escape($card->imageUrl).'"/>'.($card->imageAlt === null ? '' : '<figcaption>'.self::escape($card->imageAlt).'</figcaption>').'</figure>',
-            $card->text === null ? null : '<p>'.self::format($card->text).'</p>',
-            $card->fields === [] ? null : '<table bordered>'.collect($card->fields)
-                ->map(fn (string $value, string $label): string => '<tr><th>'.self::escape($label).'</th><td>'.self::format($value).'</td></tr>')
-                ->implode('').'</table>',
-            $card->divider ? '<hr/>' : null,
-        ])->whereNotNull()->implode('');
-
-        if ($html === '') {
-            $html = '<p>'.self::escape($card->fallbackText()).'</p>';
-        }
-
-        $rich = ['rich_message' => ['html' => $html]];
-        $keyboard = self::keyboard($card);
-
-        if ($keyboard !== null) {
-            $rich['reply_markup'] = $keyboard;
-        }
-
-        return $rich;
+        return $buttons === [] ? null : ['inline_keyboard' => $buttons];
     }
 
-    /** @return array{inline_keyboard: array<int, array<int, array<string, string>>>}|null */
-    protected static function keyboard(Card $card): ?array
+    protected static function callback(string $id, ?string $value): string
     {
-        if ($card->actions === []) {
-            return null;
+        $callback = $id.($value === null ? '' : '|'.$value);
+
+        if (strlen($callback) > 64) {
+            throw new RuntimeException("Telegram card action [{$id}] exceeds the 64 bytes callback data limit.");
         }
 
-        return ['inline_keyboard' => array_map(
-            fn (array $row): array => array_map(self::button(...), $row),
-            array_chunk($card->actions, 2),
-        )];
-    }
-
-    /** @return array<string, string> */
-    protected static function button(Button $button): array
-    {
-        $callback = $button->value === null ? $button->id : "{$button->id}|{$button->value}";
-
-        if ($button->url === null && strlen($callback) > 64) {
-            throw new RuntimeException("Telegram card action [{$button->id}] exceeds the 64 bytes callback data limit.");
-        }
-
-        if (Str::length($button->label) > 64) {
-            throw new RuntimeException("Telegram card action [{$button->id}] exceeds the 64 character label limit.");
-        }
-
-        if ($button->url !== null) {
-            return ['text' => $button->label, 'url' => $button->url];
-        }
-
-        return [
-            'text' => $button->label,
-            'callback_data' => $callback,
-        ];
+        return $callback;
     }
 
     protected static function format(string $text): string
     {
-        $code = [];
-        $text = preg_replace_callback('/`([^`\n]*)`/', function (array $match) use (&$code): string {
-            $token = "\x1D".count($code)."\x1D";
-            $code[$token] = '<code>'.self::escape($match[1]).'</code>';
-
-            return $token;
-        }, $text) ?? $text;
         $text = self::escape($text);
-        $text = self::tag($text, '/\*\*(.+?)\*\*/s', 'b');
-        $text = self::tag($text, '/~~(.+?)~~/s', 's');
-        $text = self::tag($text, '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s', 'i');
+        $text = preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s', '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'], ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'], $text) ?? $text;
 
-        return strtr($text, $code);
-    }
-
-    protected static function tag(string $text, string $pattern, string $tag): string
-    {
-        return preg_replace_callback($pattern, function (array $match) use ($tag): string {
-            $parts = preg_split('/(\x1D\d+\x1D)/', $match[1], flags: PREG_SPLIT_DELIM_CAPTURE);
-
-            return collect($parts === false ? [$match[1]] : $parts)
-                ->map(fn (string $part): string => preg_match('/^\x1D\d+\x1D$/', $part) === 1 || $part === '' ? $part : "<{$tag}>{$part}</{$tag}>")
-                ->implode('');
-        }, $text) ?? $text;
+        return preg_replace('/`([^`\n]*)`/', '<code>$1</code>', $text) ?? $text;
     }
 
     protected static function escape(string $text): string
