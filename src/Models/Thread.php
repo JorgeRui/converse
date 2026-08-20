@@ -22,7 +22,6 @@ use Override;
  * @property ThreadId $external_id
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
- * @property CarbonImmutable|null $last_activity_at
  */
 class Thread extends Model
 {
@@ -48,7 +47,6 @@ class Thread extends Model
             'external_id' => AsThreadId::class,
             'meta' => 'array',
             'subscribed_at' => 'immutable_datetime',
-            'last_activity_at' => 'immutable_datetime',
         ];
     }
 
@@ -74,6 +72,6 @@ class Thread extends Model
 
         return $retention <= 0
             ? static::query()->whereRaw('1 = 0')
-            : static::query()->where('last_activity_at', '<', Date::now()->subDays($retention));
+            : static::query()->where('updated_at', '<', Date::now()->subDays($retention));
     }
 }

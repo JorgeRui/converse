@@ -352,7 +352,7 @@ class DatabaseConversationStore implements ConversationStore
         $query = ConverseManager::$threadModel::query()->where($attributes);
 
         return $create
-            ? $query->firstOrCreate($attributes, ['last_activity_at' => Date::now()])
+            ? $query->firstOrCreate($attributes)
             : $query->first();
     }
 
@@ -429,7 +429,7 @@ class DatabaseConversationStore implements ConversationStore
 
     protected function touchActivity(ThreadModel $thread): void
     {
-        $thread->forceFill(['last_activity_at' => Date::now()])->save();
+        $thread->touch();
     }
 
     protected function messageModel(): MessageModel

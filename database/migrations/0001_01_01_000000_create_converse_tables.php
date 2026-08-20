@@ -20,7 +20,6 @@ return new class extends Migration
             $table->string('external_id');
             $table->timestamp('subscribed_at')->nullable();
             $table->json('meta')->nullable();
-            $table->timestamp('last_activity_at')->nullable()->index();
             $table->timestamps();
 
             $table->unique(['bot', 'connection', 'external_id']);

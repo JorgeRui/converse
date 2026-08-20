@@ -64,7 +64,7 @@ it('persists inbound messages with their raw payload', function (): void {
         ->and($row->getAttribute('raw'))->toBe(['update' => 1])
         ->and($row->getAttribute('processed_at'))->not->toBeNull()
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
-        ->and($row->thread->getAttribute('last_activity_at'))->not->toBeNull();
+        ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();
 });
 
 it('ignores replayed messages even after the cache is flushed', function (): void {
@@ -274,7 +274,7 @@ it('prunes threads and messages past the retention period', function (): void {
     config()->set('converse.storage.retention_days', 30);
 
     $this->store->appendUserMessage('demo', new Message($this->threadId, 'Old', $this->author, id: '1'));
-    ThreadModel::query()->update(['last_activity_at' => Date::now()->subDays(60)]);
+    ThreadModel::query()->update(['updated_at' => Date::now()->subDays(60)]);
     MessageModel::query()->update(['sent_at' => Date::now()->subDays(60)]);
 
     $this->artisan('model:prune', ['--model' => [ThreadModel::class, MessageModel::class]])->assertSuccessful();
