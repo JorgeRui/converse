@@ -370,7 +370,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         return [
             'bot' => $bot ?? '',
-            'connection_name' => $threadId->connection,
+            'connection' => $threadId->connection,
             'channel' => $threadId->channel,
             'thread' => $threadId->thread ?? '',
         ];
@@ -383,7 +383,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         return ConverseManager::$threadModel::query()
             ->where('bot', $bot ?? '')
-            ->where('connection_name', $threadId->connection)
+            ->where('connection', $threadId->connection)
             ->where('channel', $threadId->channel)
             ->when($threadId->thread !== null, fn (Builder $query): Builder => $query->where('thread', $threadId->thread))
             ->get()

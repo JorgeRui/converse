@@ -17,7 +17,7 @@ use Override;
 /**
  * @property int $id
  * @property string $bot
- * @property string $connection_name
+ * @property string $connection
  * @property string $channel
  * @property string $thread
  * @property CarbonImmutable|null $subscribed_at
@@ -62,7 +62,7 @@ class Thread extends Model
     public function threadId(): ThreadId
     {
         return new ThreadId(
-            $this->connection_name,
+            $this->getAttribute('connection'),
             $this->channel,
             $this->thread === '' ? null : $this->thread,
         );

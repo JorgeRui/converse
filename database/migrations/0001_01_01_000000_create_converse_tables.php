@@ -17,28 +17,28 @@ return new class extends Migration
     {
         Schema::create('converse_threads', function (Blueprint $table): void {
             $table->id();
-            $table->string('bot', 100)->default('');
-            $table->string('connection_name', 100);
-            $table->string('channel', 120);
-            $table->string('thread', 120)->default('');
+            $table->string('bot')->default('');
+            $table->string('connection');
+            $table->string('channel');
+            $table->string('thread')->default('');
             $table->timestamp('subscribed_at')->nullable();
             $table->json('state')->nullable();
             $table->timestamp('last_activity_at')->nullable()->index();
             $table->timestamps();
 
-            $table->unique(['bot', 'connection_name', 'channel', 'thread']);
+            $table->unique(['bot', 'connection', 'channel', 'thread']);
         });
 
         Schema::create('converse_messages', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
-            $table->string('role', 20);
+            $table->string('role');
             $table->string('platform_message_id')->nullable();
             $table->string('event_id')->nullable();
             $table->string('author_id')->nullable();
             $table->json('author')->nullable();
             $table->text('text');
-            $table->string('type', 20)->default('message');
+            $table->string('type')->default('message');
             $table->json('attachments')->nullable();
             $table->json('raw')->nullable();
             $table->json('meta')->nullable();
