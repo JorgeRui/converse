@@ -46,7 +46,7 @@ abstract class Driver implements DriverContract
                 : $this->send($threadId, Markdown::make($content));
         }
 
-        return new StreamRelay($this, $threadId, (int) config('converse.streaming.interval'))->relay($deltas);
+        return new StreamRelay($this, $threadId, config()->integer('converse.streaming.interval'))->relay($deltas);
     }
 
     public function mention(Author|string $user): string

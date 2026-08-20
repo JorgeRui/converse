@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
@@ -321,31 +320,6 @@ it('rejects expired approvals at consumption time', function (): void {
     $this->travel(2)->hours();
 
     expect($this->coordination->consumeApproval('secret', 'demo', $this->threadId, 'U1'))->toBeNull();
-});
-
-it('prunes threads and messages past the retention period', function (): void {
-    config()->set('converse.storage.retention_days', 30);
-
-    $this->store->appendUserMessage('demo', new Message($this->threadId, 'Old', $this->author, id: '1'));
-    ThreadModel::query()->update(['updated_at' => Date::now()->subDays(60)]);
-    MessageModel::query()->update(['external_sent_at' => Date::now()->subDays(60)]);
-
-    $this->artisan('model:prune', ['--model' => [ThreadModel::class, MessageModel::class]])->assertSuccessful();
-
-    expect(ThreadModel::query()->count())->toBe(0)
-        ->and(MessageModel::withTrashed()->count())->toBe(0);
-});
-
-it('prunes soft-deleted messages past retention', function (): void {
-    config()->set('converse.storage.retention_days', 30);
-
-    $this->store->appendUserMessage('demo', new Message($this->threadId, 'Old', $this->author, id: '1'));
-    MessageModel::query()->update(['external_sent_at' => Date::now()->subDays(60), 'deleted_at' => Date::now()->subDays(60)]);
-
-    $this->artisan('model:prune', ['--model' => [MessageModel::class]])->assertSuccessful();
-
-    expect(MessageModel::withTrashed()->count())->toBe(0)
-        ->and(ThreadModel::query()->count())->toBe(1);
 });
 
 it('resolves the conversation store through the storage manager', function (): void {

@@ -26,10 +26,10 @@ class DeliverActionCallback implements ShouldQueue
 
     public function __construct(public string $url, public Action $action, public string $deliveryId)
     {
-        $this->tries = (int) config('converse.callbacks.tries');
-        $this->backoff = array_map(intval(...), (array) config('converse.callbacks.backoff'));
+        $this->tries = config()->integer('converse.callbacks.tries');
+        $this->backoff = array_map(intval(...), config()->array('converse.callbacks.backoff'));
         $this->onConnection(config('converse.callbacks.queue.connection'));
-        $this->onQueue(config('converse.callbacks.queue.queue'));
+        $this->onQueue(config('converse.callbacks.queue.name'));
     }
 
     public function handle(): void
@@ -48,7 +48,7 @@ class DeliverActionCallback implements ShouldQueue
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
         $nonce = Str::random(32);
-        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, (string) config('converse.callbacks.signing_secret'));
+        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, config()->string('converse.callbacks.signing_secret'));
 
         Http::withBody($body, 'application/json')
             ->withHeaders([
@@ -57,7 +57,7 @@ class DeliverActionCallback implements ShouldQueue
                 'Converse-Nonce' => $nonce,
                 'Converse-Signature' => 'v1='.$signature,
             ])
-            ->timeout((int) config('converse.callbacks.timeout'))
+            ->timeout(config()->integer('converse.callbacks.timeout'))
             ->throw()
             ->post($this->url);
     }
@@ -67,11 +67,11 @@ class DeliverActionCallback implements ShouldQueue
         $scheme = parse_url($this->url, PHP_URL_SCHEME);
         $host = parse_url($this->url, PHP_URL_HOST);
 
-        if (! is_string($host) || ($scheme !== 'https' && ! (bool) config('converse.callbacks.allow_http'))) {
+        if (! is_string($host) || ($scheme !== 'https' && ! config()->boolean('converse.callbacks.allow_http'))) {
             throw new RuntimeException("Action callback destination [{$this->url}] must use HTTPS.");
         }
 
-        if ((bool) config('converse.callbacks.allow_private_networks')) {
+        if (config()->boolean('converse.callbacks.allow_private_networks')) {
             return;
         }
 

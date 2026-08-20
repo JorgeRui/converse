@@ -69,7 +69,7 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
     config()->set('converse.callbacks.tries', 4);
     config()->set('converse.callbacks.backoff', [5, 30]);
     config()->set('converse.callbacks.queue.connection', 'redis');
-    config()->set('converse.callbacks.queue.queue', 'callbacks');
+    config()->set('converse.callbacks.queue.name', 'callbacks');
     $job = new DeliverActionCallback('https://example.com', new Action(new ThreadId('slack', 'C1'), 'go', new Author('U1')), 'delivery');
 
     expect($job->tries)->toBe(4)

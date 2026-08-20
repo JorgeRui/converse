@@ -63,7 +63,7 @@ class CallbackRegistry
         $this->cache()->put(
             'converse:callback:'.$token,
             new ActionCallback($action->callbackUrl, $action->value),
-            (int) config('converse.callbacks.ttl'),
+            config()->integer('converse.callbacks.ttl'),
         );
 
         $action->value = self::PREFIX.$token;

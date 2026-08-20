@@ -123,7 +123,7 @@ it('allows fluent configuration to override handler attributes', function (): vo
 
 it('requires a non-negative handler debounce', function (): void {
     Converse::bot('invalid', InvalidDebounceHandler::class);
-})->throws(InvalidArgumentException::class, 'Concurrency debounce [-1] must be a non-negative integer');
+})->throws(InvalidArgumentException::class, 'Debounce [-1] must be a non-negative integer');
 
 it('rejects a different handler for an existing bot', function (): void {
     Converse::bot('support', BotAwareHandler::class);

@@ -23,7 +23,7 @@ class HandleInboundEvent implements ShouldQueue
     public function __construct(public string $bot, public string $chatConnection, public array $payload)
     {
         $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.queue'));
+        $this->onQueue(config('converse.queue.name'));
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency): void

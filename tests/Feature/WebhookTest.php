@@ -136,7 +136,7 @@ it('routes each platform of a multi-driver bot through its own webhook URL', fun
 it('routes two connections of the same platform through their own webhook URLs', function (): void {
     config()->set('converse.connections.telegram-hr', [
         'driver' => 'telegram',
-        'token' => 'hr-token',
+        'bot_token' => 'hr-token',
         'webhook_secret' => 'hr-secret',
     ]);
 
@@ -178,7 +178,7 @@ it('rejects webhooks for a connection the bot is not bound to', function (): voi
 
 it('dispatches the job onto the configured connection and queue', function (): void {
     config()->set('converse.queue.connection', 'redis');
-    config()->set('converse.queue.queue', 'bots');
+    config()->set('converse.queue.name', 'bots');
 
     $job = new HandleInboundEvent('demo', 'telegram', []);
 

@@ -9,7 +9,7 @@ use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 it('serializes message data without its resolved thread', function (): void {
-    config()->set('converse.connections.telegram.token', 'test-token');
+    config()->set('converse.connections.telegram.bot_token', 'test-token');
 
     $message = new Message(
         threadId: new ThreadId('telegram', '12345'),

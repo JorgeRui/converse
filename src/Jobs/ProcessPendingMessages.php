@@ -24,7 +24,7 @@ class ProcessPendingMessages implements ShouldQueue
         public ?string $owner = null,
     ) {
         $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.queue'));
+        $this->onQueue(config('converse.queue.name'));
     }
 
     public function handle(ConcurrencyManager $concurrency): void

@@ -24,14 +24,14 @@ use Laravel\Converse\ValueObjects\ThreadId;
 it('merges the default driver, cache, queue, streaming, and concurrency config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
-        ->and(config('converse.connections.telegram'))->toHaveKey('username', null)
+        ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
         ->and(config('converse.connections.whatsapp.driver'))->toBe('whatsapp')
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
-        ->and(config('converse.processing.concurrency.debounce'))->toBe(1500)
-        ->and(config('converse.processing.concurrency.lock_seconds'))->toBe(90)
-        ->and(config('converse.processing.concurrency.wait_seconds'))->toBe(60)
+        ->and(config('converse.processing.debounce'))->toBe(1500)
+        ->and(config('converse.processing.lock_ttl'))->toBe(90)
+        ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
 });
 
@@ -123,15 +123,15 @@ it('overrides the configured debounce per bot', function (): void {
         ->and(Converse::bot('overridden')->debounce(750)->debounceMilliseconds())->toBe(750);
 });
 
-it('normalizes the configured concurrency debounce', function (): void {
-    config()->set('converse.processing.concurrency.debounce', '750');
+it('rejects a configured debounce that is not an integer', function (): void {
+    config()->set('converse.processing.debounce', '750');
 
-    expect(Converse::bot('configured')->debounceMilliseconds())->toBe(750);
-});
+    Converse::bot('configured')->debounceMilliseconds();
+})->throws(InvalidArgumentException::class);
 
 it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);
-})->throws(InvalidArgumentException::class, 'Concurrency debounce [-1] must be a non-negative integer');
+})->throws(InvalidArgumentException::class, 'Debounce [-1] must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'whatsapp'])->connection('slack');

@@ -258,7 +258,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $thread->forgetMeta('step');
 
-        $thread->send('Forgot [step]. The attempt counter persists until the thread is pruned.');
+        $thread->send('Forgot [step]. The attempt counter persists until the thread is deleted.');
     }
 
     protected function subscribe(Thread $thread): void

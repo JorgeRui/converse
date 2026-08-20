@@ -26,8 +26,8 @@ use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
-    config()->set('converse.connections.telegram.token', 'test-token');
-    config()->set('converse.connections.telegram.username', 'converse_bot');
+    config()->set('converse.connections.telegram.bot_token', 'test-token');
+    config()->set('converse.connections.telegram.bot_username', 'converse_bot');
 
     $this->driver = Converse::connection('telegram');
 });

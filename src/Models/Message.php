@@ -5,13 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Support\Facades\Date;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
@@ -35,7 +31,6 @@ use Override;
  */
 class Message extends Model
 {
-    use MassPrunable;
     use SoftDeletes;
 
     protected $table = 'converse_messages';
@@ -89,19 +84,5 @@ class Message extends Model
         $message->storageId = (int) $this->getKey();
 
         return $message;
-    }
-
-    /**
-     * @return Builder<static>
-     */
-    public function prunable(): Builder
-    {
-        $retention = (int) config('converse.storage.retention_days');
-
-        $query = static::query()->withoutGlobalScope(SoftDeletingScope::class);
-
-        return $retention <= 0
-            ? $query->whereRaw('1 = 0')
-            : $query->where('external_sent_at', '<', Date::now()->subDays($retention));
     }
 }

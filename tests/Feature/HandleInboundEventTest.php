@@ -20,7 +20,7 @@ use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
-    config()->set('converse.connections.telegram.token', 'test-token');
+    config()->set('converse.connections.telegram.bot_token', 'test-token');
 
     $this->handled = [];
     DirectMessageHandler::$callback = function (Message $message): void {
@@ -39,7 +39,7 @@ it('routes a webhook payload through the full pipeline', function (): void {
 
 it('replays the Chat SDK Telegram fixture through the full pipeline', function (): void {
     $fixture = payload('telegram/chat_sdk_replay');
-    config()->set('converse.connections.telegram.username', $fixture['botName']);
+    config()->set('converse.connections.telegram.bot_username', $fixture['botName']);
 
     HandleInboundEvent::dispatchSync('demo', 'telegram', $fixture['mention']);
     HandleInboundEvent::dispatchSync('demo', 'telegram', $fixture['followUp']);
@@ -141,7 +141,7 @@ it('marks an event processed only after its handler succeeds', function (): void
 
 it('retries events instead of dropping them when the thread is busy', function (): void {
     $threadId = new ThreadId('telegram', '12345');
-    config()->set('converse.processing.concurrency.wait_seconds', 0);
+    config()->set('converse.processing.lock_wait', 0);
 
     $lock = app(ThreadCoordinator::class)->lock($threadId);
     $lock->get();

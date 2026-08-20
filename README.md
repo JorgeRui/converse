@@ -44,7 +44,7 @@ SLACK_SIGNING_SECRET=...
 
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_BOT_USERNAME=...
-TELEGRAM_WEBHOOK_SECRET_TOKEN=...
+TELEGRAM_WEBHOOK_SECRET=...
 
 WHATSAPP_ACCESS_TOKEN=...
 WHATSAPP_APP_SECRET=...
@@ -79,36 +79,26 @@ The remaining configuration options control package infrastructure and processin
 | --- | --- | --- |
 | `storage.driver` | `CONVERSE_STORAGE_DRIVER` | `database` |
 | `storage.connection` | `CONVERSE_STORAGE_CONNECTION` | Application database connection |
-| `storage.retention_days` | `CONVERSE_STORAGE_RETENTION_DAYS` | `0` (keep forever) |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
-| `queue.queue` | `CONVERSE_QUEUE` | Application queue |
-| `callbacks.signing_secret` | `CONVERSE_CALLBACK_SECRET` | `APP_KEY` |
-| `callbacks.ttl` | `CONVERSE_CALLBACK_TTL` | `2592000` seconds |
-| `callbacks.timeout` | `CONVERSE_CALLBACK_TIMEOUT` | `10` seconds |
-| `callbacks.tries` | `CONVERSE_CALLBACK_TRIES` | `3` attempts |
-| `callbacks.allow_http` | `CONVERSE_CALLBACK_ALLOW_HTTP` | Enabled in `local` and `testing` environments |
-| `callbacks.allow_private_networks` | `CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS` | Enabled in `local` and `testing` environments |
-| `callbacks.queue.connection` | `CONVERSE_CALLBACK_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
-| `callbacks.queue.queue` | `CONVERSE_CALLBACK_QUEUE` | `CONVERSE_QUEUE` |
-| `streaming.interval` | `CONVERSE_STREAM_INTERVAL` | `1000` milliseconds |
-| `processing.concurrency.debounce` | `CONVERSE_DEBOUNCE` | `1500` milliseconds |
-| `processing.concurrency.lock_seconds` | `CONVERSE_LOCK_SECONDS` | `90` seconds |
-| `processing.concurrency.wait_seconds` | `CONVERSE_LOCK_WAIT_SECONDS` | `60` seconds |
-| `processing.approval_ttl` | `CONVERSE_APPROVAL_TTL` | `3600` seconds |
+| `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
+| `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `1500` milliseconds |
+| `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
+| `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
+| `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
+| `streaming.interval` | `CONVERSE_STREAMING_INTERVAL` | `1000` milliseconds |
+| `callbacks.signing_secret` | `CONVERSE_CALLBACKS_SIGNING_SECRET` | `APP_KEY` |
+| `callbacks.ttl` | `CONVERSE_CALLBACKS_TTL` | `2592000` seconds |
+| `callbacks.timeout` | `CONVERSE_CALLBACKS_TIMEOUT` | `10` seconds |
+| `callbacks.tries` | `CONVERSE_CALLBACKS_TRIES` | `3` attempts |
+| `callbacks.allow_http` | `CONVERSE_CALLBACKS_ALLOW_HTTP` | Enabled in `local` and `testing` environments |
+| `callbacks.allow_private_networks` | `CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS` | Enabled in `local` and `testing` environments |
+| `callbacks.queue.connection` | `CONVERSE_CALLBACKS_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
+| `callbacks.queue.name` | `CONVERSE_CALLBACKS_QUEUE_NAME` | `CONVERSE_QUEUE_NAME` |
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
 
-Every message stores its raw platform payload under `meta.raw`. To bound transcript growth, set `storage.retention_days` to a number of days and schedule Laravel's `model:prune` command over the Converse models:
-
-```php
-use Laravel\Converse\Models\Message;
-use Laravel\Converse\Models\Thread;
-
-Schedule::command('model:prune', ['--model' => [Thread::class, Message::class]])->daily();
-```
-
-Pruning removes threads and messages older than the retention period. A retention of `0` keeps the transcript forever.
+Every message stores its raw platform payload under `meta.raw`.
 
 Converse dispatches webhook work to the configured queue before returning the platform response. Use an asynchronous queue connection and run a queue worker in production; the `sync` queue processes handlers inside the webhook request and delays acknowledgement.
 
@@ -512,7 +502,7 @@ The callback receives JSON in this form:
 
 Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using `callbacks.signing_secret`. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
 
-Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Override `CONVERSE_CALLBACK_ALLOW_HTTP` or `CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS` only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
+Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Override `CONVERSE_CALLBACKS_ALLOW_HTTP` or `CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS` only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
 
 When a platform needs a specialized payload, provide raw presentation data for that driver:
 
@@ -643,7 +633,7 @@ $thread->meta();
 $thread->forgetMeta('step');
 ```
 
-Meta is scoped by bot, connection, channel, and thread. Channel meta uses the channel root and is isolated from child-thread meta. Threads created without a bot retain shared meta for direct package integrations. Stored meta persists until the thread is pruned.
+Meta is scoped by bot, connection, channel, and thread. Channel meta uses the channel root and is isolated from child-thread meta. Threads created without a bot retain shared meta for direct package integrations. Stored meta persists until the thread is deleted.
 
 Threads may also be subscribed. Messages in a subscribed thread are routed to `HandlesSubscribedMessages` until the subscription is removed:
 
@@ -854,7 +844,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse combines debounced message text into one prompt, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and persist until the thread is pruned. Unidentified authors are handled without Converse-managed durable memory.
+For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and persist until the thread is deleted. Unidentified authors are handled without Converse-managed durable memory.
 
 You may provide a closure when agent construction depends on the message, thread, or identified user:
 
@@ -956,14 +946,14 @@ Create each slash command in Slack and point its request URL to the same Convers
 
 ### Telegram
 
-Create a bot using [@BotFather](https://t.me/BotFather), then configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET_TOKEN`.
+Create a bot using [@BotFather](https://t.me/BotFather), then configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET`.
 
 Register the webhook and every update type understood by the Telegram driver:
 
 ```bash
 curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
     -d "url=https://example.com/converse/support/telegram" \
-    -d "secret_token=$TELEGRAM_WEBHOOK_SECRET_TOKEN" \
+    -d "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
     -d 'allowed_updates=["message","edited_message","channel_post","edited_channel_post","callback_query","message_reaction"]'
 ```
 

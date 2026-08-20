@@ -22,10 +22,10 @@ return [
 
         'telegram' => [
             'driver' => 'telegram',
-            'token' => env('TELEGRAM_BOT_TOKEN'),
-            'username' => env('TELEGRAM_BOT_USERNAME'),
-            'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET_TOKEN'),
-            'poll_timeout' => env('TELEGRAM_POLL_TIMEOUT', 30),
+            'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+            'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+            'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+            'poll_timeout' => (int) env('TELEGRAM_POLL_TIMEOUT', 30),
         ],
 
         'whatsapp' => [
@@ -45,15 +45,14 @@ return [
     |--------------------------------------------------------------------------
     |
     | Converse persists durable state, including threads, complete transcripts,
-    | and thread meta in your database. Each message keeps its raw platform
-    | payload, while transcript retention may be bounded to a day count.
+    | and thread meta in your database. Each message also keeps its raw
+    | platform payload alongside the normalized message record.
     |
     */
 
     'storage' => [
         'driver' => env('CONVERSE_STORAGE_DRIVER', 'database'),
         'connection' => env('CONVERSE_STORAGE_CONNECTION'),
-        'retention_days' => (int) env('CONVERSE_STORAGE_RETENTION_DAYS', 0),
     ],
 
     /*
@@ -84,32 +83,25 @@ return [
 
     'queue' => [
         'connection' => env('CONVERSE_QUEUE_CONNECTION'),
-        'queue' => env('CONVERSE_QUEUE'),
+        'name' => env('CONVERSE_QUEUE_NAME'),
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Action Callback Webhooks
+    | Thread Processing
     |--------------------------------------------------------------------------
     |
-    | Button callbacks are signed and delivered asynchronously using stable IDs.
-    | Local environments may call private HTTP services, while production only
-    | permits secure HTTPS destinations that are publicly available online.
+    | Incoming messages are grouped into debounced turns, in milliseconds, and
+    | each thread's work is then serialized using a cache lock. The values
+    | below are seconds, including how long approvals await an answer.
     |
     */
 
-    'callbacks' => [
-        'signing_secret' => env('CONVERSE_CALLBACK_SECRET', env('APP_KEY')),
-        'ttl' => (int) env('CONVERSE_CALLBACK_TTL', 60 * 60 * 24 * 30),
-        'timeout' => (int) env('CONVERSE_CALLBACK_TIMEOUT', 10),
-        'tries' => (int) env('CONVERSE_CALLBACK_TRIES', 3),
-        'backoff' => [10, 60, 300],
-        'allow_http' => (bool) env('CONVERSE_CALLBACK_ALLOW_HTTP', app()->environment('local', 'testing')),
-        'allow_private_networks' => (bool) env('CONVERSE_CALLBACK_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
-        'queue' => [
-            'connection' => env('CONVERSE_CALLBACK_QUEUE_CONNECTION', env('CONVERSE_QUEUE_CONNECTION')),
-            'queue' => env('CONVERSE_CALLBACK_QUEUE', env('CONVERSE_QUEUE')),
-        ],
+    'processing' => [
+        'debounce' => (int) env('CONVERSE_PROCESSING_DEBOUNCE', 1500),
+        'lock_ttl' => (int) env('CONVERSE_PROCESSING_LOCK_TTL', 90),
+        'lock_wait' => (int) env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
+        'approval_ttl' => (int) env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
     ],
 
     /*
@@ -124,27 +116,32 @@ return [
     */
 
     'streaming' => [
-        'interval' => (int) env('CONVERSE_STREAM_INTERVAL', 1000),
+        'interval' => (int) env('CONVERSE_STREAMING_INTERVAL', 1000),
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Thread Processing
+    | Action Callback Webhooks
     |--------------------------------------------------------------------------
     |
-    | Incoming messages are grouped into debounced turns while each thread's work
-    | is serialized with a cache lock. Pending approval requests will expire
-    | when nobody responds to action cards before their expiration time.
+    | Button callbacks are signed and delivered asynchronously using stable IDs.
+    | Local environments may call private HTTP services, while production only
+    | permits secure HTTPS destinations that are publicly available online.
     |
     */
 
-    'processing' => [
-        'concurrency' => [
-            'debounce' => (int) env('CONVERSE_DEBOUNCE', 1500),
-            'lock_seconds' => (int) env('CONVERSE_LOCK_SECONDS', 90),
-            'wait_seconds' => (int) env('CONVERSE_LOCK_WAIT_SECONDS', 60),
+    'callbacks' => [
+        'signing_secret' => env('CONVERSE_CALLBACKS_SIGNING_SECRET', env('APP_KEY')),
+        'ttl' => (int) env('CONVERSE_CALLBACKS_TTL', 60 * 60 * 24 * 30),
+        'timeout' => (int) env('CONVERSE_CALLBACKS_TIMEOUT', 10),
+        'tries' => (int) env('CONVERSE_CALLBACKS_TRIES', 3),
+        'backoff' => [10, 60, 300],
+        'allow_http' => (bool) env('CONVERSE_CALLBACKS_ALLOW_HTTP', app()->environment('local', 'testing')),
+        'allow_private_networks' => (bool) env('CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
+        'queue' => [
+            'connection' => env('CONVERSE_CALLBACKS_QUEUE_CONNECTION', env('CONVERSE_QUEUE_CONNECTION')),
+            'name' => env('CONVERSE_CALLBACKS_QUEUE_NAME', env('CONVERSE_QUEUE_NAME')),
         ],
-        'approval_ttl' => (int) env('CONVERSE_APPROVAL_TTL', 3600),
     ],
 
 ];

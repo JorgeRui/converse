@@ -441,7 +441,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             return parent::stream($threadId, $deltas);
         }
 
-        $intervalMs = (int) config('converse.streaming.interval');
+        $intervalMs = config()->integer('converse.streaming.interval');
         $buffer = '';
         $lastAppend = microtime(true);
 

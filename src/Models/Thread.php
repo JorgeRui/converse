@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
@@ -28,8 +25,6 @@ use Override;
  */
 class Thread extends Model
 {
-    use MassPrunable;
-
     protected $table = 'converse_threads';
 
     /** @var array<int, string> */
@@ -70,17 +65,5 @@ class Thread extends Model
     public function isDirectMessage(): bool
     {
         return $this->type === ThreadType::DirectMessage;
-    }
-
-    /**
-     * @return Builder<static>
-     */
-    public function prunable(): Builder
-    {
-        $retention = (int) config('converse.storage.retention_days');
-
-        return $retention <= 0
-            ? static::query()->whereRaw('1 = 0')
-            : static::query()->where('updated_at', '<', Date::now()->subDays($retention));
     }
 }

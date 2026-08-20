@@ -193,7 +193,7 @@ class Bot
     public function debounce(int $milliseconds): static
     {
         if ($milliseconds < 0) {
-            throw new InvalidArgumentException("Concurrency debounce [{$milliseconds}] must be a non-negative integer.");
+            throw new InvalidArgumentException("Debounce [{$milliseconds}] must be a non-negative integer.");
         }
 
         $this->debounce = $milliseconds;
@@ -203,7 +203,7 @@ class Bot
 
     public function debounceMilliseconds(): int
     {
-        return $this->debounce ?? (int) config('converse.processing.concurrency.debounce');
+        return $this->debounce ?? config()->integer('converse.processing.debounce');
     }
 
     /**

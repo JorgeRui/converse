@@ -10,7 +10,7 @@ use Laravel\Converse\Jobs\HandleInboundEvent;
 beforeEach(function (): void {
     Bus::fake([HandleInboundEvent::class]);
 
-    config()->set('converse.connections.telegram.token', 'test-token');
+    config()->set('converse.connections.telegram.bot_token', 'test-token');
 });
 
 it('dispatches the events it listens for', function (): void {
@@ -72,7 +72,7 @@ it('reports unknown bots without registering them', function (): void {
 it('requires a connection when several bot connections can listen', function (): void {
     config()->set('converse.connections.telegram-hr', [
         'driver' => 'telegram',
-        'token' => 'hr-token',
+        'bot_token' => 'hr-token',
         'poll_timeout' => 5,
     ]);
     Converse::bot('demo')->connection('telegram', 'telegram-hr');
@@ -86,7 +86,7 @@ it('requires a connection when several bot connections can listen', function ():
 it('listens on the selected connection', function (): void {
     config()->set('converse.connections.telegram-hr', [
         'driver' => 'telegram',
-        'token' => 'hr-token',
+        'bot_token' => 'hr-token',
         'poll_timeout' => 5,
     ]);
     Converse::bot('demo')->connection('telegram', 'telegram-hr');

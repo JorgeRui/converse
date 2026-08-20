@@ -436,7 +436,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
      */
     protected function isCurrentBot(array $user): bool
     {
-        $username = Str::lower(Str::ltrim((string) ($this->config['username'] ?? ''), '@'));
+        $username = Str::lower(Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@'));
 
         return $username !== ''
             && (bool) ($user['is_bot'] ?? false)
@@ -480,7 +480,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             return true;
         }
 
-        $username = Str::lower(Str::ltrim((string) ($this->config['username'] ?? ''), '@'));
+        $username = Str::lower(Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@'));
 
         return $username !== '' && Str::lower($target) === $username;
     }
@@ -497,7 +497,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
 
     protected function isMention(string $text): bool
     {
-        $username = Str::ltrim((string) ($this->config['username'] ?? ''), '@');
+        $username = Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
 
         return $username !== '' && preg_match('/@'.preg_quote($username, '/').'(?![a-z0-9_-])/iu', $text) === 1;
     }
@@ -533,7 +533,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
      */
     protected function api(string $method, array $params, int $timeout = 30): array
     {
-        $token = $this->token('token');
+        $token = $this->token('bot_token');
 
         $response = Http::timeout($timeout)
             ->asJson()
