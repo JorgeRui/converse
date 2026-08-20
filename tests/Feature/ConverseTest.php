@@ -35,6 +35,17 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
 });
 
+it('keeps package defaults for nested keys the published config omits', function (): void {
+    config()->set('converse.processing', ['debounce' => 250]);
+
+    $this->app->register(new ConverseServiceProvider($this->app), true);
+
+    expect(config('converse.processing.debounce'))->toBe(250)
+        ->and(config('converse.processing.lock_ttl'))->toBe(90)
+        ->and(config('converse.processing.lock_wait'))->toBe(60)
+        ->and(config('converse.processing.approval_ttl'))->toBe(3600);
+});
+
 it('registers the webhook route', function (): void {
     $route = Route::getRoutes()->getByName('converse.webhook');
 

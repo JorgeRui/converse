@@ -23,7 +23,7 @@ class ConverseServiceProvider extends ServiceProvider
     #[Override]
     public function register(): void
     {
-        $this->mergeConfigFrom(
+        $this->replaceConfigRecursivelyFrom(
             __DIR__.'/../config/converse.php', 'converse',
         );
 
