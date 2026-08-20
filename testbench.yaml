@@ -18,3 +18,6 @@ workbench:
     - from: storage
       to: workbench/storage
       reverse: true
+  build:
+    - create-sqlite-db
+    - migrate:fresh

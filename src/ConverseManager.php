@@ -19,8 +19,6 @@ class ConverseManager extends MultipleInstanceManager
     /** @var class-string<Models\Message> */
     public static string $messageModel = Models\Message::class;
 
-    public static bool $runsMigrations = true;
-
     public function getDefaultInstance(): never
     {
         throw new InvalidArgumentException('Converse does not support a default connection. Request one by name.');

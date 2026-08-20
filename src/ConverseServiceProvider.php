@@ -38,10 +38,6 @@ class ConverseServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        if (ConverseManager::$runsMigrations) {
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
-        }
-
         $this->registerRoutes();
         $this->registerBots();
 

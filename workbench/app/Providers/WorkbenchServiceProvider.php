@@ -13,6 +13,8 @@ class WorkbenchServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations');
+
         require __DIR__.'/../../routes/bot.php';
     }
 }

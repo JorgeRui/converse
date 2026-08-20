@@ -20,20 +20,19 @@ Converse requires PHP 8.4 and Laravel 13. You may install it using Composer:
 composer require laravel/converse
 ```
 
-The service provider is discovered automatically and the package's migrations load automatically, so running your migrations creates the Converse tables:
+The service provider is discovered automatically. Next, publish the migrations, configuration, and bot registration files:
 
 ```bash
-php artisan migrate
-```
-
-Publish the configuration and bot registration files using the following commands:
-
-```bash
+php artisan vendor:publish --tag=converse-migrations
 php artisan vendor:publish --tag=converse-config
 php artisan vendor:publish --tag=converse-bots
 ```
 
-These commands create `config/converse.php` and `routes/bot.php` in your application. To customize the schema, publish the migrations with the `converse-migrations` tag and set `ConverseManager::$runsMigrations = false` in a service provider so the package stops loading its own copies.
+These commands copy the Converse migrations into `database/migrations` and create `config/converse.php` and `routes/bot.php` in your application. The package never loads its own migrations, so the published copies are yours to customize before running them:
+
+```bash
+php artisan migrate
+```
 
 ## Configuration
 
