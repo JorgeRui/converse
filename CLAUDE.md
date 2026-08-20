@@ -9,7 +9,7 @@ This repository is `laravel/converse`, a first-party Laravel package for buildin
 - Every class under `Laravel\Converse` declares `declare(strict_types=1)` and carries native parameter, return, and property types. Type coverage is gated at 100%.
 - No unnecessary comments. Code is self-documenting; a comment states only a non-obvious constraint the code cannot show, and never spans more than one line. Docblocks carry type annotations (`@param`, `@return`, `@var`, `@method`) only — no prose descriptions. Laravel's cascading section banners in `config/` are the one exception.
 - Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
-- Durable state (threads, the full message transcript, subscriptions, thread state, agent-conversation pointers) lives in the database via auto-loaded package migrations (`converse-migrations` tag). The cache holds coordination and expiring values: locks, dedupe markers, the steer epoch, scheduling flags, action callbacks, approvals, and the Telegram listener offset.
+- Durable state (threads, the full message transcript, subscriptions, thread meta, agent-conversation pointers) lives in the database via auto-loaded package migrations (`converse-migrations` tag). The cache holds coordination and expiring values: locks, dedupe markers, the steer epoch, scheduling flags, action callbacks, approvals, and the Telegram listener offset.
 - Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job.
 - Add only the files and dependencies needed for the behavior being implemented.
 - Keep tests focused on observable behavior through public APIs, service provider wiring, commands, routes, and published resources.

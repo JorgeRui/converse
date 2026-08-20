@@ -51,14 +51,14 @@ it('sends channel messages and attachments at the channel root', function (): vo
         ->and($driver->sent[0]['attachments'])->toHaveCount(1);
 });
 
-it('exposes channel history, metadata, typing, mentions, and isolated state', function (): void {
+it('exposes channel history, metadata, typing, mentions, and isolated meta', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
     $store = app(ConversationStore::class);
     $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, $store);
     $channel = $thread->channel();
 
-    $thread->putState('scope', 'thread');
-    $channel->putState('scope', 'channel');
+    $thread->putMeta('scope', 'thread');
+    $channel->putMeta('scope', 'channel');
     $channel->typing();
 
     expect(array_column(iterator_to_array($channel->messages()), 'text'))->toBe(['newest', 'oldest'])
@@ -71,8 +71,8 @@ it('exposes channel history, metadata, typing, mentions, and isolated state', fu
             'raw' => [],
         ])
         ->and($channel->mention(new Author('U1')))->toBe('U1')
-        ->and($channel->state('scope'))->toBe('channel')
-        ->and($thread->state('scope'))->toBe('thread')
+        ->and($channel->meta('scope'))->toBe('channel')
+        ->and($thread->meta('scope'))->toBe('thread')
         ->and($driver->typed)->toEqual([new ThreadId('custom', 'C1')])
         ->and(new Channel(new ChannelId('custom', 'C2'), new BasicChannelDriver(['name' => 'custom']), $store)->info())->toBeNull();
 });

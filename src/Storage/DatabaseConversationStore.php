@@ -59,36 +59,36 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return array<string, mixed>
      */
-    public function state(ThreadId $threadId, ?string $bot = null): array
+    public function meta(ThreadId $threadId, ?string $bot = null): array
     {
-        $state = $this->threadRow($threadId, $bot)?->state;
+        $meta = $this->threadRow($threadId, $bot)?->meta;
 
-        if ($bot !== null && $state === null) {
-            $state = $this->threadRow($threadId, null)?->state;
+        if ($bot !== null && $meta === null) {
+            $meta = $this->threadRow($threadId, null)?->meta;
         }
 
-        return is_array($state) ? $state : [];
+        return is_array($meta) ? $meta : [];
     }
 
-    public function putState(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void
+    public function putMeta(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void
     {
-        $this->coordinator->withStateLock($threadId, $bot, function () use ($threadId, $name, $value, $bot): void {
-            $state = $this->state($threadId, $bot);
+        $this->coordinator->withMetaLock($threadId, $bot, function () use ($threadId, $name, $value, $bot): void {
+            $meta = $this->meta($threadId, $bot);
 
-            $state[$name] = $value;
+            $meta[$name] = $value;
 
-            $this->threadRow($threadId, $bot, create: true)->forceFill(['state' => $state])->save();
+            $this->threadRow($threadId, $bot, create: true)->forceFill(['meta' => $meta])->save();
         });
     }
 
-    public function forgetState(ThreadId $threadId, string $name, ?string $bot = null): void
+    public function forgetMeta(ThreadId $threadId, string $name, ?string $bot = null): void
     {
-        $this->coordinator->withStateLock($threadId, $bot, function () use ($threadId, $name, $bot): void {
-            $state = $this->state($threadId, $bot);
+        $this->coordinator->withMetaLock($threadId, $bot, function () use ($threadId, $name, $bot): void {
+            $meta = $this->meta($threadId, $bot);
 
-            unset($state[$name]);
+            unset($meta[$name]);
 
-            $this->threadRow($threadId, $bot, create: true)->forceFill(['state' => $state])->save();
+            $this->threadRow($threadId, $bot, create: true)->forceFill(['meta' => $meta])->save();
         });
     }
 

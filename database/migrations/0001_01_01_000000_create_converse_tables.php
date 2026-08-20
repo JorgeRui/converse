@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('connection');
             $table->string('external_id');
             $table->timestamp('subscribed_at')->nullable();
-            $table->json('state')->nullable();
+            $table->json('meta')->nullable();
             $table->timestamp('last_activity_at')->nullable()->index();
             $table->timestamps();
 

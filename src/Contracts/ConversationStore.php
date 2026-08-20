@@ -23,11 +23,11 @@ interface ConversationStore
     /**
      * @return array<string, mixed>
      */
-    public function state(ThreadId $threadId, ?string $bot = null): array;
+    public function meta(ThreadId $threadId, ?string $bot = null): array;
 
-    public function putState(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void;
+    public function putMeta(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void;
 
-    public function forgetState(ThreadId $threadId, string $name, ?string $bot = null): void;
+    public function forgetMeta(ThreadId $threadId, string $name, ?string $bot = null): void;
 
     public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string;
 

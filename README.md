@@ -10,7 +10,7 @@
 
 Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, attachments, streams, or portable cards.
 
-Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread state all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
+Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread meta all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
 
 ## Installation
 
@@ -281,7 +281,7 @@ The mapping depends on the platform:
 | Telegram | Private chat, group, channel, or supergroup ID | Forum topic's `message_thread_id`, or `null` outside a topic | Chat ID and message ID |
 | WhatsApp | Customer phone number | `null`; the customer conversation is the thread | WhatsApp message ID |
 
-For example, two Slack reply threads in `C123` share one channel but have distinct transcripts and state. Messages in two Telegram forum topics behave the same way. A Telegram chat without topics and a WhatsApp customer conversation instead use the channel root, represented by a `ThreadId` whose `thread` value is `null`.
+For example, two Slack reply threads in `C123` share one channel but have distinct transcripts and meta. Messages in two Telegram forum topics behave the same way. A Telegram chat without topics and a WhatsApp customer conversation instead use the channel root, represented by a `ThreadId` whose `thread` value is `null`.
 
 Drivers perform this mapping in both directions. On receipt, the connection's driver converts a platform webhook into a normalized `Message`, `Action`, `Reaction`, `Command`, or other event carrying a `ThreadId`. On send, that same `ThreadId` selects the connection and gives its driver the platform destination:
 
@@ -299,7 +299,7 @@ public function handleMessage(Message $message): void
 }
 ```
 
-The active thread is also the unit Converse uses for transcripts, subscriptions, state, AI conversation pointers, debouncing, and serialized processing. Work in separate threads may run independently, while handler work in the same thread does not run concurrently.
+The active thread is also the unit Converse uses for transcripts, subscriptions, meta, AI conversation pointers, debouncing, and serialized processing. Work in separate threads may run independently, while handler work in the same thread does not run concurrently.
 
 An event exposes its thread, and a thread exposes its parent channel:
 
@@ -313,7 +313,7 @@ $anotherThread = $channel->thread('1700000000.000100');
 $anotherThread->send('A reply in an existing thread.');
 ```
 
-Messages sent through a `Channel` are posted at its root. Channel history spans every thread in the channel, while channel state is isolated from the state of each child thread.
+Messages sent through a `Channel` are posted at its root. Channel history spans every thread in the channel, while channel meta is isolated from the meta of each child thread.
 
 Use `Channel::info()` to retrieve metadata when the driver supports it:
 
@@ -677,20 +677,20 @@ $this->converse->sendDirectMessage('slack', new Author('U123456'))
 
 Slack opens or resumes a conversation using its API. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot. WhatsApp treats the recipient ID as a phone number; free-form messages require an open 24-hour customer-service window.
 
-## Thread State
+## Thread Meta
 
-Threads and channels may store arbitrary database-backed state. Values must be JSON-serializable:
+Threads and channels may store arbitrary database-backed meta. Values must be JSON-serializable:
 
 ```php
-$thread->putState('step', 'awaiting-order-number');
+$thread->putMeta('step', 'awaiting-order-number');
 
-$thread->state('step');
-$thread->state('missing', 'default');
-$thread->state();
-$thread->forgetState('step');
+$thread->meta('step');
+$thread->meta('missing', 'default');
+$thread->meta();
+$thread->forgetMeta('step');
 ```
 
-State is scoped by bot, connection, channel, and thread. Channel state uses the channel root and is isolated from child-thread state. Threads created without a bot retain shared state for direct package integrations. Stored state persists until the thread is pruned.
+Meta is scoped by bot, connection, channel, and thread. Channel meta uses the channel root and is isolated from child-thread meta. Threads created without a bot retain shared meta for direct package integrations. Stored meta persists until the thread is pruned.
 
 Threads may also be subscribed. Messages in a subscribed thread are routed to `HandlesSubscribedMessages` until the subscription is removed:
 

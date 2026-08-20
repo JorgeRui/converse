@@ -45,7 +45,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Converse persists durable state, including threads, complete transcripts,
-    | and thread state in your database. Each message keeps its raw platform
+    | and thread meta in your database. Each message keeps its raw platform
     | payload, while transcript retention may be bounded to a day count.
     |
     */

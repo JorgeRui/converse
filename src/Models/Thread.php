@@ -21,7 +21,7 @@ use Override;
  * @property string $connection
  * @property ThreadId $external_id
  * @property CarbonImmutable|null $subscribed_at
- * @property array<string, mixed>|null $state
+ * @property array<string, mixed>|null $meta
  * @property CarbonImmutable|null $last_activity_at
  */
 class Thread extends Model
@@ -46,7 +46,7 @@ class Thread extends Model
     {
         return [
             'external_id' => AsThreadId::class,
-            'state' => 'array',
+            'meta' => 'array',
             'subscribed_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
         ];

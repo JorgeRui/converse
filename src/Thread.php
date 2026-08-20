@@ -184,19 +184,19 @@ class Thread
         return $this->conversations->isSubscribed($this->threadId, $this->bot);
     }
 
-    public function state(?string $name = null, mixed $default = null): mixed
+    public function meta(?string $name = null, mixed $default = null): mixed
     {
-        return Arr::get($this->conversations->state($this->threadId, $this->bot), $name, $default);
+        return Arr::get($this->conversations->meta($this->threadId, $this->bot), $name, $default);
     }
 
-    public function putState(string $name, mixed $value): void
+    public function putMeta(string $name, mixed $value): void
     {
-        $this->conversations->putState($this->threadId, $name, $value, $this->bot);
+        $this->conversations->putMeta($this->threadId, $name, $value, $this->bot);
     }
 
-    public function forgetState(string $name): void
+    public function forgetMeta(string $name): void
     {
-        $this->conversations->forgetState($this->threadId, $name, $this->bot);
+        $this->conversations->forgetMeta($this->threadId, $name, $this->bot);
     }
 
     public function typing(?string $status = null): void

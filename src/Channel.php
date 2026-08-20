@@ -80,19 +80,19 @@ class Channel
             : null;
     }
 
-    public function state(?string $name = null, mixed $default = null): mixed
+    public function meta(?string $name = null, mixed $default = null): mixed
     {
-        return $this->threadFor()->state($name, $default);
+        return $this->threadFor()->meta($name, $default);
     }
 
-    public function putState(string $name, mixed $value): void
+    public function putMeta(string $name, mixed $value): void
     {
-        $this->threadFor()->putState($name, $value);
+        $this->threadFor()->putMeta($name, $value);
     }
 
-    public function forgetState(string $name): void
+    public function forgetMeta(string $name): void
     {
-        $this->threadFor()->forgetState($name);
+        $this->threadFor()->forgetMeta($name);
     }
 
     public function typing(): void

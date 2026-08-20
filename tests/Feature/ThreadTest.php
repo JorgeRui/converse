@@ -119,7 +119,7 @@ it('falls back to the plain user id when a driver has no mention syntax', functi
         ->and($thread->mention('U2'))->toBe('U2');
 });
 
-it('isolates state for bot-bound threads while preserving botless state', function (): void {
+it('isolates meta for bot-bound threads while preserving botless meta', function (): void {
     $threadId = new ThreadId('custom', 'C1');
     $driver = new ThreadDriver(['name' => 'custom']);
     $store = app(ConversationStore::class);
@@ -127,13 +127,13 @@ it('isolates state for bot-bound threads while preserving botless state', functi
     $support = new Thread($threadId, $driver, $store, bot: 'support');
     $sales = new Thread($threadId, $driver, $store, bot: 'sales');
 
-    $legacy->putState('shared', true);
-    $support->putState('owner', 'support');
-    $sales->putState('owner', 'sales');
+    $legacy->putMeta('shared', true);
+    $support->putMeta('owner', 'support');
+    $sales->putMeta('owner', 'sales');
 
-    expect($support->state())->toBe(['shared' => true, 'owner' => 'support'])
-        ->and($sales->state())->toBe(['shared' => true, 'owner' => 'sales'])
-        ->and($legacy->state())->toBe(['shared' => true]);
+    expect($support->meta())->toBe(['shared' => true, 'owner' => 'support'])
+        ->and($sales->meta())->toBe(['shared' => true, 'owner' => 'sales'])
+        ->and($legacy->meta())->toBe(['shared' => true]);
 });
 
 it('buffers streams for drivers without message editing', function (): void {

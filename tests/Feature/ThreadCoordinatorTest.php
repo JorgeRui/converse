@@ -46,53 +46,53 @@ it('reads legacy thread subscriptions for bot-scoped threads', function (): void
     expect($this->store->isSubscribed($this->threadId, 'support'))->toBeFalse();
 });
 
-it('stores arbitrary thread state', function (): void {
-    $this->store->putState($this->threadId, 'step', 'awaiting-approval');
-    $this->store->putState($this->threadId, 'order', 1042);
+it('stores arbitrary thread meta', function (): void {
+    $this->store->putMeta($this->threadId, 'step', 'awaiting-approval');
+    $this->store->putMeta($this->threadId, 'order', 1042);
 
-    expect($this->store->state($this->threadId))->toBe(['step' => 'awaiting-approval', 'order' => 1042]);
+    expect($this->store->meta($this->threadId))->toBe(['step' => 'awaiting-approval', 'order' => 1042]);
 
-    $this->store->forgetState($this->threadId, 'step');
+    $this->store->forgetMeta($this->threadId, 'step');
 
-    expect($this->store->state($this->threadId))->toBe(['order' => 1042]);
+    expect($this->store->meta($this->threadId))->toBe(['order' => 1042]);
 });
 
-it('isolates arbitrary thread state between bots', function (): void {
-    $this->store->putState($this->threadId, 'step', 'supporting', 'support');
-    $this->store->putState($this->threadId, 'step', 'selling', 'sales');
+it('isolates arbitrary thread meta between bots', function (): void {
+    $this->store->putMeta($this->threadId, 'step', 'supporting', 'support');
+    $this->store->putMeta($this->threadId, 'step', 'selling', 'sales');
 
-    expect($this->store->state($this->threadId, 'support'))->toBe(['step' => 'supporting'])
-        ->and($this->store->state($this->threadId, 'sales'))->toBe(['step' => 'selling'])
-        ->and($this->store->state($this->threadId))->toBeEmpty();
+    expect($this->store->meta($this->threadId, 'support'))->toBe(['step' => 'supporting'])
+        ->and($this->store->meta($this->threadId, 'sales'))->toBe(['step' => 'selling'])
+        ->and($this->store->meta($this->threadId))->toBeEmpty();
 });
 
-it('copies legacy state on the first bot-scoped write', function (): void {
-    $this->store->putState($this->threadId, 'legacy', true);
+it('copies legacy meta on the first bot-scoped write', function (): void {
+    $this->store->putMeta($this->threadId, 'legacy', true);
 
-    expect($this->store->state($this->threadId, 'support'))->toBe(['legacy' => true]);
+    expect($this->store->meta($this->threadId, 'support'))->toBe(['legacy' => true]);
 
-    $this->store->putState($this->threadId, 'step', 'supporting', 'support');
-    $this->store->forgetState($this->threadId, 'legacy', 'support');
+    $this->store->putMeta($this->threadId, 'step', 'supporting', 'support');
+    $this->store->forgetMeta($this->threadId, 'legacy', 'support');
 
-    expect($this->store->state($this->threadId, 'support'))->toBe(['step' => 'supporting'])
-        ->and($this->store->state($this->threadId))->toBe(['legacy' => true])
-        ->and($this->store->state($this->threadId, 'sales'))->toBe(['legacy' => true]);
+    expect($this->store->meta($this->threadId, 'support'))->toBe(['step' => 'supporting'])
+        ->and($this->store->meta($this->threadId))->toBe(['legacy' => true])
+        ->and($this->store->meta($this->threadId, 'sales'))->toBe(['legacy' => true]);
 });
 
-it('serializes thread state mutations with a bot-scoped lock', function (): void {
+it('serializes thread meta mutations with a bot-scoped lock', function (): void {
     $coordination = Mockery::mock(ThreadCoordinator::class, [app('cache')])->makePartial();
 
-    $coordination->shouldReceive('withStateLock')
+    $coordination->shouldReceive('withMetaLock')
         ->twice()
         ->with($this->threadId, 'support', Mockery::type(Closure::class))
         ->andReturnUsing(fn (ThreadId $threadId, ?string $bot, Closure $callback): mixed => $callback());
 
     $store = new DatabaseConversationStore($coordination);
 
-    $store->putState($this->threadId, 'step', 'supporting', 'support');
-    $store->forgetState($this->threadId, 'step', 'support');
+    $store->putMeta($this->threadId, 'step', 'supporting', 'support');
+    $store->forgetMeta($this->threadId, 'step', 'support');
 
-    expect($store->state($this->threadId, 'support'))->toBeEmpty();
+    expect($store->meta($this->threadId, 'support'))->toBeEmpty();
 });
 
 it('records processed events per driver and event id', function (): void {

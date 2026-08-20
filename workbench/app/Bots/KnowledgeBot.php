@@ -53,7 +53,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'markdown' => $this->markdown($thread),
             'lifecycle' => $this->lifecycle($thread),
             'emoji' => $this->emoji($thread),
-            'state' => $this->state($thread),
+            'meta' => $this->meta($thread),
             'subscribe' => $this->subscribe($thread),
             'unsubscribe' => $this->unsubscribe($thread),
             'typing' => $this->typing($thread),
@@ -134,12 +134,12 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/markdown - Standard Markdown through each platform renderer',
             '/lifecycle - Send, react, edit, then delete one message',
             '/emoji - React using the Emoji enum and a custom shortcode',
-            '/state - Write, read, and forget thread state',
+            '/meta - Write, read, and forget thread meta',
             '/subscribe - Route later messages to the subscribed handler',
             '/unsubscribe - Stop routing them',
             '/typing - Show the platform typing indicator',
             '/whoami - Author fields, mention syntax, and the resolved user',
-            '/channel - Channel info, channel state, and a channel-root post',
+            '/channel - Channel info, channel meta, and a channel-root post',
             '/history - Thread history and participants',
             '/attach - Send a generated file attachment',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
@@ -248,21 +248,21 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $thread->removeReaction($sent, Emoji::Rocket);
     }
 
-    protected function state(Thread $thread): void
+    protected function meta(Thread $thread): void
     {
-        $thread->putState('step', 'awaiting-order-number');
-        $thread->putState('attempts', ((int) $thread->state('attempts', 0)) + 1);
+        $thread->putMeta('step', 'awaiting-order-number');
+        $thread->putMeta('attempts', ((int) $thread->meta('attempts', 0)) + 1);
 
         $thread->send(sprintf(
-            "step: %s\nattempts: %d\nall state: %s",
-            (string) $thread->state('step'),
-            (int) $thread->state('attempts'),
-            json_encode($thread->state()),
+            "step: %s\nattempts: %d\nall meta: %s",
+            (string) $thread->meta('step'),
+            (int) $thread->meta('attempts'),
+            json_encode($thread->meta()),
         ));
 
-        $thread->forgetState('step');
+        $thread->forgetMeta('step');
 
-        $thread->send('Forgot [step]. The attempt counter survives until the cache entry expires.');
+        $thread->send('Forgot [step]. The attempt counter persists until the thread is pruned.');
     }
 
     protected function subscribe(Thread $thread): void
@@ -309,7 +309,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $channel = $thread->channel();
 
-        $channel->putState('last-command', 'channel');
+        $channel->putMeta('last-command', 'channel');
 
         $info = $channel->info();
 
@@ -319,7 +319,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'name: '.($info?->name ?? 'unavailable'),
             'members: '.($info?->memberCount ?? 'unavailable'),
             'direct message: '.($info?->isDirectMessage ? 'true' : 'false'),
-            'channel state is isolated from thread state: '.json_encode($channel->state()),
+            'channel meta is isolated from thread meta: '.json_encode($channel->meta()),
         ]));
     }
 

@@ -66,10 +66,10 @@ class ThreadCoordinator
             ->block($this->waitSeconds(), $callback);
     }
 
-    public function withStateLock(ThreadId $threadId, ?string $bot, Closure $callback): mixed
+    public function withMetaLock(ThreadId $threadId, ?string $bot, Closure $callback): mixed
     {
         return $this->lockProvider()
-            ->lock($this->key('state-lock', $bot, $threadId->encode()), $this->lockSeconds())
+            ->lock($this->key('meta-lock', $bot, $threadId->encode()), $this->lockSeconds())
             ->block($this->waitSeconds(), $callback);
     }
 

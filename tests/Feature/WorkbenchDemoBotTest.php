@@ -60,7 +60,7 @@ beforeEach(function (): void {
 });
 
 $commands = [
-    'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'state',
+    'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'meta',
     'subscribe', 'unsubscribe', 'typing', 'whoami', 'channel', 'history',
     'attach', 'ephemeral', 'dm', 'stream', 'event', 'nonsense',
 ];
