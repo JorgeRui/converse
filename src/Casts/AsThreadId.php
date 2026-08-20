@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Laravel\Converse\ThreadId;
 
-/** @implements CastsAttributes<ThreadId, ThreadId> */
+/** @implements CastsAttributes<ThreadId, ThreadId|string> */
 class AsThreadId implements CastsAttributes
 {
     /**
