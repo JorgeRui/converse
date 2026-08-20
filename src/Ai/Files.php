@@ -10,7 +10,7 @@ use Laravel\Ai\Files\File;
 use Laravel\Ai\Files\Image;
 use Laravel\Ai\Files\Video;
 use Laravel\Converse\Attachment;
-use Laravel\Converse\AttachmentType;
+use Laravel\Converse\Enums\AttachmentType;
 
 class Files
 {

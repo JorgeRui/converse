@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Tests\Fixtures;
 
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\HandlesReactions;
-use Laravel\Converse\Reaction;
 
 class ReactionHandler implements HandlesReactions
 {

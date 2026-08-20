@@ -22,7 +22,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\Emoji;
+use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;

@@ -6,15 +6,15 @@ namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
-use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
-use Laravel\Converse\Message;
-use Laravel\Converse\MessageUpdated;
-use Laravel\Converse\RoutingSlot;
 use Laravel\Converse\Thread;
 
 class EventRouter

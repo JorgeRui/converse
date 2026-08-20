@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse;
+namespace Laravel\Converse\BotEvents;
 
+use Laravel\Converse\Author;
 use Laravel\Converse\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\ThreadId;
 
-class Reaction implements BotEvent
+class Command implements BotEvent
 {
     use InteractsWithThread;
 
@@ -16,17 +18,11 @@ class Reaction implements BotEvent
      */
     public function __construct(
         public ThreadId $threadId,
-        public string $emoji,
+        public string $command,
         public Author $author,
-        public ?string $messageId = null,
-        public bool $added = true,
+        public string $text = '',
         public ?string $id = null,
         public array $raw = [],
         public bool $isDirectMessage = false,
     ) {}
-
-    public function is(Emoji|string $emoji): bool
-    {
-        return Emoji::unicode($this->emoji) === Emoji::unicode($emoji);
-    }
 }

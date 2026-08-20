@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts;
 
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Command;
-use Laravel\Converse\Message;
-use Laravel\Converse\MessageDeleted;
-use Laravel\Converse\MessageUpdated;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageDeleted;
+use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 

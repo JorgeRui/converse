@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
-use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;

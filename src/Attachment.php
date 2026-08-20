@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use JsonSerializable;
 use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
+use Laravel\Converse\Enums\AttachmentType;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;

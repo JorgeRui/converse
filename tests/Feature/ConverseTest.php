@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
@@ -17,7 +18,6 @@ use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
-use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 

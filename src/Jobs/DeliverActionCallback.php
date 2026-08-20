@@ -10,7 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Converse\Action;
+use Laravel\Converse\BotEvents\Action;
 use RuntimeException;
 
 class DeliverActionCallback implements ShouldQueue

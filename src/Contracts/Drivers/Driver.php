@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Illuminate\Http\Request;
-use Laravel\Converse\Action;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageDeleted;
+use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Command;
 use Laravel\Converse\Markdown;
-use Laravel\Converse\Message;
-use Laravel\Converse\MessageDeleted;
-use Laravel\Converse\MessageUpdated;
-use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
 

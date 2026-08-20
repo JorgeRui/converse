@@ -9,7 +9,7 @@ use Illuminate\Support\LazyCollection;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Message;
+use Laravel\Converse\BotEvents\Message;
 
 class ChannelMessages implements Tool
 {

@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse;
+namespace Laravel\Converse\BotEvents;
 
+use Laravel\Converse\Author;
 use Laravel\Converse\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\ThreadId;
 
 class MessageUpdated implements BotEvent
 {

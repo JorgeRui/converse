@@ -3,15 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User;
-use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
-use Laravel\Converse\Reaction;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;

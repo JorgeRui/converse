@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Action;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;

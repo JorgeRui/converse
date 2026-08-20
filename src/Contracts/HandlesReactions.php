@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts;
 
-use Laravel\Converse\Reaction;
+use Laravel\Converse\BotEvents\Reaction;
 
 interface HandlesReactions
 {

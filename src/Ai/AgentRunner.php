@@ -14,8 +14,9 @@ use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
-use Laravel\Converse\Action;
 use Laravel\Converse\Bot;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
@@ -23,7 +24,6 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\Steered;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Message;
 use Laravel\Converse\Thread;
 use RuntimeException;
 

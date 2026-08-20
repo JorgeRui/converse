@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Action;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
-use Laravel\Converse\Command;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageDeleted;
+use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\HandlesActions;
@@ -18,10 +22,6 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
-use Laravel\Converse\MessageDeleted;
-use Laravel\Converse\MessageUpdated;
-use Laravel\Converse\Reaction;
 use Laravel\Converse\ThreadId;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages

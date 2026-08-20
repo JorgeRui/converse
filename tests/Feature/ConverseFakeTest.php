@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ThreadId;
 use PHPUnit\Framework\AssertionFailedError;

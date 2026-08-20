@@ -13,10 +13,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\ConverseManager;
-use Laravel\Converse\Message as MessageEvent;
-use Laravel\Converse\MessageStatus;
-use Laravel\Converse\MessageType;
+use Laravel\Converse\Enums\MessageStatus;
+use Laravel\Converse\Enums\MessageType;
 use Override;
 
 /**

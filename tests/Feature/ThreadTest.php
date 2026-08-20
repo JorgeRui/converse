@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
@@ -12,9 +13,8 @@ use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Drivers\Driver;
-use Laravel\Converse\Emoji;
+use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Markdown;
-use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;

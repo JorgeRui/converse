@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
 use Laravel\Converse\ThreadId;
 
 it('serializes message data without its resolved thread', function (): void {

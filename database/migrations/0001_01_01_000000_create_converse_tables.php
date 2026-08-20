@@ -15,7 +15,7 @@ return new class extends Migration
     {
         Schema::create('converse_threads', function (Blueprint $table): void {
             $table->id();
-            $table->string('bot')->default('');
+            $table->string('bot');
             $table->string('connection');
             $table->string('external_id');
             $table->string('type')->nullable();

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse;
+namespace Laravel\Converse\Enums;
 
 use Illuminate\Support\Str;
 

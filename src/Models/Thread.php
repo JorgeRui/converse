@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\ThreadId;
-use Laravel\Converse\ThreadType;
 use Override;
 
 /**

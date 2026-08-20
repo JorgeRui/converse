@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Emoji;
+use Laravel\Converse\Enums\Emoji;
 
 it('parses unicode, shortcodes, and aliases', function (string $input, ?Emoji $expected): void {
     expect(Emoji::parse($input))->toBe($expected);

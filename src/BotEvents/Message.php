@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse;
+namespace Laravel\Converse\BotEvents;
 
 use DateTimeImmutable;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Author;
 use Laravel\Converse\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\ThreadId;
 
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable

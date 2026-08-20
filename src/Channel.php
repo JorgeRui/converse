@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Support\Traits\Macroable;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;

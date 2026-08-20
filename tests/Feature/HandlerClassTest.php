@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Laravel\Converse\Action;
 use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
-use Laravel\Converse\Command;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -17,8 +19,6 @@ use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
-use Laravel\Converse\Reaction;
 use Laravel\Converse\ThreadId;
 
 #[Debounce(250)]

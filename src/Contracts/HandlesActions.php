@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts;
 
-use Laravel\Converse\Action;
+use Laravel\Converse\BotEvents\Action;
 
 interface HandlesActions
 {

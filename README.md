@@ -154,12 +154,12 @@ The class is created in `app/Bots`. Implement a contract for each category of ev
 
 namespace App\Bots;
 
-use Laravel\Converse\Action;
-use Laravel\Converse\Command;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesMentions;
-use Laravel\Converse\Message;
+use Laravel\Converse\BotEvents\Message;
 
 final class SupportBot implements HandlesActions, HandlesCommands, HandlesMentions
 {
@@ -254,7 +254,7 @@ A reaction's `ThreadId` identifies the conversation it belongs to, so replying t
 The `Reaction::$added` property is `true` when a reaction was added and `false` when it was removed. The `Reaction::is()` method compares known emoji across platform-specific formats:
 
 ```php
-use Laravel\Converse\Emoji;
+use Laravel\Converse\Enums\Emoji;
 
 if ($reaction->is(Emoji::ThumbsUp)) {
     // Handle the reaction...
@@ -532,7 +532,7 @@ Converse continues to control transport fields such as channel, thread, recipien
 Sending a message returns a `SentMessage`. Pass that object to mutation methods so Converse retains the destination and platform message ID:
 
 ```php
-use Laravel\Converse\Emoji;
+use Laravel\Converse\Enums\Emoji;
 
 $sent = $thread->send('Working on it...');
 
@@ -607,7 +607,7 @@ $thread->send('Here is the report.', [
 The attachment type is inferred from its filename or MIME type. Override it when necessary:
 
 ```php
-use Laravel\Converse\AttachmentType;
+use Laravel\Converse\Enums\AttachmentType;
 
 Attachment::fromStorage('voice.bin')->as(AttachmentType::Audio);
 Attachment::fromStorage('clip.bin')->as(AttachmentType::Video);
@@ -851,7 +851,7 @@ Pass ordinary handler classes after the agent to take over specific events manua
 
 ```php
 use Laravel\Converse\Contracts\HandlesCommands;
-use Laravel\Converse\Command;
+use Laravel\Converse\BotEvents\Command;
 
 class SupportCommands implements HandlesCommands
 {
@@ -910,7 +910,7 @@ You may provide a closure when agent construction depends on the message, thread
 ```php
 use App\Models\User;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Converse\Message;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Thread;
 
 Converse::agent(
@@ -1107,7 +1107,7 @@ Create and approve templates in [WhatsApp Manager](https://business.facebook.com
 use Laravel\Converse\Author;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Message;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\ThreadId;
 
 final class TestBot implements HandlesDirectMessages
