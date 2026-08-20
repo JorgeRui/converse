@@ -178,7 +178,7 @@ class WhatsAppDriver extends Driver implements ResolvesAttachments, SupportsAtta
             $author,
             isDirectMessage: true,
             id: $id,
-            raw: $message,
+            meta: ['raw' => $message],
             attachments: $this->attachments($message),
             eventId: $id,
             sentAt: isset($message['timestamp']) ? new DateTimeImmutable('@'.(int) $message['timestamp']) : null,

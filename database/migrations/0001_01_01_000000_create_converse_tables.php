@@ -33,7 +33,6 @@ return new class extends Migration
             $table->json('author')->nullable();
             $table->text('text');
             $table->string('type')->default('message');
-            $table->json('raw')->nullable();
             $table->json('meta')->nullable();
             $table->timestamp('sent_at');
             $table->timestamp('edited_at')->nullable();

@@ -119,7 +119,7 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
             isMention: $this->isMention($text),
             isDirectMessage: $isDirectMessage,
             id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
-            raw: $message,
+            meta: ['raw' => $message],
             attachments: $this->attachments($message),
             eventId: $eventId,
             sentAt: $this->timestamp($message['date'] ?? null),

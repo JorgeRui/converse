@@ -171,7 +171,7 @@ class DatabaseConversationStore implements ConversationStore
                 'author' => $command->author->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
-                'raw' => $command->raw,
+                'meta' => ['raw' => $command->raw],
                 'sent_at' => Date::now(),
                 'processed_at' => Date::now(),
             ]);
@@ -199,8 +199,7 @@ class DatabaseConversationStore implements ConversationStore
                 'external_message_id' => $sent->id === '' ? null : $sent->id,
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'text' => $text,
-                'raw' => $sent->raw,
-                'meta' => $meta,
+                'meta' => [...($meta ?? []), 'raw' => $sent->raw],
                 'sent_at' => Date::now(),
                 'processed_at' => Date::now(),
             ]);
@@ -251,7 +250,7 @@ class DatabaseConversationStore implements ConversationStore
             $row->forceFill([
                 'text' => $event->message->text,
                 'edited_at' => $event->message->editedAt ?? Date::now(),
-                'raw' => $event->message->raw,
+                'meta' => $event->message->meta,
             ])->save();
 
             return;
@@ -264,7 +263,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $thread->messages()->create([
                 ...$this->userMessageAttributes($event->message),
-                'raw' => $event->message->raw,
+                'meta' => $event->message->meta,
                 'processed_at' => Date::now(),
             ]);
         } catch (UniqueConstraintViolationException) {
@@ -422,7 +421,7 @@ class DatabaseConversationStore implements ConversationStore
             'author' => $message->author->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
-            'raw' => $message->raw,
+            'meta' => $message->meta,
             'sent_at' => $message->sentAt ?? Date::now(),
             'edited_at' => $message->editedAt,
         ];

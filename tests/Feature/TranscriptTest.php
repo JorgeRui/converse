@@ -52,8 +52,8 @@ afterEach(function (): void {
     ConverseManager::$messageModel = MessageModel::class;
 });
 
-it('persists inbound messages with their raw payload', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', raw: ['update' => 1]));
+it('persists inbound messages with their raw payload in meta', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', meta: ['raw' => ['update' => 1]]));
 
     $row = MessageModel::query()->sole();
 
@@ -62,7 +62,8 @@ it('persists inbound messages with their raw payload', function (): void {
         ->and($row->getAttribute('external_message_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('author')['id'])->toBe('U1')
-        ->and($row->getAttribute('raw'))->toBe(['update' => 1])
+        ->and($row->getAttribute('meta')['raw'])->toBe(['update' => 1])
+        ->and($this->store->messages($this->threadId, 'demo')->first()?->meta['raw'])->toBe(['update' => 1])
         ->and($row->getAttribute('processed_at'))->not->toBeNull()
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
         ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();
@@ -176,7 +177,8 @@ it('records templates by name with their definition', function (): void {
     $row = MessageModel::query()->sole();
 
     expect($row->getAttribute('text'))->toBe('welcome')
-        ->and($row->getAttribute('meta')['template']['language'])->toBe('en');
+        ->and($row->getAttribute('meta')['template']['language'])->toBe('en')
+        ->and($row->getAttribute('meta')['raw'])->toBeArray();
 });
 
 it('applies outbound edits and deletes to the transcript', function (): void {

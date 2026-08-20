@@ -273,7 +273,7 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
             isMention: $isMention,
             isDirectMessage: $isDirectMessage,
             id: $ts !== '' ? $ts : null,
-            raw: $message,
+            meta: ['raw' => $message],
             attachments: $this->attachments($message),
             eventId: $eventId,
             sentAt: $this->timestamp($ts),

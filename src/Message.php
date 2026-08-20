@@ -21,7 +21,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     public ?int $storageId = null;
 
     /**
-     * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $meta
      * @param  array<int, Attachment>  $attachments
      */
     public function __construct(
@@ -31,7 +31,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public bool $isMention = false,
         public bool $isDirectMessage = false,
         public ?string $id = null,
-        public array $raw = [],
+        public array $meta = [],
         public array $attachments = [],
         public ?string $eventId = null,
         public ?DateTimeImmutable $sentAt = null,
@@ -58,7 +58,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'event_id' => $this->eventId,
             'sent_at' => $this->sentAt?->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
-            'raw' => $this->raw,
+            'meta' => $this->meta,
             'attachments' => array_map(
                 fn (Attachment $attachment): array => $attachment->toArray(),
                 $this->attachments,
@@ -107,7 +107,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         $this->isMention = $data['isMention'];
         $this->isDirectMessage = $data['isDirectMessage'];
         $this->id = $data['id'];
-        $this->raw = $data['raw'];
+        $this->meta = $data['meta'];
         $this->attachments = $data['attachments'];
         $this->eventId = is_string($data['eventId'] ?? null) ? $data['eventId'] : null;
         $this->sentAt = ($data['sentAt'] ?? null) instanceof DateTimeImmutable ? $data['sentAt'] : null;

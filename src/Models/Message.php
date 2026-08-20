@@ -26,7 +26,6 @@ use Override;
  * @property string|null $external_message_id
  * @property array<string, mixed>|null $author
  * @property string $text
- * @property array<string, mixed>|null $raw
  * @property array<string, mixed>|null $meta
  * @property CarbonImmutable $sent_at
  * @property CarbonImmutable|null $edited_at
@@ -56,7 +55,6 @@ class Message extends Model
     {
         return [
             'author' => 'array',
-            'raw' => 'array',
             'meta' => 'array',
             'type' => MessageType::class,
             'sent_at' => 'immutable_datetime',
@@ -82,7 +80,7 @@ class Message extends Model
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $this->type === MessageType::DirectMessage,
             id: $this->external_message_id,
-            raw: $this->raw ?? [],
+            meta: $this->meta ?? [],
             sentAt: $this->sent_at,
             editedAt: $this->edited_at,
         );

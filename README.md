@@ -102,7 +102,7 @@ The remaining configuration options control package infrastructure and processin
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
 
-Every message is stored with its raw platform payload. To bound transcript growth, set `storage.retention_days` to a number of days and schedule Laravel's `model:prune` command over the Converse models:
+Every message stores its raw platform payload under `meta.raw`. To bound transcript growth, set `storage.retention_days` to a number of days and schedule Laravel's `model:prune` command over the Converse models:
 
 ```php
 use Laravel\Converse\Models\Message;
@@ -230,11 +230,11 @@ public function handleMessage(Message $message): void
 
 ## Events
 
-Handlers receive normalized event objects containing a `ThreadId`, author, normalized fields, and the untouched platform payload in `raw`:
+Handlers receive normalized event objects containing a `ThreadId`, author, normalized fields, and platform metadata:
 
 | Event | Properties |
 | --- | --- |
-| `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `raw`, `attachments`, `skipped` |
+| `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `meta`, `attachments`, `skipped` |
 | `MessageUpdated` | `message`, `previous`, `threadId`, `author`, `isDirectMessage`, `id` |
 | `MessageDeleted` | `threadId`, `messageId`, `author`, `previous`, `deletedAt`, `id`, `raw`, `isDirectMessage` |
 | `Action` | `threadId`, `actionId`, `author`, `value`, `messageId`, `id`, `raw` |
