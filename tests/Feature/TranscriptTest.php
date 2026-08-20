@@ -23,6 +23,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Message;
 use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageStatus;
 use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
@@ -64,7 +65,7 @@ it('persists inbound messages with their raw payload in meta', function (): void
         ->and($row->getAttribute('author')['id'])->toBe('U1')
         ->and($row->getAttribute('meta')['raw'])->toBe(['update' => 1])
         ->and($this->store->messages($this->threadId, 'demo')->first()?->meta['raw'])->toBe(['update' => 1])
-        ->and($row->getAttribute('processed_at'))->not->toBeNull()
+        ->and($row->status)->toBe(MessageStatus::Processed)
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
         ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();
 });
@@ -89,7 +90,7 @@ it('reprocesses an edited message and resets its row', function (): void {
     expect($this->handled)->toBe(['Hello', 'Hello!'])
         ->and($row->getAttribute('text'))->toBe('Hello!')
         ->and($row->getAttribute('external_edited_at'))->not->toBeNull()
-        ->and($row->getAttribute('processed_at'))->not->toBeNull();
+        ->and($row->status)->toBe(MessageStatus::Processed);
 });
 
 it('processes buffered messages after the cache is flushed away', function (): void {
@@ -104,7 +105,7 @@ it('processes buffered messages after the cache is flushed away', function (): v
 
     expect($this->handled)->toBe(['Second'])
         ->and($this->store->pendingMessages('demo', $this->threadId))->toBeEmpty()
-        ->and(MessageModel::query()->whereNull('processed_at')->count())->toBe(0);
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
 it('leaves a message pending when an edit lands mid-processing', function (): void {
@@ -125,7 +126,7 @@ it('records commands in the transcript', function (): void {
 
     expect($row->getAttribute('text'))->toBe('/start hello')
         ->and($row->getAttribute('role'))->toBe('user')
-        ->and($row->getAttribute('processed_at'))->not->toBeNull();
+        ->and($row->status)->toBe(MessageStatus::Processed);
 });
 
 it('applies message updates and deletes to the transcript', function (): void {
@@ -153,7 +154,7 @@ it('records outbound messages', function (): void {
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('author')['is_current_bot'])->toBeTrue()
-        ->and($row->getAttribute('processed_at'))->not->toBeNull();
+        ->and($row->status)->toBe(MessageStatus::Processed);
 });
 
 it('records a card send using its fallback text', function (): void {

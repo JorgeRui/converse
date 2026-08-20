@@ -18,6 +18,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Message;
 use Laravel\Converse\MessageDeleted;
+use Laravel\Converse\MessageStatus;
 use Laravel\Converse\MessageType;
 use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Models\AgentConversation;
@@ -146,7 +147,7 @@ class DatabaseConversationStore implements ConversationStore
 
             $row->forceFill([
                 ...$this->userMessageAttributes($message),
-                'processed_at' => null,
+                'status' => MessageStatus::Pending,
             ])->save();
 
             $this->touchActivity($thread);
@@ -174,7 +175,7 @@ class DatabaseConversationStore implements ConversationStore
                 'type' => MessageType::Command,
                 'meta' => ['raw' => $command->raw],
                 'external_sent_at' => Date::now(),
-                'processed_at' => Date::now(),
+                'status' => MessageStatus::Processed,
             ]);
         } catch (UniqueConstraintViolationException) {
             return;
@@ -203,7 +204,7 @@ class DatabaseConversationStore implements ConversationStore
                 'type' => MessageType::Message,
                 'meta' => [...($meta ?? []), 'raw' => $sent->raw],
                 'external_sent_at' => Date::now(),
-                'processed_at' => Date::now(),
+                'status' => MessageStatus::Processed,
             ]);
 
             $this->touchActivity($thread);
@@ -266,7 +267,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 ...$this->userMessageAttributes($event->message),
                 'meta' => $event->message->meta,
-                'processed_at' => Date::now(),
+                'status' => MessageStatus::Processed,
             ]);
         } catch (UniqueConstraintViolationException) {
         }
@@ -319,14 +320,14 @@ class DatabaseConversationStore implements ConversationStore
             $this->messageModel()->newQuery()
                 ->withTrashed()
                 ->whereKey($message->storageId)
-                ->whereNull('processed_at')
+                ->where('status', MessageStatus::Pending)
                 ->where('text', $message->text)
                 ->when(
                     $message->editedAt === null,
                     fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
                     fn (Builder $query): Builder => $query->where('external_edited_at', $message->editedAt),
                 )
-                ->update(['processed_at' => Date::now()]);
+                ->update(['status' => MessageStatus::Processed]);
         }
     }
 
@@ -417,7 +418,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function pendingQuery(ThreadModel $thread): HasMany
     {
-        return $thread->messages()->where('role', 'user')->whereNull('processed_at');
+        return $thread->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
     }
 
     /**
@@ -434,6 +435,7 @@ class DatabaseConversationStore implements ConversationStore
             'meta' => $message->meta,
             'external_sent_at' => $message->sentAt ?? Date::now(),
             'external_edited_at' => $message->editedAt,
+            'status' => MessageStatus::Pending,
         ];
     }
 

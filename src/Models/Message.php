@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Author;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Message as MessageEvent;
+use Laravel\Converse\MessageStatus;
 use Laravel\Converse\MessageType;
 use Override;
 
@@ -29,7 +30,7 @@ use Override;
  * @property array<string, mixed>|null $meta
  * @property CarbonImmutable $external_sent_at
  * @property CarbonImmutable|null $external_edited_at
- * @property CarbonImmutable|null $processed_at
+ * @property MessageStatus $status
  * @property-read Thread $thread
  */
 class Message extends Model
@@ -59,7 +60,7 @@ class Message extends Model
             'type' => MessageType::class,
             'external_sent_at' => 'immutable_datetime',
             'external_edited_at' => 'immutable_datetime',
-            'processed_at' => 'immutable_datetime',
+            'status' => MessageStatus::class,
         ];
     }
 
