@@ -41,21 +41,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Storage
-    |--------------------------------------------------------------------------
-    |
-    | Converse persists durable state, including threads, complete transcripts,
-    | and thread meta in your database. Each message also keeps its raw
-    | platform payload alongside the normalized message record.
-    |
-    */
-
-    'storage' => [
-        'connection' => env('CONVERSE_STORAGE_CONNECTION'),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Cache Store
     |--------------------------------------------------------------------------
     |

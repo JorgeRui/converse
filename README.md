@@ -77,7 +77,6 @@ The remaining configuration options control package infrastructure and processin
 
 | Configuration | Environment Variable | Default |
 | --- | --- | --- |
-| `storage.connection` | `CONVERSE_STORAGE_CONNECTION` | Application database connection |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |

@@ -13,7 +13,6 @@ use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\ValueObjects\Author;
-use Override;
 
 /**
  * @property int $id
@@ -37,12 +36,6 @@ class Message extends Model
 
     /** @var array<int, string> */
     protected $guarded = [];
-
-    #[Override]
-    public function getConnectionName(): ?string
-    {
-        return config('converse.storage.connection') ?? parent::getConnectionName();
-    }
 
     /**
      * @return array<string, string>
