@@ -308,12 +308,13 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
     protected function reactionEvent(array $event, bool $added = true): Reaction
     {
         $item = (array) ($event['item'] ?? []);
+        $ts = (string) ($item['ts'] ?? '');
 
         return new Reaction(
-            threadId: new ThreadId($this->connection(), (string) ($item['channel'] ?? '')),
+            threadId: new ThreadId($this->connection(), (string) ($item['channel'] ?? ''), $ts !== '' ? $ts : null),
             emoji: (string) ($event['reaction'] ?? ''),
             author: new Author(id: (string) ($event['user'] ?? '')),
-            messageId: $item['ts'] ?? null,
+            messageId: $ts !== '' ? $ts : null,
             added: $added,
             id: (string) ($event['event_ts'] ?? ''),
             raw: $event,

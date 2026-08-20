@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Date;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Message as MessageEvent;
@@ -29,7 +28,6 @@ use Override;
  * @property string|null $author_id
  * @property array<string, mixed>|null $author
  * @property string $text
- * @property array<int, array<string, mixed>>|null $attachments
  * @property array<string, mixed>|null $raw
  * @property array<string, mixed>|null $meta
  * @property CarbonImmutable $sent_at
@@ -60,7 +58,6 @@ class Message extends Model
     {
         return [
             'author' => 'array',
-            'attachments' => 'array',
             'raw' => 'array',
             'meta' => 'array',
             'type' => MessageType::class,
@@ -88,10 +85,6 @@ class Message extends Model
             isDirectMessage: $this->type === MessageType::DirectMessage,
             id: $this->platform_message_id,
             raw: $this->raw ?? [],
-            attachments: array_map(
-                Attachment::fromStoredArray(...),
-                $this->attachments ?? [],
-            ),
             eventId: $this->event_id,
             sentAt: $this->sent_at,
             editedAt: $this->edited_at,

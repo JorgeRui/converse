@@ -19,14 +19,13 @@ return new class extends Migration
             $table->id();
             $table->string('bot')->default('');
             $table->string('connection');
-            $table->string('channel');
-            $table->string('thread')->default('');
+            $table->string('external_id');
             $table->timestamp('subscribed_at')->nullable();
             $table->json('state')->nullable();
             $table->timestamp('last_activity_at')->nullable()->index();
             $table->timestamps();
 
-            $table->unique(['bot', 'connection', 'channel', 'thread']);
+            $table->unique(['bot', 'connection', 'external_id']);
         });
 
         Schema::create('converse_messages', function (Blueprint $table): void {
@@ -39,7 +38,6 @@ return new class extends Migration
             $table->json('author')->nullable();
             $table->text('text');
             $table->string('type')->default('message');
-            $table->json('attachments')->nullable();
             $table->json('raw')->nullable();
             $table->json('meta')->nullable();
             $table->timestamp('sent_at');

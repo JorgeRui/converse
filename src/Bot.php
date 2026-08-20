@@ -10,7 +10,6 @@ use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Attributes\Debounce;
-use Laravel\Converse\Attributes\StoresAttachments;
 use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -46,10 +45,6 @@ class Bot
     protected bool $subscribeToMentions = false;
 
     protected bool $agentFirst = false;
-
-    protected ?bool $storeAttachments = null;
-
-    protected ?string $attachmentDisk = null;
 
     protected ?int $debounce = null;
 
@@ -103,7 +98,6 @@ class Bot
         $reflection = new ReflectionClass($handler);
 
         $this->applyDebounce($reflection);
-        $this->applyAttachments($reflection);
 
         if ($this->attribute($reflection, SubscribesToMentions::class) instanceof SubscribesToMentions) {
             $this->subscribeMentions();
@@ -126,24 +120,6 @@ class Bot
         }
 
         $this->debounce($attribute->milliseconds);
-    }
-
-    /**
-     * @param  ReflectionClass<object>  $handler
-     */
-    protected function applyAttachments(ReflectionClass $handler): void
-    {
-        $attribute = $this->attribute($handler, StoresAttachments::class);
-
-        if (! $attribute instanceof StoresAttachments) {
-            return;
-        }
-
-        if ($this->storeAttachments === true && $this->attachmentDisk !== $attribute->disk) {
-            throw new LogicException("Bot [{$this->name}] has conflicting attachment attributes.");
-        }
-
-        $this->storeAttachments($attribute->disk);
     }
 
     /**
@@ -202,31 +178,6 @@ class Bot
     public function subscribesToMentions(): bool
     {
         return $this->subscribeToMentions;
-    }
-
-    public function storeAttachments(?string $disk = null): static
-    {
-        $this->storeAttachments = true;
-        $this->attachmentDisk = $disk;
-
-        return $this;
-    }
-
-    public function storesAttachments(): bool
-    {
-        return $this->storeAttachments ?? $this->configuredDisk() !== null;
-    }
-
-    public function attachmentDisk(): ?string
-    {
-        return $this->attachmentDisk ?? $this->configuredDisk();
-    }
-
-    protected function configuredDisk(): ?string
-    {
-        $disk = config('converse.attachments.disk');
-
-        return is_string($disk) ? $disk : null;
     }
 
     public function debounce(int $milliseconds): static

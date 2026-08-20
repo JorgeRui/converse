@@ -250,7 +250,25 @@ it('normalizes reactions', function (): void {
     expect($event)->toBeInstanceOf(Reaction::class)
         ->and($event->emoji)->toBe('thumbsup')
         ->and($event->messageId)->toBe('1700000000.000100')
+        ->and($event->threadId->channel)->toBe('C123')
+        ->and($event->threadId->thread)->toBe('1700000000.000100')
         ->and($event->added)->toBeTrue();
+});
+
+it('leaves a reaction at the channel root when the item carries no timestamp', function (): void {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'event' => [
+            'type' => 'reaction_added',
+            'user' => 'U123',
+            'reaction' => 'thumbsup',
+            'item' => ['channel' => 'C123'],
+            'event_ts' => '1700000001.000000',
+        ],
+    ]));
+
+    expect($event->threadId->thread)->toBeNull()
+        ->and($event->messageId)->toBeNull();
 });
 
 it('normalizes removed reactions', function (): void {

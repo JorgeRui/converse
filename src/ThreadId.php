@@ -20,7 +20,12 @@ readonly class ThreadId implements Arrayable, JsonSerializable, Stringable
 
     public function encode(): string
     {
-        return $this->connection.':'.rawurlencode($this->channel).':'.rawurlencode($this->thread ?? '');
+        return $this->connection.':'.$this->externalId();
+    }
+
+    public function externalId(): string
+    {
+        return $this->channelId()->externalIdPrefix().rawurlencode($this->thread ?? '');
     }
 
     public static function decode(string $encoded): self

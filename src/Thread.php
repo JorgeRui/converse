@@ -79,16 +79,15 @@ class Thread
             throw new RuntimeException("The [{$threadId->connection}] connection does not support attachments.");
         }
 
-        return $this->record($this->driver->sendAttachments($threadId, $content, $attachments), $content, attachments: $attachments);
+        return $this->record($this->driver->sendAttachments($threadId, $content, $attachments), $content);
     }
 
     /**
      * @param  array<string, mixed>|null  $meta
-     * @param  array<int, Attachment>  $attachments
      */
-    protected function record(SentMessage $sent, Card|Markdown|string $content, ?array $meta = null, array $attachments = []): SentMessage
+    protected function record(SentMessage $sent, Card|Markdown|string $content, ?array $meta = null): SentMessage
     {
-        $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta, $attachments);
+        $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta);
 
         return $sent;
     }

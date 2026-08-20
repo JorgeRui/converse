@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Storage;
 
-use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -12,9 +11,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Command;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -34,8 +31,6 @@ class DatabaseConversationStore implements ConversationStore
 {
     public function __construct(
         protected ThreadCoordinator $coordinator,
-        protected BotRegistrar $bots,
-        protected FilesystemFactory $filesystem,
     ) {}
 
     public function subscribe(ThreadId $threadId, ?string $bot = null): void
@@ -126,7 +121,7 @@ class DatabaseConversationStore implements ConversationStore
 
         if ($row === null) {
             try {
-                $created = $thread->messages()->create($this->userMessageAttributes($bot, $message));
+                $created = $thread->messages()->create($this->userMessageAttributes($message));
 
                 $message->storageId = (int) $created->getKey();
                 $this->touchActivity($thread);
@@ -145,7 +140,7 @@ class DatabaseConversationStore implements ConversationStore
 
         if ($message->isEdited()) {
             $row->forceFill([
-                ...$this->userMessageAttributes($bot, $message),
+                ...$this->userMessageAttributes($message),
                 'processed_at' => null,
             ])->save();
 
@@ -187,9 +182,8 @@ class DatabaseConversationStore implements ConversationStore
 
     /**
      * @param  array<string, mixed>|null  $meta
-     * @param  array<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null): void
     {
         try {
             $thread = $this->threadRow($sent->threadId, $bot, create: true);
@@ -204,7 +198,6 @@ class DatabaseConversationStore implements ConversationStore
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'author_id' => '',
                 'text' => $text,
-                'attachments' => $this->storedAttachments($bot, $attachments),
                 'raw' => $sent->raw,
                 'meta' => $meta,
                 'sent_at' => Date::now(),
@@ -269,7 +262,7 @@ class DatabaseConversationStore implements ConversationStore
 
         try {
             $thread->messages()->create([
-                ...$this->userMessageAttributes($bot, $event->message),
+                ...$this->userMessageAttributes($event->message),
                 'raw' => $event->message->raw,
                 'processed_at' => Date::now(),
             ]);
@@ -371,8 +364,7 @@ class DatabaseConversationStore implements ConversationStore
         return [
             'bot' => $bot ?? '',
             'connection' => $threadId->connection,
-            'channel' => $threadId->channel,
-            'thread' => $threadId->thread ?? '',
+            'external_id' => $threadId->externalId(),
         ];
     }
 
@@ -384,8 +376,14 @@ class DatabaseConversationStore implements ConversationStore
         return ConverseManager::$threadModel::query()
             ->where('bot', $bot ?? '')
             ->where('connection', $threadId->connection)
-            ->where('channel', $threadId->channel)
-            ->when($threadId->thread !== null, fn (Builder $query): Builder => $query->where('thread', $threadId->thread))
+            ->when(
+                $threadId->thread !== null,
+                fn (Builder $query): Builder => $query->where('external_id', $threadId->externalId()),
+                fn (Builder $query): Builder => $query->whereRaw(
+                    "external_id like ? escape '!'",
+                    [str_replace(['%', '_'], ['!%', '!_'], $threadId->channelId()->externalIdPrefix()).'%'],
+                ),
+            )
             ->get()
             ->keyBy(fn (ThreadModel $thread): int => (int) $thread->getKey());
     }
@@ -411,30 +409,9 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @param  array<int, Attachment>  $attachments
-     * @return array<int, array<string, mixed>>
-     */
-    protected function storedAttachments(?string $bot, array $attachments): array
-    {
-        $registered = $bot !== null && $this->bots->has($bot) ? $this->bots->registered($bot) : null;
-
-        if ($registered === null || ! $registered->storesAttachments()) {
-            return array_map(fn (Attachment $attachment): array => $attachment->toStoredArray(), $attachments);
-        }
-
-        $disk = $registered->attachmentDisk();
-        $directory = (string) config('converse.attachments.directory');
-
-        return array_map(
-            fn (Attachment $attachment): array => $attachment->storeOn($this->filesystem, $disk, $directory)->toStoredArray(),
-            $attachments,
-        );
-    }
-
-    /**
      * @return array<string, mixed>
      */
-    protected function userMessageAttributes(string $bot, Message $message): array
+    protected function userMessageAttributes(Message $message): array
     {
         return [
             'role' => 'user',
@@ -444,7 +421,6 @@ class DatabaseConversationStore implements ConversationStore
             'author' => $message->author->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
-            'attachments' => $this->storedAttachments($bot, $message->attachments),
             'raw' => $message->raw,
             'sent_at' => $message->sentAt ?? Date::now(),
             'edited_at' => $message->editedAt,

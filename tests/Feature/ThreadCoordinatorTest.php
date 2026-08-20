@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Author;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Message;
@@ -88,7 +87,7 @@ it('serializes thread state mutations with a bot-scoped lock', function (): void
         ->with($this->threadId, 'support', Mockery::type(Closure::class))
         ->andReturnUsing(fn (ThreadId $threadId, ?string $bot, Closure $callback): mixed => $callback());
 
-    $store = new DatabaseConversationStore($coordination, app(BotRegistrar::class), app('filesystem'));
+    $store = new DatabaseConversationStore($coordination);
 
     $store->putState($this->threadId, 'step', 'supporting', 'support');
     $store->forgetState($this->threadId, 'step', 'support');

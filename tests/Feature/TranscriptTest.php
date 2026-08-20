@@ -3,19 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\ApprovalContinuation;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Author;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
@@ -228,10 +223,20 @@ it('reads channel history across every thread in the channel', function (): void
     Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'One', $this->author, isDirectMessage: true, id: '1'));
     Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T2'), 'Two', $this->author, isDirectMessage: true, id: '2'));
     Converse::incoming('demo', new Message(new ThreadId('fake', 'C9', 'T1'), 'Elsewhere', $this->author, isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12', 'T1'), 'Sibling', $this->author, isDirectMessage: true, id: '4'));
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
 
     expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['One', 'Two']);
+});
+
+it('scopes channel history when the channel id holds like wildcards', function (): void {
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C_1', 'T1'), 'Underscore', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'CX1', 'T1'), 'Decoy', $this->author, isDirectMessage: true, id: '2'));
+
+    $channel = Converse::channelFor(new ChannelId('fake', 'C_1'), bot: 'demo');
+
+    expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Underscore']);
 });
 
 it('lists first-seen participants excluding bots', function (): void {
@@ -293,7 +298,7 @@ it('prunes soft-deleted messages past retention', function (): void {
 it('resolves the conversation store through the storage manager', function (): void {
     expect(app(ConversationStore::class))->toBeInstanceOf(DatabaseConversationStore::class);
 
-    $custom = new class(app(ThreadCoordinator::class), app(BotRegistrar::class), app('filesystem')) extends DatabaseConversationStore {};
+    $custom = new class(app(ThreadCoordinator::class)) extends DatabaseConversationStore {};
 
     app(ConversationStoreManager::class)->extend('custom', fn (): ConversationStore => $custom);
     config()->set('converse.storage.driver', 'custom');
@@ -319,84 +324,3 @@ it('stores rows through swapped custom models', function (): void {
 class TranscriptTestThread extends ThreadModel {}
 
 class TranscriptTestMessage extends MessageModel {}
-
-it('stores inbound attachments on the disk configured for the bot', function (): void {
-    Storage::fake('archive');
-    Http::fake(['https://files.test/*' => Http::response('report-bytes')]);
-
-    Converse::bot('archivist', DirectMessageHandler::class)->connection('fake')->storeAttachments('archive');
-
-    Converse::incoming('archivist', new Message($this->threadId, 'See this', $this->author, isDirectMessage: true, id: '20', attachments: [
-        Attachment::fromConnection('fake', 'https://files.test/report.pdf', name: 'report.pdf'),
-    ]));
-
-    $source = MessageModel::query()->sole()->getAttribute('attachments')[0]['source'];
-
-    Storage::disk('archive')->assertExists($source['value']);
-
-    expect($source['type'])->toBe('disk')
-        ->and($source['context'])->toBe('archive')
-        ->and($source['value'])->toStartWith('converse/')
-        ->and(Storage::disk('archive')->get($source['value']))->toBe('report-bytes');
-});
-
-it('keeps the platform pointer when storing an inbound attachment fails', function (): void {
-    Exceptions::fake();
-    Storage::fake('archive');
-    Http::fake(['https://files.test/*' => Http::response('nope', 500)]);
-
-    Converse::bot('archivist', DirectMessageHandler::class)->connection('fake')->storeAttachments('archive');
-
-    Converse::incoming('archivist', new Message($this->threadId, 'See this', $this->author, isDirectMessage: true, id: '20', attachments: [
-        Attachment::fromConnection('fake', 'https://files.test/report.pdf', name: 'report.pdf'),
-    ]));
-
-    $source = MessageModel::query()->sole()->getAttribute('attachments')[0]['source'];
-
-    expect($source['type'])->toBe('connection')
-        ->and($source['value'])->toBe('https://files.test/report.pdf')
-        ->and(Storage::disk('archive')->allFiles())->toBeEmpty();
-
-    Exceptions::assertReported(RequestException::class);
-});
-
-it('stores outbound attachments alongside the bot message', function (): void {
-    Storage::fake('archive');
-
-    Converse::bot('archivist', DirectMessageHandler::class)->connection('fake')->storeAttachments('archive');
-
-    Converse::bot('archivist')->thread('fake', 'C1', 'T1')->send('Here you go', [
-        Attachment::fromContent('annual-report', 'annual.txt'),
-    ]);
-
-    $source = MessageModel::query()->where('role', 'bot')->sole()->getAttribute('attachments')[0]['source'];
-
-    expect($source['type'])->toBe('disk')
-        ->and(Storage::disk('archive')->get($source['value']))->toBe('annual-report');
-});
-
-it('leaves attachments lazy for bots that do not store them', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'See this', $this->author, isDirectMessage: true, id: '20', attachments: [
-        Attachment::fromConnection('fake', 'https://files.test/report.pdf', name: 'report.pdf'),
-    ]));
-
-    $source = MessageModel::query()->sole()->getAttribute('attachments')[0]['source'];
-
-    expect($source['type'])->toBe('connection')
-        ->and($source['value'])->toBe('https://files.test/report.pdf');
-});
-
-it('stores attachments for every bot when a disk is configured', function (): void {
-    Storage::fake('archive');
-    Http::fake(['https://files.test/*' => Http::response('report-bytes')]);
-    config()->set('converse.attachments.disk', 'archive');
-
-    Converse::incoming('demo', new Message($this->threadId, 'See this', $this->author, isDirectMessage: true, id: '20', attachments: [
-        Attachment::fromConnection('fake', 'https://files.test/report.pdf', name: 'report.pdf'),
-    ]));
-
-    $source = MessageModel::query()->sole()->getAttribute('attachments')[0]['source'];
-
-    expect($source['type'])->toBe('disk')
-        ->and($source['context'])->toBe('archive');
-});

@@ -93,8 +93,6 @@ The remaining configuration options control package infrastructure and processin
 | `callbacks.queue.connection` | `CONVERSE_CALLBACK_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
 | `callbacks.queue.queue` | `CONVERSE_CALLBACK_QUEUE` | `CONVERSE_QUEUE` |
 | `streaming.interval` | `CONVERSE_STREAM_INTERVAL` | `1000` milliseconds |
-| `attachments.disk` | `CONVERSE_ATTACHMENT_DISK` | `null` (attachments stay on the platform) |
-| `attachments.directory` | `CONVERSE_ATTACHMENT_DIRECTORY` | `converse` |
 | `attachments.max_size` | `CONVERSE_ATTACHMENT_MAX_SIZE` | `20971520` bytes |
 | `attachments.timeout` | `CONVERSE_ATTACHMENT_TIMEOUT` | `30` seconds |
 | `processing.concurrency.debounce` | `CONVERSE_DEBOUNCE` | `1500` milliseconds |
@@ -616,58 +614,6 @@ Attachment::fromStorage('diagram.bin')->as(AttachmentType::Image);
 
 Drivers opt into attachments by implementing `SupportsAttachments`. Sending attachments through an unsupported driver throws a `RuntimeException`. A platform may deliver the text and attachments as separate platform messages even though they are supplied in one `send()` call.
 
-#### Storing Attachments
-
-The transcript records attachment metadata and a pointer to wherever the bytes already live. For an inbound file that pointer is the platform itself, so `contents()` re-downloads from Slack, Telegram, or WhatsApp every time. That keeps writes cheap, but the file outlives your transcript only as long as the platform keeps it and the connection's credentials stay valid.
-
-Name a disk in `attachments.disk` when your bots should own their files instead:
-
-```php
-'attachments' => [
-    'disk' => env('CONVERSE_ATTACHMENT_DISK', 's3'),
-],
-```
-
-Every attachment those bots receive or send is then written to that [filesystem disk](https://laravel.com/docs/filesystem) before its transcript row is saved, and the row points at the disk instead of the platform. Files land in `converse.attachments.directory` under a random name that keeps the original extension.
-
-A handler may declare its own disk with the `StoresAttachments` attribute:
-
-```php
-use Laravel\Converse\Attributes\StoresAttachments;
-
-#[StoresAttachments(disk: 's3')]
-final class SupportBot
-{
-    // ...
-}
-```
-
-Registration takes precedence over both:
-
-```php
-Converse::bot('support', SupportHandler::class)
-    ->connection('slack')
-    ->storeAttachments('s3');
-```
-
-Omitting the disk everywhere but still enabling storage uses your application's default disk. Handlers on the same bot that declare different disks throw a `LogicException`, as conflicting `Debounce` attributes do.
-
-Reading an attachment back is unchanged: the source is an implementation detail of the pointer, so `contents()` and `store()` behave the same whichever kind of pointer the row holds.
-
-```php
-foreach ($thread->messages() as $message) {
-    foreach ($message->attachments as $attachment) {
-        $contents = $attachment->contents();
-    }
-}
-```
-
-Storing is best-effort. A download or disk write that fails is reported through your exception handler and the attachment keeps its platform pointer, so one unreachable file never fails the turn or blocks the rest of the message.
-
-Attachments already sourced from a disk, such as those built with `Attachment::fromStorage()`, are recorded as they are rather than copied.
-
-Two consequences worth planning for. Storing resolves the bytes during the queued job rather than lazily, so a bot receiving large files pays that download on every message. And pruning the transcript with `converse.storage.retention_days` deletes rows, not files; sweep the disk yourself if stored attachments should not outlive their messages.
-
 ### Streaming
 
 The `stream()` method accepts a string, an iterable of text deltas, or a Laravel AI streamed response:
@@ -812,8 +758,6 @@ final class SupportBot
 
 A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped. An explicit `->debounce(500)` call on the bot definition takes precedence over the handler attribute.
 
-Handler attributes follow the same precedence throughout the package: configuration provides the default, a handler attribute overrides it, and a call on the bot definition wins. `SubscribesToMentions` and `StoresAttachments` work the same way as `Debounce`.
-
 ## Message History
 
 Converse records every inbound message and bot reply in its transcript tables, so channels and threads expose history on every platform:
@@ -854,12 +798,6 @@ $this->app->make(ConversationStoreManager::class)->extend('mongo', fn ($app) => 
 ```
 
 Rebinding the `ConversationStore` contract directly in the container also works.
-
-Custom stores receive outbound attachments as the final argument of `storeBotMessage()`, and are free to persist them however they like:
-
-```php
-public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
-```
 
 ## Integrating Laravel AI
 

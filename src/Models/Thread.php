@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Date;
+use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\ThreadId;
 use Override;
@@ -18,8 +19,7 @@ use Override;
  * @property int $id
  * @property string $bot
  * @property string $connection
- * @property string $channel
- * @property string $thread
+ * @property ThreadId $external_id
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $state
  * @property CarbonImmutable|null $last_activity_at
@@ -45,6 +45,7 @@ class Thread extends Model
     protected function casts(): array
     {
         return [
+            'external_id' => AsThreadId::class,
             'state' => 'array',
             'subscribed_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
@@ -61,11 +62,7 @@ class Thread extends Model
 
     public function threadId(): ThreadId
     {
-        return new ThreadId(
-            $this->getAttribute('connection'),
-            $this->channel,
-            $this->thread === '' ? null : $this->thread,
-        );
+        return $this->external_id;
     }
 
     /**

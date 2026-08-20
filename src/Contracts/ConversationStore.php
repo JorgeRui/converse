@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts;
 
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Command;
 use Laravel\Converse\Message;
 use Laravel\Converse\MessageDeleted;
@@ -40,9 +39,8 @@ interface ConversationStore
 
     /**
      * @param  array<string, mixed>|null  $meta
-     * @param  array<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void;
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null): void;
 
     public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
 
