@@ -168,7 +168,6 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'user',
                 'external_message_id' => $command->id,
-                'author_id' => $command->author->id,
                 'author' => $command->author->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
@@ -199,7 +198,6 @@ class DatabaseConversationStore implements ConversationStore
                 'role' => 'bot',
                 'external_message_id' => $sent->id === '' ? null : $sent->id,
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
-                'author_id' => '',
                 'text' => $text,
                 'raw' => $sent->raw,
                 'meta' => $meta,
@@ -421,7 +419,6 @@ class DatabaseConversationStore implements ConversationStore
         return [
             'role' => 'user',
             'external_message_id' => $message->id,
-            'author_id' => $message->author->id,
             'author' => $message->author->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),

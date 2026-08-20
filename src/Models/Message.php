@@ -24,7 +24,6 @@ use Override;
  * @property string $role
  * @property MessageType $type
  * @property string|null $external_message_id
- * @property string|null $author_id
  * @property array<string, mixed>|null $author
  * @property string $text
  * @property array<string, mixed>|null $raw

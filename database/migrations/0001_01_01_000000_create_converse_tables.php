@@ -30,7 +30,6 @@ return new class extends Migration
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
             $table->string('role');
             $table->string('external_message_id')->nullable();
-            $table->string('author_id')->nullable();
             $table->json('author')->nullable();
             $table->text('text');
             $table->string('type')->default('message');
@@ -44,7 +43,6 @@ return new class extends Migration
 
             $table->unique(['thread_id', 'external_message_id']);
             $table->index(['thread_id', 'processed_at']);
-            $table->index(['thread_id', 'author_id']);
         });
 
         Schema::create('converse_thread_agent_conversations', function (Blueprint $table): void {
