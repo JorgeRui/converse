@@ -88,7 +88,7 @@ it('reprocesses an edited message and resets its row', function (): void {
 
     expect($this->handled)->toBe(['Hello', 'Hello!'])
         ->and($row->getAttribute('text'))->toBe('Hello!')
-        ->and($row->getAttribute('edited_at'))->not->toBeNull()
+        ->and($row->getAttribute('external_edited_at'))->not->toBeNull()
         ->and($row->getAttribute('processed_at'))->not->toBeNull();
 });
 
@@ -190,7 +190,7 @@ it('applies outbound edits and deletes to the transcript', function (): void {
     $row = MessageModel::query()->sole();
 
     expect($row->getAttribute('text'))->toBe('Bye')
-        ->and($row->getAttribute('edited_at'))->not->toBeNull();
+        ->and($row->getAttribute('external_edited_at'))->not->toBeNull();
 
     $thread->delete($sent);
 
@@ -327,7 +327,7 @@ it('prunes threads and messages past the retention period', function (): void {
 
     $this->store->appendUserMessage('demo', new Message($this->threadId, 'Old', $this->author, id: '1'));
     ThreadModel::query()->update(['updated_at' => Date::now()->subDays(60)]);
-    MessageModel::query()->update(['sent_at' => Date::now()->subDays(60)]);
+    MessageModel::query()->update(['external_sent_at' => Date::now()->subDays(60)]);
 
     $this->artisan('model:prune', ['--model' => [ThreadModel::class, MessageModel::class]])->assertSuccessful();
 
@@ -339,7 +339,7 @@ it('prunes soft-deleted messages past retention', function (): void {
     config()->set('converse.storage.retention_days', 30);
 
     $this->store->appendUserMessage('demo', new Message($this->threadId, 'Old', $this->author, id: '1'));
-    MessageModel::query()->update(['sent_at' => Date::now()->subDays(60), 'deleted_at' => Date::now()->subDays(60)]);
+    MessageModel::query()->update(['external_sent_at' => Date::now()->subDays(60), 'deleted_at' => Date::now()->subDays(60)]);
 
     $this->artisan('model:prune', ['--model' => [MessageModel::class]])->assertSuccessful();
 

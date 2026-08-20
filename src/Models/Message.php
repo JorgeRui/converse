@@ -27,8 +27,8 @@ use Override;
  * @property array<string, mixed>|null $author
  * @property string $text
  * @property array<string, mixed>|null $meta
- * @property CarbonImmutable $sent_at
- * @property CarbonImmutable|null $edited_at
+ * @property CarbonImmutable $external_sent_at
+ * @property CarbonImmutable|null $external_edited_at
  * @property CarbonImmutable|null $processed_at
  * @property-read Thread $thread
  */
@@ -57,8 +57,8 @@ class Message extends Model
             'author' => 'array',
             'meta' => 'array',
             'type' => MessageType::class,
-            'sent_at' => 'immutable_datetime',
-            'edited_at' => 'immutable_datetime',
+            'external_sent_at' => 'immutable_datetime',
+            'external_edited_at' => 'immutable_datetime',
             'processed_at' => 'immutable_datetime',
         ];
     }
@@ -81,8 +81,8 @@ class Message extends Model
             isDirectMessage: $thread->isDirectMessage(),
             id: $this->external_message_id,
             meta: $this->meta ?? [],
-            sentAt: $this->sent_at,
-            editedAt: $this->edited_at,
+            sentAt: $this->external_sent_at,
+            editedAt: $this->external_edited_at,
         );
 
         $message->storageId = (int) $this->getKey();
@@ -101,6 +101,6 @@ class Message extends Model
 
         return $retention <= 0
             ? $query->whereRaw('1 = 0')
-            : $query->where('sent_at', '<', Date::now()->subDays($retention));
+            : $query->where('external_sent_at', '<', Date::now()->subDays($retention));
     }
 }

@@ -35,8 +35,8 @@ return new class extends Migration
             $table->text('text');
             $table->string('type');
             $table->json('meta')->nullable();
-            $table->timestamp('sent_at');
-            $table->timestamp('edited_at')->nullable();
+            $table->timestamp('external_sent_at');
+            $table->timestamp('external_edited_at')->nullable();
             $table->timestamp('processed_at')->nullable();
             $table->timestamps();
             $table->softDeletes();

@@ -140,7 +140,7 @@ class DatabaseConversationStore implements ConversationStore
         }
 
         if ($message->isEdited()) {
-            if ($row->text === $message->text && $row->edited_at?->equalTo($message->editedAt) === true) {
+            if ($row->text === $message->text && $row->external_edited_at?->equalTo($message->editedAt) === true) {
                 return false;
             }
 
@@ -173,7 +173,7 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
                 'meta' => ['raw' => $command->raw],
-                'sent_at' => Date::now(),
+                'external_sent_at' => Date::now(),
                 'processed_at' => Date::now(),
             ]);
         } catch (UniqueConstraintViolationException) {
@@ -202,7 +202,7 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => $text,
                 'type' => MessageType::Message,
                 'meta' => [...($meta ?? []), 'raw' => $sent->raw],
-                'sent_at' => Date::now(),
+                'external_sent_at' => Date::now(),
                 'processed_at' => Date::now(),
             ]);
 
@@ -219,7 +219,7 @@ class DatabaseConversationStore implements ConversationStore
 
             $this->messageRow($thread, $sent->id)?->forceFill([
                 'text' => $text,
-                'edited_at' => Date::now(),
+                'external_edited_at' => Date::now(),
             ])->save();
         } catch (Throwable $throwable) {
             report($throwable);
@@ -251,7 +251,7 @@ class DatabaseConversationStore implements ConversationStore
         if ($row !== null) {
             $row->forceFill([
                 'text' => $event->message->text,
-                'edited_at' => $event->message->editedAt ?? Date::now(),
+                'external_edited_at' => $event->message->editedAt ?? Date::now(),
                 'meta' => $event->message->meta,
             ])->save();
 
@@ -323,8 +323,8 @@ class DatabaseConversationStore implements ConversationStore
                 ->where('text', $message->text)
                 ->when(
                     $message->editedAt === null,
-                    fn (Builder $query): Builder => $query->whereNull('edited_at'),
-                    fn (Builder $query): Builder => $query->where('edited_at', $message->editedAt),
+                    fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
+                    fn (Builder $query): Builder => $query->where('external_edited_at', $message->editedAt),
                 )
                 ->update(['processed_at' => Date::now()]);
         }
@@ -432,8 +432,8 @@ class DatabaseConversationStore implements ConversationStore
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
             'meta' => $message->meta,
-            'sent_at' => $message->sentAt ?? Date::now(),
-            'edited_at' => $message->editedAt,
+            'external_sent_at' => $message->sentAt ?? Date::now(),
+            'external_edited_at' => $message->editedAt,
         ];
     }
 
