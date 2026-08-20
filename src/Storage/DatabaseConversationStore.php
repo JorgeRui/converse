@@ -93,6 +93,11 @@ class DatabaseConversationStore implements ConversationStore
         });
     }
 
+    public function agentParticipant(string $bot, ThreadId $threadId): ThreadModel
+    {
+        return $this->threadRow($threadId, $bot, create: true);
+    }
+
     public function agentConversation(string $bot, ThreadId $threadId): ?string
     {
         $conversationId = $this->threadRow($threadId, $bot)?->agent_conversation_id;

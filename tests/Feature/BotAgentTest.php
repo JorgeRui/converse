@@ -11,6 +11,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
@@ -235,18 +236,34 @@ it('injects null into an agent closure for an unidentified author', function ():
     expect($resolved)->toBeNull();
 });
 
-it('starts memory once and continues the mapped AI conversation', function (): void {
+it('starts memory once and continues the mapped AI conversation owned by the thread', function (): void {
     MemoryAgent::$started = 0;
     MemoryAgent::$continued = [];
+    MemoryAgent::$participants = [];
 
-    Converse::resolveUsersUsing(fn (): User => new User);
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
     Converse::incoming('support', agentMessage(['isDirectMessage' => true, 'text' => 'again']));
 
     expect(MemoryAgent::$started)->toBe(1)
-        ->and(MemoryAgent::$continued)->toBe(['conversation-one']);
+        ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
+        ->and(MemoryAgent::$participants)->each->toBeInstanceOf(ThreadModel::class)
+        ->and(MemoryAgent::$participants[0]->external_id->encode())->toBe('telegram:C1:T1')
+        ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
+});
+
+it('scopes the thread participant to the connection the message arrived on', function (): void {
+    MemoryAgent::$participants = [];
+
+    Converse::agent('support', MemoryAgent::class)->connection('telegram', 'slack');
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => new ThreadId('slack', 'C1', 'T1'),
+        'isDirectMessage' => true,
+    ]));
+
+    expect(MemoryAgent::$participants[0]->external_id->encode())->toBe('slack:C1:T1');
 });
 
 it('steers an in-flight run when a new message arrives', function (): void {
@@ -283,8 +300,7 @@ it('steers an in-flight run when a new message arrives', function (): void {
         ->and(app(ConversationStore::class)->pendingMessages('support', $threadId))->toBe([]);
 });
 
-it('requests approval and resumes it only for the original participant', function (): void {
-    Converse::resolveUsersUsing(fn (): User => new User);
+it('requests approval and resumes it for the original author', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
@@ -308,4 +324,23 @@ it('requests approval and resumes it only for the original participant', functio
     expect($this->converse->edited)->toHaveCount(1)
         ->and($this->converse->edited[0]['content'])->toBeInstanceOf(Card::class)
         ->and($this->converse->edited[0]['content']->title)->toBe('Approved tool request');
+});
+
+it('refuses an approval resumed by another author', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
+
+    $card = $this->converse->sent[0]['content'];
+
+    Converse::incoming('support', new Action(
+        threadId: new ThreadId('telegram', 'C1', 'T1'),
+        actionId: AgentRunner::APPROVE_ACTION,
+        author: new Author('U2'),
+        value: $card->children[1]->children[0]->value,
+    ));
+
+    $this->converse->assertSent('This approval request is invalid or has expired.');
+
+    expect($this->converse->sent)->toHaveCount(2);
 });

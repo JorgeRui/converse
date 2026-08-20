@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
@@ -17,7 +16,6 @@ it('completes approvals without editing WhatsApp messages', function (): void {
     config()->set('converse.connections.whatsapp.phone_number_id', 'PHONE1');
     config()->set('converse.processing.debounce', 0);
     Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.sent']]])]);
-    Converse::resolveUsersUsing(fn (): User => new User);
     Converse::agent('support', ApprovalAgent::class)->connection('whatsapp');
     $threadId = new ThreadId('whatsapp', '15551234567');
 

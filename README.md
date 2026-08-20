@@ -844,7 +844,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse combines debounced message text into one prompt, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and persist until the thread is deleted. Unidentified authors are handled without Converse-managed durable memory.
+For agents implementing `RemembersConversations`, Converse starts and continues a conversation for every author. The conversation is owned by the thread the message arrived on, so memory does not depend on the author resolving to an application user: the participant handed to Laravel AI is the thread record itself. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
 You may provide a closure when agent construction depends on the message, thread, or identified user:
 
@@ -883,7 +883,7 @@ return Converse::tools()
 
 These tools cannot select another channel or thread. They read from the stored transcript, so they work on every platform, including Telegram and WhatsApp.
 
-When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Approvals require an identified application user, an agent implementing `RemembersConversations`, and durable Laravel AI conversation storage.
+When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Only the author who triggered the request may resume it. Approvals require an agent implementing `RemembersConversations` and durable Laravel AI conversation storage.
 
 ### Testing Agents
 

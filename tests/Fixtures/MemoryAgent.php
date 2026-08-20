@@ -21,7 +21,7 @@ class MemoryAgent implements Agent, RemembersConversationsContract
 {
     use RemembersConversations {
         continue as rememberConversation;
-        forUser as rememberUser;
+        forParticipant as rememberParticipant;
     }
 
     public static int $started = 0;
@@ -29,21 +29,26 @@ class MemoryAgent implements Agent, RemembersConversationsContract
     /** @var array<int, string> */
     public static array $continued = [];
 
+    /** @var array<int, object|null> */
+    public static array $participants = [];
+
     public function instructions(): string
     {
         return 'Remember the conversation.';
     }
 
-    public function forUser(object $user): static
+    public function forParticipant(object $participant): static
     {
         self::$started++;
+        self::$participants[] = $participant;
 
-        return $this->rememberUser($user);
+        return $this->rememberParticipant($participant);
     }
 
     public function continue(string $conversationId, ?object $as = null): static
     {
         self::$continued[] = $conversationId;
+        self::$participants[] = $as;
 
         return $this->rememberConversation($conversationId, $as);
     }

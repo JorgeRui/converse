@@ -44,12 +44,13 @@ class AgentRunner
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
 
-        if ($user instanceof Authenticatable && $agent instanceof RemembersConversations) {
+        if ($agent instanceof RemembersConversations) {
+            $participant = $this->conversations->agentParticipant($bot->name, $message->threadId);
             $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId);
 
             $conversationId === null
-                ? $agent->forUser($user)
-                : $agent->continue($conversationId, as: $user);
+                ? $agent->forParticipant($participant)
+                : $agent->continue($conversationId, as: $participant);
         }
 
         $messages = collect([...$message->skipped, $message]);
@@ -62,7 +63,7 @@ class AgentRunner
             interrupted: fn (): bool => $this->coordinator->steerEpoch($bot->name, $message->threadId) !== $epoch,
         );
 
-        if ($user instanceof Authenticatable && $completed?->conversationId !== null) {
+        if ($completed?->conversationId !== null) {
             $this->conversations->putAgentConversation($bot->name, $message->threadId, $completed->conversationId);
         }
 
@@ -91,16 +92,8 @@ class AgentRunner
             return;
         }
 
-        $user = $thread->user();
-
-        if (! $user instanceof Authenticatable) {
-            $thread->sendEphemeral('Approval requires an identified application user.');
-
-            return;
-        }
-
         $message = $continuation->message;
-        $agent = $this->resolve($bot, $message, $thread, $user);
+        $agent = $this->resolve($bot, $message, $thread, $thread->user());
 
         if (! $agent instanceof RemembersConversations) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
@@ -112,7 +105,10 @@ class AgentRunner
             ->mapWithKeys(fn (string $id): array => [$id => $action->actionId === self::APPROVE_ACTION])
             ->all();
 
-        $agent->continue($continuation->conversationId, as: $user);
+        $agent->continue(
+            $continuation->conversationId,
+            as: $this->conversations->agentParticipant($bot->name, $action->threadId),
+        );
 
         $completed = $this->run($agent, Decisions::from($ids), $thread);
 
@@ -209,10 +205,8 @@ class AgentRunner
 
     protected function requestApproval(Bot $bot, Message $message, Thread $thread, StreamedAgentResponse $response): void
     {
-        $user = $message->user();
-
-        if (! $user instanceof Authenticatable || $response->conversationId === null) {
-            $thread->send('Tool approval requires an identified application user and durable Laravel AI memory.');
+        if ($response->conversationId === null) {
+            $thread->send('Tool approval requires durable Laravel AI memory.');
 
             return;
         }
