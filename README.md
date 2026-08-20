@@ -249,6 +249,8 @@ The event's `Author` contains `id`, `name`, `username`, `email`, `isBot`, `isCur
 
 `Message::$id` identifies a platform message and is used for deduplication, so a message delivered as more than one event is only handled once. `Message::$eventId` identifies a webhook delivery when the platform supplies one, and deduplicates edits, which repeat the id of the message they edit. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
 
+A reaction's `ThreadId` identifies the conversation it belongs to, so replying through `$reaction->thread()` posts alongside the message that was reacted to. Slack uses the reacted message's timestamp, Telegram uses the forum topic containing it, and WhatsApp uses the customer conversation.
+
 The `Reaction::$added` property is `true` when a reaction was added and `false` when it was removed. The `Reaction::is()` method compares known emoji across platform-specific formats:
 
 ```php

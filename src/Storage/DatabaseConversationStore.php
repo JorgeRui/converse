@@ -163,7 +163,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $thread->messages()->create([
                 'role' => 'user',
-                'platform_message_id' => $command->id,
+                'external_message_id' => $command->id,
                 'event_id' => $command->id,
                 'author_id' => $command->author->id,
                 'author' => $command->author->toArray(),
@@ -194,7 +194,7 @@ class DatabaseConversationStore implements ConversationStore
 
             $thread->messages()->create([
                 'role' => 'bot',
-                'platform_message_id' => $sent->id === '' ? null : $sent->id,
+                'external_message_id' => $sent->id === '' ? null : $sent->id,
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'author_id' => '',
                 'text' => $text,
@@ -379,24 +379,26 @@ class DatabaseConversationStore implements ConversationStore
             ->when(
                 $threadId->thread !== null,
                 fn (Builder $query): Builder => $query->where('external_id', $threadId->externalId()),
-                fn (Builder $query): Builder => $query->whereRaw(
-                    "external_id like ? escape '!'",
-                    [str_replace(['%', '_'], ['!%', '!_'], $threadId->channelId()->externalIdPrefix()).'%'],
-                ),
+                fn (Builder $query): Builder => $query->where(fn (Builder $nested): Builder => $nested
+                    ->where('external_id', $threadId->channelId()->externalId())
+                    ->orWhereRaw(
+                        "external_id like ? escape '!'",
+                        [str_replace(['%', '_'], ['!%', '!_'], $threadId->channelId()->externalIdPrefix()).'%'],
+                    )),
             )
             ->get()
             ->keyBy(fn (ThreadModel $thread): int => (int) $thread->getKey());
     }
 
-    protected function messageRow(?ThreadModel $thread, ?string $platformMessageId): ?MessageModel
+    protected function messageRow(?ThreadModel $thread, ?string $externalMessageId): ?MessageModel
     {
-        if ($thread === null || $platformMessageId === null || $platformMessageId === '') {
+        if ($thread === null || $externalMessageId === null || $externalMessageId === '') {
             return null;
         }
 
         return $thread->messages()
             ->withTrashed()
-            ->where('platform_message_id', $platformMessageId)
+            ->where('external_message_id', $externalMessageId)
             ->first();
     }
 
@@ -415,7 +417,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         return [
             'role' => 'user',
-            'platform_message_id' => $message->id,
+            'external_message_id' => $message->id,
             'event_id' => $message->eventId,
             'author_id' => $message->author->id,
             'author' => $message->author->toArray(),

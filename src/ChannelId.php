@@ -33,9 +33,14 @@ readonly class ChannelId implements Arrayable, JsonSerializable, Stringable
         return new self($segments[0], rawurldecode($segments[1]));
     }
 
+    public function externalId(): string
+    {
+        return rawurlencode($this->channel);
+    }
+
     public function externalIdPrefix(): string
     {
-        return rawurlencode($this->channel).':';
+        return $this->externalId().':';
     }
 
     public function toThreadId(?string $thread = null): ThreadId

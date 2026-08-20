@@ -6,6 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
@@ -58,7 +59,7 @@ it('persists inbound messages with their raw payload', function (): void {
 
     expect($this->handled)->toBe(['Hello'])
         ->and($row->getAttribute('role'))->toBe('user')
-        ->and($row->getAttribute('platform_message_id'))->toBe('10')
+        ->and($row->getAttribute('external_message_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('author')['id'])->toBe('U1')
         ->and($row->getAttribute('raw'))->toBe(['update' => 1])
@@ -237,6 +238,23 @@ it('scopes channel history when the channel id holds like wildcards', function (
     $channel = Converse::channelFor(new ChannelId('fake', 'C_1'), bot: 'demo');
 
     expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Underscore']);
+});
+
+it('stores a bare channel id for channel-level threads', function (): void {
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, isDirectMessage: true, id: '2'));
+
+    expect(DB::table('converse_threads')->orderBy('id')->pluck('external_id')->all())->toBe(['C1:T1', 'C1']);
+});
+
+it('reads channel history across both threaded and channel-level rows', function (): void {
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12'), 'Sibling', $this->author, isDirectMessage: true, id: '3'));
+
+    $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
+
+    expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Threaded', 'Root']);
 });
 
 it('lists first-seen participants excluding bots', function (): void {

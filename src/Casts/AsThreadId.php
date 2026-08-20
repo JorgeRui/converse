@@ -17,9 +17,15 @@ class AsThreadId implements CastsAttributes
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?ThreadId
     {
-        return $value === null
-            ? null
-            : ThreadId::decode($attributes['connection'].':'.$value);
+        if ($value === null) {
+            return null;
+        }
+
+        if (! array_key_exists('connection', $attributes)) {
+            throw new InvalidArgumentException("The [connection] attribute must be selected to cast [{$key}].");
+        }
+
+        return ThreadId::fromExternalId((string) $attributes['connection'], (string) $value);
     }
 
     /**
