@@ -78,7 +78,7 @@ class Message extends Model
             text: $this->text,
             author: is_array($this->author) ? Author::fromStoredArray($this->author) : new Author(''),
             isMention: $this->type === MessageType::Mention,
-            isDirectMessage: $this->type === MessageType::DirectMessage,
+            isDirectMessage: $thread->isDirectMessage(),
             id: $this->external_message_id,
             meta: $this->meta ?? [],
             sentAt: $this->sent_at,

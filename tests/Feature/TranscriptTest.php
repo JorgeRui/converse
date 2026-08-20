@@ -281,6 +281,16 @@ it('handles a redelivered edit once but reprocesses a genuine later edit', funct
     expect($this->handled)->toBe(['Hello', 'Hello!', 'Hello!!']);
 });
 
+it('restores direct message mentions from the transcript without losing either flag', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'hey @bot', $this->author, isMention: true, isDirectMessage: true, id: '10'));
+
+    $restored = $this->store->messages($this->threadId, 'demo')->sole();
+
+    expect($restored->isMention)->toBeTrue()
+        ->and($restored->isDirectMessage)->toBeTrue()
+        ->and(ThreadModel::query()->sole()->isDirectMessage())->toBeTrue();
+});
+
 it('lists first-seen participants excluding bots', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 

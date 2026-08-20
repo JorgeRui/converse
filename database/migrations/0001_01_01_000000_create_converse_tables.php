@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('bot')->default('');
             $table->string('connection');
             $table->string('external_id');
+            $table->string('type')->nullable();
             $table->timestamp('subscribed_at')->nullable();
             $table->json('meta')->nullable();
             $table->timestamps();
@@ -32,7 +33,7 @@ return new class extends Migration
             $table->string('external_message_id')->nullable();
             $table->json('author')->nullable();
             $table->text('text');
-            $table->string('type')->default('message');
+            $table->string('type');
             $table->json('meta')->nullable();
             $table->timestamp('sent_at');
             $table->timestamp('edited_at')->nullable();

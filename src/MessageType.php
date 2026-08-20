@@ -10,16 +10,10 @@ enum MessageType: string
 
     case Mention = 'mention';
 
-    case DirectMessage = 'direct_message';
-
     case Command = 'command';
 
     public static function fromMessage(Message $message): self
     {
-        return match (true) {
-            $message->isDirectMessage => self::DirectMessage,
-            $message->isMention => self::Mention,
-            default => self::Message,
-        };
+        return $message->isMention ? self::Mention : self::Message;
     }
 }

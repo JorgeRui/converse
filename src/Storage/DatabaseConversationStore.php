@@ -25,6 +25,7 @@ use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
+use Laravel\Converse\ThreadType;
 use Throwable;
 
 class DatabaseConversationStore implements ConversationStore
@@ -116,7 +117,7 @@ class DatabaseConversationStore implements ConversationStore
 
     public function appendUserMessage(string $bot, Message $message): bool
     {
-        $thread = $this->threadRow($message->threadId, $bot, create: true);
+        $thread = $this->threadRow($message->threadId, $bot, create: true, directMessage: $message->isDirectMessage);
         $row = $message->id === null ? null : $this->messageRow($thread, $message->id);
 
         if ($row === null) {
@@ -158,7 +159,7 @@ class DatabaseConversationStore implements ConversationStore
 
     public function storeCommand(string $bot, Command $command): void
     {
-        $thread = $this->threadRow($command->threadId, $bot, create: true);
+        $thread = $this->threadRow($command->threadId, $bot, create: true, directMessage: $command->isDirectMessage);
 
         if ($command->id !== null && $this->messageRow($thread, $command->id) !== null) {
             return;
@@ -199,6 +200,7 @@ class DatabaseConversationStore implements ConversationStore
                 'external_message_id' => $sent->id === '' ? null : $sent->id,
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'text' => $text,
+                'type' => MessageType::Message,
                 'meta' => [...($meta ?? []), 'raw' => $sent->raw],
                 'sent_at' => Date::now(),
                 'processed_at' => Date::now(),
@@ -243,7 +245,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $thread = $this->threadRow($event->threadId, $bot, create: true);
+        $thread = $this->threadRow($event->threadId, $bot, create: true, directMessage: $event->isDirectMessage);
         $row = $this->messageRow($thread, $event->message->id);
 
         if ($row !== null) {
@@ -345,15 +347,23 @@ class DatabaseConversationStore implements ConversationStore
             ->map(fn (MessageModel $row): Message => $row->toMessage($threads[$row->thread_id]));
     }
 
-    protected function threadRow(ThreadId $threadId, ?string $bot, bool $create = false): ?ThreadModel
+    protected function threadRow(ThreadId $threadId, ?string $bot, bool $create = false, ?bool $directMessage = null): ?ThreadModel
     {
         $attributes = $this->threadAttributes($threadId, $bot);
 
         $query = ConverseManager::$threadModel::query()->where($attributes);
 
-        return $create
-            ? $query->firstOrCreate($attributes)
+        $type = ThreadType::fromDirectMessage($directMessage);
+
+        $thread = $create
+            ? $query->firstOrCreate($attributes, ['type' => $type])
             : $query->first();
+
+        if ($thread !== null && $type !== null && $thread->type !== $type) {
+            $thread->forceFill(['type' => $type])->save();
+        }
+
+        return $thread;
     }
 
     /**

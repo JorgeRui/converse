@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\ThreadId;
+use Laravel\Converse\ThreadType;
 use Override;
 
 /**
@@ -20,6 +21,7 @@ use Override;
  * @property string $bot
  * @property string $connection
  * @property ThreadId $external_id
+ * @property ThreadType|null $type
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
  */
@@ -45,6 +47,7 @@ class Thread extends Model
     {
         return [
             'external_id' => AsThreadId::class,
+            'type' => ThreadType::class,
             'meta' => 'array',
             'subscribed_at' => 'immutable_datetime',
         ];
@@ -61,6 +64,11 @@ class Thread extends Model
     public function threadId(): ThreadId
     {
         return $this->external_id;
+    }
+
+    public function isDirectMessage(): bool
+    {
+        return $this->type === ThreadType::DirectMessage;
     }
 
     /**
