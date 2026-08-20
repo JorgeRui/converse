@@ -7,7 +7,7 @@ namespace Laravel\Converse\Ai;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-final readonly class ApprovalContinuation
+readonly class ApprovalContinuation
 {
     /**
      * @param  array<int, string>  $approvalIds
