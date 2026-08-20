@@ -2,8 +2,8 @@
 
 namespace {{ namespace }};
 
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesMentions;
-use Laravel\Converse\Message;
 
 class {{ class }} implements HandlesMentions
 {
