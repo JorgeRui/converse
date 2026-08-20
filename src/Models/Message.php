@@ -23,7 +23,7 @@ use Override;
  * @property int $thread_id
  * @property string $role
  * @property MessageType $type
- * @property string|null $platform_message_id
+ * @property string|null $external_message_id
  * @property string|null $event_id
  * @property string|null $author_id
  * @property array<string, mixed>|null $author
@@ -83,7 +83,7 @@ class Message extends Model
             author: is_array($this->author) ? Author::fromStoredArray($this->author) : new Author(''),
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $this->type === MessageType::DirectMessage,
-            id: $this->platform_message_id,
+            id: $this->external_message_id,
             raw: $this->raw ?? [],
             eventId: $this->event_id,
             sentAt: $this->sent_at,

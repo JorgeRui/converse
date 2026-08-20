@@ -29,7 +29,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
             $table->string('role');
-            $table->string('platform_message_id')->nullable();
+            $table->string('external_message_id')->nullable();
             $table->string('event_id')->nullable();
             $table->string('author_id')->nullable();
             $table->json('author')->nullable();
@@ -43,7 +43,7 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->unique(['thread_id', 'platform_message_id']);
+            $table->unique(['thread_id', 'external_message_id']);
             $table->index(['thread_id', 'processed_at']);
             $table->index(['thread_id', 'author_id']);
         });
