@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\ChannelId;
+use Laravel\Converse\ValueObjects\ChannelId;
 
 it('is readonly', function (): void {
     expect(new ReflectionClass(ChannelId::class))->isReadOnly()->toBeTrue();

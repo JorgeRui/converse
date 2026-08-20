@@ -10,6 +10,11 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ChannelInfo;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
 
 class Channel
 {
@@ -44,12 +49,9 @@ class Channel
         return $this->threadFor($thread);
     }
 
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function send(Card|Markdown|string $content, array $attachments = []): SentMessage
+    public function send(Card|Markdown|string $content): SentMessage
     {
-        return $this->threadFor()->send($content, $attachments);
+        return $this->threadFor()->send($content);
     }
 
     public function sendEphemeral(Card|Markdown|string $content, Author|string $recipient): SentMessage

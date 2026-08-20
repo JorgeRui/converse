@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 interface SupportsTemplates extends Driver
 {

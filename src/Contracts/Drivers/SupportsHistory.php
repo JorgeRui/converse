@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 interface SupportsHistory extends Driver
 {

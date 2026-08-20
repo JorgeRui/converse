@@ -3,25 +3,23 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\ChannelId;
-use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ChannelInfo;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('navigates between a thread and its channel', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
@@ -40,15 +38,15 @@ it('navigates between a thread and its channel', function (): void {
         ->and($nextThread->isDirectMessage())->toBeTrue();
 });
 
-it('sends channel messages and attachments at the channel root', function (): void {
+it('sends channel messages at the channel root', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
     $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ConversationStore::class));
 
-    $channel->send('Announcement', [Attachment::fromContent('bytes', 'report.txt')]);
+    $channel->send('Announcement');
 
     expect($driver->sent)->toHaveCount(1)
         ->and($driver->sent[0]['threadId'])->toEqual(new ThreadId('custom', 'C1'))
-        ->and($driver->sent[0]['attachments'])->toHaveCount(1);
+        ->and($driver->sent[0]['content'])->toBe('Announcement');
 });
 
 it('exposes channel history, metadata, typing, mentions, and isolated meta', function (): void {
@@ -117,30 +115,13 @@ class BasicChannelDriver extends Driver
     }
 }
 
-class ActiveChannelDriver extends BasicChannelDriver implements SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsTyping
+class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsTyping
 {
-    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}> */
-    public array $sent = [];
-
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: Author}> */
     public array $ephemeral = [];
 
     /** @var array<int, ThreadId> */
     public array $typed = [];
-
-    /** @param array<int, Attachment> $attachments */
-    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
-    {
-        $this->sent[] = ['threadId' => $threadId, 'content' => $content, 'attachments' => $attachments];
-
-        return new SentMessage($threadId, 'M1');
-    }
-
-    /** @return array{url: string, headers: array<string, string>} */
-    public function attachment(string $reference): array
-    {
-        return ['url' => $reference, 'headers' => []];
-    }
 
     public function channelInfo(ChannelId $channelId): ChannelInfo
     {

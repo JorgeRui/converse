@@ -129,22 +129,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Attachments
-    |--------------------------------------------------------------------------
-    |
-    | Incoming attachments are downloaded lazily, the first time your bot reads
-    | their contents or forwards them to an agent. These values bound every
-    | one of those downloads regardless of the size the platform claims.
-    |
-    */
-
-    'attachments' => [
-        'max_size' => (int) env('CONVERSE_ATTACHMENT_MAX_SIZE', 20 * 1024 * 1024),
-        'timeout' => (int) env('CONVERSE_ATTACHMENT_TIMEOUT', 30),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Thread Processing
     |--------------------------------------------------------------------------
     |

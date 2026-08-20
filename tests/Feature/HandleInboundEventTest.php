@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Bus;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
@@ -17,7 +16,8 @@ use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\LifecycleHandler;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');

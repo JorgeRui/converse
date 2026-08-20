@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -16,16 +14,16 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Text;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');
@@ -442,71 +440,4 @@ it('rejects webhooks when no secret is configured', function (): void {
     $driver = new TelegramDriver(['name' => 'telegram'], app(ThreadCoordinator::class));
 
     expect($driver->verify(Request::create('/converse/demo', 'POST')))->toBeFalse();
-});
-
-it('normalizes photo and document attachments on an incoming message', function (): void {
-    $payload = payload('telegram/message');
-    $payload['message']['photo'] = [
-        ['file_id' => 'small', 'file_size' => 100, 'width' => 90, 'height' => 60],
-        ['file_id' => 'large', 'file_size' => 900, 'width' => 1280, 'height' => 720],
-    ];
-    $payload['message']['document'] = [
-        'file_id' => 'doc-1',
-        'file_name' => 'annual.pdf',
-        'mime_type' => 'application/pdf',
-        'file_size' => 4096,
-    ];
-
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    expect($event->attachments)->toHaveCount(2)
-        ->and($event->attachments[0]->type)->toBe(AttachmentType::Image)
-        ->and($event->attachments[0]->width)->toBe(1280)
-        ->and($event->attachments[1]->type)->toBe(AttachmentType::File)
-        ->and($event->attachments[1]->name)->toBe('annual.pdf')
-        ->and($event->attachments[1]->size)->toBe(4096);
-});
-
-it('does not duplicate animations exposed as documents', function (): void {
-    $payload = payload('telegram/message');
-    $payload['message']['animation'] = ['file_id' => 'animation-1', 'mime_type' => 'video/mp4'];
-    $payload['message']['document'] = ['file_id' => 'animation-1', 'mime_type' => 'video/mp4'];
-
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    expect($event->attachments)->toHaveCount(1)
-        ->and($event->attachments[0]->type)->toBe(AttachmentType::Video);
-});
-
-it('uploads an attachment as its own message', function (): void {
-    Http::fake([
-        'api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]]),
-        'api.telegram.org/*/sendDocument' => Http::response(['ok' => true, 'result' => ['message_id' => 2]]),
-    ]);
-
-    $sent = Converse::threadFor(new ThreadId('telegram', '12345'))->send('Here is the report.', [
-        Attachment::fromContent('pdf-bytes', 'report.pdf'),
-    ]);
-
-    expect($sent->id)->toBe('1');
-
-    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendDocument')
-        && str_contains($request->body(), 'name="document"')
-        && str_contains($request->body(), 'pdf-bytes'));
-});
-
-it('resolves a telegram file reference into a download url', function (): void {
-    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['file_path' => 'documents/1.pdf']])]);
-
-    expect($this->driver->attachment('doc-1'))->toBe([
-        'url' => 'https://api.telegram.org/file/bottest-token/documents/1.pdf',
-        'headers' => [],
-    ]);
-});
-
-it('rejects Telegram file responses without a file path', function (): void {
-    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
-
-    expect(fn () => $this->driver->attachment('missing'))
-        ->toThrow(RuntimeException::class, 'did not include a file path');
 });

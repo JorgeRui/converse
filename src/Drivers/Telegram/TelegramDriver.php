@@ -10,18 +10,12 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelId;
-use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
@@ -30,27 +24,17 @@ use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ChannelInfo;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Override;
-use RuntimeException;
 
-class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
-    /** @var array<string, AttachmentType> */
-    protected const array ATTACHMENTS = [
-        'photo' => AttachmentType::Image,
-        'document' => AttachmentType::File,
-        'audio' => AttachmentType::Audio,
-        'voice' => AttachmentType::Audio,
-        'video' => AttachmentType::Video,
-        'video_note' => AttachmentType::Video,
-        'animation' => AttachmentType::Video,
-    ];
-
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
 
@@ -120,53 +104,10 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
             isDirectMessage: $isDirectMessage,
             id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
             meta: ['raw' => $message],
-            attachments: $this->attachments($message),
             eventId: $eventId,
             sentAt: $this->timestamp($message['date'] ?? null),
             editedAt: $this->timestamp($message['edit_date'] ?? null),
         );
-    }
-
-    /**
-     * @param  array<string, mixed>  $message
-     * @return array<int, Attachment>
-     */
-    protected function attachments(array $message): array
-    {
-        $attachments = [];
-
-        foreach (self::ATTACHMENTS as $key => $type) {
-            $file = $message[$key] ?? null;
-
-            if ($key === 'document' && isset($message['animation']['file_id']) && ($file['file_id'] ?? null) === $message['animation']['file_id']) {
-                continue;
-            }
-
-            if ($key === 'photo' && is_array($file)) {
-                $file = collect($file)->sortBy('file_size')->last();
-            }
-
-            if (! is_array($file)) {
-                continue;
-            }
-
-            if (! isset($file['file_id'])) {
-                continue;
-            }
-
-            $attachments[] = Attachment::fromConnection(
-                connection: $this->connection(),
-                reference: (string) $file['file_id'],
-                name: $file['file_name'] ?? null,
-                mimeType: $file['mime_type'] ?? null,
-                size: isset($file['file_size']) ? (int) $file['file_size'] : null,
-                width: isset($file['width']) ? (int) $file['width'] : null,
-                height: isset($file['height']) ? (int) $file['height'] : null,
-                type: $type,
-            );
-        }
-
-        return $attachments;
     }
 
     /**
@@ -342,63 +283,6 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
             'chat_id' => $message->threadId->channel,
             'message_id' => (int) $message->id,
         ]);
-    }
-
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
-    {
-        $sent = $content instanceof Card || (string) $content !== '' ? $this->send($threadId, $content) : null;
-
-        foreach ($attachments as $attachment) {
-            $uploaded = $this->upload($threadId, $attachment);
-            $sent ??= $uploaded;
-        }
-
-        return $sent ?? throw new RuntimeException('Unable to send a message without content or attachments.');
-    }
-
-    /**
-     * @return array{url: string, headers: array<string, string>}
-     */
-    public function attachment(string $reference): array
-    {
-        $file = $this->api('getFile', ['file_id' => $reference]);
-        $token = $this->token('token');
-        $path = (string) ($file['file_path'] ?? '');
-
-        if ($path === '') {
-            throw new RuntimeException('Telegram file response did not include a file path.');
-        }
-
-        return ['url' => "https://api.telegram.org/file/bot{$token}/{$path}", 'headers' => []];
-    }
-
-    protected function upload(ThreadId $threadId, Attachment $attachment): SentMessage
-    {
-        [$method, $field] = match ($attachment->type) {
-            AttachmentType::Image => ['sendPhoto', 'photo'],
-            AttachmentType::Audio => ['sendAudio', 'audio'],
-            AttachmentType::Video => ['sendVideo', 'video'],
-            AttachmentType::File => ['sendDocument', 'document'],
-        };
-
-        $params = ['chat_id' => $threadId->channel];
-
-        if ($threadId->thread !== null) {
-            $params['message_thread_id'] = $threadId->thread;
-        }
-
-        $token = $this->token('token');
-
-        $result = (array) Http::timeout((int) config('converse.attachments.timeout'))
-            ->attach($field, $attachment->contents(), $attachment->name ?? $field)
-            ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
-            ->throw()
-            ->json('result', []);
-
-        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void

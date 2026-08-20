@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Streaming;
 
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 class StreamRelay
 {

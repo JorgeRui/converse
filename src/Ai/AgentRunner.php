@@ -11,7 +11,6 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
-use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Bot;
@@ -21,9 +20,9 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
-use Laravel\Converse\Concurrency\Steered;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
 use RuntimeException;
 
@@ -60,7 +59,6 @@ class AgentRunner
             $agent,
             $messages->pluck('text')->implode("\n\n"),
             $thread,
-            Files::from($messages->flatMap(fn (Message $message): array => $message->attachments)->all()),
             interrupted: fn (): bool => $this->coordinator->steerEpoch($bot->name, $message->threadId) !== $epoch,
         );
 
@@ -135,10 +133,9 @@ class AgentRunner
     }
 
     /**
-     * @param  array<int, File>  $files
      * @param  (Closure(): bool)|null  $interrupted
      */
-    protected function run(Agent $agent, mixed $prompt, Thread $thread, array $files = [], ?Closure $interrupted = null): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, Thread $thread, ?Closure $interrupted = null): ?StreamedAgentResponse
     {
         $completed = null;
         $this->context->enter($thread);
@@ -147,7 +144,7 @@ class AgentRunner
             $thread->typing();
 
             $text = $this->consume(
-                $agent->stream($prompt, $files)->then(
+                $agent->stream($prompt)->then(
                     function (StreamedAgentResponse $response) use (&$completed): void {
                         $completed = $response;
                     },
@@ -187,7 +184,7 @@ class AgentRunner
                 $checkedAt = microtime(true);
 
                 if ($interrupted()) {
-                    throw new Steered;
+                    throw new SteeredException;
                 }
             }
         }

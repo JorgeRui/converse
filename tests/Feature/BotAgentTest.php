@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User;
 use Laravel\Converse\Ai\AgentRunner;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
@@ -21,7 +20,8 @@ use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\Tests\Fixtures\SteerAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 function agentMessage(array $overrides = []): Message
 {

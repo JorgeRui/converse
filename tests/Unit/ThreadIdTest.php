@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('is readonly', function (): void {
     expect(new ReflectionClass(ThreadId::class))->isReadOnly()->toBeTrue();

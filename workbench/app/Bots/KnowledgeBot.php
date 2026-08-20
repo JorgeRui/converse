@@ -6,7 +6,6 @@ namespace Workbench\App\Bots;
 
 use BadMethodCallException;
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -28,12 +27,11 @@ use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\ThreadId;
 use RuntimeException;
 use Workbench\App\Ai\KnowledgeAgent;
 
@@ -60,7 +58,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'whoami' => $this->whoami($command),
             'channel' => $this->channel($thread),
             'history' => $this->history($thread),
-            'attach' => $this->attach($thread),
             'ephemeral' => $thread->sendEphemeral('Only you can see this. Telegram falls back to a direct message.'),
             'dm' => $this->directMessage($command),
             'stream' => $thread->stream($this->deltas()),
@@ -141,7 +138,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/whoami - Author fields, mention syntax, and the resolved user',
             '/channel - Channel info, channel meta, and a channel-root post',
             '/history - Thread history and participants',
-            '/attach - Send a generated file attachment',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
             '/dm - Open a direct message with you',
             '/stream - Stream a reply, edited in place',
@@ -338,14 +334,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         }
     }
 
-    protected function attach(Thread $thread): void
-    {
-        $thread->send('Here is a generated report.', [
-            Attachment::fromContent("Converse demo report\nGenerated for {$thread->platform()}.\n", 'report.txt', 'text/plain'),
-            Attachment::fromUrl('https://laravel.com/img/logomark.min.svg', 'logomark.svg')->as(AttachmentType::Image),
-        ]);
-    }
-
     protected function directMessage(Command $command): void
     {
         try {
@@ -386,7 +374,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $lines = [
             "Routed through the {$route} handler.",
             'text: '.$message->text,
-            'attachments: '.count($message->attachments),
             'edited: '.($message->isEdited() ? 'yes, at '.$message->editedAt?->format('c') : 'no'),
         ];
 

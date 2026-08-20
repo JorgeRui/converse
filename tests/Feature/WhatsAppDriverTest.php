@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
@@ -13,10 +12,10 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 function signedWhatsAppRequest(array $payload, string $secret = 'app-secret'): Request
 {
@@ -143,7 +142,7 @@ it('normalizes shared locations', function (): void {
     expect($event->text)->toBe("Laravel HQ\n1 Framework Way\nhttps://maps.google.com/?q=40.7128,-74.006");
 });
 
-it('normalizes media as lazy attachments', function (): void {
+it('normalizes media captions into message text', function (): void {
     $payload = payload('whatsapp/message');
     $payload['entry'][0]['changes'][0]['value']['messages'][0] = [
         'from' => '15551234567',
@@ -155,9 +154,7 @@ it('normalizes media as lazy attachments', function (): void {
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->text)->toBe('Receipt')
-        ->and($event->attachments)->toHaveCount(1)
-        ->and($event->attachments[0]->mimeType)->toBe('image/jpeg');
+    expect($event->text)->toBe('Receipt');
 });
 
 it('recognizes voice notes within audio messages', function (): void {
@@ -172,8 +169,7 @@ it('recognizes voice notes within audio messages', function (): void {
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->text)->toBe('[Voice message]')
-        ->and($event->attachments)->toHaveCount(1);
+    expect($event->text)->toBe('[Voice message]');
 });
 
 it('normalizes interactive replies and reactions', function (): void {
@@ -346,128 +342,6 @@ it('sends approved templates and read receipts', function (): void {
         && ($request['template']['language']['code'] ?? null) === 'en');
     Http::assertSent(fn ($request): bool => ($request['status'] ?? null) === 'read'
         && ($request['message_id'] ?? null) === 'wamid.inbound-1');
-});
-
-it('uploads outbound attachments and resolves inbound media URLs', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['id' => 'MEDIA2'])
-        ->push(['messages' => [['id' => 'wamid.media-1']]])
-        ->push(['url' => 'https://lookaside.fbsbx.com/media'])]);
-    $threadId = new ThreadId('whatsapp', '15551234567');
-
-    $sent = $this->driver->sendAttachments($threadId, '', [
-        Attachment::fromContent('image-bytes', 'photo.jpg', 'image/jpeg'),
-    ]);
-    $media = $this->driver->attachment('MEDIA1');
-
-    expect($sent->id)->toBe('wamid.media-1')
-        ->and($media)->toBe([
-            'url' => 'https://lookaside.fbsbx.com/media',
-            'headers' => ['Authorization' => 'Bearer access-token'],
-        ]);
-    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/PHONE1/media')
-        && str_contains($request->body(), 'image-bytes'));
-    Http::assertSent(fn ($request): bool => ($request['image']['id'] ?? null) === 'MEDIA2');
-});
-
-it('uses captions and returns the final attachment message', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['id' => 'MEDIA1'])
-        ->push(['messages' => [['id' => 'wamid.media-1']]])
-        ->push(['id' => 'MEDIA2'])
-        ->push(['messages' => [['id' => 'wamid.media-2']]])]);
-
-    $sent = $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), Markdown::make('**Photos**'), [
-        Attachment::fromContent('one', 'one.jpg', 'image/jpeg'),
-        Attachment::fromContent('two', 'two.png', 'image/png'),
-    ]);
-
-    expect($sent->id)->toBe('wamid.media-2');
-    Http::assertSent(fn ($request): bool => ($request['image']['caption'] ?? null) === '*Photos*');
-});
-
-it('sends oversized captions as text before media', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['messages' => [['id' => 'wamid.text']]])
-        ->push(['id' => 'MEDIA1'])
-        ->push(['messages' => [['id' => 'wamid.media']]])]);
-    $text = str_repeat('a', 1025);
-
-    $sent = $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), $text, [
-        Attachment::fromContent('one', 'one.jpg', 'image/jpeg'),
-    ]);
-
-    expect($sent->id)->toBe('wamid.media');
-    Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === $text);
-    Http::assertSent(fn ($request): bool => isset($request['image']) && ! isset($request['image']['caption']));
-});
-
-it('sends audio text separately because audio does not support captions', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['messages' => [['id' => 'wamid.text']]])
-        ->push(['id' => 'AUDIO1'])
-        ->push(['messages' => [['id' => 'wamid.audio']]])]);
-
-    $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), 'Listen', [
-        Attachment::fromContent('audio', 'voice.ogg', 'audio/ogg'),
-    ]);
-
-    Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === 'Listen');
-    Http::assertSent(fn ($request): bool => isset($request['audio']) && ! isset($request['audio']['caption']));
-});
-
-it('uses the first caption-capable attachment after non-captionable media', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['id' => 'AUDIO1'])
-        ->push(['messages' => [['id' => 'wamid.audio']]])
-        ->push(['id' => 'IMAGE1'])
-        ->push(['messages' => [['id' => 'wamid.image']]])]);
-
-    $sent = $this->driver->sendAttachments(new ThreadId('whatsapp', '15551234567'), 'Listen and look', [
-        Attachment::fromContent('audio', 'voice.ogg', 'audio/ogg'),
-        Attachment::fromContent('image', 'photo.jpg', 'image/jpeg'),
-    ]);
-
-    expect($sent->id)->toBe('wamid.image');
-    Http::assertSent(fn ($request): bool => isset($request['audio']) && ! isset($request['audio']['caption']));
-    Http::assertSent(fn ($request): bool => ($request['image']['caption'] ?? null) === 'Listen and look');
-    Http::assertNotSent(fn ($request): bool => ($request['type'] ?? null) === 'text');
-});
-
-it('sends media before interactive cards', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['id' => 'MEDIA1'])
-        ->push(['messages' => [['id' => 'wamid.media']]])
-        ->push(['messages' => [['id' => 'wamid.card']]])]);
-
-    $sent = $this->driver->sendAttachments(
-        new ThreadId('whatsapp', '15551234567'),
-        Card::make('Choose')->children(Actions::make(Button::make('confirm'))),
-        [Attachment::fromContent('one', 'one.jpg', 'image/jpeg')],
-    );
-    $messageTypes = Http::recorded()
-        ->filter(fn (array $record): bool => str_ends_with($record[0]->url(), '/messages'))
-        ->map(fn (array $record): mixed => $record[0]['type'] ?? null)
-        ->values()
-        ->all();
-
-    expect($sent->id)->toBe('wamid.card')
-        ->and($messageTypes)->toBe(['image', 'interactive']);
-});
-
-it('maps WebP images to stickers and other unsupported images to documents', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['id' => 'WEBP'])
-        ->push(['messages' => [['id' => 'wamid.sticker']]])
-        ->push(['id' => 'GIF'])
-        ->push(['messages' => [['id' => 'wamid.document']]])]);
-    $threadId = new ThreadId('whatsapp', '15551234567');
-
-    $this->driver->sendAttachments($threadId, '', [Attachment::fromContent('webp', 'sticker.webp', 'image/webp')]);
-    $this->driver->sendAttachments($threadId, '', [Attachment::fromContent('gif', 'animation.gif', 'image/gif')]);
-
-    Http::assertSent(fn ($request): bool => ($request['sticker']['id'] ?? null) === 'WEBP');
-    Http::assertSent(fn ($request): bool => ($request['document']['id'] ?? null) === 'GIF');
 });
 
 it('reports that WhatsApp messages cannot be edited', function (): void {

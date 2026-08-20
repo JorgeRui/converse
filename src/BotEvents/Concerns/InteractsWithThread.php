@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Concerns;
+namespace Laravel\Converse\BotEvents\Concerns;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;

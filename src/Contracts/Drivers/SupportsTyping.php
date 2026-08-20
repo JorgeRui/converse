@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 interface SupportsTyping extends Driver
 {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Converse\Streaming\StreamRelay;
 use Laravel\Converse\Testing\ConverseFake;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     $this->driver = new ConverseFake;

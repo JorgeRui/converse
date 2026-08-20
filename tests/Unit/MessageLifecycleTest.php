@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('derives message update routing data from the updated message', function (): void {
     $message = new Message(

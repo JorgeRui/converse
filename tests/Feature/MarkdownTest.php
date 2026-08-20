@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('posts markdown using each platform native format', function (string $connection, string $url, string $field, string $expected): void {
     if ($connection === 'whatsapp') {

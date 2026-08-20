@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Ai\ApprovalContinuation;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Storage\DatabaseConversationStore;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     $this->store = app(ConversationStore::class);

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Ai\AgentRunner;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -22,7 +21,8 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
 {

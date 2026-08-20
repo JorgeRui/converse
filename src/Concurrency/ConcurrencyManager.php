@@ -16,9 +16,10 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
 class ConcurrencyManager
@@ -173,7 +174,7 @@ class ConcurrencyManager
                     $this->registrar->threadFor($message->threadId, $message->author, $message->isDirectMessage, $bot->name, $message->id),
                     $messages,
                 );
-            } catch (Steered) {
+            } catch (SteeredException) {
                 return true;
             }
 

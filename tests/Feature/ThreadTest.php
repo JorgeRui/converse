@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -14,10 +13,11 @@ use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('sends native ephemeral messages to the thread author', function (): void {
     $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
@@ -62,7 +62,7 @@ it('requires an author when an ephemeral message must open a direct message', fu
     $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ConversationStore::class));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
-        ->toThrow(RuntimeException::class, 'Cannot send an ephemeral message without a recipient.')
+        ->toThrow(RuntimeException::class, 'Unable to send an ephemeral message without a recipient.')
         ->and($driver->opened)->toBeEmpty()
         ->and($driver->sent)->toBeEmpty();
 });

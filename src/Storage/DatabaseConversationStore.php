@@ -11,7 +11,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
@@ -24,8 +23,9 @@ use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
 class DatabaseConversationStore implements ConversationStore

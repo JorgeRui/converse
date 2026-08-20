@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\SentMessage;
+use Laravel\Converse\ValueObjects\SentMessage;
 
 final readonly class ApprovalContinuation
 {

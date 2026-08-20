@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('serializes message data without its resolved thread', function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');
@@ -52,7 +51,6 @@ it('restores messages cached before delivery metadata was added', function (): v
         'isDirectMessage' => true,
         'id' => '12345:55',
         'meta' => [],
-        'attachments' => [],
     ]);
 
     expect($message->eventId)->toBeNull()
@@ -69,7 +67,6 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         isMention: true,
         id: '12345:55',
         meta: ['raw' => ['message_id' => 55]],
-        attachments: [Attachment::fromContent('private bytes', 'report.pdf', 'application/pdf')],
         eventId: '100001',
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30+00:00'),
     );
@@ -86,13 +83,5 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['meta']['raw'])->toBe(['message_id' => 55])
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')
-        ->and($array['attachments'][0])->toBe([
-            'type' => 'file',
-            'name' => 'report.pdf',
-            'mime_type' => 'application/pdf',
-            'size' => 13,
-            'width' => null,
-            'height' => null,
-        ])->and($json)->toContain('"event_id":"100001"')
-        ->and($json)->not->toContain('private bytes');
+        ->and($json)->toContain('"event_id":"100001"');
 });

@@ -29,6 +29,9 @@ use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Enums\RoutingSlot;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 use LogicException;
 use ReflectionClass;
 use RuntimeException;
@@ -64,7 +67,7 @@ class Bot
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
-                throw new LogicException("Bot [{$name}] may not register an agent. Use Converse::agent() to define an agent-driven bot.");
+                throw new LogicException("Bot [{$name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
             }
 
             $this->register($handler);
@@ -147,7 +150,7 @@ class Bot
     protected function registerAgent(string|Closure $agent): void
     {
         if (! interface_exists(Agent::class)) {
-            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run: composer require laravel/ai');
+            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
         }
 
         $this->agent = $agent;
@@ -190,7 +193,7 @@ class Bot
     public function debounce(int $milliseconds): static
     {
         if ($milliseconds < 0) {
-            throw new InvalidArgumentException('Concurrency debounce must be a non-negative integer.');
+            throw new InvalidArgumentException("Concurrency debounce [{$milliseconds}] must be a non-negative integer.");
         }
 
         $this->debounce = $milliseconds;
@@ -210,7 +213,7 @@ class Bot
     {
         return $this->connections !== []
             ? $this->connections
-            : throw new RuntimeException("Bot [{$this->name}] has no connection. Call connection() when defining the bot.");
+            : throw new RuntimeException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
     }
 
     public function channel(string $connection, string $channel): Channel

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\SentMessage;
+use Laravel\Converse\ValueObjects\SentMessage;
 
 interface SupportsReactions extends Driver
 {

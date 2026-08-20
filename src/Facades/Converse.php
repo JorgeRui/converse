@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Facade;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
-use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -18,11 +17,12 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Channel;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)

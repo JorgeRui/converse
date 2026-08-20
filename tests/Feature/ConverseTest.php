@@ -6,20 +6,20 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('merges the default driver, cache, queue, streaming, and concurrency config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
@@ -131,7 +131,7 @@ it('normalizes the configured concurrency debounce', function (): void {
 
 it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);
-})->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
+})->throws(InvalidArgumentException::class, 'Concurrency debounce [-1] must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'whatsapp'])->connection('slack');

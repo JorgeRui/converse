@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Ai\AgentRunner;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('completes approvals without editing WhatsApp messages', function (): void {
     config()->set('converse.connections.whatsapp.access_token', 'access-token');

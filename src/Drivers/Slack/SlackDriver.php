@@ -9,8 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -18,10 +16,6 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelId;
-use Laravel\Converse\ChannelInfo;
-use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
@@ -33,16 +27,19 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ChannelInfo;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Override;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Traversable;
 
-class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachments, SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -274,32 +271,10 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
             isDirectMessage: $isDirectMessage,
             id: $ts !== '' ? $ts : null,
             meta: ['raw' => $message],
-            attachments: $this->attachments($message),
             eventId: $eventId,
             sentAt: $this->timestamp($ts),
             editedAt: $this->timestamp((string) ($message['edited']['ts'] ?? '')),
         );
-    }
-
-    /**
-     * @param  array<string, mixed>  $event
-     * @return array<int, Attachment>
-     */
-    protected function attachments(array $event): array
-    {
-        return collect((array) ($event['files'] ?? []))
-            ->filter(fn (mixed $file): bool => is_array($file) && isset($file['url_private']))
-            ->map(fn (array $file): Attachment => Attachment::fromConnection(
-                connection: $this->connection(),
-                reference: (string) $file['url_private'],
-                name: $file['name'] ?? null,
-                mimeType: $file['mimetype'] ?? null,
-                size: isset($file['size']) ? (int) $file['size'] : null,
-                width: isset($file['original_w']) ? (int) $file['original_w'] : null,
-                height: isset($file['original_h']) ? (int) $file['original_h'] : null,
-            ))
-            ->values()
-            ->all();
     }
 
     /**
@@ -395,7 +370,7 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
         $channel = (string) ($result['channel']['id'] ?? '');
 
         if ($channel === '') {
-            throw new RuntimeException('Slack did not return a direct message channel.');
+            throw new RuntimeException('Unable to resolve a Slack direct message channel.');
         }
 
         return new ThreadId($this->connection(), $channel);
@@ -409,58 +384,6 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
         ])));
 
         return new SentMessage($threadId, (string) ($result['message_ts'] ?? ''), $result);
-    }
-
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
-    {
-        $files = [];
-
-        foreach ($attachments as $attachment) {
-            $files[] = $this->upload($attachment);
-        }
-
-        $result = $this->api('files.completeUploadExternal', Arr::whereNotNull([
-            'files' => json_encode($files),
-            'channel_id' => $threadId->channel,
-            'thread_ts' => $threadId->thread,
-            'initial_comment' => $content instanceof Card || (string) $content === '' ? null : (string) $content,
-        ]), asForm: true);
-
-        return $content instanceof Card
-            ? $this->send($threadId, $content)
-            : new SentMessage($threadId, $this->uploadedMessageTimestamp($result, $threadId->channel), $result);
-    }
-
-    /**
-     * @return array{url: string, headers: array<string, string>}
-     */
-    public function attachment(string $reference): array
-    {
-        return ['url' => $reference, 'headers' => ['Authorization' => 'Bearer '.$this->token('bot_token')]];
-    }
-
-    /**
-     * @return array{id: string, title: string}
-     */
-    protected function upload(Attachment $attachment): array
-    {
-        $contents = $attachment->contents();
-        $name = $attachment->name ?? 'file';
-
-        $ticket = $this->api('files.getUploadURLExternal', [
-            'filename' => $name,
-            'length' => strlen($contents),
-        ], asForm: true);
-
-        Http::timeout((int) config('converse.attachments.timeout'))
-            ->attach('file', $contents, $name)
-            ->post((string) ($ticket['upload_url'] ?? ''))
-            ->throw();
-
-        return ['id' => (string) ($ticket['file_id'] ?? ''), 'title' => $name];
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
@@ -725,54 +648,6 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
     }
 
     /**
-     * @param  array<string, mixed>  $result
-     */
-    protected function uploadedMessageTimestamp(array $result, string $channel): string
-    {
-        $file = (array) ($result['files'][0] ?? []);
-        $timestamp = $this->sharedMessageTimestamp($file, $channel);
-
-        if ($timestamp !== null) {
-            return $timestamp;
-        }
-
-        $fileId = (string) ($file['id'] ?? '');
-
-        if ($fileId !== '') {
-            for ($attempt = 0; $attempt < 3; $attempt++) {
-                $file = (array) ($this->api('files.info', ['file' => $fileId], asForm: true)['file'] ?? []);
-                $timestamp = $this->sharedMessageTimestamp($file, $channel);
-
-                if ($timestamp !== null) {
-                    return $timestamp;
-                }
-
-                if ($attempt < 2) {
-                    usleep(100_000);
-                }
-            }
-        }
-
-        throw new RuntimeException('Slack did not return a message timestamp for the uploaded files.');
-    }
-
-    /**
-     * @param  array<string, mixed>  $file
-     */
-    protected function sharedMessageTimestamp(array $file, string $channel): ?string
-    {
-        foreach (['public', 'private'] as $visibility) {
-            $shares = $file['shares'][$visibility][$channel] ?? null;
-
-            if (is_array($shares) && isset($shares[0]['ts'])) {
-                return (string) $shares[0]['ts'];
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
@@ -787,7 +662,7 @@ class SlackDriver extends Driver implements ResolvesAttachments, SupportsAttachm
 
         if (! is_array($response) || ($response['ok'] ?? false) !== true) {
             throw new RuntimeException(sprintf(
-                'Slack API call [%s] failed: %s',
+                'Slack API call [%s] failed with error [%s].',
                 $method,
                 is_array($response) ? ($response['error'] ?? 'unknown error') : 'invalid response',
             ));

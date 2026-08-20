@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 use PHPUnit\Framework\AssertionFailedError;
 
 function directMessage(string $text): Message

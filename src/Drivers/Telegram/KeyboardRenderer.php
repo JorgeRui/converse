@@ -168,7 +168,7 @@ class KeyboardRenderer
         $callback = $id.($value === null ? '' : '|'.$value);
 
         if (strlen($callback) > 64) {
-            throw new RuntimeException("Telegram card action [{$id}] exceeds the 64 bytes callback data limit.");
+            throw new RuntimeException("Telegram card action [{$id}] exceeds the 64 byte callback data limit.");
         }
 
         return $callback;

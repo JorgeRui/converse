@@ -8,12 +8,8 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Macroable;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
@@ -23,17 +19,18 @@ use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, ResolvesAttachments, SupportsAttachments, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
+class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
 {
     use Macroable;
 
     /**
-     * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, attachments: array<int, Attachment>}>
+     * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}>
      */
     public array $sent = [];
 
@@ -106,7 +103,9 @@ class ConverseFake implements Driver, ResolvesAttachments, SupportsAttachments, 
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        return $this->sendAttachments($threadId, $content, []);
+        $this->sent[] = ['threadId' => $threadId, 'content' => $content];
+
+        return new SentMessage($threadId, 'fake-'.++$this->nextId);
     }
 
     public function openDirectMessage(string $recipient): ThreadId
@@ -117,24 +116,6 @@ class ConverseFake implements Driver, ResolvesAttachments, SupportsAttachments, 
     public function recordDirectMessage(ThreadId $threadId, string $recipient): void
     {
         $this->directMessageRecipients[$threadId->encode()] = $recipient;
-    }
-
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function sendAttachments(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
-    {
-        $this->sent[] = ['threadId' => $threadId, 'content' => $content, 'attachments' => $attachments];
-
-        return new SentMessage($threadId, 'fake-'.++$this->nextId);
-    }
-
-    /**
-     * @return array{url: string, headers: array<string, string>}
-     */
-    public function attachment(string $reference): array
-    {
-        return ['url' => $reference, 'headers' => []];
     }
 
     public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage

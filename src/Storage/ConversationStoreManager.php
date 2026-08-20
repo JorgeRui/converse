@@ -21,7 +21,11 @@ class ConversationStoreManager extends Manager
 
         return $store instanceof ConversationStore
             ? $store
-            : throw new InvalidArgumentException('Converse storage drivers must implement the ConversationStore contract.');
+            : throw new InvalidArgumentException(sprintf(
+                'Converse storage driver [%s] must implement the [%s] contract.',
+                $driver ?? $this->getDefaultDriver(),
+                ConversationStore::class,
+            ));
     }
 
     protected function createDatabaseDriver(): DatabaseConversationStore

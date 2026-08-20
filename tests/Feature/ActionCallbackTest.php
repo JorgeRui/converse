@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Cards\Actions;
@@ -12,7 +11,8 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Jobs\DeliverActionCallback;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('stores callback destinations outside platform action payloads', function (): void {
     $card = Card::make('Approval')->children(Actions::make(

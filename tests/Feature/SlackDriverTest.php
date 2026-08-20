@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -15,13 +13,13 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\SentMessage;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -634,53 +632,4 @@ it('fetches channel information including the member count', function (): void {
 it('renders Slack user mentions', function (): void {
     expect($this->driver->mention('U123'))->toBe('<@U123>')
         ->and($this->driver->mention(new Author('U456', 'Jane')))->toBe('<@U456>');
-});
-
-it('normalizes uploaded files into attachments', function (): void {
-    $payload = payload('slack/channel_message');
-    $payload['event']['files'] = [[
-        'id' => 'F1',
-        'name' => 'diagram.png',
-        'mimetype' => 'image/png',
-        'size' => 2048,
-        'original_w' => 800,
-        'original_h' => 600,
-        'url_private' => 'https://files.slack.com/f/F1/diagram.png',
-    ]];
-
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    expect($event->attachments)->toHaveCount(1)
-        ->and($event->attachments[0]->type)->toBe(AttachmentType::Image)
-        ->and($event->attachments[0]->name)->toBe('diagram.png')
-        ->and($event->attachments[0]->size)->toBe(2048)
-        ->and($event->attachments[0]->height)->toBe(600);
-});
-
-it('authorizes private file downloads with the bot token', function (): void {
-    expect($this->driver->attachment('https://files.slack.com/f/F1/diagram.png'))->toBe([
-        'url' => 'https://files.slack.com/f/F1/diagram.png',
-        'headers' => ['Authorization' => 'Bearer xoxb-test'],
-    ]);
-});
-
-it('uploads attachments through the external upload flow', function (): void {
-    Http::fake([
-        'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/1', 'file_id' => 'F9']),
-        'files.slack.com/upload/*' => Http::response('ok'),
-        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [[
-            'id' => 'F9',
-            'shares' => ['public' => ['C1' => [['ts' => '1700.9']]]],
-        ]]]),
-    ]);
-
-    $sent = Converse::threadFor(new ThreadId('slack', 'C1'))->send('Here is the report.', [
-        Attachment::fromContent('pdf-bytes', 'report.pdf'),
-    ]);
-
-    expect($sent->id)->toBe('1700.9');
-
-    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), 'files.completeUploadExternal')
-        && $request['initial_comment'] === 'Here is the report.'
-        && $request['files'] === '[{"id":"F9","title":"report.pdf"}]');
 });

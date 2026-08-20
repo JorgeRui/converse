@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse;
+namespace Laravel\Converse\ValueObjects;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;

@@ -14,7 +14,6 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -25,6 +24,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 use RuntimeException;
 
 class Thread
@@ -60,28 +63,14 @@ class Thread
         return $this->directMessage;
     }
 
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    public function send(Card|Markdown|string $content, array $attachments = []): SentMessage
+    public function send(Card|Markdown|string $content): SentMessage
     {
-        return $this->deliver($this->threadId, $content, $attachments);
+        return $this->deliver($this->threadId, $content);
     }
 
-    /**
-     * @param  array<int, Attachment>  $attachments
-     */
-    protected function deliver(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
+    protected function deliver(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        if ($attachments === []) {
-            return $this->record($this->driver->send($threadId, $content), $content);
-        }
-
-        if (! $this->driver instanceof SupportsAttachments) {
-            throw new RuntimeException("The [{$threadId->connection}] connection does not support attachments.");
-        }
-
-        return $this->record($this->driver->sendAttachments($threadId, $content, $attachments), $content);
+        return $this->record($this->driver->send($threadId, $content), $content);
     }
 
     /**
@@ -110,7 +99,7 @@ class Thread
         }
 
         if (! $this->author instanceof Author) {
-            throw new RuntimeException('Cannot send an ephemeral message without a recipient.');
+            throw new RuntimeException('Unable to send an ephemeral message without a recipient.');
         }
 
         if (! $this->driver instanceof SupportsDirectMessages) {

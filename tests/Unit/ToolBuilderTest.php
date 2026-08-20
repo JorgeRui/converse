@@ -18,7 +18,7 @@ use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Typing;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 it('builds explicit current-thread tools with safe approval defaults', function (): void {
     $tools = iterator_to_array(Converse::tools()->messages()->send()->react(requireApproval: false));

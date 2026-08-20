@@ -7,7 +7,7 @@ namespace Laravel\Converse\Casts;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 /** @implements CastsAttributes<ThreadId, ThreadId|string> */
 class AsThreadId implements CastsAttributes
@@ -39,7 +39,7 @@ class AsThreadId implements CastsAttributes
         }
 
         if (! $value instanceof ThreadId) {
-            throw new InvalidArgumentException("The [{$key}] attribute must be a ".ThreadId::class.' instance.');
+            throw new InvalidArgumentException(sprintf('The [%s] attribute must be a [%s] instance.', $key, ThreadId::class));
         }
 
         return [

@@ -5,11 +5,11 @@ declare(strict_types=1);
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\ChannelId;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 afterEach(function (): void {
     Thread::flushMacros();

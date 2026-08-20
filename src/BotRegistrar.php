@@ -23,6 +23,9 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Testing\ConverseFake;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 use LogicException;
 use RuntimeException;
 
@@ -142,7 +145,7 @@ class BotRegistrar
     public function tools(): ToolBuilder
     {
         if (! interface_exists(Tool::class)) {
-            throw new RuntimeException('Agent tools require the [laravel/ai] package. Run: composer require laravel/ai');
+            throw new RuntimeException('Agent tools require the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
         }
 
         return new ToolBuilder(Container::getInstance()->make(AgentContext::class));

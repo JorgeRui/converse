@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\Attributes\SubscribesToMentions;
-use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -19,7 +18,8 @@ use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 #[Debounce(250)]
 class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, HandlesMentions, HandlesReactions
@@ -123,7 +123,7 @@ it('allows fluent configuration to override handler attributes', function (): vo
 
 it('requires a non-negative handler debounce', function (): void {
     Converse::bot('invalid', InvalidDebounceHandler::class);
-})->throws(InvalidArgumentException::class, 'Concurrency debounce must be a non-negative integer');
+})->throws(InvalidArgumentException::class, 'Concurrency debounce [-1] must be a non-negative integer');
 
 it('rejects a different handler for an existing bot', function (): void {
     Converse::bot('support', BotAwareHandler::class);

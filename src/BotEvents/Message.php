@@ -7,11 +7,10 @@ namespace Laravel\Converse\BotEvents;
 use DateTimeImmutable;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Author;
-use Laravel\Converse\Concerns\InteractsWithThread;
+use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable
@@ -25,7 +24,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
     /**
      * @param  array<string, mixed>  $meta
-     * @param  array<int, Attachment>  $attachments
      */
     public function __construct(
         public ThreadId $threadId,
@@ -35,7 +33,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public bool $isDirectMessage = false,
         public ?string $id = null,
         public array $meta = [],
-        public array $attachments = [],
         public ?string $eventId = null,
         public ?DateTimeImmutable $sentAt = null,
         public ?DateTimeImmutable $editedAt = null,
@@ -62,10 +59,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'sent_at' => $this->sentAt?->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
             'meta' => $this->meta,
-            'attachments' => array_map(
-                fn (Attachment $attachment): array => $attachment->toArray(),
-                $this->attachments,
-            ),
             'skipped' => array_map(
                 fn (self $message): array => $message->toArray(),
                 $this->skipped,
@@ -111,7 +104,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         $this->isDirectMessage = $data['isDirectMessage'];
         $this->id = $data['id'];
         $this->meta = $data['meta'];
-        $this->attachments = $data['attachments'];
         $this->eventId = is_string($data['eventId'] ?? null) ? $data['eventId'] : null;
         $this->sentAt = ($data['sentAt'] ?? null) instanceof DateTimeImmutable ? $data['sentAt'] : null;
         $this->editedAt = ($data['editedAt'] ?? null) instanceof DateTimeImmutable ? $data['editedAt'] : null;

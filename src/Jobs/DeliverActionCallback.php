@@ -68,7 +68,7 @@ class DeliverActionCallback implements ShouldQueue
         $host = parse_url($this->url, PHP_URL_HOST);
 
         if (! is_string($host) || ($scheme !== 'https' && ! (bool) config('converse.callbacks.allow_http'))) {
-            throw new RuntimeException('Action callback destinations must use HTTPS.');
+            throw new RuntimeException("Action callback destination [{$this->url}] must use HTTPS.");
         }
 
         if ((bool) config('converse.callbacks.allow_private_networks')) {
@@ -78,7 +78,7 @@ class DeliverActionCallback implements ShouldQueue
         $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : gethostbynamel($host);
 
         if ($addresses === false || collect($addresses)->contains(fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
-            throw new RuntimeException('Action callback destinations must resolve only to public IP addresses.');
+            throw new RuntimeException("Action callback destination [{$host}] must resolve to a public IP address.");
         }
     }
 }

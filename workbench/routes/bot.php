@@ -1,8 +1,8 @@
 <?php
 
 use Illuminate\Foundation\Auth\User;
-use Laravel\Converse\Author;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ValueObjects\Author;
 use Workbench\App\Ai\KnowledgeAgent;
 use Workbench\App\Bots\KnowledgeBot;
 

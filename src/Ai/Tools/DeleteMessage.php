@@ -10,7 +10,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\SentMessage;
+use Laravel\Converse\ValueObjects\SentMessage;
 use RuntimeException;
 
 class DeleteMessage implements Approvable, Tool

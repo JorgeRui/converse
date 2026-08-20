@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers;
 
-use Laravel\Converse\Author;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Streaming\StreamRelay;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 abstract class Driver implements DriverContract
 {

@@ -8,7 +8,7 @@
 
 ## Introduction
 
-Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, attachments, streams, or portable cards.
+Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, streams, or portable cards.
 
 Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread meta all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
 
@@ -93,8 +93,6 @@ The remaining configuration options control package infrastructure and processin
 | `callbacks.queue.connection` | `CONVERSE_CALLBACK_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
 | `callbacks.queue.queue` | `CONVERSE_CALLBACK_QUEUE` | `CONVERSE_QUEUE` |
 | `streaming.interval` | `CONVERSE_STREAM_INTERVAL` | `1000` milliseconds |
-| `attachments.max_size` | `CONVERSE_ATTACHMENT_MAX_SIZE` | `20971520` bytes |
-| `attachments.timeout` | `CONVERSE_ATTACHMENT_TIMEOUT` | `30` seconds |
 | `processing.concurrency.debounce` | `CONVERSE_DEBOUNCE` | `1500` milliseconds |
 | `processing.concurrency.lock_seconds` | `CONVERSE_LOCK_SECONDS` | `90` seconds |
 | `processing.concurrency.wait_seconds` | `CONVERSE_LOCK_WAIT_SECONDS` | `60` seconds |
@@ -234,7 +232,7 @@ Handlers receive normalized event objects containing a `ThreadId`, author, norma
 
 | Event | Properties |
 | --- | --- |
-| `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `meta`, `attachments`, `skipped` |
+| `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `meta`, `skipped` |
 | `MessageUpdated` | `message`, `previous`, `threadId`, `author`, `isDirectMessage`, `id` |
 | `MessageDeleted` | `threadId`, `messageId`, `author`, `previous`, `deletedAt`, `id`, `raw`, `isDirectMessage` |
 | `Action` | `threadId`, `actionId`, `author`, `value`, `messageId`, `id`, `raw` |
@@ -340,8 +338,8 @@ $thread->platform();   // slack
 `ChannelId` contains a connection and channel. `ThreadId` also contains an optional platform thread identifier:
 
 ```php
-use Laravel\Converse\ChannelId;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 $channelId = new ChannelId('slack', 'C123');
 $threadId = new ThreadId('slack', 'C123', '1700000000.000100');
@@ -354,7 +352,7 @@ $encoded = (string) $threadId;
 $threadId = ThreadId::decode($encoded);
 ```
 
-`Message`, `Author`, `Attachment`, `ChannelId`, `ChannelInfo`, `ThreadId`, and `SentMessage` implement Laravel's `Arrayable` contract and PHP's `JsonSerializable` interface. Their array keys use snake case.
+`Message`, `Author`, `ChannelId`, `ChannelInfo`, `ThreadId`, and `SentMessage` implement Laravel's `Arrayable` contract and PHP's `JsonSerializable` interface. Their array keys use snake case.
 
 ## Sending Messages
 
@@ -370,7 +368,7 @@ $message->thread()->channel()->send('A channel-level announcement.');
 Wrap standard Markdown in a `Markdown` object when you want Converse to use each platform's Markdown renderer:
 
 ```php
-use Laravel\Converse\Markdown;
+use Laravel\Converse\ValueObjects\Markdown;
 
 $thread->send(Markdown::make(
     "**Deployment complete**\n\nSee the [release notes](https://example.com/releases).",
@@ -570,52 +568,6 @@ Use `mention()` to render a platform-specific user mention from an `Author` or p
 $thread->send("Thanks {$thread->mention($message->author)}!");
 ```
 
-### Attachments
-
-Incoming files are exposed as `Attachment` objects. Their contents are downloaded lazily:
-
-```php
-foreach ($message->attachments as $attachment) {
-    $attachment->type;
-    $attachment->name;
-    $attachment->mimeType;
-    $attachment->size;
-    $attachment->width;
-    $attachment->height;
-
-    $contents = $attachment->contents();
-    $path = $attachment->store(directory: 'converse', disk: 'local');
-}
-```
-
-Remote downloads are streamed and bounded by `converse.attachments.max_size` and `converse.attachments.timeout`.
-
-Pass outgoing attachments as the second argument to `send()`:
-
-```php
-use Laravel\Converse\Attachment;
-
-$thread->send('Here is the report.', [
-    Attachment::fromStorage('reports/annual.pdf'),
-    Attachment::fromStorage('reports/annual.pdf', disk: 's3'),
-    Attachment::fromPath(storage_path('report.pdf')),
-    Attachment::fromContent($pdf, 'report.pdf', 'application/pdf'),
-    Attachment::fromUrl('https://example.com/report.pdf'),
-]);
-```
-
-The attachment type is inferred from its filename or MIME type. Override it when necessary:
-
-```php
-use Laravel\Converse\Enums\AttachmentType;
-
-Attachment::fromStorage('voice.bin')->as(AttachmentType::Audio);
-Attachment::fromStorage('clip.bin')->as(AttachmentType::Video);
-Attachment::fromStorage('diagram.bin')->as(AttachmentType::Image);
-```
-
-Drivers opt into attachments by implementing `SupportsAttachments`. Sending attachments through an unsupported driver throws a `RuntimeException`. A platform may deliver the text and attachments as separate platform messages even though they are supplied in one `send()` call.
-
 ### Streaming
 
 The `stream()` method accepts a string, an iterable of text deltas, or a Laravel AI streamed response:
@@ -668,7 +620,7 @@ $thread = $this->converse->threadFor($threadId);
 `sendDirectMessage()` opens or resolves a private conversation and returns its `Thread`. It does not send anything until a thread operation is called:
 
 ```php
-use Laravel\Converse\Author;
+use Laravel\Converse\ValueObjects\Author;
 
 $thread = $this->converse->sendDirectMessage('slack', 'U123456');
 $thread->send('Your report is ready.');
@@ -710,7 +662,7 @@ Define how platform authors map to your application's authenticated users in a s
 
 ```php
 use App\Models\User;
-use Laravel\Converse\Author;
+use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\Facades\Converse;
 
 Converse::resolveUsersUsing(function (Author $author, string $connection): ?User {
@@ -901,7 +853,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 }
 ```
 
-Converse combines debounced message text into one prompt, forwards incoming attachments as the matching Laravel AI file types, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
+Converse combines debounced message text into one prompt, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
 For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and persist until the thread is pruned. Unidentified authors are handled without Converse-managed durable memory.
 
@@ -1074,9 +1026,9 @@ After verification, send a message from an allowed test recipient to the test nu
 
 #### Messages
 
-WhatsApp conversations are direct messages identified by the customer's phone number. The driver supports text, Markdown, media attachments, locations, reactions, typing indicators, portable cards with up to three reply buttons, and portable selects rendered as list messages when possible. Incoming media is downloaded lazily from the Cloud API.
+WhatsApp conversations are direct messages identified by the customer's phone number. The driver supports text, Markdown, locations, reactions, typing indicators, portable cards with up to three reply buttons, and portable selects rendered as list messages when possible.
 
-Outgoing text longer than 4,096 characters is sent as multiple messages. Cards containing only three or fewer eligible actions use native reply buttons, whose labels may contain at most 20 characters. Cards containing one select and no other actions use a native list with up to 10 options. Cards that cannot fit WhatsApp's native limits fall back to formatted text, including numbered select choices. Multiple attachments are sent as sequential media messages and the first eligible media item carries text of up to 1,024 characters as its caption.
+Outgoing text longer than 4,096 characters is sent as multiple messages. Cards containing only three or fewer eligible actions use native reply buttons, whose labels may contain at most 20 characters. Cards containing one select and no other actions use a native list with up to 10 options. Cards that cannot fit WhatsApp's native limits fall back to formatted text, including numbered select choices.
 
 #### Templates
 
@@ -1104,11 +1056,11 @@ Create and approve templates in [WhatsApp Manager](https://business.facebook.com
 `Converse::fake()` replaces configured platform drivers with an in-memory fake. You may dispatch normalized events using `Converse::incoming()` and assert against outgoing behavior:
 
 ```php
-use Laravel\Converse\Author;
+use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\ThreadId;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 final class TestBot implements HandlesDirectMessages
 {
@@ -1168,7 +1120,6 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 
 | Contract | Capability | Slack | Telegram | WhatsApp | Behavior When Unsupported |
 | --- | --- | :-: | :-: | :-: | --- |
-| `SupportsAttachments` | Sending and resolving attachments | ✅ | ✅ | ✅ | Throws on send or resolution |
 | `SupportsChannelInfo` | Channel metadata | ✅ | ✅ | ❌ | Returns `null` |
 | `SupportsDirectMessages` | Opening direct conversations | ✅ | ✅ | ✅ | Throws |
 | `SupportsEphemeralMessages` | Native ephemeral messages | ✅ | ❌ | ❌ | Attempts a direct-message fallback |

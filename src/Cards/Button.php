@@ -90,7 +90,7 @@ class Button implements ActionElement
         }
 
         if ($this->url !== null && ! str_starts_with($this->url, 'https://') && ! str_starts_with($this->url, 'http://')) {
-            throw new InvalidArgumentException("A portable card action URL must start with [http://] or [https://], got [{$this->url}].");
+            throw new InvalidArgumentException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
         }
 
         if ($this->callbackUrl !== null && ! str_starts_with($this->callbackUrl, 'https://') && ! str_starts_with($this->callbackUrl, 'http://')) {
