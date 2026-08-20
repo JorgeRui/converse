@@ -25,7 +25,6 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
-use Laravel\Converse\Storage\ConversationStoreManager;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ValueObjects\Author;
@@ -330,14 +329,12 @@ it('rejects expired approvals at consumption time', function (): void {
     expect($this->coordination->consumeApproval('secret', 'demo', $this->threadId, 'U1'))->toBeNull();
 });
 
-it('resolves the conversation store through the storage manager', function (): void {
+it('resolves the database conversation store and honors a swapped binding', function (): void {
     expect(app(ConversationStore::class))->toBeInstanceOf(DatabaseConversationStore::class);
 
     $custom = new class(app(ThreadCoordinator::class)) extends DatabaseConversationStore {};
 
-    app(ConversationStoreManager::class)->extend('custom', fn (): ConversationStore => $custom);
-    config()->set('converse.storage.driver', 'custom');
-    app()->forgetInstance(ConversationStore::class);
+    app()->singleton(ConversationStore::class, fn (): ConversationStore => $custom);
 
     expect(app(ConversationStore::class))->toBe($custom);
 });

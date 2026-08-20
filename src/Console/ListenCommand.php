@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Console;
 
 use Carbon\CarbonInterval;
-use Illuminate\Console\Application;
 use Illuminate\Console\Command;
-use Illuminate\Process\Factory as ProcessFactory;
-use Illuminate\Process\Pool;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
@@ -31,7 +28,7 @@ class ListenCommand extends Command
      */
     protected $description = 'Listen for inbound bot events over a connection that cannot use webhooks';
 
-    public function handle(BotRegistrar $registrar, ProcessFactory $process): int
+    public function handle(BotRegistrar $registrar): int
     {
         $botName = $this->argument('bot');
 
@@ -52,47 +49,23 @@ class ListenCommand extends Command
             }
         }
 
-        $listeners = collect($listeners);
-
-        if ($listeners->isEmpty()) {
+        if ($listeners === []) {
             $this->components->error('No registered bot connections can listen for events.');
 
             return self::FAILURE;
         }
 
-        if ($listeners->count() === 1) {
-            $listener = $listeners->first();
-
-            return $this->listen($registrar, $listener['bot'], $listener['connection']);
+        if (count($listeners) === 1) {
+            return $this->listen($registrar, $listeners[0]['bot'], $listeners[0]['connection']);
         }
 
-        $pool = $process->pool(function (Pool $pool) use ($listeners): void {
-            foreach ($listeners as $listener) {
-                $command = sprintf(
-                    'converse:listen %s %s%s%s',
-                    escapeshellarg($listener['bot']),
-                    escapeshellarg($listener['connection']),
-                    $this->option('for') === null ? '' : ' --for='.escapeshellarg((string) $this->option('for')),
-                    $this->option('once') ? ' --once' : '',
-                );
+        $this->components->error('Several bot connections can listen for events. Run a dedicated process for each:');
 
-                $pool->as("{$listener['bot']}-{$listener['connection']}")
-                    ->forever()
-                    ->command(Application::formatCommandString($command));
-            }
-        });
+        foreach ($listeners as $listener) {
+            $this->components->bulletList(["converse:listen {$listener['bot']} {$listener['connection']}"]);
+        }
 
-        $invoked = $pool->start(function (string $type, string $output): void {
-            $this->output->write($output);
-        });
-
-        $this->trap(fn (): array => [SIGINT, SIGTERM, SIGQUIT], function (int $signal) use ($invoked): void {
-            $invoked->stop(signal: $signal);
-        });
-
-        $results = $invoked->wait();
-
-        return $results->successful() ? self::SUCCESS : self::FAILURE;
+        return self::FAILURE;
     }
 
     protected function listen(BotRegistrar $registrar, string $botName, ?string $connection): int

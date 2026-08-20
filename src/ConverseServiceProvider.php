@@ -15,7 +15,7 @@ use Laravel\Converse\Console\ListenCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Http\Controllers\WebhookController;
-use Laravel\Converse\Storage\ConversationStoreManager;
+use Laravel\Converse\Storage\DatabaseConversationStore;
 use Override;
 
 class ConverseServiceProvider extends ServiceProvider
@@ -32,8 +32,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(AgentContext::class);
         $this->app->singleton(CallbackRegistry::class);
-        $this->app->singleton(ConversationStoreManager::class);
-        $this->app->singleton(ConversationStore::class, fn (Application $app): ConversationStore => $app->make(ConversationStoreManager::class)->store());
+        $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
     }
 
     public function boot(): void
@@ -96,9 +95,7 @@ class ConverseServiceProvider extends ServiceProvider
         foreach ($registrar->bots() as $bot) {
             foreach ($bot->connectionNames() as $connection) {
                 if ($registrar->connection($connection) instanceof SupportsListening) {
-                    DevCommands::artisan('converse:listen', 'converse');
-
-                    return;
+                    DevCommands::artisan("converse:listen {$bot->name} {$connection}", "converse:{$bot->name}:{$connection}");
                 }
             }
         }

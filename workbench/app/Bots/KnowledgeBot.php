@@ -6,7 +6,6 @@ namespace Workbench\App\Bots;
 
 use BadMethodCallException;
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Attributes\Debounce;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -35,7 +34,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 use RuntimeException;
 use Workbench\App\Ai\KnowledgeAgent;
 
-#[Debounce(1500)]
 class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
 {
     public function handleCommand(Command $command): void

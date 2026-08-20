@@ -28,22 +28,4 @@ class MessageUpdated implements BotEvent
         $this->isDirectMessage = $message->isDirectMessage;
         $this->id = $message->eventId;
     }
-
-    /** @return array<string, mixed> */
-    public function __serialize(): array
-    {
-        return array_diff_key(get_object_vars($this), ['thread' => null]);
-    }
-
-    /** @param  array<string, mixed>  $data */
-    public function __unserialize(array $data): void
-    {
-        $this->message = $data['message'];
-        $this->previous = $data['previous'];
-        $this->threadId = $data['threadId'];
-        $this->author = $data['author'];
-        $this->isDirectMessage = $data['isDirectMessage'];
-        $this->id = $data['id'];
-        $this->thread = null;
-    }
 }

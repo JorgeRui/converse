@@ -51,7 +51,6 @@ return [
     */
 
     'storage' => [
-        'driver' => env('CONVERSE_STORAGE_DRIVER', 'database'),
         'connection' => env('CONVERSE_STORAGE_CONNECTION'),
     ],
 
