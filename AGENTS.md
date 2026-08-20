@@ -6,7 +6,7 @@ This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and WhatsA
 
 - `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bot.php`, registers `GET|POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
 - Webhooks verify and acknowledge before dispatching `HandleInboundEvent`; messages are deduplicated, debounced, and serialized per thread by `ConcurrencyManager`. Do not move handler work into the HTTP request path.
-- Durable state — threads, the full message transcript, subscriptions, thread state, and agent-conversation pointers — lives in the database through `CacheCoordinator` and the `Laravel\Converse\Models` Eloquent models, with migrations auto-loaded from the package (publishable via `converse-migrations`). The cache holds coordination and expiring values: locks, deduplication markers, the steer epoch, scheduling flags, action callbacks, approvals, and the Telegram listener offset.
+- Durable state — threads, the full message transcript, subscriptions, thread state, and agent-conversation pointers — lives in the database through the `ConversationStore` contract and the `Laravel\Converse\Models` Eloquent models, with migrations auto-loaded from the package (publishable via `converse-migrations`). The cache holds coordination and expiring values: locks, deduplication markers, the steer epoch, scheduling flags, action callbacks, approvals, and the Telegram listener offset.
 - Platform features are capability contracts under `src/Contracts/Drivers`; preserve capability checks rather than branching on platform names.
 - `laravel/ai` is optional for consumers despite being installed in development.
 

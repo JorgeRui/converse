@@ -42,11 +42,11 @@ interface ConversationStore
      * @param  array<string, mixed>|null  $meta
      * @param  array<int, Attachment>  $attachments
      */
-    public function storeAssistantMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void;
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void;
 
-    public function updateAssistantMessage(?string $bot, SentMessage $sent, string $text): void;
+    public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
 
-    public function deleteAssistantMessage(?string $bot, SentMessage $sent): void;
+    public function deleteBotMessage(?string $bot, SentMessage $sent): void;
 
     public function updateUserMessage(string $bot, MessageUpdated $event): void;
 

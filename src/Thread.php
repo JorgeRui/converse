@@ -88,7 +88,7 @@ class Thread
      */
     protected function record(SentMessage $sent, Card|Markdown|string $content, ?array $meta = null, array $attachments = []): SentMessage
     {
-        $this->conversations->storeAssistantMessage($this->bot, $sent, $this->textFor($content), $meta, $attachments);
+        $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta, $attachments);
 
         return $sent;
     }
@@ -132,7 +132,7 @@ class Thread
 
         $edited = $this->driver->edit($message, $content);
 
-        $this->conversations->updateAssistantMessage($this->bot, $message, $this->textFor($content));
+        $this->conversations->updateBotMessage($this->bot, $message, $this->textFor($content));
 
         return $edited;
     }
@@ -150,7 +150,7 @@ class Thread
 
         $this->driver->delete($message);
 
-        $this->conversations->deleteAssistantMessage($this->bot, $message);
+        $this->conversations->deleteBotMessage($this->bot, $message);
     }
 
     public function stream(mixed $stream): SentMessage

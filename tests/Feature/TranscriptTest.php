@@ -153,7 +153,7 @@ it('records outbound messages', function (): void {
 
     $row = MessageModel::query()->sole();
 
-    expect($row->getAttribute('role'))->toBe('assistant')
+    expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('author')['is_current_bot'])->toBeTrue()
         ->and($row->getAttribute('processed_at'))->not->toBeNull();
@@ -171,7 +171,7 @@ it('records only the final text for a stream', function (): void {
     $row = MessageModel::query()->sole();
 
     expect($row->getAttribute('text'))->toBe('Hello')
-        ->and($row->getAttribute('role'))->toBe('assistant');
+        ->and($row->getAttribute('role'))->toBe('bot');
 });
 
 it('records templates by name with their definition', function (): void {
@@ -360,7 +360,7 @@ it('keeps the platform pointer when storing an inbound attachment fails', functi
     Exceptions::assertReported(RequestException::class);
 });
 
-it('stores outbound attachments alongside the assistant message', function (): void {
+it('stores outbound attachments alongside the bot message', function (): void {
     Storage::fake('archive');
 
     Converse::bot('archivist', DirectMessageHandler::class)->connection('fake')->storeAttachments('archive');
@@ -369,7 +369,7 @@ it('stores outbound attachments alongside the assistant message', function (): v
         Attachment::fromContent('annual-report', 'annual.txt'),
     ]);
 
-    $source = MessageModel::query()->where('role', 'assistant')->sole()->getAttribute('attachments')[0]['source'];
+    $source = MessageModel::query()->where('role', 'bot')->sole()->getAttribute('attachments')[0]['source'];
 
     expect($source['type'])->toBe('disk')
         ->and(Storage::disk('archive')->get($source['value']))->toBe('annual-report');

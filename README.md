@@ -855,10 +855,10 @@ $this->app->make(ConversationStoreManager::class)->extend('mongo', fn ($app) => 
 
 Rebinding the `ConversationStore` contract directly in the container also works.
 
-Custom stores receive outbound attachments as the final argument of `storeAssistantMessage()`, and are free to persist them however they like:
+Custom stores receive outbound attachments as the final argument of `storeBotMessage()`, and are free to persist them however they like:
 
 ```php
-public function storeAssistantMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
+public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
 ```
 
 ## Integrating Laravel AI

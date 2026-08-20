@@ -139,7 +139,7 @@ class DatabaseConversationStore implements ConversationStore
 
         $message->storageId = (int) $row->getKey();
 
-        if ($row->role === 'assistant') {
+        if ($row->role === 'bot') {
             return false;
         }
 
@@ -189,7 +189,7 @@ class DatabaseConversationStore implements ConversationStore
      * @param  array<string, mixed>|null  $meta
      * @param  array<int, Attachment>  $attachments
      */
-    public function storeAssistantMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
     {
         try {
             $thread = $this->threadRow($sent->threadId, $bot, create: true);
@@ -199,7 +199,7 @@ class DatabaseConversationStore implements ConversationStore
             }
 
             $thread->messages()->create([
-                'role' => 'assistant',
+                'role' => 'bot',
                 'platform_message_id' => $sent->id === '' ? null : $sent->id,
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'author_id' => '',
@@ -217,7 +217,7 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function updateAssistantMessage(?string $bot, SentMessage $sent, string $text): void
+    public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void
     {
         try {
             $thread = $this->threadRow($sent->threadId, $bot);
@@ -231,7 +231,7 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function deleteAssistantMessage(?string $bot, SentMessage $sent): void
+    public function deleteBotMessage(?string $bot, SentMessage $sent): void
     {
         try {
             $row = $this->messageRow($this->threadRow($sent->threadId, $bot), $sent->id);
