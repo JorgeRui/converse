@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Callbacks;
 
 use Illuminate\Contracts\Cache\Factory;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
@@ -30,7 +31,7 @@ class CallbackRegistry
             return null;
         }
 
-        $callback = $this->cache->store(config('converse.cache.store'))->get('converse:callback:'.substr($value, strlen(self::PREFIX)));
+        $callback = $this->cache()->get('converse:callback:'.substr($value, strlen(self::PREFIX)));
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
@@ -58,11 +59,18 @@ class CallbackRegistry
         }
 
         $token = Str::random(32);
-        $this->cache->store(config('converse.cache.store'))->put(
+
+        $this->cache()->put(
             'converse:callback:'.$token,
             new ActionCallback($action->callbackUrl, $action->value),
             (int) config('converse.callbacks.ttl'),
         );
+
         $action->value = self::PREFIX.$token;
+    }
+
+    protected function cache(): Repository
+    {
+        return $this->cache->store(config('converse.cache.store'));
     }
 }

@@ -18,6 +18,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
 use Laravel\Converse\Command;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
@@ -33,7 +34,6 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 use Override;
 use RuntimeException;
@@ -57,7 +57,7 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
     /**
      * @param  array<string, mixed>  $config
      */
-    public function __construct(array $config, protected ThreadStore $store)
+    public function __construct(array $config, protected ThreadCoordinator $coordinator)
     {
         parent::__construct($config);
     }
@@ -468,7 +468,7 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
 
     public function listen(Closure $dispatch, ?int $seconds = null, bool $once = false): void
     {
-        $offset = $this->store->listenerOffset($this->connection());
+        $offset = $this->coordinator->listenerOffset($this->connection());
         $timeout = (int) ($this->config['poll_timeout'] ?? 30);
         $stopAt = $seconds === null ? null : time() + $seconds;
 
@@ -479,7 +479,7 @@ class TelegramDriver extends Driver implements ResolvesAttachments, SupportsAtta
                 $dispatch($update);
 
                 $offset = ((int) ($update['update_id'] ?? 0)) + 1;
-                $this->store->advanceListenerOffset($this->connection(), $offset);
+                $this->coordinator->advanceListenerOffset($this->connection(), $offset);
             }
 
             if ($once && $updates !== []) {

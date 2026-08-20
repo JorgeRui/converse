@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -14,6 +16,7 @@ use Laravel\Converse\Contracts\Drivers\ResolvesAttachments;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;
+use Throwable;
 
 /** @implements Arrayable<string, mixed> */
 class Attachment implements Arrayable, JsonSerializable
@@ -122,11 +125,37 @@ class Attachment implements Arrayable, JsonSerializable
 
     public function store(string $directory = '', ?string $disk = null): string
     {
-        $path = Str::ltrim(Str::finish($directory, '/'), '/').Str::random(40).$this->extension();
+        $path = $this->storagePath($directory);
 
         Storage::disk($disk)->put($path, $this->contents());
 
         return $path;
+    }
+
+    public function storeOn(FilesystemFactory $filesystem, ?string $disk = null, string $directory = ''): self
+    {
+        if ($this->source->type === 'disk') {
+            return $this;
+        }
+
+        $disk ??= (string) config('filesystems.default');
+
+        try {
+            $path = $this->storagePath($directory);
+
+            $filesystem->disk($disk)->put($path, $this->contents());
+
+            $this->source = new AttachmentSource('disk', $path, $disk);
+        } catch (Throwable $throwable) {
+            report($throwable);
+        }
+
+        return $this;
+    }
+
+    protected function storagePath(string $directory): string
+    {
+        return Str::ltrim(Str::finish($directory, '/'), '/').Str::random(40).$this->extension();
     }
 
     /**
@@ -150,6 +179,41 @@ class Attachment implements Arrayable, JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toStoredArray(): array
+    {
+        return [
+            ...$this->toArray(),
+            'source' => $this->source->type === 'content' ? ['type' => 'content'] : [
+                'type' => $this->source->type,
+                'value' => $this->source->value,
+                'context' => $this->source->context,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromStoredArray(array $data): self
+    {
+        return new self(
+            AttachmentType::from((string) Arr::get($data, 'type', AttachmentType::File->value)),
+            Arr::get($data, 'name'),
+            Arr::get($data, 'mime_type'),
+            Arr::get($data, 'size'),
+            Arr::get($data, 'width'),
+            Arr::get($data, 'height'),
+            new AttachmentSource(
+                (string) Arr::get($data, 'source.type', ''),
+                (string) Arr::get($data, 'source.value', ''),
+                Arr::get($data, 'source.context'),
+            ),
+        );
     }
 
     protected function fetchFromConnection(): string

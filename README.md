@@ -10,7 +10,7 @@
 
 Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, attachments, streams, or portable cards.
 
-Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and stores subscriptions, thread state, concurrency state, and deduplication markers in a configurable cache store. No database migrations are required by Converse itself.
+Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread state all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
 
 ## Installation
 
@@ -20,14 +20,20 @@ Converse requires PHP 8.4 and Laravel 13. You may install it using Composer:
 composer require laravel/converse
 ```
 
-The service provider is discovered automatically. Publish the configuration and bot registration files using the following commands:
+The service provider is discovered automatically and the package's migrations load automatically, so running your migrations creates the Converse tables:
+
+```bash
+php artisan migrate
+```
+
+Publish the configuration and bot registration files using the following commands:
 
 ```bash
 php artisan vendor:publish --tag=converse-config
 php artisan vendor:publish --tag=converse-bots
 ```
 
-These commands create `config/converse.php` and `routes/bot.php` in your application.
+These commands create `config/converse.php` and `routes/bot.php` in your application. To customize the schema, publish the migrations with the `converse-migrations` tag and set `ConverseManager::$runsMigrations = false` in a service provider so the package stops loading its own copies.
 
 ## Configuration
 
@@ -72,6 +78,9 @@ The remaining configuration options control package infrastructure and processin
 
 | Configuration | Environment Variable | Default |
 | --- | --- | --- |
+| `storage.driver` | `CONVERSE_STORAGE_DRIVER` | `database` |
+| `storage.connection` | `CONVERSE_STORAGE_CONNECTION` | Application database connection |
+| `storage.retention_days` | `CONVERSE_STORAGE_RETENTION_DAYS` | `0` (keep forever) |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.queue` | `CONVERSE_QUEUE` | Application queue |
@@ -84,6 +93,8 @@ The remaining configuration options control package infrastructure and processin
 | `callbacks.queue.connection` | `CONVERSE_CALLBACK_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
 | `callbacks.queue.queue` | `CONVERSE_CALLBACK_QUEUE` | `CONVERSE_QUEUE` |
 | `streaming.interval` | `CONVERSE_STREAM_INTERVAL` | `1000` milliseconds |
+| `attachments.disk` | `CONVERSE_ATTACHMENT_DISK` | `null` (attachments stay on the platform) |
+| `attachments.directory` | `CONVERSE_ATTACHMENT_DIRECTORY` | `converse` |
 | `attachments.max_size` | `CONVERSE_ATTACHMENT_MAX_SIZE` | `20971520` bytes |
 | `attachments.timeout` | `CONVERSE_ATTACHMENT_TIMEOUT` | `30` seconds |
 | `processing.concurrency.debounce` | `CONVERSE_DEBOUNCE` | `1500` milliseconds |
@@ -92,6 +103,17 @@ The remaining configuration options control package infrastructure and processin
 | `processing.approval_ttl` | `CONVERSE_APPROVAL_TTL` | `3600` seconds |
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
+
+Every message is stored with its raw platform payload. To bound transcript growth, set `storage.retention_days` to a number of days and schedule Laravel's `model:prune` command over the Converse models:
+
+```php
+use Laravel\Converse\Models\Message;
+use Laravel\Converse\Models\Thread;
+
+Schedule::command('model:prune', ['--model' => [Thread::class, Message::class]])->daily();
+```
+
+Pruning removes threads and messages older than the retention period. A retention of `0` keeps the transcript forever.
 
 Converse dispatches webhook work to the configured queue before returning the platform response. Use an asynchronous queue connection and run a queue worker in production; the `sync` queue processes handlers inside the webhook request and delays acknowledgement.
 
@@ -241,11 +263,45 @@ if ($reaction->is(Emoji::ThumbsUp)) {
 
 ## Channels And Threads
 
-Converse models conversations using `Channel`, `Thread`, and `Message` objects:
+Converse normalizes each platform into the same conversation hierarchy:
 
-- A `Channel` represents a platform channel or direct conversation.
-- A `Thread` represents the channel root or a reply thread within that channel.
-- A `Message` represents an incoming platform message in a thread.
+```text
+Connection -> Channel -> Thread -> Message
+```
+
+- A connection is a named set of platform credentials, such as `slack-hr`. Multiple connections may use the same driver.
+- A driver translates platform webhooks and API calls into Converse objects and operations, such as the `slack` driver.
+- A `Channel` represents a platform destination, such as a Slack channel, Telegram chat, or WhatsApp customer conversation.
+- A `Thread` represents the conversation context within that destination. Its platform thread identifier is optional.
+- A `Message` represents one normalized incoming platform message within a thread. A message ID identifies the individual message, while its `ThreadId` identifies the conversation containing it.
+
+The mapping depends on the platform:
+
+| Platform | Channel | Thread | Message ID |
+| --- | --- | --- | --- |
+| Slack | Channel or direct-message channel ID | Root message timestamp; replies use the root message's `thread_ts` | Message timestamp |
+| Telegram | Private chat, group, channel, or supergroup ID | Forum topic's `message_thread_id`, or `null` outside a topic | Chat ID and message ID |
+| WhatsApp | Customer phone number | `null`; the customer conversation is the thread | WhatsApp message ID |
+
+For example, two Slack reply threads in `C123` share one channel but have distinct transcripts and state. Messages in two Telegram forum topics behave the same way. A Telegram chat without topics and a WhatsApp customer conversation instead use the channel root, represented by a `ThreadId` whose `thread` value is `null`.
+
+Drivers perform this mapping in both directions. On receipt, the connection's driver converts a platform webhook into a normalized `Message`, `Action`, `Reaction`, `Command`, or other event carrying a `ThreadId`. On send, that same `ThreadId` selects the connection and gives its driver the platform destination:
+
+```text
+Platform webhook -> Driver -> Converse event -> Handler
+Handler -> Thread::send() -> Driver -> Platform API
+```
+
+This lets one handler work across platforms without branching on their payload formats:
+
+```php
+public function handleMessage(Message $message): void
+{
+    $message->thread()->send("You said: {$message->text}");
+}
+```
+
+The active thread is also the unit Converse uses for transcripts, subscriptions, state, AI conversation pointers, debouncing, and serialized processing. Work in separate threads may run independently, while handler work in the same thread does not run concurrently.
 
 An event exposes its thread, and a thread exposes its parent channel:
 
@@ -259,7 +315,7 @@ $anotherThread = $channel->thread('1700000000.000100');
 $anotherThread->send('A reply in an existing thread.');
 ```
 
-Messages sent through a `Channel` are posted at its root. Channel history excludes child-thread replies, and channel state is isolated from the state of each child thread.
+Messages sent through a `Channel` are posted at its root. Channel history spans every thread in the channel, while channel state is isolated from the state of each child thread.
 
 Use `Channel::info()` to retrieve metadata when the driver supports it:
 
@@ -272,7 +328,7 @@ $info?->isDirectMessage;
 $info?->memberCount;
 ```
 
-The `connection()` method returns the configured connection name, while `platform()` returns the underlying driver name:
+The `connection()` method returns the configured connection name, while `platform()` returns the underlying platform reported by the driver:
 
 ```php
 $thread->connection(); // slack-hr
@@ -441,7 +497,7 @@ Button::make('approve')
     ->callbackUrl('https://example.com/webhooks/approval');
 ```
 
-Converse stores the callback URL and original value in the configured cache and sends only an opaque token through the chat platform. When the user clicks the button, Converse restores the original value, queues a `DeliverActionCallback` job, and continues routing the same action to the bot's local `HandlesActions` handler.
+Converse stores the callback URL and original value in the configured cache and sends only an opaque token through the chat platform. Use a persistent cache store such as `database` or Redis so buttons on older cards keep working across deploys. When the user clicks the button, Converse restores the original value, queues a `DeliverActionCallback` job, and continues routing the same action to the bot's local `HandlesActions` handler.
 
 The callback receives JSON in this form:
 
@@ -560,6 +616,58 @@ Attachment::fromStorage('diagram.bin')->as(AttachmentType::Image);
 
 Drivers opt into attachments by implementing `SupportsAttachments`. Sending attachments through an unsupported driver throws a `RuntimeException`. A platform may deliver the text and attachments as separate platform messages even though they are supplied in one `send()` call.
 
+#### Storing Attachments
+
+The transcript records attachment metadata and a pointer to wherever the bytes already live. For an inbound file that pointer is the platform itself, so `contents()` re-downloads from Slack, Telegram, or WhatsApp every time. That keeps writes cheap, but the file outlives your transcript only as long as the platform keeps it and the connection's credentials stay valid.
+
+Name a disk in `attachments.disk` when your bots should own their files instead:
+
+```php
+'attachments' => [
+    'disk' => env('CONVERSE_ATTACHMENT_DISK', 's3'),
+],
+```
+
+Every attachment those bots receive or send is then written to that [filesystem disk](https://laravel.com/docs/filesystem) before its transcript row is saved, and the row points at the disk instead of the platform. Files land in `converse.attachments.directory` under a random name that keeps the original extension.
+
+A handler may declare its own disk with the `StoresAttachments` attribute:
+
+```php
+use Laravel\Converse\Attributes\StoresAttachments;
+
+#[StoresAttachments(disk: 's3')]
+final class SupportBot
+{
+    // ...
+}
+```
+
+Registration takes precedence over both:
+
+```php
+Converse::bot('support', SupportHandler::class)
+    ->connection('slack')
+    ->storeAttachments('s3');
+```
+
+Omitting the disk everywhere but still enabling storage uses your application's default disk. Handlers on the same bot that declare different disks throw a `LogicException`, as conflicting `Debounce` attributes do.
+
+Reading an attachment back is unchanged: the source is an implementation detail of the pointer, so `contents()` and `store()` behave the same whichever kind of pointer the row holds.
+
+```php
+foreach ($thread->messages() as $message) {
+    foreach ($message->attachments as $attachment) {
+        $contents = $attachment->contents();
+    }
+}
+```
+
+Storing is best-effort. A download or disk write that fails is reported through your exception handler and the attachment keeps its platform pointer, so one unreachable file never fails the turn or blocks the rest of the message.
+
+Attachments already sourced from a disk, such as those built with `Attachment::fromStorage()`, are recorded as they are rather than copied.
+
+Two consequences worth planning for. Storing resolves the bytes during the queued job rather than lazily, so a bot receiving large files pays that download on every message. And pruning the transcript with `converse.storage.retention_days` deletes rows, not files; sweep the disk yourself if stored attachments should not outlive their messages.
+
 ### Streaming
 
 The `stream()` method accepts a string, an iterable of text deltas, or a Laravel AI streamed response:
@@ -625,7 +733,7 @@ Slack opens or resumes a conversation using its API. Telegram treats the user ID
 
 ## Thread State
 
-Threads and channels may store arbitrary cache-backed state:
+Threads and channels may store arbitrary database-backed state. Values must be JSON-serializable:
 
 ```php
 $thread->putState('step', 'awaiting-order-number');
@@ -636,9 +744,9 @@ $thread->state();
 $thread->forgetState('step');
 ```
 
-State is scoped by bot, connection, channel, and thread. Channel state uses the channel root and is isolated from child-thread state. Threads created without a bot retain shared state for direct package integrations. Stored state expires after 30 days.
+State is scoped by bot, connection, channel, and thread. Channel state uses the channel root and is isolated from child-thread state. Threads created without a bot retain shared state for direct package integrations. Stored state persists until the thread is pruned.
 
-Threads may also be subscribed. Messages in a subscribed thread are routed to `HandlesSubscribedMessages` until the subscription is removed or expires after 30 days:
+Threads may also be subscribed. Messages in a subscribed thread are routed to `HandlesSubscribedMessages` until the subscription is removed:
 
 ```php
 $thread->subscribe();
@@ -704,9 +812,11 @@ final class SupportBot
 
 A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped. An explicit `->debounce(500)` call on the bot definition takes precedence over the handler attribute.
 
+Handler attributes follow the same precedence throughout the package: configuration provides the default, a handler attribute overrides it, and a call on the bot definition wins. `SubscribesToMentions` and `StoresAttachments` work the same way as `Debounce`.
+
 ## Message History
 
-Channels and threads expose two lazy history iterators:
+Converse records every inbound message and bot reply in its transcript tables, so channels and threads expose history on every platform:
 
 ```php
 foreach ($thread->messages() as $message) {
@@ -718,17 +828,38 @@ foreach ($thread->allMessages() as $message) {
 }
 ```
 
-| Platform | History | Notes |
+History reads from the stored transcript, so Telegram and WhatsApp threads have durable history from the moment Converse starts receiving their messages. Channel iterators span every thread in the channel, while thread iterators stay within their thread.
+
+When a thread has no stored transcript yet, drivers implementing `SupportsHistory` fall back to a live platform fetch:
+
+| Platform | Live History Fallback | Notes |
 | --- | :-: | --- |
 | Slack | ✅ | `conversations.history` and `conversations.replies` |
 | Telegram | ❌ | No bot history API, so the driver does not implement `SupportsHistory` |
 | WhatsApp | ❌ | The Cloud API does not provide message history |
 
-Drivers that do not implement `SupportsHistory` return an empty iterable rather than throwing.
+A thread with any stored messages reads only from the transcript; pre-installation Slack history is not merged into it.
 
-`Thread::participants()` returns the deduplicated human authors found across the complete thread history, excluding bot authors.
+`Thread::participants()` returns the deduplicated human authors found across the thread transcript, excluding bot authors.
 
-Converse does not persist platform messages. Persist messages in your application if durable Telegram or WhatsApp history is required.
+For queries beyond these iterators, the `Laravel\Converse\Models\Thread` and `Laravel\Converse\Models\Message` Eloquent models are the query surface. Applications may extend them and register replacements by assigning `ConverseManager::$threadModel` and `ConverseManager::$messageModel`.
+
+All conversation persistence flows through the `Laravel\Converse\Contracts\ConversationStore` contract, resolved through a storage manager whose driver is selected by `storage.driver` (`CONVERSE_STORAGE_DRIVER`, `database` by default). Applications may register their own driver in a service provider and select it from configuration:
+
+```php
+use App\Support\MongoConversationStore;
+use Laravel\Converse\Storage\ConversationStoreManager;
+
+$this->app->make(ConversationStoreManager::class)->extend('mongo', fn ($app) => new MongoConversationStore(...));
+```
+
+Rebinding the `ConversationStore` contract directly in the container also works.
+
+Custom stores receive outbound attachments as the final argument of `storeAssistantMessage()`, and are free to persist them however they like:
+
+```php
+public function storeAssistantMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null, array $attachments = []): void
+```
 
 ## Integrating Laravel AI
 
@@ -756,6 +887,18 @@ By default the agent answers mentions, direct messages, and messages on subscrib
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
     ->subscribeMentions();
+```
+
+A handler or agent class may declare the same thing with the `SubscribesToMentions` attribute:
+
+```php
+use Laravel\Converse\Attributes\SubscribesToMentions;
+
+#[SubscribesToMentions]
+final class SupportAgent
+{
+    // ...
+}
 ```
 
 While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes. `Thread::stream()` remains available for manual streaming.
@@ -820,7 +963,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse combines debounced message text into one prompt, forwards incoming attachments as the matching Laravel AI file types, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and expire after 30 days. Unidentified authors are handled without Converse-managed durable memory.
+For agents implementing `RemembersConversations`, Converse starts and continues a conversation when the message author resolves to an authenticated application user. Conversation mappings are scoped to the bot, thread, and concrete agent class and persist until the thread is pruned. Unidentified authors are handled without Converse-managed durable memory.
 
 You may provide a closure when agent construction depends on the message, thread, or identified user:
 
@@ -857,7 +1000,7 @@ return Converse::tools()
     ->react(requireApproval: false);
 ```
 
-These tools cannot select another channel or thread. Telegram's lack of a history API also applies to the `messages` tool.
+These tools cannot select another channel or thread. They read from the stored transcript, so they work on every platform, including Telegram and WhatsApp.
 
 When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Approvals require an identified application user, an agent implementing `RemembersConversations`, and durable Laravel AI conversation storage.
 
@@ -1089,7 +1232,7 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 | `SupportsChannelInfo` | Channel metadata | ✅ | ✅ | ❌ | Returns `null` |
 | `SupportsDirectMessages` | Opening direct conversations | ✅ | ✅ | ✅ | Throws |
 | `SupportsEphemeralMessages` | Native ephemeral messages | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
-| `SupportsHistory` | Channel and thread history | ✅ | ❌ | ❌ | Returns an empty iterable |
+| `SupportsHistory` | Live history fallback for empty transcripts | ✅ | ❌ | ❌ | Falls back to the stored transcript |
 | `SupportsInlineResponses` | Platform-specific webhook acknowledgement | ✅ | ❌ | ✅ | Returns `204 No Content` |
 | `SupportsMessageDeletion` | Message deletion | ✅ | ✅ | ❌ | Throws |
 | `SupportsMessageEditing` | Message editing | ✅ | ✅ | ❌ | Throws |

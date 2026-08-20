@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
@@ -15,13 +16,12 @@ use Laravel\Converse\Emoji;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 
 it('sends native ephemeral messages to the thread author', function (): void {
     $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
-    $thread = new Thread(new ThreadId('slack', 'C1', 'T1'), $driver, app(ThreadStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('slack', 'C1', 'T1'), $driver, app(ConversationStore::class), new Author('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
@@ -34,7 +34,7 @@ it('sends native ephemeral messages to the thread author', function (): void {
 
 it('falls back to a direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'C1', 'T1'), $driver, app(ThreadStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('telegram', 'C1', 'T1'), $driver, app(ConversationStore::class), new Author('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
@@ -48,7 +48,7 @@ it('falls back to a direct message when ephemeral messages are unsupported', fun
 
 it('uses the current direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'U1'), $driver, app(ThreadStore::class), directMessage: true);
+    $thread = new Thread(new ThreadId('telegram', 'U1'), $driver, app(ConversationStore::class), directMessage: true);
 
     $thread->sendEphemeral('Private');
 
@@ -59,7 +59,7 @@ it('uses the current direct message when ephemeral messages are unsupported', fu
 
 it('requires an author when an ephemeral message must open a direct message', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ConversationStore::class));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
         ->toThrow(RuntimeException::class, 'Cannot send an ephemeral message without a recipient.')
@@ -69,7 +69,7 @@ it('requires an author when an ephemeral message must open a direct message', fu
 
 it('throws rather than posting publicly when direct messages are unsupported', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class), new Author('U1'));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support ephemeral messages or direct messages.')
@@ -78,7 +78,7 @@ it('throws rather than posting publicly when direct messages are unsupported', f
 
 it('deletes messages and removes reactions through supported drivers', function (): void {
     $driver = new MutableThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
     $message = new SentMessage($thread->threadId, 'M1');
 
     $thread->delete($message);
@@ -90,7 +90,7 @@ it('deletes messages and removes reactions through supported drivers', function 
 
 it('rejects unavailable message mutations', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
     $message = new SentMessage($thread->threadId, 'M1');
 
     expect(fn () => $thread->delete($message))
@@ -107,13 +107,13 @@ it('rejects unavailable message mutations', function (): void {
 
 it('collects deduplicated human participants from the thread history', function (): void {
     $driver = new HistoryThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
 
     expect(array_column($thread->participants(), 'id'))->toBe(['U1', 'U2']);
 });
 
 it('falls back to the plain user id when a driver has no mention syntax', function (): void {
-    $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ConversationStore::class));
 
     expect($thread->mention(new Author('U1')))->toBe('U1')
         ->and($thread->mention('U2'))->toBe('U2');
@@ -122,7 +122,7 @@ it('falls back to the plain user id when a driver has no mention syntax', functi
 it('isolates state for bot-bound threads while preserving botless state', function (): void {
     $threadId = new ThreadId('custom', 'C1');
     $driver = new ThreadDriver(['name' => 'custom']);
-    $store = app(ThreadStore::class);
+    $store = app(ConversationStore::class);
     $legacy = new Thread($threadId, $driver, $store);
     $support = new Thread($threadId, $driver, $store, bot: 'support');
     $sales = new Thread($threadId, $driver, $store, bot: 'sales');
@@ -138,7 +138,7 @@ it('isolates state for bot-bound threads while preserving botless state', functi
 
 it('buffers streams for drivers without message editing', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
 
     $message = $thread->stream(['Hello', ' ', 'world']);
 

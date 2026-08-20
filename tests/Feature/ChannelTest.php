@@ -9,6 +9,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\ChannelInfo;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
@@ -19,14 +20,13 @@ use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadId;
 
 it('navigates between a thread and its channel', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
     $author = new Author('U1');
-    $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, app(ThreadStore::class), $author, true);
+    $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, app(ConversationStore::class), $author, true);
 
     $channel = $thread->channel();
     $nextThread = $channel->thread('T2');
@@ -42,7 +42,7 @@ it('navigates between a thread and its channel', function (): void {
 
 it('sends channel messages and attachments at the channel root', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
-    $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ConversationStore::class));
 
     $channel->send('Announcement', [Attachment::fromContent('bytes', 'report.txt')]);
 
@@ -53,7 +53,7 @@ it('sends channel messages and attachments at the channel root', function (): vo
 
 it('exposes channel history, metadata, typing, mentions, and isolated state', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
-    $store = app(ThreadStore::class);
+    $store = app(ConversationStore::class);
     $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, $store);
     $channel = $thread->channel();
 
@@ -79,7 +79,7 @@ it('exposes channel history, metadata, typing, mentions, and isolated state', fu
 
 it('sends channel-scoped ephemeral messages to an explicit recipient', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
-    $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ThreadStore::class));
+    $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ConversationStore::class));
 
     $channel->sendEphemeral('Private', new Author('U1'));
 

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Author;
+use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
-    $this->store = app(ThreadStore::class);
+    $this->store = app(ConversationStore::class);
+    $this->coordination = app(ThreadCoordinator::class);
     $this->threadId = new ThreadId('telegram', 'C1', 'T1');
 });
 
@@ -77,14 +81,14 @@ it('copies legacy state on the first bot-scoped write', function (): void {
 });
 
 it('serializes thread state mutations with a bot-scoped lock', function (): void {
-    $store = Mockery::mock(ThreadStore::class, [app('cache')])
-        ->makePartial()
-        ->shouldAllowMockingProtectedMethods();
+    $coordination = Mockery::mock(ThreadCoordinator::class, [app('cache')])->makePartial();
 
-    $store->shouldReceive('withStateLock')
+    $coordination->shouldReceive('withStateLock')
         ->twice()
         ->with($this->threadId, 'support', Mockery::type(Closure::class))
         ->andReturnUsing(fn (ThreadId $threadId, ?string $bot, Closure $callback): mixed => $callback());
+
+    $store = new DatabaseConversationStore($coordination, app(BotRegistrar::class), app('filesystem'));
 
     $store->putState($this->threadId, 'step', 'supporting', 'support');
     $store->forgetState($this->threadId, 'step', 'support');
@@ -93,35 +97,35 @@ it('serializes thread state mutations with a bot-scoped lock', function (): void
 });
 
 it('records processed events per driver and event id', function (): void {
-    $this->store->markProcessed('telegram', 'e1');
+    $this->coordination->markProcessed('telegram', 'e1');
 
-    expect($this->store->wasProcessed('telegram', 'e1'))->toBeTrue()
-        ->and($this->store->wasProcessed('slack', 'e1'))->toBeFalse();
+    expect($this->coordination->wasProcessed('telegram', 'e1'))->toBeTrue()
+        ->and($this->coordination->wasProcessed('slack', 'e1'))->toBeFalse();
 });
 
 it('isolates processed events between bots', function (): void {
-    $this->store->markProcessed('telegram', 'e1', 'support');
+    $this->coordination->markProcessed('telegram', 'e1', 'support');
 
-    expect($this->store->wasProcessed('telegram', 'e1', 'support'))->toBeTrue()
-        ->and($this->store->wasProcessed('telegram', 'e1', 'sales'))->toBeFalse();
+    expect($this->coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue()
+        ->and($this->coordination->wasProcessed('telegram', 'e1', 'sales'))->toBeFalse();
 });
 
 it('never moves a listener offset backwards', function (): void {
-    $this->store->advanceListenerOffset('telegram', 100);
-    $this->store->advanceListenerOffset('telegram', 90);
+    $this->coordination->advanceListenerOffset('telegram', 100);
+    $this->coordination->advanceListenerOffset('telegram', 90);
 
-    expect($this->store->listenerOffset('telegram'))->toBe(100);
+    expect($this->coordination->listenerOffset('telegram'))->toBe(100);
 });
 
 it('provides a per-thread lock for serialized work', function (): void {
-    $lock = $this->store->lock($this->threadId);
+    $lock = $this->coordination->lock($this->threadId);
 
     expect($lock->get())->toBeTrue()
-        ->and($this->store->lock($this->threadId)->get())->toBeFalse();
+        ->and($this->coordination->lock($this->threadId)->get())->toBeFalse();
 
     $lock->release();
 
-    expect($this->store->lock($this->threadId)->get())->toBeTrue();
+    expect($this->coordination->lock($this->threadId)->get())->toBeTrue();
 });
 
 it('binds approval continuations and consumes them once', function (): void {
@@ -134,19 +138,19 @@ it('binds approval continuations and consumes them once', function (): void {
         ['approval-one'],
         new SentMessage($this->threadId, 'M1'),
     );
-    $this->store->putApproval('secret', $continuation);
+    $this->coordination->putApproval('secret', $continuation);
 
-    expect($this->store->consumeApproval('secret', 'support', $this->threadId, 'U2'))->toBeNull()
-        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBe($continuation)
-        ->and($this->store->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
+    expect($this->coordination->consumeApproval('secret', 'support', $this->threadId, 'U2'))->toBeNull()
+        ->and($this->coordination->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toEqual($continuation)
+        ->and($this->coordination->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
 });
 
 it('uses the configured cache store', function (): void {
     config()->set('cache.stores.dedicated', ['driver' => 'array']);
     config()->set('converse.cache.store', 'dedicated');
 
-    $this->store->subscribe($this->threadId);
+    $this->coordination->markProcessed('telegram', 'e1');
 
-    expect(cache()->store('dedicated')->get("converse:sub:{$this->threadId}"))->toBeTrue()
-        ->and(cache()->store('array')->get("converse:sub:{$this->threadId}"))->toBeNull();
+    expect(cache()->store('dedicated')->has('converse:dedupe:telegram:e1'))->toBeTrue()
+        ->and(cache()->store('array')->has('converse:dedupe:telegram:e1'))->toBeFalse();
 });

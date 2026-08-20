@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Generator;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
@@ -20,7 +23,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\State\ThreadStore;
 use RuntimeException;
 
 class Thread
@@ -34,7 +36,7 @@ class Thread
     public function __construct(
         public ThreadId $threadId,
         protected Driver $driver,
-        protected ThreadStore $store,
+        protected ConversationStore $conversations,
         public ?Author $author = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
@@ -70,14 +72,30 @@ class Thread
     protected function deliver(ThreadId $threadId, Card|Markdown|string $content, array $attachments): SentMessage
     {
         if ($attachments === []) {
-            return $this->driver->send($threadId, $content);
+            return $this->record($this->driver->send($threadId, $content), $content);
         }
 
         if (! $this->driver instanceof SupportsAttachments) {
             throw new RuntimeException("The [{$threadId->connection}] connection does not support attachments.");
         }
 
-        return $this->driver->sendAttachments($threadId, $content, $attachments);
+        return $this->record($this->driver->sendAttachments($threadId, $content, $attachments), $content, attachments: $attachments);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $meta
+     * @param  array<int, Attachment>  $attachments
+     */
+    protected function record(SentMessage $sent, Card|Markdown|string $content, ?array $meta = null, array $attachments = []): SentMessage
+    {
+        $this->conversations->storeAssistantMessage($this->bot, $sent, $this->textFor($content), $meta, $attachments);
+
+        return $sent;
+    }
+
+    protected function textFor(Card|Markdown|string $content): string
+    {
+        return $content instanceof Card ? $content->fallbackText() : (string) $content;
     }
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
@@ -100,10 +118,10 @@ class Thread
 
         $directMessage = $this->driver->openDirectMessage($this->author->id);
 
-        return $this->driver->send(
+        return $this->record($this->driver->send(
             new ThreadId($this->threadId->connection, $directMessage->channel, $directMessage->thread),
             $content,
-        );
+        ), $content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
@@ -112,7 +130,11 @@ class Thread
             throw new RuntimeException("The [{$this->threadId->connection}] connection does not support editing messages.");
         }
 
-        return $this->driver->edit($message, $content);
+        $edited = $this->driver->edit($message, $content);
+
+        $this->conversations->updateAssistantMessage($this->bot, $message, $this->textFor($content));
+
+        return $edited;
     }
 
     public function supportsEditing(): bool
@@ -127,43 +149,55 @@ class Thread
         }
 
         $this->driver->delete($message);
+
+        $this->conversations->deleteAssistantMessage($this->bot, $message);
     }
 
     public function stream(mixed $stream): SentMessage
     {
-        return $this->driver->stream($this->threadId, StreamAdapter::deltas($stream));
+        $text = '';
+
+        $deltas = (function () use ($stream, &$text): Generator {
+            foreach (StreamAdapter::deltas($stream) as $delta) {
+                $text .= $delta;
+
+                yield $delta;
+            }
+        })();
+
+        $sent = $this->driver->stream($this->threadId, $deltas);
+
+        return $this->record($sent, $text);
     }
 
     public function subscribe(): void
     {
-        $this->store->subscribe($this->threadId, $this->bot);
+        $this->conversations->subscribe($this->threadId, $this->bot);
     }
 
     public function unsubscribe(): void
     {
-        $this->store->unsubscribe($this->threadId, $this->bot);
+        $this->conversations->unsubscribe($this->threadId, $this->bot);
     }
 
     public function isSubscribed(): bool
     {
-        return $this->store->isSubscribed($this->threadId, $this->bot);
+        return $this->conversations->isSubscribed($this->threadId, $this->bot);
     }
 
     public function state(?string $name = null, mixed $default = null): mixed
     {
-        $state = $this->store->state($this->threadId, $this->bot);
-
-        return $name === null ? $state : ($state[$name] ?? $default);
+        return Arr::get($this->conversations->state($this->threadId, $this->bot), $name, $default);
     }
 
     public function putState(string $name, mixed $value): void
     {
-        $this->store->putState($this->threadId, $name, $value, $this->bot);
+        $this->conversations->putState($this->threadId, $name, $value, $this->bot);
     }
 
     public function forgetState(string $name): void
     {
-        $this->store->forgetState($this->threadId, $name, $this->bot);
+        $this->conversations->forgetState($this->threadId, $name, $this->bot);
     }
 
     public function typing(?string $status = null): void
@@ -182,7 +216,11 @@ class Thread
             throw new RuntimeException("The [{$this->threadId->connection}] connection does not support templates.");
         }
 
-        return $this->driver->sendTemplate($this->threadId, $name, $language, $components);
+        $sent = $this->driver->sendTemplate($this->threadId, $name, $language, $components);
+
+        return $this->record($sent, $name, [
+            'template' => ['name' => $name, 'language' => $language, 'components' => $components],
+        ]);
     }
 
     public function markAsRead(string $messageId): void
@@ -222,7 +260,7 @@ class Thread
      */
     public function messages(): iterable
     {
-        return $this->driver instanceof SupportsHistory ? $this->driver->messages($this->threadId) : [];
+        return $this->history();
     }
 
     /**
@@ -230,7 +268,25 @@ class Thread
      */
     public function allMessages(): iterable
     {
-        return $this->driver instanceof SupportsHistory ? $this->driver->allMessages($this->threadId) : [];
+        return $this->history(oldestFirst: true);
+    }
+
+    /**
+     * @return iterable<int, Message>
+     */
+    protected function history(bool $oldestFirst = false): iterable
+    {
+        $transcript = $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+
+        if ($transcript->isNotEmpty()) {
+            return $transcript;
+        }
+
+        if (! $this->driver instanceof SupportsHistory) {
+            return [];
+        }
+
+        return $oldestFirst ? $this->driver->allMessages($this->threadId) : $this->driver->messages($this->threadId);
     }
 
     /**
@@ -254,7 +310,7 @@ class Thread
         return new Channel(
             $this->threadId->channelId(),
             $this->driver,
-            $this->store,
+            $this->conversations,
             $this->author,
             $this->directMessage,
             $this->bot,

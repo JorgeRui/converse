@@ -10,6 +10,8 @@ use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Attributes\Debounce;
+use Laravel\Converse\Attributes\StoresAttachments;
+use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
@@ -27,16 +29,6 @@ use RuntimeException;
 
 class Bot
 {
-    public const string MENTION = 'mention';
-
-    public const string DIRECT_MESSAGE = 'direct-message';
-
-    public const string SUBSCRIBED_MESSAGE = 'subscribed-message';
-
-    public const string FALLBACK = 'fallback';
-
-    public const string EVENT = 'event';
-
     /**
      * @var array<int, string>
      */
@@ -54,6 +46,10 @@ class Bot
     protected bool $subscribeToMentions = false;
 
     protected bool $agentFirst = false;
+
+    protected ?bool $storeAttachments = null;
+
+    protected ?string $attachmentDisk = null;
 
     protected ?int $debounce = null;
 
@@ -104,17 +100,62 @@ class Bot
     {
         $this->registerHandler($handler);
 
-        $attribute = new ReflectionClass($handler)->getAttributes(Debounce::class)[0] ?? null;
+        $reflection = new ReflectionClass($handler);
 
-        if ($attribute !== null) {
-            $milliseconds = $attribute->newInstance()->milliseconds;
+        $this->applyDebounce($reflection);
+        $this->applyAttachments($reflection);
 
-            if ($this->debounce !== null && $this->debounce !== $milliseconds) {
-                throw new LogicException("Bot [{$this->name}] has conflicting debounce attributes.");
-            }
-
-            $this->debounce($milliseconds);
+        if ($this->attribute($reflection, SubscribesToMentions::class) instanceof SubscribesToMentions) {
+            $this->subscribeMentions();
         }
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $handler
+     */
+    protected function applyDebounce(ReflectionClass $handler): void
+    {
+        $attribute = $this->attribute($handler, Debounce::class);
+
+        if (! $attribute instanceof Debounce) {
+            return;
+        }
+
+        if ($this->debounce !== null && $this->debounce !== $attribute->milliseconds) {
+            throw new LogicException("Bot [{$this->name}] has conflicting debounce attributes.");
+        }
+
+        $this->debounce($attribute->milliseconds);
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $handler
+     */
+    protected function applyAttachments(ReflectionClass $handler): void
+    {
+        $attribute = $this->attribute($handler, StoresAttachments::class);
+
+        if (! $attribute instanceof StoresAttachments) {
+            return;
+        }
+
+        if ($this->storeAttachments === true && $this->attachmentDisk !== $attribute->disk) {
+            throw new LogicException("Bot [{$this->name}] has conflicting attachment attributes.");
+        }
+
+        $this->storeAttachments($attribute->disk);
+    }
+
+    /**
+     * @template TAttribute of object
+     *
+     * @param  ReflectionClass<object>  $handler
+     * @param  class-string<TAttribute>  $attribute
+     * @return TAttribute|null
+     */
+    protected function attribute(ReflectionClass $handler, string $attribute): ?object
+    {
+        return ($handler->getAttributes($attribute)[0] ?? null)?->newInstance();
     }
 
     /**
@@ -161,6 +202,31 @@ class Bot
     public function subscribesToMentions(): bool
     {
         return $this->subscribeToMentions;
+    }
+
+    public function storeAttachments(?string $disk = null): static
+    {
+        $this->storeAttachments = true;
+        $this->attachmentDisk = $disk;
+
+        return $this;
+    }
+
+    public function storesAttachments(): bool
+    {
+        return $this->storeAttachments ?? $this->configuredDisk() !== null;
+    }
+
+    public function attachmentDisk(): ?string
+    {
+        return $this->attachmentDisk ?? $this->configuredDisk();
+    }
+
+    protected function configuredDisk(): ?string
+    {
+        $disk = config('converse.attachments.disk');
+
+        return is_string($disk) ? $disk : null;
     }
 
     public function debounce(int $milliseconds): static
@@ -214,9 +280,9 @@ class Bot
     /**
      * @return array{class-string, string}|null
      */
-    public function handlerFor(string $slot): ?array
+    public function handlerFor(RoutingSlot|string $slot): ?array
     {
-        return $this->handlers[$slot] ?? null;
+        return $this->handlers[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
     }
 
     /**
@@ -225,11 +291,11 @@ class Bot
     protected function registerHandler(string $handler): void
     {
         $contracts = [
-            HandlesMentions::class => [self::MENTION, 'handleMention'],
-            HandlesDirectMessages::class => [self::DIRECT_MESSAGE, 'handleDirectMessage'],
-            HandlesSubscribedMessages::class => [self::SUBSCRIBED_MESSAGE, 'handleSubscribedMessage'],
-            HandlesFallback::class => [self::FALLBACK, 'handleFallback'],
-            HandlesEvents::class => [self::EVENT, 'handle'],
+            HandlesMentions::class => [RoutingSlot::Mention->value, 'handleMention'],
+            HandlesDirectMessages::class => [RoutingSlot::DirectMessage->value, 'handleDirectMessage'],
+            HandlesSubscribedMessages::class => [RoutingSlot::SubscribedMessage->value, 'handleSubscribedMessage'],
+            HandlesFallback::class => [RoutingSlot::Fallback->value, 'handleFallback'],
+            HandlesEvents::class => [RoutingSlot::Event->value, 'handle'],
             HandlesMessages::class => [Message::class, 'handleMessage'],
             HandlesMessageUpdates::class => [MessageUpdated::class, 'handleMessageUpdate'],
             HandlesMessageDeletions::class => [MessageDeleted::class, 'handleMessageDeleted'],

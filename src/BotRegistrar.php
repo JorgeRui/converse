@@ -13,9 +13,9 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Testing\ConverseFake;
 use LogicException;
 use RuntimeException;
@@ -102,6 +102,13 @@ class BotRegistrar
         return $this->connection($name);
     }
 
+    protected function driverFor(?string $bot, string $connection): Driver
+    {
+        return $bot === null
+            ? $this->connection($connection)
+            : $this->connectionFor($bot, $connection);
+    }
+
     public function extend(string $driver, Closure $callback): void
     {
         $this->manager->extend($driver, $callback);
@@ -137,14 +144,10 @@ class BotRegistrar
 
     public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Channel
     {
-        $driver = $bot === null
-            ? $this->connection($channelId->connection)
-            : $this->connectionFor($bot, $channelId->connection);
-
         return new Channel(
             $channelId,
-            $driver,
-            Container::getInstance()->make(ThreadStore::class),
+            $this->driverFor($bot, $channelId->connection),
+            Container::getInstance()->make(ConversationStore::class),
             $author,
             $directMessage,
             $bot,
@@ -153,14 +156,10 @@ class BotRegistrar
 
     public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): Thread
     {
-        $driver = $bot === null
-            ? $this->connection($threadId->connection)
-            : $this->connectionFor($bot, $threadId->connection);
-
         return new Thread(
             $threadId,
-            $driver,
-            Container::getInstance()->make(ThreadStore::class),
+            $this->driverFor($bot, $threadId->connection),
+            Container::getInstance()->make(ConversationStore::class),
             $author,
             $directMessage,
             $bot,
@@ -189,12 +188,9 @@ class BotRegistrar
 
     public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
-        $registered = $this->registered($bot);
-        $driver = $this->connectionFor($bot, $event->threadId->connection);
-
         Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
-            $registered,
-            $driver,
+            $this->registered($bot),
+            $this->connectionFor($bot, $event->threadId->connection),
             $event,
         );
     }

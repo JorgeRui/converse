@@ -21,8 +21,9 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\Steered;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Message;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Thread;
 use RuntimeException;
 
@@ -34,7 +35,8 @@ class AgentRunner
 
     public function __construct(
         protected Container $container,
-        protected ThreadStore $store,
+        protected ThreadCoordinator $coordinator,
+        protected ConversationStore $conversations,
         protected AgentContext $context,
     ) {}
 
@@ -44,7 +46,7 @@ class AgentRunner
         $agent = $this->resolve($bot, $message, $thread, $user);
 
         if ($user instanceof Authenticatable && $agent instanceof RemembersConversations) {
-            $conversationId = $this->store->agentConversation($bot->name, $message->threadId, $agent::class);
+            $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId, $agent::class);
 
             $conversationId === null
                 ? $agent->forUser($user)
@@ -52,18 +54,18 @@ class AgentRunner
         }
 
         $messages = collect([...$message->skipped, $message]);
-        $epoch = $this->store->steerEpoch($bot->name, $message->threadId);
+        $epoch = $this->coordinator->steerEpoch($bot->name, $message->threadId);
 
         $completed = $this->run(
             $agent,
             $messages->pluck('text')->implode("\n\n"),
             $thread,
             Files::from($messages->flatMap(fn (Message $message): array => $message->attachments)->all()),
-            interrupted: fn (): bool => $this->store->steerEpoch($bot->name, $message->threadId) !== $epoch,
+            interrupted: fn (): bool => $this->coordinator->steerEpoch($bot->name, $message->threadId) !== $epoch,
         );
 
         if ($user instanceof Authenticatable && $completed?->conversationId !== null) {
-            $this->store->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
+            $this->conversations->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
         }
 
         if ($completed?->pendingApprovals->isNotEmpty()) {
@@ -78,7 +80,7 @@ class AgentRunner
 
     public function resolveApproval(Bot $bot, Action $action, Thread $thread): void
     {
-        $continuation = $this->store->consumeApproval(
+        $continuation = $this->coordinator->consumeApproval(
             (string) $action->value,
             $bot->name,
             $action->threadId,
@@ -117,7 +119,7 @@ class AgentRunner
         $completed = $this->run($agent, Decisions::from($ids), $thread);
 
         if ($completed?->conversationId !== null) {
-            $this->store->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
+            $this->conversations->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
         }
 
         $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
@@ -232,7 +234,7 @@ class AgentRunner
                 ),
         );
 
-        $this->store->putApproval($token, new ApprovalContinuation(
+        $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name,
             $message->threadId->encode(),
             $message->author->id,

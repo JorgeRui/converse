@@ -17,6 +17,7 @@ use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\ChannelId;
 use Laravel\Converse\Command;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Emoji;
@@ -24,7 +25,6 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 
 beforeEach(function (): void {
@@ -429,7 +429,7 @@ it('dispatches callback actions when Telegram acknowledgement fails', function (
 });
 
 it('verifies the webhook secret with a timing-safe comparison', function (): void {
-    $driver = new TelegramDriver(['name' => 'telegram', 'webhook_secret' => 'shh'], app(ThreadStore::class));
+    $driver = new TelegramDriver(['name' => 'telegram', 'webhook_secret' => 'shh'], app(ThreadCoordinator::class));
 
     $good = Request::create('/converse/demo', 'POST');
     $good->headers->set('X-Telegram-Bot-Api-Secret-Token', 'shh');
@@ -439,7 +439,7 @@ it('verifies the webhook secret with a timing-safe comparison', function (): voi
 });
 
 it('rejects webhooks when no secret is configured', function (): void {
-    $driver = new TelegramDriver(['name' => 'telegram'], app(ThreadStore::class));
+    $driver = new TelegramDriver(['name' => 'telegram'], app(ThreadCoordinator::class));
 
     expect($driver->verify(Request::create('/converse/demo', 'POST')))->toBeFalse();
 });

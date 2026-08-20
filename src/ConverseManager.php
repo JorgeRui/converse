@@ -6,13 +6,21 @@ namespace Laravel\Converse;
 
 use Illuminate\Support\MultipleInstanceManager;
 use InvalidArgumentException;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
-use Laravel\Converse\State\ThreadStore;
 
 class ConverseManager extends MultipleInstanceManager
 {
+    /** @var class-string<Models\Thread> */
+    public static string $threadModel = Models\Thread::class;
+
+    /** @var class-string<Models\Message> */
+    public static string $messageModel = Models\Message::class;
+
+    public static bool $runsMigrations = true;
+
     public function getDefaultInstance(): never
     {
         throw new InvalidArgumentException('Converse does not support a default connection. Request one by name.');
@@ -54,7 +62,7 @@ class ConverseManager extends MultipleInstanceManager
      */
     protected function createTelegramDriver(array $config): TelegramDriver
     {
-        return new TelegramDriver($config, $this->app->make(ThreadStore::class));
+        return new TelegramDriver($config, $this->app->make(ThreadCoordinator::class));
     }
 
     /**

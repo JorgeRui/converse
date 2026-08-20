@@ -7,6 +7,7 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
 use Laravel\Converse\Command;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
@@ -21,7 +22,6 @@ use Laravel\Converse\Message;
 use Laravel\Converse\MessageDeleted;
 use Laravel\Converse\MessageUpdated;
 use Laravel\Converse\Reaction;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\ThreadId;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -156,7 +156,7 @@ it('routes direct messages ahead of everything else', function (): void {
 
 it('routes subscribed threads ahead of mentions', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
-    app(ThreadStore::class)->subscribe($threadId, 'support');
+    app(ConversationStore::class)->subscribe($threadId, 'support');
 
     Converse::incoming('support', message(['threadId' => $threadId, 'isMention' => true]));
 

@@ -18,6 +18,8 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     /** @var array<int, self> */
     public array $skipped = [];
 
+    public ?int $storageId = null;
+
     /**
      * @param  array<string, mixed>  $raw
      * @param  array<int, Attachment>  $attachments
@@ -118,6 +120,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         $this->sentAt = ($data['sentAt'] ?? null) instanceof DateTimeImmutable ? $data['sentAt'] : null;
         $this->editedAt = ($data['editedAt'] ?? null) instanceof DateTimeImmutable ? $data['editedAt'] : null;
         $this->skipped = is_array($data['skipped'] ?? null) ? $data['skipped'] : [];
+        $this->storageId = is_int($data['storageId'] ?? null) ? $data['storageId'] : null;
         $this->thread = null;
     }
 }

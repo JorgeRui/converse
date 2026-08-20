@@ -8,10 +8,10 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Author;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
-use Laravel\Converse\State\ThreadStore;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
@@ -132,7 +132,7 @@ it('runs the agent on mentions without subscribing the thread', function (): voi
 
     SupportAgent::assertPrompted('hello');
 
-    expect(app(ThreadStore::class)->isSubscribed($threadId, 'support'))->toBeFalse();
+    expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeFalse();
 
     Converse::incoming('support', agentMessage(['threadId' => $threadId, 'text' => 'follow up']));
 
@@ -146,7 +146,7 @@ it('subscribes mentioned threads when opted in', function (): void {
 
     Converse::incoming('support', agentMessage(['threadId' => $threadId, 'isMention' => true]));
 
-    expect(app(ThreadStore::class)->isSubscribed($threadId, 'support'))->toBeTrue();
+    expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeTrue();
 });
 
 it('drops plain channel messages by default', function (): void {
@@ -280,7 +280,7 @@ it('steers an in-flight run when a new message arrives', function (): void {
     $this->converse->assertSent('Part done');
 
     expect($this->converse->sent)->toHaveCount(1)
-        ->and(app(ThreadStore::class)->concurrencyState('support', $threadId)['messages'])->toBe([]);
+        ->and(app(ConversationStore::class)->pendingMessages('support', $threadId))->toBe([]);
 });
 
 it('requests approval and resumes it only for the original participant', function (): void {

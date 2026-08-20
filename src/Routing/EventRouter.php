@@ -14,6 +14,7 @@ use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Message;
 use Laravel\Converse\MessageUpdated;
+use Laravel\Converse\RoutingSlot;
 use Laravel\Converse\Thread;
 
 class EventRouter
@@ -27,8 +28,7 @@ class EventRouter
     {
         $event->withThread($thread);
 
-        if (($event instanceof Message && $event->author->isCurrentBot)
-            || ($event instanceof MessageUpdated && $event->author->isCurrentBot)) {
+        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->author->isCurrentBot) {
             return;
         }
 
@@ -47,27 +47,20 @@ class EventRouter
             return;
         }
 
-        $handler = $event instanceof Message ? $this->matchMessage($bot, $event, $thread) : null;
+        $handler = ($event instanceof Message ? $this->matchMessage($bot, $event, $thread) : null)
+            ?? $bot->handlerFor($event::class);
 
-        if ($handler === null) {
-            $handler = $bot->handlerFor($event::class);
-        }
+        if ($handler === null && $event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
+            $this->agents->handle($bot, $event, $thread);
 
-        if ($handler === null) {
-            if ($event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
-                $this->agents->handle($bot, $event, $thread);
-
-                return;
-            }
-
-            $handler = $bot->handlerFor(Bot::EVENT) ?? $bot->handlerFor(Bot::FALLBACK);
-        }
-
-        if ($handler === null) {
             return;
         }
 
-        $this->invoke($bot, $handler, $event);
+        $handler ??= $bot->handlerFor(RoutingSlot::Event) ?? $bot->handlerFor(RoutingSlot::Fallback);
+
+        if ($handler !== null) {
+            $this->invoke($bot, $handler, $event);
+        }
     }
 
     /** @param  array{class-string, string}  $handler */
@@ -78,7 +71,7 @@ class EventRouter
 
     protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
     {
-        if (! $bot->isAgentBot() || $message->author->isCurrentBot) {
+        if (! $bot->isAgentBot()) {
             return false;
         }
 
@@ -96,19 +89,15 @@ class EventRouter
     /** @return array{class-string, string}|null */
     protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
-        if ($message->author->isCurrentBot) {
-            return null;
-        }
-
-        if ($message->isDirectMessage && ($handler = $bot->handlerFor(Bot::DIRECT_MESSAGE)) !== null) {
+        if ($message->isDirectMessage && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) !== null) {
             return $handler;
         }
 
-        if (($handler = $bot->handlerFor(Bot::SUBSCRIBED_MESSAGE)) !== null && $thread->isSubscribed()) {
+        if (($handler = $bot->handlerFor(RoutingSlot::SubscribedMessage)) !== null && $thread->isSubscribed()) {
             return $handler;
         }
 
-        if ($message->isMention && ($handler = $bot->handlerFor(Bot::MENTION)) !== null) {
+        if ($message->isMention && ($handler = $bot->handlerFor(RoutingSlot::Mention)) !== null) {
             return $handler;
         }
 

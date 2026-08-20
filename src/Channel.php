@@ -6,9 +6,9 @@ namespace Laravel\Converse;
 
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\State\ThreadStore;
 
 class Channel
 {
@@ -17,7 +17,7 @@ class Channel
     public function __construct(
         public ChannelId $channelId,
         protected Driver $driver,
-        protected ThreadStore $store,
+        protected ConversationStore $conversations,
         public ?Author $author = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
@@ -110,7 +110,7 @@ class Channel
         return new Thread(
             $this->channelId->toThreadId($thread),
             $this->driver,
-            $this->store,
+            $this->conversations,
             $author ?? $this->author,
             $this->directMessage,
             $this->bot,

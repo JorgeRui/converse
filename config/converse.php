@@ -41,12 +41,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Storage
+    |--------------------------------------------------------------------------
+    |
+    | Converse persists durable state, including threads, complete transcripts,
+    | and thread state in your database. Each message keeps its raw platform
+    | payload, while transcript retention may be bounded to a day count.
+    |
+    */
+
+    'storage' => [
+        'driver' => env('CONVERSE_STORAGE_DRIVER', 'database'),
+        'connection' => env('CONVERSE_STORAGE_CONNECTION'),
+        'retention_days' => (int) env('CONVERSE_STORAGE_RETENTION_DAYS', 0),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Cache Store
     |--------------------------------------------------------------------------
     |
-    | Converse keeps all of its own state, including every thread subscription,
-    | locks, and deduplication markers, inside of your own cache store. When
-    | null, your application's own default cache store will end up in use.
+    | Converse stores ephemeral coordination, including locks and deduplication
+    | markers and per-thread scheduling flags, in the configured cache store.
+    | When null, the default application cache store will be used instead.
     |
     */
 
@@ -75,9 +92,9 @@ return [
     | Action Callback Webhooks
     |--------------------------------------------------------------------------
     |
-    | Button callbacks are signed and delivered asynchronously with stable
-    | delivery identifiers. Local environments may call private HTTP services,
-    | while production defaults to public HTTPS destinations only.
+    | Button callbacks are signed and delivered asynchronously using stable IDs.
+    | Local environments may call private HTTP services, while production only
+    | permits secure HTTPS destinations that are publicly available online.
     |
     */
 
@@ -116,12 +133,14 @@ return [
     |--------------------------------------------------------------------------
     |
     | Incoming attachments are downloaded lazily, the first time your bot reads
-    | their contents or forwards them to an agent. These values bound every
-    | one of those downloads regardless of the size the platform claims.
+    | their contents or forwards them to an agent. Naming a disk stores every
+    | attachment there instead, while the remaining values bound downloads.
     |
     */
 
     'attachments' => [
+        'disk' => env('CONVERSE_ATTACHMENT_DISK'),
+        'directory' => env('CONVERSE_ATTACHMENT_DIRECTORY', 'converse'),
         'max_size' => (int) env('CONVERSE_ATTACHMENT_MAX_SIZE', 20 * 1024 * 1024),
         'timeout' => (int) env('CONVERSE_ATTACHMENT_TIMEOUT', 30),
     ],
@@ -131,9 +150,9 @@ return [
     | Thread Processing
     |--------------------------------------------------------------------------
     |
-    | Incoming messages are grouped into one debounced turn per thread while the
-    | thread work is serialized with a cache lock. Approval requests expire
-    | automatically when nobody ever responds to any of their action cards.
+    | Incoming messages are grouped into debounced turns while each thread's work
+    | is serialized with a cache lock. Pending approval requests will expire
+    | when nobody responds to action cards before their expiration time.
     |
     */
 

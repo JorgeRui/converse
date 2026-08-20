@@ -12,8 +12,10 @@ use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\ListenCommand;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Http\Controllers\WebhookController;
+use Laravel\Converse\Storage\ConversationStoreManager;
 use Override;
 
 class ConverseServiceProvider extends ServiceProvider
@@ -30,10 +32,16 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(AgentContext::class);
         $this->app->singleton(CallbackRegistry::class);
+        $this->app->singleton(ConversationStoreManager::class);
+        $this->app->singleton(ConversationStore::class, fn (Application $app): ConversationStore => $app->make(ConversationStoreManager::class)->store());
     }
 
     public function boot(): void
     {
+        if (ConverseManager::$runsMigrations) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        }
+
         $this->registerRoutes();
         $this->registerBots();
 
@@ -71,6 +79,10 @@ class ConverseServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../routes/bot.php' => base_path('routes/bot.php'),
         ], 'converse-bots');
+
+        $this->publishesMigrations([
+            __DIR__.'/../database/migrations' => database_path('migrations'),
+        ], 'converse-migrations');
     }
 
     protected function registerCommands(): void

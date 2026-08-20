@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Laravel\Converse\Tests;
 
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\ConverseServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
 {
+    use RefreshDatabase;
+
     /**
      * @param  Application  $app
      */
@@ -18,6 +21,7 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('cache.default', 'array');
         $app['config']->set('queue.default', 'sync');
+        $app['config']->set('database.default', 'testing');
     }
 
     /**

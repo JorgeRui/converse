@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Laravel\Converse\Action;
 use Laravel\Converse\Attributes\Debounce;
+use Laravel\Converse\Attributes\StoresAttachments;
+use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\Author;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
@@ -69,6 +71,16 @@ class BotAwareHandler implements HandlesMentions
 
 #[Debounce(-1)]
 class InvalidDebounceHandler extends BotAwareHandler {}
+
+#[StoresAttachments(disk: 'archive')]
+#[SubscribesToMentions]
+class ArchivingHandler extends BotAwareHandler {}
+
+#[StoresAttachments(disk: 'elsewhere')]
+class ConflictingArchivingHandler implements HandlesDirectMessages
+{
+    public function handleDirectMessage(Message $message): void {}
+}
 
 class ActionHandler implements HandlesActions
 {
@@ -198,4 +210,29 @@ it('resolves the application user for the event being handled', function (): voi
     Converse::incoming('aware', botMessage(['isMention' => true]));
 
     expect(BotAwareHandler::$resolved)->toBe('telegram:U1');
+});
+
+it('reads attachment storage from the handler attribute', function (): void {
+    $bot = Converse::bot('archiving', ArchivingHandler::class);
+
+    expect($bot->storesAttachments())->toBeTrue()
+        ->and($bot->attachmentDisk())->toBe('archive')
+        ->and($bot->subscribesToMentions())->toBeTrue();
+});
+
+it('allows fluent configuration to override the attachment attribute', function (): void {
+    expect(Converse::bot('archiving')->storeAttachments('other')->attachmentDisk())->toBe('other');
+});
+
+it('rejects conflicting attachment attributes across handlers', function (): void {
+    Converse::bot('conflicting-attachments', ArchivingHandler::class, ConflictingArchivingHandler::class);
+})->throws(LogicException::class, 'conflicting attachment attributes');
+
+it('falls back to the configured attachment disk', function (): void {
+    config()->set('converse.attachments.disk', 'archive');
+
+    $bot = Converse::bot('configured', DirectMessageHandler::class);
+
+    expect($bot->storesAttachments())->toBeTrue()
+        ->and($bot->attachmentDisk())->toBe('archive');
 });

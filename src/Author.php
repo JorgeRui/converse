@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Arr;
 use JsonSerializable;
 
 /** @implements Arrayable<string, mixed> */
@@ -37,6 +38,24 @@ class Author implements Arrayable, JsonSerializable
             'is_current_bot' => $this->isCurrentBot,
             'raw' => $this->raw,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromStoredArray(array $data): self
+    {
+        $raw = Arr::get($data, 'raw');
+
+        return new self(
+            id: (string) Arr::get($data, 'id', ''),
+            name: Arr::get($data, 'name'),
+            username: Arr::get($data, 'username'),
+            isBot: (bool) Arr::get($data, 'is_bot', false),
+            raw: is_array($raw) ? $raw : [],
+            email: Arr::get($data, 'email'),
+            isCurrentBot: (bool) Arr::get($data, 'is_current_bot', false),
+        );
     }
 
     /**

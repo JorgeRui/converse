@@ -10,16 +10,16 @@ use Laravel\Ai\Tools\McpTool;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Laravel\Converse\Action;
 use Laravel\Converse\Author;
-use Laravel\Converse\Bot;
 use Laravel\Converse\Command;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Message;
 use Laravel\Converse\Reaction;
-use Laravel\Converse\State\ThreadStore;
+use Laravel\Converse\RoutingSlot;
 use Laravel\Converse\ThreadId;
 use Laravel\Mcp\Client\Primitives\Tool;
 use Workbench\App\Ai\KnowledgeAgent;
@@ -136,7 +136,7 @@ it('subscribes the thread on a mention', function (): void {
 
     Converse::incoming('knowledge', $message);
 
-    expect($message->thread()->isSubscribed())->toBeTrue();
+    expect(Converse::threadFor($this->threadId, bot: 'knowledge')->isSubscribed())->toBeTrue();
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
 });
 
@@ -148,7 +148,7 @@ it('reports debounced messages batched into one turn', function (): void {
     Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
-    $owner = app(ThreadStore::class)->concurrencyState('knowledge', $this->threadId)['owner'];
+    $owner = app(ThreadCoordinator::class)->concurrencyState('knowledge', $this->threadId)['owner'];
     app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, $owner);
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Debounced 2 messages')
@@ -176,5 +176,5 @@ it('loads the demo composition from the workbench routes', function (): void {
 
     expect($bot->registered)->toBe([KnowledgeBot::class])
         ->and($bot->connectionNames())->toBe(['slack', 'telegram', 'whatsapp'])
-        ->and($bot->handlerFor(Bot::FALLBACK))->toBe([KnowledgeBot::class, 'handleFallback']);
+        ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
 });
