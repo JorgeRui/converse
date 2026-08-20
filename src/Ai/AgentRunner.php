@@ -46,7 +46,7 @@ class AgentRunner
         $agent = $this->resolve($bot, $message, $thread, $user);
 
         if ($user instanceof Authenticatable && $agent instanceof RemembersConversations) {
-            $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId, $agent::class);
+            $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId);
 
             $conversationId === null
                 ? $agent->forUser($user)
@@ -65,7 +65,7 @@ class AgentRunner
         );
 
         if ($user instanceof Authenticatable && $completed?->conversationId !== null) {
-            $this->conversations->putAgentConversation($bot->name, $message->threadId, $agent::class, $completed->conversationId);
+            $this->conversations->putAgentConversation($bot->name, $message->threadId, $completed->conversationId);
         }
 
         if ($completed?->pendingApprovals->isNotEmpty()) {
@@ -119,7 +119,7 @@ class AgentRunner
         $completed = $this->run($agent, Decisions::from($ids), $thread);
 
         if ($completed?->conversationId !== null) {
-            $this->conversations->putAgentConversation($bot->name, $action->threadId, $agent::class, $completed->conversationId);
+            $this->conversations->putAgentConversation($bot->name, $action->threadId, $completed->conversationId);
         }
 
         $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';

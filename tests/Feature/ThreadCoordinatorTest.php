@@ -66,6 +66,16 @@ it('isolates arbitrary thread meta between bots', function (): void {
         ->and($this->store->meta($this->threadId))->toBeEmpty();
 });
 
+it('stores one agent conversation per bot-bound thread', function (): void {
+    expect($this->store->agentConversation('support', $this->threadId))->toBeNull();
+
+    $this->store->putAgentConversation('support', $this->threadId, 'conversation-one');
+    $this->store->putAgentConversation('sales', $this->threadId, 'conversation-two');
+
+    expect($this->store->agentConversation('support', $this->threadId))->toBe('conversation-one')
+        ->and($this->store->agentConversation('sales', $this->threadId))->toBe('conversation-two');
+});
+
 it('copies legacy meta on the first bot-scoped write', function (): void {
     $this->store->putMeta($this->threadId, 'legacy', true);
 

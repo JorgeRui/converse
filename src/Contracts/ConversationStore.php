@@ -29,9 +29,9 @@ interface ConversationStore
 
     public function forgetMeta(ThreadId $threadId, string $name, ?string $bot = null): void;
 
-    public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string;
+    public function agentConversation(string $bot, ThreadId $threadId): ?string;
 
-    public function putAgentConversation(string $bot, ThreadId $threadId, string $agent, string $conversationId): void;
+    public function putAgentConversation(string $bot, ThreadId $threadId, string $conversationId): void;
 
     public function appendUserMessage(string $bot, Message $message): bool;
 

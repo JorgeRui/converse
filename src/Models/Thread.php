@@ -22,6 +22,7 @@ use Override;
  * @property string $connection
  * @property ThreadId $external_id
  * @property ThreadType|null $type
+ * @property string|null $agent_conversation_id
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
  */

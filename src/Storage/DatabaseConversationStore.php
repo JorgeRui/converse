@@ -21,7 +21,6 @@ use Laravel\Converse\MessageDeleted;
 use Laravel\Converse\MessageStatus;
 use Laravel\Converse\MessageType;
 use Laravel\Converse\MessageUpdated;
-use Laravel\Converse\Models\AgentConversation;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
@@ -94,26 +93,18 @@ class DatabaseConversationStore implements ConversationStore
         });
     }
 
-    public function agentConversation(string $bot, ThreadId $threadId, string $agent): ?string
+    public function agentConversation(string $bot, ThreadId $threadId): ?string
     {
-        $thread = $this->threadRow($threadId, $bot);
+        $conversationId = $this->threadRow($threadId, $bot)?->agent_conversation_id;
 
-        if ($thread === null) {
-            return null;
-        }
-
-        return AgentConversation::query()
-            ->where('thread_id', $thread->getKey())
-            ->where('agent', $agent)
-            ->value('conversation_id');
+        return is_string($conversationId) ? $conversationId : null;
     }
 
-    public function putAgentConversation(string $bot, ThreadId $threadId, string $agent, string $conversationId): void
+    public function putAgentConversation(string $bot, ThreadId $threadId, string $conversationId): void
     {
-        AgentConversation::query()->updateOrCreate(
-            ['thread_id' => $this->threadRow($threadId, $bot, create: true)->getKey(), 'agent' => $agent],
-            ['conversation_id' => $conversationId],
-        );
+        $this->threadRow($threadId, $bot, create: true)
+            ->forceFill(['agent_conversation_id' => $conversationId])
+            ->save();
     }
 
     public function appendUserMessage(string $bot, Message $message): bool

@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('connection');
             $table->string('external_id');
             $table->string('type')->nullable();
+            $table->string('agent_conversation_id')->nullable();
             $table->timestamp('subscribed_at')->nullable();
             $table->json('meta')->nullable();
             $table->timestamps();
@@ -45,15 +46,6 @@ return new class extends Migration
             $table->index(['thread_id', 'status']);
         });
 
-        Schema::create('converse_thread_agent_conversations', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
-            $table->string('agent');
-            $table->string('conversation_id');
-            $table->timestamps();
-
-            $table->unique(['thread_id', 'agent']);
-        });
     }
 
     /**
@@ -61,7 +53,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('converse_thread_agent_conversations');
         Schema::dropIfExists('converse_messages');
         Schema::dropIfExists('converse_threads');
     }
