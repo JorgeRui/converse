@@ -139,6 +139,10 @@ class DatabaseConversationStore implements ConversationStore
         }
 
         if ($message->isEdited()) {
+            if ($row->text === $message->text && $row->edited_at?->equalTo($message->editedAt) === true) {
+                return false;
+            }
+
             $row->forceFill([
                 ...$this->userMessageAttributes($message),
                 'processed_at' => null,
@@ -164,7 +168,6 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'user',
                 'external_message_id' => $command->id,
-                'event_id' => $command->id,
                 'author_id' => $command->author->id,
                 'author' => $command->author->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
@@ -418,7 +421,6 @@ class DatabaseConversationStore implements ConversationStore
         return [
             'role' => 'user',
             'external_message_id' => $message->id,
-            'event_id' => $message->eventId,
             'author_id' => $message->author->id,
             'author' => $message->author->toArray(),
             'text' => $message->text,

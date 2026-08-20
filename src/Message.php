@@ -38,13 +38,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public ?DateTimeImmutable $editedAt = null,
     ) {}
 
-    public function deduplicationId(): ?string
-    {
-        return $this->isEdited()
-            ? ($this->eventId ?? $this->id)
-            : ($this->id ?? $this->eventId);
-    }
-
     public function isEdited(): bool
     {
         return $this->editedAt instanceof DateTimeImmutable;

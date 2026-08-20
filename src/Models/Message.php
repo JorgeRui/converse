@@ -24,7 +24,6 @@ use Override;
  * @property string $role
  * @property MessageType $type
  * @property string|null $external_message_id
- * @property string|null $event_id
  * @property string|null $author_id
  * @property array<string, mixed>|null $author
  * @property string $text
@@ -85,7 +84,6 @@ class Message extends Model
             isDirectMessage: $this->type === MessageType::DirectMessage,
             id: $this->external_message_id,
             raw: $this->raw ?? [],
-            eventId: $this->event_id,
             sentAt: $this->sent_at,
             editedAt: $this->edited_at,
         );

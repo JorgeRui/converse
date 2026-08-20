@@ -257,6 +257,28 @@ it('reads channel history across both threaded and channel-level rows', function
     expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Threaded', 'Root']);
 });
 
+it('handles a redelivered plain message once', function (): void {
+    $message = fn (): Message => new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', eventId: 'e1');
+
+    Converse::incoming('demo', $message());
+    Converse::incoming('demo', $message());
+
+    expect($this->handled)->toBe(['Hello']);
+});
+
+it('handles a redelivered edit once but reprocesses a genuine later edit', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', eventId: 'e1'));
+
+    $edit = fn (): Message => new Message($this->threadId, 'Hello!', $this->author, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z'));
+
+    Converse::incoming('demo', $edit());
+    Converse::incoming('demo', $edit());
+
+    Converse::incoming('demo', new Message($this->threadId, 'Hello!!', $this->author, isDirectMessage: true, id: '10', eventId: 'e3', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z')));
+
+    expect($this->handled)->toBe(['Hello', 'Hello!', 'Hello!!']);
+});
+
 it('lists first-seen participants excluding bots', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 

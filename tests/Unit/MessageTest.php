@@ -9,35 +9,6 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Message;
 use Laravel\Converse\ThreadId;
 
-it('uses the message id for deduplication when available', function (): void {
-    $message = new Message(
-        threadId: new ThreadId('telegram', '12345'),
-        text: 'Hello',
-        author: new Author('1'),
-        id: '12345:55',
-        eventId: '100001',
-    );
-
-    expect($message->deduplicationId())->toBe('12345:55');
-
-    $message->id = null;
-
-    expect($message->deduplicationId())->toBe('100001');
-});
-
-it('uses the delivery id for deduplication when a message was edited', function (): void {
-    $message = new Message(
-        threadId: new ThreadId('telegram', '12345'),
-        text: 'Hello again',
-        author: new Author('1'),
-        id: '12345:55',
-        eventId: '100002',
-        editedAt: new DateTimeImmutable('2026-01-01 00:00:00'),
-    );
-
-    expect($message->deduplicationId())->toBe('100002');
-});
-
 it('serializes message data without its resolved thread', function (): void {
     config()->set('converse.connections.telegram.token', 'test-token');
 

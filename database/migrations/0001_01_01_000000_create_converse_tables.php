@@ -30,7 +30,6 @@ return new class extends Migration
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
             $table->string('role');
             $table->string('external_message_id')->nullable();
-            $table->string('event_id')->nullable();
             $table->string('author_id')->nullable();
             $table->json('author')->nullable();
             $table->text('text');

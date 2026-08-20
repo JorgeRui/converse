@@ -247,7 +247,7 @@ Inbound message updates and deletions are currently normalized by the Slack driv
 
 The event's `Author` contains `id`, `name`, `username`, `email`, `isBot`, `isCurrentBot`, and any platform-specific data supplied by the driver in `raw`.
 
-`Message::$id` identifies a platform message and is used for deduplication, so a message delivered as more than one event is only handled once. `Message::$eventId` identifies a webhook delivery when the platform supplies one, and deduplicates edits, which repeat the id of the message they edit. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
+`Message::$id` identifies a platform message. Redelivered messages are deduplicated against the stored transcript, so a message delivered as more than one event is only handled once, while an edit that changes the message is processed again. `Message::$eventId` identifies a webhook delivery when the platform supplies one and deduplicates updates, reactions, actions, and commands. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
 
 A reaction's `ThreadId` identifies the conversation it belongs to, so replying through `$reaction->thread()` posts alongside the message that was reacted to. Slack uses the reacted message's timestamp, Telegram uses the forum topic containing it, and WhatsApp uses the customer conversation.
 

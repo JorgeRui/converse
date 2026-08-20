@@ -44,12 +44,6 @@ class ConcurrencyManager
 
     public function enqueue(Bot $bot, Driver $driver, Message $message): void
     {
-        $deduplicationId = $message->deduplicationId();
-
-        if ($deduplicationId !== null && $this->coordinator->wasProcessed($message->threadId->connection, $deduplicationId, $bot->name)) {
-            return;
-        }
-
         $owner = $this->coordinator->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): ?string {
             $appended = $this->conversations->appendUserMessage($bot->name, $message);
 
@@ -164,14 +158,7 @@ class ConcurrencyManager
     protected function processMessages(Bot $bot, Driver $driver, array $batch): bool
     {
         return (bool) $this->coordinator->withThreadLock($batch[0]->threadId, function () use ($batch, $bot): bool {
-            $messages = collect($batch)
-                ->filter(function (Message $message) use ($bot): bool {
-                    $deduplicationId = $message->deduplicationId();
-
-                    return $deduplicationId === null || ! $this->coordinator->wasProcessed($message->threadId->connection, $deduplicationId, $bot->name);
-                })
-                ->values()
-                ->all();
+            $messages = $batch;
 
             $message = array_pop($messages);
 
@@ -188,12 +175,6 @@ class ConcurrencyManager
                 );
             } catch (Steered) {
                 return true;
-            }
-
-            foreach ([...$messages, $message] as $processed) {
-                if (($deduplicationId = $processed->deduplicationId()) !== null) {
-                    $this->coordinator->markProcessed($processed->threadId->connection, $deduplicationId, $bot->name);
-                }
             }
 
             return false;
