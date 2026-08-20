@@ -188,7 +188,7 @@ class Attachment implements Arrayable, JsonSerializable
     {
         return [
             ...$this->toArray(),
-            'source' => $this->source->type === 'content' ? ['type' => 'content'] : [
+            'source' => $this->source->type === 'content' ? null : [
                 'type' => $this->source->type,
                 'value' => $this->source->value,
                 'context' => $this->source->context,

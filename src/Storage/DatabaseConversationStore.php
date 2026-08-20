@@ -8,6 +8,7 @@ use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
@@ -27,7 +28,6 @@ use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\ThreadId;
-use RuntimeException;
 use Throwable;
 
 class DatabaseConversationStore implements ConversationStore
@@ -54,12 +54,11 @@ class DatabaseConversationStore implements ConversationStore
 
     public function isSubscribed(ThreadId $threadId, ?string $bot = null): bool
     {
-        if ($this->threadRow($threadId, $bot)?->subscribed_at !== null) {
-            return true;
-        }
-
-        return $bot !== null
-            && $this->threadRow($threadId, null)?->subscribed_at !== null;
+        return ConverseManager::$threadModel::query()
+            ->where(Arr::except($this->threadAttributes($threadId, $bot), 'bot'))
+            ->whereIn('bot', array_unique([$bot ?? '', '']))
+            ->whereNotNull('subscribed_at')
+            ->exists();
     }
 
     /**
@@ -114,19 +113,10 @@ class DatabaseConversationStore implements ConversationStore
 
     public function putAgentConversation(string $bot, ThreadId $threadId, string $agent, string $conversationId): void
     {
-        $thread = $this->threadRow($threadId, $bot, create: true);
-
-        try {
-            AgentConversation::query()->updateOrCreate(
-                ['thread_id' => $thread->getKey(), 'agent' => $agent],
-                ['conversation_id' => $conversationId],
-            );
-        } catch (UniqueConstraintViolationException) {
-            AgentConversation::query()
-                ->where('thread_id', $thread->getKey())
-                ->where('agent', $agent)
-                ->update(['conversation_id' => $conversationId]);
-        }
+        AgentConversation::query()->updateOrCreate(
+            ['thread_id' => $this->threadRow($threadId, $bot, create: true)->getKey(), 'agent' => $agent],
+            ['conversation_id' => $conversationId],
+        );
     }
 
     public function appendUserMessage(string $bot, Message $message): bool
@@ -364,24 +354,26 @@ class DatabaseConversationStore implements ConversationStore
 
     protected function threadRow(ThreadId $threadId, ?string $bot, bool $create = false): ?ThreadModel
     {
-        $attributes = [
+        $attributes = $this->threadAttributes($threadId, $bot);
+
+        $query = ConverseManager::$threadModel::query()->where($attributes);
+
+        return $create
+            ? $query->firstOrCreate($attributes, ['last_activity_at' => Date::now()])
+            : $query->first();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function threadAttributes(ThreadId $threadId, ?string $bot): array
+    {
+        return [
             'bot' => $bot ?? '',
             'connection_name' => $threadId->connection,
             'channel' => $threadId->channel,
             'thread' => $threadId->thread ?? '',
         ];
-
-        $query = ConverseManager::$threadModel::query()->where($attributes);
-
-        if (! $create) {
-            return $query->first();
-        }
-
-        try {
-            return $query->firstOrCreate($attributes, ['last_activity_at' => Date::now()]);
-        } catch (UniqueConstraintViolationException) {
-            return $query->first() ?? throw new RuntimeException('Unable to resolve the Converse thread.');
-        }
     }
 
     /**
@@ -426,14 +418,15 @@ class DatabaseConversationStore implements ConversationStore
     {
         $registered = $bot !== null && $this->bots->has($bot) ? $this->bots->registered($bot) : null;
 
+        if ($registered === null || ! $registered->storesAttachments()) {
+            return array_map(fn (Attachment $attachment): array => $attachment->toStoredArray(), $attachments);
+        }
+
+        $disk = $registered->attachmentDisk();
+        $directory = (string) config('converse.attachments.directory');
+
         return array_map(
-            fn (Attachment $attachment): array => $registered !== null && $registered->storesAttachments()
-                ? $attachment->storeOn(
-                    $this->filesystem,
-                    $registered->attachmentDisk(),
-                    (string) config('converse.attachments.directory'),
-                )->toStoredArray()
-                : $attachment->toStoredArray(),
+            fn (Attachment $attachment): array => $attachment->storeOn($this->filesystem, $disk, $directory)->toStoredArray(),
             $attachments,
         );
     }
