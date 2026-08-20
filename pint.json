@@ -1,5 +1,8 @@
 {
     "preset": "laravel",
+    "exclude": [
+        "database/migrations"
+    ],
     "rules": {
         "blank_line_before_statement": {
             "statements": [

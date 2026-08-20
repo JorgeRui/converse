@@ -8,11 +8,9 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    public function getConnection(): ?string
-    {
-        return config('converse.storage.connection') ?? parent::getConnection();
-    }
-
+    /**
+     * Run the migrations.
+     */
     public function up(): void
     {
         Schema::create('converse_threads', function (Blueprint $table): void {
@@ -62,10 +60,21 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Reverse the migrations.
+     */
     public function down(): void
     {
         Schema::dropIfExists('converse_thread_agent_conversations');
         Schema::dropIfExists('converse_messages');
         Schema::dropIfExists('converse_threads');
+    }
+
+    /**
+     * Get the database connection name to use for the migration.
+     */
+    public function getConnection(): ?string
+    {
+        return config('converse.storage.connection') ?? parent::getConnection();
     }
 };
