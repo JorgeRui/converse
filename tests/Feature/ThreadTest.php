@@ -206,7 +206,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 
     /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId): iterable
+    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
         yield new Message($threadId, 'hi', new Author('U1'));
         yield new Message($threadId, 'hello', new Author('bot', isBot: true));

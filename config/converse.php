@@ -106,6 +106,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Agent Context
+    |--------------------------------------------------------------------------
+    |
+    | Remembering agents receive recent thread history when a conversation is
+    | started, and Laravel AI memory carries every later turn. The value
+    | below is how many of the newest messages that history may hold.
+    |
+    */
+
+    'agent' => [
+        'history_limit' => (int) env('CONVERSE_AGENT_HISTORY_LIMIT', 100),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Streaming Edit Interval
     |--------------------------------------------------------------------------
     |

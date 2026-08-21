@@ -3,6 +3,9 @@
     "exclude": [
         "database/migrations"
     ],
+    "notPath": [
+        "routes/bot.php"
+    ],
     "rules": {
         "blank_line_before_statement": {
             "statements": [

@@ -609,6 +609,28 @@ it('paginates Slack history from oldest to newest', function (): void {
     Http::assertSentCount(5);
 });
 
+it('bounds Slack history requests to the requested limit', function (): void {
+    Http::fake(fn () => Http::response([
+        'ok' => true,
+        'messages' => [
+            ['ts' => '1700.2', 'user' => 'U2', 'text' => 'newest'],
+            ['ts' => '1700.1', 'user' => 'U1', 'text' => 'older'],
+        ],
+        'response_metadata' => ['next_cursor' => 'next-page'],
+    ]));
+
+    $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123'), 2));
+
+    expect(array_column($messages, 'text'))->toBe(['older', 'newest']);
+
+    expect(collect(Http::recorded())
+        ->map(fn (array $exchange) => $exchange[0])
+        ->filter(fn ($request): bool => str_contains($request->url(), 'conversations.history')))
+        ->toHaveCount(1);
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.history')
+        && ($request->data()['limit'] ?? null) === 2);
+});
+
 it('fetches channel information including the member count', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => [
         'id' => 'C123',

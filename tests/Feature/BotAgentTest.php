@@ -3,20 +3,26 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
+use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\Tests\Fixtures\SteerAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
@@ -39,6 +45,10 @@ function agentMessage(array $overrides = []): Message
 beforeEach(function (): void {
     SupportAgent::$instances = 0;
     SupportAgent::fake(['Hello!', 'Welcome back!']);
+    MemoryAgent::$started = 0;
+    MemoryAgent::$continued = [];
+    MemoryAgent::$participants = [];
+    MemoryAgent::$prompts = [];
 
     $this->converse = Converse::fake();
     DirectMessageHandler::$callback = null;
@@ -236,11 +246,7 @@ it('injects null into an agent closure for an unidentified author', function ():
     expect($resolved)->toBeNull();
 });
 
-it('starts memory once and continues the mapped AI conversation owned by the thread', function (): void {
-    MemoryAgent::$started = 0;
-    MemoryAgent::$continued = [];
-    MemoryAgent::$participants = [];
-
+it('starts memory with an opaque participant and continues the conversation mapped to the thread', function (): void {
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage(['isDirectMessage' => true]));
@@ -248,22 +254,144 @@ it('starts memory once and continues the mapped AI conversation owned by the thr
 
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
-        ->and(MemoryAgent::$participants)->each->toBeInstanceOf(ThreadModel::class)
-        ->and(MemoryAgent::$participants[0]->external_id->encode())->toBe('telegram:C1:T1')
-        ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
+        ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
+        ->and(MemoryAgent::$participants[0]->id)->not->toBeEmpty()
+        ->and(MemoryAgent::$participants[1])->toBeNull()
+        ->and(app(ConversationStore::class)->agentConversation('support', new ThreadId('telegram', 'C1', 'T1')))->toBe('conversation-one');
 });
 
-it('scopes the thread participant to the connection the message arrived on', function (): void {
-    MemoryAgent::$participants = [];
+it('persists an opaque integer participant through the Laravel AI conversation store', function (): void {
+    PersistentMemoryAgent::fake(['Remembered']);
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    Converse::agent('support', MemoryAgent::class)->connection('telegram', 'slack');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', agentMessage([
-        'threadId' => new ThreadId('slack', 'C1', 'T1'),
+        'threadId' => $threadId,
         'isDirectMessage' => true,
+        'id' => 'M1',
     ]));
 
-    expect(MemoryAgent::$participants[0]->external_id->encode())->toBe('slack:C1:T1');
+    $conversationId = app(ConversationStore::class)->agentConversation('support', $threadId);
+    $conversation = DB::table('agent_conversations')->sole();
+
+    expect($conversationId)->toBe($conversation->id)
+        ->and($conversation->participant_type)->toBe(AgentParticipant::class)
+        ->and($conversation->participant_id)->toBeInt()->toBeGreaterThan(0)
+        ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(2);
+});
+
+it('bootstraps remembered agents from locally observed thread history once', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+
+    Converse::agent('support', MemoryAgent::class)
+        ->connection('telegram')
+        ->subscribeMentions();
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => new ThreadId('telegram', 'C1', 'T2'),
+        'text' => 'This belongs to another topic.',
+        'author' => new Author('U3', name: 'Sam'),
+        'id' => 'M0',
+    ]));
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => 'The deployment failed in production.',
+        'author' => new Author('U2', name: 'Taylor'),
+        'id' => 'M1',
+    ]));
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => '@support can you help?',
+        'author' => new Author('U1', name: 'Alex'),
+        'isMention' => true,
+        'id' => 'M2',
+    ]));
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => 'It is still failing.',
+        'author' => new Author('U1', name: 'Alex'),
+        'id' => 'M3',
+    ]));
+
+    expect(MemoryAgent::$prompts)->toHaveCount(2)
+        ->and(MemoryAgent::$prompts[0])->toContain('The deployment failed in production.')
+        ->and(substr_count(MemoryAgent::$prompts[0], '@support can you help?'))->toBe(1)
+        ->and(MemoryAgent::$prompts[0])->toContain('"role":"user"')
+        ->and(MemoryAgent::$prompts[0])->toContain('"name":"Taylor"')
+        ->and(MemoryAgent::$prompts[0])->not->toContain('This belongs to another topic.')
+        ->and(MemoryAgent::$prompts[1])->toBe('It is still failing.')
+        ->and(MemoryAgent::$continued)->toContain('conversation-one');
+});
+
+it('keeps Telegram root history separate from forum topics', function (): void {
+    $root = new ThreadId('telegram', 'C1');
+
+    Converse::agent('support', MemoryAgent::class)
+        ->connection('telegram')
+        ->subscribeMentions();
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => new ThreadId('telegram', 'C1', 'T1'),
+        'text' => 'This belongs to a forum topic.',
+        'id' => 'M1',
+    ]));
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $root,
+        'text' => 'This belongs to the group root.',
+        'id' => 'M2',
+    ]));
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $root,
+        'text' => '@support help with the root conversation',
+        'isMention' => true,
+        'id' => 'M3',
+    ]));
+
+    expect(MemoryAgent::$prompts[0])
+        ->toContain('This belongs to the group root.')
+        ->not->toContain('This belongs to a forum topic.');
+});
+
+it('retains every author in the first debounced memory turn', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $bot = Converse::agent('support', MemoryAgent::class)
+        ->connection('telegram')
+        ->debounce(750);
+    $manager = app(ConcurrencyManager::class);
+    $driver = Converse::connection('telegram');
+
+    $manager->enqueue($bot, $driver, agentMessage([
+        'threadId' => $threadId,
+        'text' => 'First report',
+        'author' => new Author('U1', name: 'Alex'),
+        'isDirectMessage' => true,
+        'id' => 'M1',
+    ]));
+    $manager->enqueue($bot, $driver, agentMessage([
+        'threadId' => $threadId,
+        'text' => 'Second report',
+        'author' => new Author('U2', name: 'Taylor'),
+        'isDirectMessage' => true,
+        'id' => 'M2',
+    ]));
+
+    $owner = app(ThreadCoordinator::class)->concurrencyState('support', $threadId)['owner'];
+    new ProcessPendingMessages('support', $threadId, $owner)->handle($manager);
+
+    [, $json] = explode("\n\n", MemoryAgent::$prompts[0], 2);
+    $payload = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($payload['history'])->toBeEmpty()
+        ->and(collect($payload['current_messages'])->pluck('content')->all())->toBe(['First report', 'Second report'])
+        ->and(collect($payload['current_messages'])->pluck('author.name')->all())->toBe(['Alex', 'Taylor']);
 });
 
 it('steers an in-flight run when a new message arrives', function (): void {
@@ -323,7 +451,10 @@ it('requests approval and resumes it for the original author', function (): void
 
     expect($this->converse->edited)->toHaveCount(1)
         ->and($this->converse->edited[0]['content'])->toBeInstanceOf(Card::class)
-        ->and($this->converse->edited[0]['content']->title)->toBe('Approved tool request');
+        ->and($this->converse->edited[0]['content']->title)->toBe('Approved tool request')
+        ->and(MemoryAgent::$participants)->toHaveCount(2)
+        ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
+        ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
 });
 
 it('refuses an approval resumed by another author', function (): void {

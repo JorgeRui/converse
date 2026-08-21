@@ -154,6 +154,12 @@ it('binds approval continuations and consumes them once', function (): void {
         ->and($this->coordination->consumeApproval('secret', 'support', $this->threadId, 'U1'))->toBeNull();
 });
 
+it('accepts cached approval continuations created before participants were stored', function (): void {
+    $continuation = (new ReflectionClass(ApprovalContinuation::class))->newInstanceWithoutConstructor();
+
+    expect($continuation->participant())->toBeNull();
+});
+
 it('uses the configured cache store', function (): void {
     config()->set('cache.stores.dedicated', ['driver' => 'array']);
     config()->set('converse.cache.store', 'dedicated');

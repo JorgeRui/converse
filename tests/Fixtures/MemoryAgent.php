@@ -32,6 +32,9 @@ class MemoryAgent implements Agent, RemembersConversationsContract
     /** @var array<int, object|null> */
     public static array $participants = [];
 
+    /** @var array<int, string> */
+    public static array $prompts = [];
+
     public function instructions(): string
     {
         return 'Remember the conversation.';
@@ -55,6 +58,10 @@ class MemoryAgent implements Agent, RemembersConversationsContract
 
     public function stream(Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
+        if (is_string($prompt)) {
+            self::$prompts[] = $prompt;
+        }
+
         return new StreamableAgentResponse('test', function () {
             yield new TextDelta('delta', 'message', 'Remembered', time());
         }, new Meta)->withinConversation($this->currentConversation() ?? 'conversation-one', $this->conversationParticipant());

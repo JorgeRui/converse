@@ -14,6 +14,7 @@ This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and WhatsA
 
 - Support PHP `^8.4`, Laravel `^13.0`, and Testbench `^11.0`; the test matrix covers PHP 8.4/8.5 with `prefer-lowest` and `prefer-stable` dependencies.
 - Every class under `Laravel\Converse` must declare strict types. Type coverage is gated at 100%.
+- Do not mark classes `final`.
 - Never call `env()` outside `config/`; package code reads `config('converse.*')` after configuration is merged.
 - Keep code self-documenting. Comments state only non-obvious constraints and stay one line; docblocks contain type annotations only. Laravel's cascading banners in `config/` are the exception.
 - Test observable behavior through public APIs, provider wiring, commands, routes, and published resources.

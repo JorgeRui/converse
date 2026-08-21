@@ -10,7 +10,7 @@ This repository is `laravel/converse`, a first-party Laravel package for buildin
 - No unnecessary comments. Code is self-documenting; a comment states only a non-obvious constraint the code cannot show, and never spans more than one line. Docblocks carry type annotations (`@param`, `@return`, `@var`, `@method`) only — no prose descriptions. Laravel's cascading section banners in `config/` are the one exception.
 - Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
 - Durable state (threads, the full message transcript, subscriptions, thread meta, agent-conversation pointers) lives in the database via migrations the user publishes with the `converse-migrations` tag; the package never loads or runs them itself. The cache holds coordination and expiring values: locks, dedupe markers, the steer epoch, scheduling flags, action callbacks, approvals, and the Telegram listener offset.
-- An agent conversation is owned by the thread record, not the message author, so `RemembersConversations` agents keep memory for unidentified authors.
+- An agent conversation is linked to its Converse thread only through `agent_conversation_id`; the initial Laravel AI participant is opaque and continuations use that pointer.
 - Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job.
 - Add only the files and dependencies needed for the behavior being implemented.
 - Keep tests focused on observable behavior through public APIs, service provider wiring, commands, routes, and published resources.

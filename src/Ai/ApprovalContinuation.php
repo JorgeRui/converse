@@ -20,5 +20,11 @@ readonly class ApprovalContinuation
         public string $conversationId,
         public array $approvalIds,
         public SentMessage $card,
+        public ?AgentParticipant $participant = null,
     ) {}
+
+    public function participant(): ?AgentParticipant
+    {
+        return $this->participant ?? null;
+    }
 }

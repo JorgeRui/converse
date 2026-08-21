@@ -509,42 +509,51 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return iterable<int, Message>
      */
-    public function allMessages(ThreadId $threadId): iterable
+    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
-        return $this->history($threadId, newestFirst: false);
+        return $this->history($threadId, newestFirst: false, limit: $limit);
     }
 
     /**
      * @return iterable<int, Message>
      */
-    protected function history(ThreadId $threadId, bool $newestFirst): iterable
+    protected function history(ThreadId $threadId, bool $newestFirst, ?int $limit = null): iterable
     {
         $pagesNewestFirst = $threadId->thread === null;
 
         return $pagesNewestFirst === $newestFirst
-            ? $this->historyPages($threadId)
-            : array_reverse(iterator_to_array($this->historyPages($threadId), false));
+            ? $this->historyPages($threadId, $limit)
+            : array_reverse(iterator_to_array($this->historyPages($threadId, $limit), false));
     }
 
     /**
      * @return Traversable<int, Message>
      */
-    protected function historyPages(ThreadId $threadId): Traversable
+    protected function historyPages(ThreadId $threadId, ?int $limit = null): Traversable
     {
+        if ($limit !== null && $limit <= 0) {
+            return;
+        }
+
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
         $cursor = null;
+        $remaining = $limit;
 
         do {
             $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $threadId->channel,
                 'ts' => $threadId->thread,
-                'limit' => 200,
+                'limit' => min(200, $remaining ?? 200),
                 'cursor' => $cursor,
             ]), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
                     yield $this->historyMessage($threadId, $message);
+
+                    if ($remaining !== null && --$remaining === 0) {
+                        return;
+                    }
                 }
             }
 

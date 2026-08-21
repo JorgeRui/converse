@@ -32,7 +32,8 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.processing.debounce'))->toBe(1500)
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
-        ->and(config('converse.processing.approval_ttl'))->toBe(3600);
+        ->and(config('converse.processing.approval_ttl'))->toBe(3600)
+        ->and(config('converse.agent.history_limit'))->toBe(100);
 });
 
 it('keeps package defaults for nested keys the published config omits', function (): void {
