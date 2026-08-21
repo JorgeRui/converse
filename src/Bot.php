@@ -9,8 +9,6 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Converse\Attributes\Debounce;
-use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -33,7 +31,6 @@ use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
 use LogicException;
-use ReflectionClass;
 use RuntimeException;
 
 class Bot
@@ -70,7 +67,7 @@ class Bot
                 throw new LogicException("Bot [{$name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
             }
 
-            $this->register($handler);
+            $this->registerHandler($handler);
         }
     }
 
@@ -87,7 +84,7 @@ class Bot
         $bot->registerAgent($agent);
 
         foreach ($handlers as $handler) {
-            $bot->register($handler);
+            $bot->registerHandler($handler);
         }
 
         return $bot;
@@ -96,52 +93,6 @@ class Bot
     public function isAgentBot(): bool
     {
         return $this->agentFirst;
-    }
-
-    /**
-     * @param  class-string  $handler
-     */
-    protected function register(string $handler): void
-    {
-        $this->registerHandler($handler);
-
-        $reflection = new ReflectionClass($handler);
-
-        $this->applyDebounce($reflection);
-
-        if ($this->attribute($reflection, SubscribesToMentions::class) instanceof SubscribesToMentions) {
-            $this->subscribeMentions();
-        }
-    }
-
-    /**
-     * @param  ReflectionClass<object>  $handler
-     */
-    protected function applyDebounce(ReflectionClass $handler): void
-    {
-        $attribute = $this->attribute($handler, Debounce::class);
-
-        if (! $attribute instanceof Debounce) {
-            return;
-        }
-
-        if ($this->debounce !== null && $this->debounce !== $attribute->milliseconds) {
-            throw new LogicException("Bot [{$this->name}] has conflicting debounce attributes.");
-        }
-
-        $this->debounce($attribute->milliseconds);
-    }
-
-    /**
-     * @template TAttribute of object
-     *
-     * @param  ReflectionClass<object>  $handler
-     * @param  class-string<TAttribute>  $attribute
-     * @return TAttribute|null
-     */
-    protected function attribute(ReflectionClass $handler, string $attribute): ?object
-    {
-        return ($handler->getAttributes($attribute)[0] ?? null)?->newInstance();
     }
 
     /**

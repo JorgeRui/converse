@@ -20,6 +20,12 @@ trait InteractsWithThread
         return $this;
     }
 
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        return array_diff_key(get_object_vars($this), ['thread' => null]);
+    }
+
     public function thread(): Thread
     {
         return $this->thread ??= Container::getInstance()

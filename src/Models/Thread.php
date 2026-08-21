@@ -11,14 +11,13 @@ use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\ValueObjects\ThreadId;
-use Override;
 
 /**
  * @property int $id
  * @property string $bot
  * @property string $connection
  * @property ThreadId $external_id
- * @property ThreadType|null $type
+ * @property ThreadType $type
  * @property string|null $agent_conversation_id
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
@@ -29,12 +28,6 @@ class Thread extends Model
 
     /** @var array<int, string> */
     protected $guarded = [];
-
-    #[Override]
-    public function getConnectionName(): ?string
-    {
-        return config('converse.storage.connection') ?? parent::getConnectionName();
-    }
 
     /**
      * @return array<string, string>

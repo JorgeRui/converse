@@ -20,11 +20,11 @@ use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
+use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
-use Laravel\Converse\Storage\ConversationStoreManager;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ValueObjects\Author;
@@ -153,7 +153,14 @@ it('records outbound messages', function (): void {
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('author')['is_current_bot'])->toBeTrue()
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->thread->type)->toBe(ThreadType::Channel);
+});
+
+it('classifies inbound direct-message threads', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10'));
+
+    expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
 });
 
 it('records a card send using its fallback text', function (): void {
@@ -322,14 +329,12 @@ it('rejects expired approvals at consumption time', function (): void {
     expect($this->coordination->consumeApproval('secret', 'demo', $this->threadId, 'U1'))->toBeNull();
 });
 
-it('resolves the conversation store through the storage manager', function (): void {
+it('resolves the database conversation store and honors a swapped binding', function (): void {
     expect(app(ConversationStore::class))->toBeInstanceOf(DatabaseConversationStore::class);
 
     $custom = new class(app(ThreadCoordinator::class)) extends DatabaseConversationStore {};
 
-    app(ConversationStoreManager::class)->extend('custom', fn (): ConversationStore => $custom);
-    config()->set('converse.storage.driver', 'custom');
-    app()->forgetInstance(ConversationStore::class);
+    app()->singleton(ConversationStore::class, fn (): ConversationStore => $custom);
 
     expect(app(ConversationStore::class))->toBe($custom);
 });

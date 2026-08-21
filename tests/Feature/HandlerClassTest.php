@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Laravel\Converse\Attributes\Debounce;
-use Laravel\Converse\Attributes\SubscribesToMentions;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -13,7 +11,6 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
-use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesReactions;
@@ -21,7 +18,6 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
 
-#[Debounce(250)]
 class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, HandlesMentions, HandlesReactions
 {
     /** @var array<int, string> */
@@ -68,30 +64,12 @@ class BotAwareHandler implements HandlesMentions
     }
 }
 
-#[Debounce(-1)]
-class InvalidDebounceHandler extends BotAwareHandler {}
-
-#[SubscribesToMentions]
-class SubscribedHandler extends BotAwareHandler {}
-
 class ActionHandler implements HandlesActions
 {
     public function handleAction(Action $action): void
     {
         SupportBot::$handled[] = 'separate-action:'.$action->actionId;
     }
-}
-
-#[Debounce(250)]
-class DirectMessageHandler implements HandlesDirectMessages
-{
-    public function handleDirectMessage(Message $message): void {}
-}
-
-#[Debounce(500)]
-class ConflictingDebounceHandler implements HandlesDirectMessages
-{
-    public function handleDirectMessage(Message $message): void {}
 }
 
 function botMessage(array $overrides = []): Message
@@ -109,20 +87,20 @@ beforeEach(function (): void {
 
     SupportBot::$handled = [];
 
-    Converse::bot('support', SupportBot::class)->connection('telegram');
+    Converse::bot('support', SupportBot::class)->connection('telegram')->debounce(250);
 });
 
-it('configures the handler when defining the bot', function (): void {
+it('configures the bot fluently when defining it', function (): void {
     expect(Converse::bot('support')->debounceMilliseconds())->toBe(250)
         ->and(method_exists(Converse::bot('support'), 'handledBy'))->toBeFalse();
 });
 
-it('allows fluent configuration to override handler attributes', function (): void {
+it('allows fluent configuration to override the debounce', function (): void {
     expect(Converse::bot('support')->debounce(0)->debounceMilliseconds())->toBe(0);
 });
 
-it('requires a non-negative handler debounce', function (): void {
-    Converse::bot('invalid', InvalidDebounceHandler::class);
+it('requires a non-negative debounce', function (): void {
+    Converse::bot('invalid', BotAwareHandler::class)->debounce(-1);
 })->throws(InvalidArgumentException::class, 'Debounce [-1] must be a non-negative integer');
 
 it('rejects a different handler for an existing bot', function (): void {
@@ -140,16 +118,6 @@ it('composes handlers that own different routing slots', function (): void {
 it('rejects handlers that own the same routing slot', function (): void {
     Converse::bot('duplicate', SupportBot::class, BotAwareHandler::class);
 })->throws(LogicException::class, 'multiple handlers for routing slot [mention]');
-
-it('accepts matching debounce attributes across handlers', function (): void {
-    $bot = Converse::bot('matching-debounce', SupportBot::class, DirectMessageHandler::class);
-
-    expect($bot->debounceMilliseconds())->toBe(250);
-});
-
-it('rejects conflicting debounce attributes across handlers', function (): void {
-    Converse::bot('conflicting-debounce', SupportBot::class, ConflictingDebounceHandler::class);
-})->throws(LogicException::class, 'conflicting debounce attributes');
 
 it('routes each event to the contract method the handler implements', function (): void {
     Converse::incoming('support', botMessage(['isMention' => true]));
@@ -204,6 +172,6 @@ it('resolves the application user for the event being handled', function (): voi
     expect(BotAwareHandler::$resolved)->toBe('telegram:U1');
 });
 
-it('subscribes to mentions from the handler attribute', function (): void {
-    expect(Converse::bot('subscribed', SubscribedHandler::class)->subscribesToMentions())->toBeTrue();
+it('subscribes to mentions fluently', function (): void {
+    expect(Converse::bot('subscribed', BotAwareHandler::class)->subscribeMentions()->subscribesToMentions())->toBeTrue();
 });

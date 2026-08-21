@@ -117,7 +117,7 @@ class DatabaseConversationStore implements ConversationStore
                 $created = $thread->messages()->create($this->userMessageAttributes($message));
 
                 $message->storageId = (int) $created->getKey();
-                $this->touchActivity($thread);
+                $thread->touch();
 
                 return true;
             } catch (UniqueConstraintViolationException $exception) {
@@ -141,7 +141,7 @@ class DatabaseConversationStore implements ConversationStore
                 'status' => MessageStatus::Pending,
             ])->save();
 
-            $this->touchActivity($thread);
+            $thread->touch();
 
             return ! $row->trashed();
         }
@@ -172,7 +172,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $this->touchActivity($thread);
+        $thread->touch();
     }
 
     /**
@@ -198,7 +198,7 @@ class DatabaseConversationStore implements ConversationStore
                 'status' => MessageStatus::Processed,
             ]);
 
-            $this->touchActivity($thread);
+            $thread->touch();
         } catch (Throwable $throwable) {
             report($throwable);
         }
@@ -345,10 +345,10 @@ class DatabaseConversationStore implements ConversationStore
 
         $query = ConverseManager::$threadModel::query()->where($attributes);
 
-        $type = ThreadType::fromDirectMessage($directMessage);
+        $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $thread = $create
-            ? $query->firstOrCreate($attributes, ['type' => $type])
+            ? $query->firstOrCreate($attributes, ['type' => $type ?? ThreadType::Channel])
             : $query->first();
 
         if ($thread !== null && $type !== null && $thread->type !== $type) {
@@ -428,11 +428,6 @@ class DatabaseConversationStore implements ConversationStore
             'external_edited_at' => $message->editedAt,
             'status' => MessageStatus::Pending,
         ];
-    }
-
-    protected function touchActivity(ThreadModel $thread): void
-    {
-        $thread->touch();
     }
 
     protected function messageModel(): MessageModel
