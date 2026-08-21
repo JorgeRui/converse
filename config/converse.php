@@ -135,8 +135,8 @@ return [
         'timeout' => env('CONVERSE_CALLBACKS_TIMEOUT', 10),
         'tries' => env('CONVERSE_CALLBACKS_TRIES', 3),
         'backoff' => [10, 60, 300],
-        'allow_http' => env('CONVERSE_CALLBACKS_ALLOW_HTTP', app()->environment('local', 'testing')),
-        'allow_private_networks' => env('CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
+        'allow_http' => env('CONVERSE_CALLBACKS_ALLOW_HTTP', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
+        'allow_private_networks' => env('CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
         'queue' => [
             'connection' => env('CONVERSE_CALLBACKS_QUEUE_CONNECTION', env('CONVERSE_QUEUE_CONNECTION')),
             'name' => env('CONVERSE_CALLBACKS_QUEUE_NAME', env('CONVERSE_QUEUE_NAME')),
