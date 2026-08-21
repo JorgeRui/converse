@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Slack;
 
 use DateTimeImmutable;
+use Generator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -37,7 +39,6 @@ use Override;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
-use Traversable;
 
 class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
@@ -519,22 +520,31 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
      */
     protected function history(ThreadId $threadId, bool $newestFirst, ?int $limit = null): iterable
     {
+        if ($limit !== null && $limit <= 0) {
+            return LazyCollection::empty();
+        }
+
         $pagesNewestFirst = $threadId->thread === null;
 
+        $messages = LazyCollection::make(fn (): Generator => $this->historyPages(
+            $threadId,
+            $pagesNewestFirst ? $limit : null,
+        ));
+
+        if (! $pagesNewestFirst && $limit !== null) {
+            $messages = $messages->collect()->take(-$limit);
+        }
+
         return $pagesNewestFirst === $newestFirst
-            ? $this->historyPages($threadId, $limit)
-            : array_reverse(iterator_to_array($this->historyPages($threadId, $limit), false));
+            ? $messages->values()
+            : $messages->reverse()->values();
     }
 
     /**
-     * @return Traversable<int, Message>
+     * @return Generator<int, Message>
      */
-    protected function historyPages(ThreadId $threadId, ?int $limit = null): Traversable
+    protected function historyPages(ThreadId $threadId, ?int $limit = null): Generator
     {
-        if ($limit !== null && $limit <= 0) {
-            return;
-        }
-
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
         $cursor = null;
         $remaining = $limit;
