@@ -77,8 +77,6 @@ The remaining configuration options control package infrastructure and processin
 
 | Configuration | Environment Variable | Default |
 | --- | --- | --- |
-| `storage.driver` | `CONVERSE_STORAGE_DRIVER` | `database` |
-| `storage.connection` | `CONVERSE_STORAGE_CONNECTION` | Application database connection |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
@@ -459,7 +457,6 @@ $card = Card::make('Invoices')->children(
         ->headers(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
         ->row(['Bob', 'Pending', '$75'])
-        ->align(['left', 'center', 'right'])
         ->caption('Latest invoices')
         ->pageSize(10),
     CardLink::make('View all invoices', 'https://example.com/invoices'),
@@ -687,19 +684,15 @@ public function handleDirectMessage(Message $message): void
 
 Messages that arrive while a handler is running are drained after it completes. On agent bots, a message that arrives while the agent is running instead cancels the run and starts a replacement with the combined messages. Handler and agent execution is serialized with a cache lock for the thread. Actions, reactions, and commands are processed individually under the same lock.
 
-Override the application debounce for a handler using the `Debounce` attribute:
+Override the application debounce on the bot definition:
 
 ```php
-use Laravel\Converse\Attributes\Debounce;
-
-#[Debounce(0)]
-final class SupportBot
-{
-    // ...
-}
+Converse::bot('support', SupportBot::class)
+    ->connection('slack')
+    ->debounce(0);
 ```
 
-A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped. An explicit `->debounce(500)` call on the bot definition takes precedence over the handler attribute.
+A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped.
 
 ## Message History
 
@@ -731,16 +724,14 @@ A thread with any stored messages reads only from the transcript; pre-installati
 
 For queries beyond these iterators, the `Laravel\Converse\Models\Thread` and `Laravel\Converse\Models\Message` Eloquent models are the query surface. Applications may extend them and register replacements by assigning `ConverseManager::$threadModel` and `ConverseManager::$messageModel`.
 
-All conversation persistence flows through the `Laravel\Converse\Contracts\ConversationStore` contract, resolved through a storage manager whose driver is selected by `storage.driver` (`CONVERSE_STORAGE_DRIVER`, `database` by default). Applications may register their own driver in a service provider and select it from configuration:
+All conversation persistence flows through the `Laravel\Converse\Contracts\ConversationStore` contract, bound to the database store by default. Applications may swap the implementation by rebinding the contract in a service provider:
 
 ```php
 use App\Support\MongoConversationStore;
-use Laravel\Converse\Storage\ConversationStoreManager;
+use Laravel\Converse\Contracts\ConversationStore;
 
-$this->app->make(ConversationStoreManager::class)->extend('mongo', fn ($app) => new MongoConversationStore(...));
+$this->app->singleton(ConversationStore::class, MongoConversationStore::class);
 ```
-
-Rebinding the `ConversationStore` contract directly in the container also works.
 
 ## Integrating Laravel AI
 
@@ -768,18 +759,6 @@ By default the agent answers mentions, direct messages, and messages on subscrib
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
     ->subscribeMentions();
-```
-
-A handler or agent class may declare the same thing with the `SubscribesToMentions` attribute:
-
-```php
-use Laravel\Converse\Attributes\SubscribesToMentions;
-
-#[SubscribesToMentions]
-final class SupportAgent
-{
-    // ...
-}
 ```
 
 While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes. `Thread::stream()` remains available for manual streaming.
@@ -970,7 +949,7 @@ php artisan converse:listen support --once
 php artisan converse:listen support telegram
 ```
 
-Without a bot argument, the command listens to every registered bot connection that implements `SupportsListening`. When a bot is given and exactly one of its connections implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store. Set `poll_timeout` on the connection to change Telegram's long-poll window.
+Without a bot argument, the command listens when exactly one registered bot connection implements `SupportsListening`; with several, run a dedicated `converse:listen <bot> <connection>` process for each. When a bot is given and exactly one of its connections implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store. Set `poll_timeout` on the connection to change Telegram's long-poll window.
 
 Running `php artisan dev` automatically starts a `converse:listen` process for every bot connection that implements `SupportsListening`. Use `php artisan dev:list` to see the registered processes.
 

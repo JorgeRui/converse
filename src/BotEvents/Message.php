@@ -85,14 +85,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    public function __serialize(): array
-    {
-        return array_diff_key(get_object_vars($this), ['thread' => null]);
-    }
-
-    /**
      * @param  array<string, mixed>  $data
      */
     public function __unserialize(array $data): void

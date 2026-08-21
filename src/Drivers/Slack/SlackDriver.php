@@ -549,7 +549,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
-                    yield $this->historyMessage($threadId, $message);
+                    yield $this->normalizeMessage($message, $threadId);
 
                     if ($remaining !== null && --$remaining === 0) {
                         return;
@@ -560,14 +560,6 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             $metadata = (array) ($result['response_metadata'] ?? []);
             $cursor = (string) ($metadata['next_cursor'] ?? '');
         } while ($cursor !== '');
-    }
-
-    /**
-     * @param  array<string, mixed>  $message
-     */
-    protected function historyMessage(ThreadId $threadId, array $message): Message
-    {
-        return $this->normalizeMessage($message, $threadId);
     }
 
     protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId = ''): bool

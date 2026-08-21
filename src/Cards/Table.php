@@ -15,9 +15,6 @@ class Table implements CardElement
     /** @var array<int, array<int, string>> */
     public array $rows = [];
 
-    /** @var array<int, 'left'|'center'|'right'> */
-    public array $align = [];
-
     public ?string $caption = null;
 
     public ?int $pageSize = null;
@@ -39,14 +36,6 @@ class Table implements CardElement
     public function row(array $row): static
     {
         $this->rows[] = array_values($row);
-
-        return $this;
-    }
-
-    /** @param  array<int, 'left'|'center'|'right'>  $align */
-    public function align(array $align): static
-    {
-        $this->align = array_values($align);
 
         return $this;
     }
@@ -84,10 +73,6 @@ class Table implements CardElement
             if (count($row) !== $columns) {
                 throw new InvalidArgumentException('Every portable table row must match the header column count.');
             }
-        }
-
-        if ($this->align !== [] && count($this->align) !== $columns) {
-            throw new InvalidArgumentException('Portable table alignment must match the header column count.');
         }
 
         if ($this->caption === '' || ($this->pageSize !== null && $this->pageSize < 1)) {

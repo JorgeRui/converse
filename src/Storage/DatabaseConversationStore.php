@@ -117,7 +117,7 @@ class DatabaseConversationStore implements ConversationStore
                 $created = $thread->messages()->create($this->userMessageAttributes($message));
 
                 $message->storageId = (int) $created->getKey();
-                $this->touchActivity($thread);
+                $thread->touch();
 
                 return true;
             } catch (UniqueConstraintViolationException $exception) {
@@ -141,7 +141,7 @@ class DatabaseConversationStore implements ConversationStore
                 'status' => MessageStatus::Pending,
             ])->save();
 
-            $this->touchActivity($thread);
+            $thread->touch();
 
             return ! $row->trashed();
         }
@@ -172,7 +172,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $this->touchActivity($thread);
+        $thread->touch();
     }
 
     /**
@@ -198,7 +198,7 @@ class DatabaseConversationStore implements ConversationStore
                 'status' => MessageStatus::Processed,
             ]);
 
-            $this->touchActivity($thread);
+            $thread->touch();
         } catch (Throwable $throwable) {
             report($throwable);
         }
@@ -428,11 +428,6 @@ class DatabaseConversationStore implements ConversationStore
             'external_edited_at' => $message->editedAt,
             'status' => MessageStatus::Pending,
         ];
-    }
-
-    protected function touchActivity(ThreadModel $thread): void
-    {
-        $thread->touch();
     }
 
     protected function messageModel(): MessageModel
