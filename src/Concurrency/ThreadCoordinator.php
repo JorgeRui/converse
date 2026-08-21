@@ -162,7 +162,7 @@ class ThreadCoordinator
     protected function lockProvider(): LockProvider
     {
         $store = $this->cache()->getStore();
-        $name = (string) (config('converse.cache.store') ?? config('cache.default'));
+        $name = config('converse.cache.store') ?? config()->string('cache.default');
 
         return $store instanceof LockProvider
             ? $store

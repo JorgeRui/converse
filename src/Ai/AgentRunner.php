@@ -288,7 +288,7 @@ class AgentRunner
     {
         $driver = $this->registrar->connectionFor($bot->name, $message->threadId->connection);
         $historyPending = collect($this->conversations->pendingMessages($bot->name, $message->threadId));
-        $limit = max(0, (int) config('converse.agent.history_limit', 100));
+        $limit = max(0, config()->integer('converse.agent.history_limit'));
         $history = collect($driver instanceof SupportsHistory
             ? $driver->allMessages($message->threadId, $limit + $historyPending->count())
             : $this->conversations->messages($message->threadId, $bot->name, oldestFirst: true));

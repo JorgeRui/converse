@@ -25,7 +25,7 @@ return [
             'bot_token' => env('TELEGRAM_BOT_TOKEN'),
             'bot_username' => env('TELEGRAM_BOT_USERNAME'),
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
-            'poll_timeout' => (int) env('TELEGRAM_POLL_TIMEOUT', 30),
+            'poll_timeout' => env('TELEGRAM_POLL_TIMEOUT', 30),
         ],
 
         'whatsapp' => [
@@ -98,10 +98,10 @@ return [
     */
 
     'processing' => [
-        'debounce' => (int) env('CONVERSE_PROCESSING_DEBOUNCE', 1500),
-        'lock_ttl' => (int) env('CONVERSE_PROCESSING_LOCK_TTL', 90),
-        'lock_wait' => (int) env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
-        'approval_ttl' => (int) env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
+        'debounce' => env('CONVERSE_PROCESSING_DEBOUNCE', 1500),
+        'lock_ttl' => env('CONVERSE_PROCESSING_LOCK_TTL', 90),
+        'lock_wait' => env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
+        'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
     ],
 
     /*
@@ -116,7 +116,7 @@ return [
     */
 
     'agent' => [
-        'history_limit' => (int) env('CONVERSE_AGENT_HISTORY_LIMIT', 100),
+        'history_limit' => env('CONVERSE_AGENT_HISTORY_LIMIT', 100),
     ],
 
     /*
@@ -131,7 +131,7 @@ return [
     */
 
     'streaming' => [
-        'interval' => (int) env('CONVERSE_STREAMING_INTERVAL', 1000),
+        'interval' => env('CONVERSE_STREAMING_INTERVAL', 1000),
     ],
 
     /*
@@ -147,12 +147,12 @@ return [
 
     'callbacks' => [
         'signing_secret' => env('CONVERSE_CALLBACKS_SIGNING_SECRET', env('APP_KEY')),
-        'ttl' => (int) env('CONVERSE_CALLBACKS_TTL', 60 * 60 * 24 * 30),
-        'timeout' => (int) env('CONVERSE_CALLBACKS_TIMEOUT', 10),
-        'tries' => (int) env('CONVERSE_CALLBACKS_TRIES', 3),
+        'ttl' => env('CONVERSE_CALLBACKS_TTL', 60 * 60 * 24 * 30),
+        'timeout' => env('CONVERSE_CALLBACKS_TIMEOUT', 10),
+        'tries' => env('CONVERSE_CALLBACKS_TRIES', 3),
         'backoff' => [10, 60, 300],
-        'allow_http' => (bool) env('CONVERSE_CALLBACKS_ALLOW_HTTP', app()->environment('local', 'testing')),
-        'allow_private_networks' => (bool) env('CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
+        'allow_http' => env('CONVERSE_CALLBACKS_ALLOW_HTTP', app()->environment('local', 'testing')),
+        'allow_private_networks' => env('CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS', app()->environment('local', 'testing')),
         'queue' => [
             'connection' => env('CONVERSE_CALLBACKS_QUEUE_CONNECTION', env('CONVERSE_QUEUE_CONNECTION')),
             'name' => env('CONVERSE_CALLBACKS_QUEUE_NAME', env('CONVERSE_QUEUE_NAME')),

@@ -12,7 +12,7 @@ class ConversationStoreManager extends Manager
 {
     public function getDefaultDriver(): string
     {
-        return (string) $this->config->get('converse.storage.driver', 'database');
+        return $this->config->string('converse.storage.driver');
     }
 
     public function store(?string $driver = null): ConversationStore
