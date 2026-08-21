@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Ai\Tools\Slack;
+
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
+use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\AgentContext;
+use RuntimeException;
+
+class SendEphemeral implements Approvable, Tool
+{
+    use InteractsWithApprovals;
+
+    public function __construct(protected AgentContext $context) {}
+
+    public function description(): string
+    {
+        return 'Post a Slack ephemeral message that only the author of the current request can see. Nobody else in the thread can read it, and it disappears when they reload. Only available on Slack connections.';
+    }
+
+    public function handle(Request $request): string
+    {
+        $thread = $this->context->thread();
+
+        if (! $thread->supportsEphemeralMessages()) {
+            return "The [{$thread->platform()}] platform does not support ephemeral messages.";
+        }
+
+        try {
+            $message = $thread->sendEphemeral((string) $request->string('text'));
+        } catch (RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return "Ephemeral message [{$message->id}] sent.";
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'text' => $schema->string()->description('The message text. Markdown is rendered for the active platform.')->required(),
+        ];
+    }
+}

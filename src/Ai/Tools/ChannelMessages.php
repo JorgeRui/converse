@@ -5,38 +5,29 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\LazyCollection;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Ai\Tools\Concerns\PaginatesMessages;
 
 class ChannelMessages implements Tool
 {
-    protected const int LIMIT = 50;
+    use PaginatesMessages;
 
     public function __construct(protected AgentContext $context) {}
 
     public function description(): string
     {
-        return 'Read top-level messages from the active channel.';
+        return 'Read top-level messages in the active channel, newest first, paging with next_before_message_id. Thread replies are excluded; use the Messages tool for the active thread. Always scoped to the active channel.';
     }
 
     public function handle(Request $request): string
     {
-        return LazyCollection::make($this->context->thread()->channel()->messages())
-            ->take(self::LIMIT)
-            ->map(fn (Message $message): array => [
-                'id' => $message->id,
-                'text' => $message->text,
-                'author' => $message->author->name ?? $message->author->username ?? $message->author->id,
-                'is_bot' => $message->author->isBot,
-            ])
-            ->toJson();
+        return $this->page($this->context->thread()->channel()->messages(), $request);
     }
 
     public function schema(JsonSchema $schema): array
     {
-        return [];
+        return $this->pageSchema($schema);
     }
 }

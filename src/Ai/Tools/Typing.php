@@ -15,7 +15,7 @@ class Typing implements Tool
 
     public function description(): string
     {
-        return 'Show a typing indicator or status in the active thread.';
+        return 'Show a typing indicator in the active thread. Converse already keeps the indicator alive for the whole run, so use this only to describe the current step.';
     }
 
     public function handle(Request $request): string
@@ -28,7 +28,7 @@ class Typing implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'status' => $schema->string()->description('An optional short status describing the current work.'),
+            'status' => $schema->string()->description('A short status describing the current step, a few words at most. Omit for a plain typing indicator.'),
         ];
     }
 }

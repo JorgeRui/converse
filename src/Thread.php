@@ -114,6 +114,11 @@ class Thread
         ), $content);
     }
 
+    public function supportsEphemeralMessages(): bool
+    {
+        return $this->driver instanceof SupportsEphemeralMessages;
+    }
+
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         if (! $this->driver instanceof SupportsMessageEditing) {
@@ -211,6 +216,11 @@ class Thread
         return $this->record($sent, $name, [
             'template' => ['name' => $name, 'language' => $language, 'components' => $components],
         ]);
+    }
+
+    public function supportsTemplates(): bool
+    {
+        return $this->driver instanceof SupportsTemplates;
     }
 
     public function markAsRead(string $messageId): void

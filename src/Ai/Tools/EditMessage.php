@@ -20,7 +20,7 @@ class EditMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Edit a message sent by this bot in the active thread.';
+        return 'Edit a message this bot posted in the active thread. Messages from other authors cannot be edited.';
     }
 
     public function handle(Request $request): string
@@ -42,8 +42,8 @@ class EditMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message sent by this bot in the active thread.')->required(),
-            'text' => $schema->string()->description('The replacement message text.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a SendMessage or Messages tool result. Never invent an ID.')->required(),
+            'text' => $schema->string()->description('The full replacement text. It replaces the message rather than appending to it.')->required(),
         ];
     }
 }

@@ -19,7 +19,7 @@ class SendMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Send a message to the active thread.';
+        return 'Post an additional message to the active thread. The text you return at the end of the turn is already delivered, so do not use this to send your answer. Always scoped to the active thread.';
     }
 
     public function handle(Request $request): string
@@ -32,7 +32,7 @@ class SendMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'text' => $schema->string()->description('The message text.')->required(),
+            'text' => $schema->string()->description('The message text. Markdown is rendered for the active platform.')->required(),
         ];
     }
 }

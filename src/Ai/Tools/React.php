@@ -20,7 +20,7 @@ class React implements Approvable, Tool
 
     public function description(): string
     {
-        return 'React to a message in the active thread.';
+        return 'Add an emoji reaction to a message in the active thread.';
     }
 
     public function handle(Request $request): string
@@ -42,8 +42,8 @@ class React implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The message ID in the active thread.')->required(),
-            'emoji' => $schema->string()->description('The emoji to add, as a unicode character or a shortcode name.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a Messages tool result. Never invent an ID.')->required(),
+            'emoji' => $schema->string()->description('A single emoji, as a unicode character or a shortcode name without colons, such as thumbsup.')->required(),
         ];
     }
 }

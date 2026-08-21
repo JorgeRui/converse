@@ -16,7 +16,7 @@ class Participants implements Tool
 
     public function description(): string
     {
-        return 'List participants in the active thread.';
+        return 'List the non-bot participants observed in the active thread. Always scoped to the active thread.';
     }
 
     public function handle(Request $request): string

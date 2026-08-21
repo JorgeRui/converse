@@ -8,6 +8,8 @@ use ArrayIterator;
 use IteratorAggregate;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeral;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplate;
 use Traversable;
 
 /** @implements IteratorAggregate<int, Tool> */
@@ -39,6 +41,13 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
+    public function user(): static
+    {
+        $this->tools[] = new GetUser($this->context);
+
+        return $this;
+    }
+
     public function channel(): static
     {
         $this->tools[] = new ChannelInfo($this->context);
@@ -46,7 +55,7 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function send(bool $requireApproval = true): static
+    public function send(bool $requireApproval = false): static
     {
         $tool = new SendMessage($this->context);
 
@@ -55,7 +64,28 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function react(bool $requireApproval = true): static
+    public function slackEphemeral(bool $requireApproval = false): static
+    {
+        $tool = new SendEphemeral($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, string>  $templates
+     */
+    public function whatsAppTemplate(array $templates = [], bool $requireApproval = false): static
+    {
+        $tool = new SendTemplate($this->context, $templates);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
+
+        return $this;
+    }
+
+    public function react(bool $requireApproval = false): static
     {
         $tool = new React($this->context);
 
@@ -64,7 +94,7 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function removeReaction(bool $requireApproval = true): static
+    public function removeReaction(bool $requireApproval = false): static
     {
         $tool = new RemoveReaction($this->context);
 
@@ -73,7 +103,7 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function edit(bool $requireApproval = true): static
+    public function edit(bool $requireApproval = false): static
     {
         $tool = new EditMessage($this->context);
 
@@ -82,7 +112,7 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function delete(bool $requireApproval = true): static
+    public function delete(bool $requireApproval = false): static
     {
         $tool = new DeleteMessage($this->context);
 
@@ -91,7 +121,7 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function subscribe(bool $requireApproval = true): static
+    public function subscribe(bool $requireApproval = false): static
     {
         $tool = new Subscribe($this->context);
 
@@ -100,9 +130,11 @@ class ToolBuilder implements IteratorAggregate
         return $this;
     }
 
-    public function unsubscribe(): static
+    public function unsubscribe(bool $requireApproval = false): static
     {
-        $this->tools[] = new Unsubscribe($this->context);
+        $tool = new Unsubscribe($this->context);
+
+        $this->tools[] = $requireApproval ? $tool->requireApproval() : $tool->withoutApproval();
 
         return $this;
     }

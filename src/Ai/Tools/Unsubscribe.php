@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
+use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 
-class Unsubscribe implements Tool
+class Unsubscribe implements Approvable, Tool
 {
+    use InteractsWithApprovals;
+
     public function __construct(protected AgentContext $context) {}
 
     public function description(): string
     {
-        return 'Unsubscribe the bot from future messages in the active thread.';
+        return 'Stop receiving non-mention messages in the active thread. Mentions still reach the bot.';
     }
 
     public function handle(Request $request): string

@@ -844,7 +844,7 @@ Converse::agent(
 
 ### Agent Tools
 
-Converse provides three tools scoped to the active thread:
+Converse provides fifteen tools, each scoped to the active thread or its channel. Enable only the ones an agent needs:
 
 ```php
 return Converse::tools()
@@ -853,14 +853,42 @@ return Converse::tools()
     ->react();
 ```
 
-The `messages` tool reads thread history and does not require approval. The `send` and `react` tools require approval by default. Trusted agents may disable approval explicitly:
+| Builder method | Reads or writes | Platform |
+| --- | --- | --- |
+| `messages()` | Messages in the active thread, paged | Any |
+| `channelMessages()` | Top-level messages in the active channel, paged | Any |
+| `participants()` | Non-bot participants of the active thread | Any |
+| `user()` | Profile of one participant, plus the application user | Any |
+| `channel()` | Active channel metadata | Any |
+| `typing()` | Typing indicator and status | Any |
+| `send()` | Posts an additional message | Any |
+| `slackEphemeral()` | Posts a message only the requester sees | Slack |
+| `whatsAppTemplate()` | Sends a pre-approved message template | WhatsApp |
+| `react()` | Adds a reaction | Any |
+| `removeReaction()` | Removes a reaction | Any |
+| `edit()` | Edits a message this bot posted | Any |
+| `delete()` | Deletes a message this bot posted | Any |
+| `subscribe()` | Subscribes to the active thread | Any |
+| `unsubscribe()` | Unsubscribes from the active thread | Any |
+
+Every tool you enable runs without approval. Require human approval per write tool when the action should not happen unattended:
 
 ```php
 return Converse::tools()
     ->messages()
-    ->send(requireApproval: false)
-    ->react(requireApproval: false);
+    ->send()
+    ->delete(requireApproval: true);
 ```
+
+`slackEphemeral()` and `whatsAppTemplate()` are platform specific. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `whatsAppTemplate()` to templates you have approved with WhatsApp:
+
+```php
+return Converse::tools()
+    ->messages()
+    ->whatsAppTemplate(['order_update', 'appointment_reminder']);
+```
+
+`messages()` and `channelMessages()` return the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
 
 These tools cannot select another channel or thread. They read from the stored transcript, so they work on every platform, including Telegram and WhatsApp.
 

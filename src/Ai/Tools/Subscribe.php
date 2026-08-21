@@ -19,7 +19,7 @@ class Subscribe implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Subscribe the bot to future messages in the active thread.';
+        return 'Subscribe the bot to every future message in the active thread, not only mentions.';
     }
 
     public function handle(Request $request): string
