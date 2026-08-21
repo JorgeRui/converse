@@ -345,10 +345,10 @@ class DatabaseConversationStore implements ConversationStore
 
         $query = ConverseManager::$threadModel::query()->where($attributes);
 
-        $type = ThreadType::fromDirectMessage($directMessage);
+        $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $thread = $create
-            ? $query->firstOrCreate($attributes, ['type' => $type])
+            ? $query->firstOrCreate($attributes, ['type' => $type ?? ThreadType::Channel])
             : $query->first();
 
         if ($thread !== null && $type !== null && $thread->type !== $type) {

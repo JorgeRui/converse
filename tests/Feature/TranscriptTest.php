@@ -20,6 +20,7 @@ use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
+use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -153,7 +154,14 @@ it('records outbound messages', function (): void {
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('author')['is_current_bot'])->toBeTrue()
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->thread->type)->toBe(ThreadType::Channel);
+});
+
+it('classifies inbound direct-message threads', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10'));
+
+    expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
 });
 
 it('records a card send using its fallback text', function (): void {
