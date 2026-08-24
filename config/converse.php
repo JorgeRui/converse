@@ -75,14 +75,14 @@ return [
     | Thread Processing
     |--------------------------------------------------------------------------
     |
-    | Incoming messages are grouped into debounced turns, in milliseconds, and
-    | each thread's work is then serialized using a cache lock. The values
-    | below are seconds, including how long approvals await an answer.
+    | Incoming messages are grouped into debounced turns, and each thread's
+    | work is then serialized using a cache lock. Every value below is in
+    | seconds, including how long approvals await an answer.
     |
     */
 
     'processing' => [
-        'debounce' => env('CONVERSE_PROCESSING_DEBOUNCE', 300),
+        'debounce' => env('CONVERSE_PROCESSING_DEBOUNCE', 0),
         'lock_ttl' => env('CONVERSE_PROCESSING_LOCK_TTL', 90),
         'lock_wait' => env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
         'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),

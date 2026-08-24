@@ -87,16 +87,16 @@ beforeEach(function (): void {
 
     SupportBot::$handled = [];
 
-    Converse::bot('support', SupportBot::class)->connection('telegram')->debounce(250);
+    Converse::bot('support', SupportBot::class)->connection('telegram')->debounce(1);
 });
 
 it('configures the bot fluently when defining it', function (): void {
-    expect(Converse::bot('support')->debounceMilliseconds())->toBe(250)
+    expect(Converse::bot('support')->debounceSeconds())->toBe(1)
         ->and(method_exists(Converse::bot('support'), 'handledBy'))->toBeFalse();
 });
 
 it('allows fluent configuration to override the debounce', function (): void {
-    expect(Converse::bot('support')->debounce(0)->debounceMilliseconds())->toBe(0);
+    expect(Converse::bot('support')->debounce(0)->debounceSeconds())->toBe(0);
 });
 
 it('requires a non-negative debounce', function (): void {

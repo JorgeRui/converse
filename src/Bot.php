@@ -141,18 +141,18 @@ class Bot
         return $this->subscribeToMentions;
     }
 
-    public function debounce(int $milliseconds): static
+    public function debounce(int $seconds): static
     {
-        if ($milliseconds < 0) {
-            throw new InvalidArgumentException("Debounce [{$milliseconds}] must be a non-negative integer.");
+        if ($seconds < 0) {
+            throw new InvalidArgumentException("Debounce [{$seconds}] must be a non-negative integer.");
         }
 
-        $this->debounce = $milliseconds;
+        $this->debounce = $seconds;
 
         return $this;
     }
 
-    public function debounceMilliseconds(): int
+    public function debounceSeconds(): int
     {
         return $this->debounce ?? config()->integer('converse.processing.debounce');
     }

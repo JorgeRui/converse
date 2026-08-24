@@ -363,7 +363,7 @@ it('retains every author in the first debounced memory turn', function (): void 
     $threadId = new ThreadId('telegram', 'C1', 'T1');
     $bot = Converse::agent('support', MemoryAgent::class)
         ->connection('telegram')
-        ->debounce(750);
+        ->debounce(2);
     $manager = app(ConcurrencyManager::class);
     $driver = Converse::connection('telegram');
 

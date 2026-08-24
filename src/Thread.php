@@ -198,7 +198,11 @@ class Thread
     public function typing(?string $status = null): void
     {
         if ($this->driver instanceof SupportsTyping) {
-            $this->driver->typing($this->threadId, $this->messageId, $status);
+            $driver = $this->driver;
+
+            rescue(function () use ($driver, $status): void {
+                $driver->typing($this->threadId, $this->messageId, $status);
+            });
         }
     }
 

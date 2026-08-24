@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers;
 
+use GuzzleHttp\Handler\CurlHandler;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Streaming\StreamRelay;
@@ -14,6 +15,8 @@ use Laravel\Converse\ValueObjects\ThreadId;
 
 abstract class Driver implements DriverContract
 {
+    protected ?CurlHandler $handler = null;
+
     /**
      * @param  array<string, mixed>  $config
      */
@@ -52,6 +55,11 @@ abstract class Driver implements DriverContract
     public function mention(Author|string $user): string
     {
         return $this->userId($user);
+    }
+
+    protected function handler(): CurlHandler
+    {
+        return $this->handler ??= new CurlHandler;
     }
 
     protected function token(string $configKey): string

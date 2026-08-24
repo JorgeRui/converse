@@ -36,6 +36,8 @@ class AgentRunner
 
     public const string REJECT_ACTION = 'converse-reject-tools';
 
+    protected const float TYPING_INTERVAL = 4.0;
+
     public function __construct(
         protected Container $container,
         protected ThreadCoordinator $coordinator,
@@ -54,6 +56,8 @@ class AgentRunner
 
             return;
         }
+
+        $thread->typing();
 
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
@@ -118,6 +122,8 @@ class AgentRunner
             ->mapWithKeys(fn (string $id): array => [$id => $action->actionId === self::APPROVE_ACTION])
             ->all();
 
+        $thread->typing();
+
         $agent->continue($continuation->conversationId, as: $continuation->participant());
 
         $completed = $this->run(
@@ -149,8 +155,6 @@ class AgentRunner
         $this->context->enter($thread);
 
         try {
-            $thread->typing();
-
             $text = $this->consume(
                 $agent->stream($prompt)->then(
                     function (StreamedAgentResponse $response) use (&$completed): void {
@@ -184,9 +188,12 @@ class AgentRunner
         $text = '';
         $lastMessageId = null;
         $checkedAt = microtime(true);
+        $typedAt = null;
 
         foreach ($stream as $event) {
-            if ($event instanceof ToolCall) {
+            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= self::TYPING_INTERVAL)) {
+                $typedAt = microtime(true);
+
                 $thread->typing("Running {$event->toolCall->name}...");
             }
 

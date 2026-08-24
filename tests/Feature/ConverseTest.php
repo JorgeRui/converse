@@ -29,7 +29,7 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
-        ->and(config('converse.processing.debounce'))->toBe(300)
+        ->and(config('converse.processing.debounce'))->toBe(0)
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600)
@@ -37,11 +37,11 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
 });
 
 it('keeps package defaults for nested keys the published config omits', function (): void {
-    config()->set('converse.processing', ['debounce' => 250]);
+    config()->set('converse.processing', ['debounce' => 5]);
 
     $this->app->register(new ConverseServiceProvider($this->app), true);
 
-    expect(config('converse.processing.debounce'))->toBe(250)
+    expect(config('converse.processing.debounce'))->toBe(5)
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
@@ -131,14 +131,14 @@ it('binds bots to connections given as a string or an array', function (): void 
 });
 
 it('overrides the configured debounce per bot', function (): void {
-    expect(Converse::bot('default')->debounceMilliseconds())->toBe(300)
-        ->and(Converse::bot('overridden')->debounce(750)->debounceMilliseconds())->toBe(750);
+    expect(Converse::bot('default')->debounceSeconds())->toBe(0)
+        ->and(Converse::bot('overridden')->debounce(2)->debounceSeconds())->toBe(2);
 });
 
 it('rejects a configured debounce that is not an integer', function (): void {
-    config()->set('converse.processing.debounce', '750');
+    config()->set('converse.processing.debounce', '2');
 
-    Converse::bot('configured')->debounceMilliseconds();
+    Converse::bot('configured')->debounceSeconds();
 })->throws(InvalidArgumentException::class);
 
 it('requires a non-negative debounce', function (): void {

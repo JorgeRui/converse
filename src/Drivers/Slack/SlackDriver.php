@@ -664,7 +664,8 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
      */
     protected function api(string $method, array $params, bool $asForm = false): array
     {
-        $request = Http::withToken($this->token('bot_token'));
+        $request = Http::withToken($this->token('bot_token'))
+            ->setHandler($this->handler());
 
         $response = ($asForm ? $request->asForm() : $request->asJson())
             ->post("https://slack.com/api/{$method}", $params)

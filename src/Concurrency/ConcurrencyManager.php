@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Concurrency;
 
 use Illuminate\Contracts\Bus\Dispatcher;
-use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -73,13 +72,13 @@ class ConcurrencyManager
             return;
         }
 
-        $debounce = $bot->debounceMilliseconds();
+        $debounce = $bot->debounceSeconds();
 
         try {
             $job = new ProcessPendingMessages($bot->name, $message->threadId, $owner);
 
             if ($debounce > 0) {
-                $job->delay(Date::now()->addMilliseconds($debounce));
+                $job->delay($debounce);
             }
 
             $this->bus->dispatch($job);

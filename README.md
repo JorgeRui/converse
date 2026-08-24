@@ -80,7 +80,7 @@ The remaining configuration options control package infrastructure and processin
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
-| `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `300` milliseconds |
+| `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `0` seconds |
 | `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
 | `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
 | `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
@@ -692,7 +692,7 @@ Converse::bot('support', SupportBot::class)
     ->debounce(0);
 ```
 
-A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped.
+The debounce is expressed in whole seconds, the finest resolution Laravel's queue delays support. A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped. Any other value leaves the job unavailable until its delay elapses, so the worker's own `--sleep` interval applies on top of the window.
 
 ## Message History
 

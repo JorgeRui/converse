@@ -343,6 +343,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
         $baseUrl = rtrim((string) ($this->config['api_url'] ?? 'https://graph.facebook.com'), '/');
 
         return Http::baseUrl("{$baseUrl}/{$version}")
+            ->setHandler($this->handler())
             ->withToken($this->token('access_token'))
             ->asJson();
     }

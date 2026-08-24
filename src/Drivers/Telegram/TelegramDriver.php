@@ -536,6 +536,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         $token = $this->token('bot_token');
 
         $response = Http::timeout($timeout)
+            ->setHandler($this->handler())
             ->asJson()
             ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
             ->throw();

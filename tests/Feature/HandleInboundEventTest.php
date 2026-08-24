@@ -187,7 +187,7 @@ it('delays the first batch by the configured debounce', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     $contexts = [];
-    $bot = Converse::bot('demo')->debounce(750);
+    $bot = Converse::bot('demo')->debounce(2);
     DirectMessageHandler::$callback = function (Message $message) use (&$contexts): void {
         $this->handled[] = $message->text;
         $contexts[] = $message->skipped;
