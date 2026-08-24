@@ -83,6 +83,7 @@ return [
 
     'processing' => [
         'debounce' => env('CONVERSE_PROCESSING_DEBOUNCE', 0),
+        'timeout' => env('CONVERSE_PROCESSING_TIMEOUT', 60),
         'lock_ttl' => env('CONVERSE_PROCESSING_LOCK_TTL', 90),
         'lock_wait' => env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
         'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),

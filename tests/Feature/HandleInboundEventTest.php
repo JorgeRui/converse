@@ -209,6 +209,12 @@ it('delays the first batch by the configured debounce', function (): void {
         ->and($contexts[0][0]->text)->toBe('First');
 });
 
+it('bounds the pending job with the configured timeout', function (): void {
+    config()->set('converse.processing.timeout', 120);
+
+    expect(new ProcessPendingMessages('demo', new ThreadId('telegram', '12345'))->timeout)->toBe(120);
+});
+
 it('ignores stale pending jobs after a newer generation is scheduled', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 

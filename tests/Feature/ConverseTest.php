@@ -30,6 +30,7 @@ it('merges the default driver, cache, queue, streaming, and concurrency config',
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.streaming.interval'))->toBe(1000)
         ->and(config('converse.processing.debounce'))->toBe(0)
+        ->and(config('converse.processing.timeout'))->toBe(60)
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600)
@@ -42,6 +43,7 @@ it('keeps package defaults for nested keys the published config omits', function
     $this->app->register(new ConverseServiceProvider($this->app), true);
 
     expect(config('converse.processing.debounce'))->toBe(5)
+        ->and(config('converse.processing.timeout'))->toBe(60)
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);

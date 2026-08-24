@@ -18,6 +18,8 @@ class ProcessPendingMessages implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
+    public ?int $timeout = null;
+
     public function __construct(
         public string $bot,
         public ThreadId $threadId,
@@ -25,6 +27,8 @@ class ProcessPendingMessages implements ShouldQueue
     ) {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
+
+        $this->timeout = config()->integer('converse.processing.timeout');
     }
 
     public function handle(ConcurrencyManager $concurrency): void
