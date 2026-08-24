@@ -80,7 +80,7 @@ The remaining configuration options control package infrastructure and processin
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
-| `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `1500` milliseconds |
+| `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `300` milliseconds |
 | `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
 | `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
 | `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
