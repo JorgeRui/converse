@@ -312,7 +312,7 @@ class AgentRunner
     protected function history(Bot $bot, Message $message, Collection $current): array
     {
         $driver = $this->registrar->connectionFor($bot->name, $message->threadId->connection);
-        $limit = max(0, config()->integer('converse.agent.history_limit'));
+        $limit = max(0, config()->integer('converse.agent.history_limit', 100));
         $queued = count($this->conversations->pendingMessages($bot->name, $message->threadId));
 
         $history = collect($driver instanceof SupportsHistory
