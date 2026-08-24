@@ -473,21 +473,17 @@ it('stops an acquired stream and preserves append failures without replaying del
         yield ' again';
     })();
 
-    Http::fake(function ($request) {
-        return match (true) {
-            str_ends_with($request->url(), '/chat.startStream') => Http::response(['ok' => true, 'ts' => '1700.3']),
-            str_ends_with($request->url(), '/chat.appendStream') => Http::response(['ok' => false, 'error' => 'append_failed']),
-            default => Http::response(['ok' => false, 'error' => 'cleanup_failed']),
-        };
+    Http::fake(fn ($request) => match (true) {
+        str_ends_with($request->url(), '/chat.startStream') => Http::response(['ok' => true, 'ts' => '1700.3']),
+        str_ends_with($request->url(), '/chat.appendStream') => Http::response(['ok' => false, 'error' => 'append_failed']),
+        default => Http::response(['ok' => false, 'error' => 'cleanup_failed']),
     });
 
-    try {
+    expect(function () use ($deltas): void {
         $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), $deltas);
         test()->fail('Expected native streaming to fail.');
-    } catch (RuntimeException $exception) {
-        expect($exception->getMessage())->toContain('append_failed')
-            ->and($consumed)->toBe(1);
-    }
+    })->toThrow(RuntimeException::class, 'append_failed')
+        ->and($consumed)->toBe(1);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.stopStream'));
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage'));
@@ -509,12 +505,10 @@ it('stops an acquired stream and preserves generator failures', function (): voi
         return Http::response(['ok' => false, 'error' => 'cleanup_failed']);
     });
 
-    try {
+    expect(function () use ($deltas): void {
         $this->driver->stream(new ThreadId('slack', 'D123', '1700.0'), $deltas);
         test()->fail('Expected the delta generator to fail.');
-    } catch (RuntimeException $exception) {
-        expect($exception->getMessage())->toBe('generator_failed');
-    }
+    })->toThrow(RuntimeException::class, 'generator_failed');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.stopStream'));
 });
@@ -621,12 +615,9 @@ it('bounds Slack history requests to the requested limit', function (): void {
 
     $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123'), 2));
 
-    expect(array_column($messages, 'text'))->toBe(['older', 'newest']);
-
-    expect(collect(Http::recorded())
-        ->map(fn (array $exchange) => $exchange[0])
-        ->filter(fn ($request): bool => str_contains($request->url(), 'conversations.history')))
-        ->toHaveCount(1);
+    expect(array_column($messages, 'text'))->toBe(['older', 'newest'])
+        ->and(collect(Http::recorded())
+            ->map(fn (array $exchange) => $exchange[0])->filter(fn ($request): bool => str_contains($request->url(), 'conversations.history')))->toHaveCount(1);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.history')
         && ($request->data()['limit'] ?? null) === 2);
 });

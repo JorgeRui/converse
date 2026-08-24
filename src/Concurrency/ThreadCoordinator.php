@@ -86,7 +86,7 @@ class ThreadCoordinator
 
         return [
             'scheduled' => $state['scheduled'],
-            'claimed' => is_bool($state['claimed'] ?? null) ? $state['claimed'] : false,
+            'claimed' => is_bool($state['claimed'] ?? null) && $state['claimed'],
             'owner' => is_string($state['owner'] ?? null) ? $state['owner'] : null,
         ];
     }

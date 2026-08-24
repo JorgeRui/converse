@@ -33,8 +33,8 @@ class SendEphemeral implements Approvable, Tool
 
         try {
             $message = $thread->sendEphemeral((string) $request->string('text'));
-        } catch (RuntimeException $e) {
-            return $e->getMessage();
+        } catch (RuntimeException $runtimeException) {
+            return $runtimeException->getMessage();
         }
 
         return "Ephemeral message [{$message->id}] sent.";

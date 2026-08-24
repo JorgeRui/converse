@@ -99,7 +99,7 @@ class AgentRunner
             $action->author->id,
         );
 
-        if ($continuation === null) {
+        if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
 
             return;
@@ -161,7 +161,7 @@ class AgentRunner
                 $interrupted,
             );
 
-            if ($completed !== null) {
+            if ($completed instanceof StreamedAgentResponse) {
                 $onCompleted?->__invoke($completed, $text);
             }
 
@@ -192,7 +192,7 @@ class AgentRunner
 
             $text .= StreamAdapter::text($event, $lastMessageId);
 
-            if ($interrupted !== null && microtime(true) - $checkedAt >= 1.0) {
+            if ($interrupted instanceof Closure && microtime(true) - $checkedAt >= 1.0) {
                 $checkedAt = microtime(true);
 
                 if ($interrupted()) {

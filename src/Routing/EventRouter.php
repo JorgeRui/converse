@@ -11,6 +11,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\Callbacks\ActionCallback;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\RoutingSlot;
@@ -32,7 +33,7 @@ class EventRouter
             return;
         }
 
-        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) !== null) {
+        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) instanceof ActionCallback) {
             $event->value = $callback->value;
             DeliverActionCallback::dispatch($callback->url, $event, (string) Str::uuid());
         }

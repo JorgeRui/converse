@@ -463,13 +463,13 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
                 $buffer = '';
                 $lastAppend = microtime(true);
             }
-        } catch (Throwable $exception) {
+        } catch (Throwable $throwable) {
             try {
                 $this->api('chat.stopStream', ['channel' => $threadId->channel, 'ts' => $ts]);
             } catch (Throwable) {
             }
 
-            throw $exception;
+            throw $throwable;
         }
 
         $result = $this->api('chat.stopStream', array_filter([

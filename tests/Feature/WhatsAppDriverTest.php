@@ -110,7 +110,7 @@ it('ignores webhook changes for another business phone number', function (): voi
     $payload = payload('whatsapp/message');
     $payload['entry'][0]['changes'][0]['value']['metadata']['phone_number_id'] = 'PHONE2';
 
-    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });
 
 it('processes matching changes while ignoring other business phone numbers', function (): void {
@@ -221,7 +221,7 @@ it('ignores unsupported interactive response types', function (): void {
         'interactive' => ['type' => 'nfm_reply', 'nfm_reply' => ['response_json' => '{}']],
     ];
 
-    expect(iterator_to_array($this->driver->events($payload)))->toBe([]);
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });
 
 it('routes reaction additions and removals as distinct events', function (): void {
@@ -292,7 +292,7 @@ it('does not send an empty buffered stream', function (): void {
 
     $sent = $this->driver->stream(new ThreadId('whatsapp', '15551234567'), []);
 
-    expect($sent->id)->toBe('');
+    expect($sent->id)->toBeEmpty();
     Http::assertNothingSent();
 });
 

@@ -29,7 +29,7 @@ class WebhookController
 
         $response = $driver instanceof SupportsInlineResponses ? $driver->respond($request) : null;
 
-        if ($response !== null) {
+        if ($response instanceof Response) {
             return $response;
         }
 

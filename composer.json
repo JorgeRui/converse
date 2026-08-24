@@ -37,6 +37,7 @@
         "orchestra/testbench": "^11.2",
         "pestphp/pest": "^5.1.1",
         "pestphp/pest-plugin-laravel": "^5.0.1",
+        "pestphp/pest-plugin-phpstan": "^5.2.0",
         "pestphp/pest-plugin-rector": "^5.0.4",
         "pestphp/pest-plugin-type-coverage": "^5.0.2",
         "phpstan/extension-installer": "^1.4.3",
@@ -76,24 +77,20 @@
             "@php vendor/bin/testbench serve --ansi"
         ],
         "lint": [
-            "vendor/bin/pint --parallel"
+            "rector process",
+            "pint --parallel"
         ],
-        "lint:check": [
-            "vendor/bin/pint --parallel --test"
+        "test:lint": [
+            "rector process --dry-run",
+            "pint --test --parallel"
         ],
-        "analyse": [
-            "vendor/bin/phpstan analyse"
-        ],
-        "test:types": [
-            "vendor/bin/pest --type-coverage --min=100"
-        ],
-        "test:unit": [
-            "vendor/bin/pest --parallel"
-        ],
+        "test:types": "phpstan analyse",
+        "test:type-coverage": "pest --type-coverage --min=100",
+        "test:unit": "pest --parallel",
         "test": [
-            "@analyse",
-            "@lint:check",
+            "@test:lint",
             "@test:types",
+            "@test:type-coverage",
             "@test:unit"
         ]
     },

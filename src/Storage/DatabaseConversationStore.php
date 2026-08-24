@@ -112,7 +112,7 @@ class DatabaseConversationStore implements ConversationStore
         $thread = $this->threadRow($message->threadId, $bot, create: true, directMessage: $message->isDirectMessage);
         $row = $message->id === null ? null : $this->messageRow($thread, $message->id);
 
-        if ($row === null) {
+        if (! $row instanceof MessageModel) {
             try {
                 $created = $thread->messages()->create($this->userMessageAttributes($message));
 
@@ -153,7 +153,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $thread = $this->threadRow($command->threadId, $bot, create: true, directMessage: $command->isDirectMessage);
 
-        if ($command->id !== null && $this->messageRow($thread, $command->id) !== null) {
+        if ($command->id !== null && $this->messageRow($thread, $command->id) instanceof MessageModel) {
             return;
         }
 
@@ -183,7 +183,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $thread = $this->threadRow($sent->threadId, $bot, create: true);
 
-            if ($sent->id !== '' && $this->messageRow($thread, $sent->id) !== null) {
+            if ($sent->id !== '' && $this->messageRow($thread, $sent->id) instanceof MessageModel) {
                 return;
             }
 
@@ -223,7 +223,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $row = $this->messageRow($this->threadRow($sent->threadId, $bot), $sent->id);
 
-            if ($row !== null && ! $row->trashed()) {
+            if ($row instanceof MessageModel && ! $row->trashed()) {
                 $row->delete();
             }
         } catch (Throwable $throwable) {
@@ -240,7 +240,7 @@ class DatabaseConversationStore implements ConversationStore
         $thread = $this->threadRow($event->threadId, $bot, create: true, directMessage: $event->isDirectMessage);
         $row = $this->messageRow($thread, $event->message->id);
 
-        if ($row !== null) {
+        if ($row instanceof MessageModel) {
             $row->forceFill([
                 'text' => $event->message->text,
                 'external_edited_at' => $event->message->editedAt ?? Date::now(),
@@ -268,7 +268,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $row = $this->messageRow($this->threadRow($event->threadId, $bot), $event->messageId);
 
-        if ($row !== null && ! $row->trashed()) {
+        if ($row instanceof MessageModel && ! $row->trashed()) {
             $row->delete();
         }
     }
@@ -280,7 +280,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $thread = $this->threadRow($threadId, $bot);
 
-        if ($thread === null) {
+        if (! $thread instanceof ThreadModel) {
             return [];
         }
 
@@ -295,7 +295,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $thread = $this->threadRow($threadId, $bot);
 
-        return $thread !== null && $this->pendingQuery($thread)->exists();
+        return $thread instanceof ThreadModel && $this->pendingQuery($thread)->exists();
     }
 
     /**
@@ -351,7 +351,7 @@ class DatabaseConversationStore implements ConversationStore
             ? $query->firstOrCreate($attributes, ['type' => $type ?? ThreadType::Channel])
             : $query->first();
 
-        if ($thread !== null && $type !== null && $thread->type !== $type) {
+        if ($thread !== null && $type instanceof ThreadType && $thread->type !== $type) {
             $thread->forceFill(['type' => $type])->save();
         }
 
@@ -394,7 +394,7 @@ class DatabaseConversationStore implements ConversationStore
 
     protected function messageRow(?ThreadModel $thread, ?string $externalMessageId): ?MessageModel
     {
-        if ($thread === null || $externalMessageId === null || $externalMessageId === '') {
+        if (! $thread instanceof ThreadModel || $externalMessageId === null || $externalMessageId === '') {
             return null;
         }
 

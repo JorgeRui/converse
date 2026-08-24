@@ -131,7 +131,7 @@ class ListenCommand extends Command
             return null;
         }
 
-        if ($interval === null) {
+        if (! $interval instanceof CarbonInterval) {
             return null;
         }
 

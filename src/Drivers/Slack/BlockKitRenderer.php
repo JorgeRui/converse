@@ -104,7 +104,7 @@ class BlockKitRenderer
         }
 
         if ($element instanceof Actions) {
-            return [['type' => 'actions', 'elements' => array_map(fn (ActionElement $action): array => self::action($action), $element->children)]];
+            return [['type' => 'actions', 'elements' => array_map(self::action(...), $element->children)]];
         }
 
         if ($element instanceof Table) {

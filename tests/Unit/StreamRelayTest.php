@@ -59,6 +59,6 @@ it('leaves the placeholder when the stream is empty', function (): void {
     $sent = $relay->relay([]);
 
     expect($this->driver->sent)->toHaveCount(1)
-        ->and($this->driver->edited)->toBe([])
+        ->and($this->driver->edited)->toBeEmpty()
         ->and($sent->id)->toBe('fake-1');
 });

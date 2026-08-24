@@ -41,7 +41,7 @@ it('signs queued action callback requests with replay and idempotency metadata',
         '1700.1',
     );
 
-    (new DeliverActionCallback('https://hooks.example.com/approval', $action, 'delivery-123'))->handle();
+    new DeliverActionCallback('https://hooks.example.com/approval', $action, 'delivery-123')->handle();
 
     Http::assertSent(function ($request): bool {
         $timestamp = $request->header('Converse-Timestamp')[0];
@@ -62,7 +62,7 @@ it('rejects insecure production callback destinations', function (): void {
     config()->set('converse.callbacks.allow_private_networks', false);
     $action = new Action(new ThreadId('slack', 'C1'), 'approve', new Author('U1'));
 
-    (new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery'))->handle();
+    new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery')->handle();
 })->throws(RuntimeException::class, 'HTTPS');
 
 it('configures callback jobs for retries and a dedicated queue', function (): void {

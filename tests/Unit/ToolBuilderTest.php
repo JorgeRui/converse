@@ -111,14 +111,14 @@ it('sends connection specific ephemerals and templates within the active thread'
     $context->enter($thread);
 
     try {
-        expect((new SendEphemeral($context))->handle(new Request(['text' => 'Only for you'])))
+        expect(new SendEphemeral($context)->handle(new Request(['text' => 'Only for you'])))
             ->toStartWith('Ephemeral message [')
-            ->and((new SendTemplate($context, ['order_update']))->handle(new Request([
+            ->and(new SendTemplate($context, ['order_update'])->handle(new Request([
                 'name' => 'order_update',
                 'language' => 'en_US',
                 'parameters' => ['ABC-1', 'today'],
             ])))->toContain('Template [order_update] sent')
-            ->and((new SendTemplate($context, ['order_update']))->handle(new Request([
+            ->and(new SendTemplate($context, ['order_update'])->handle(new Request([
                 'name' => 'invented_template',
                 'language' => 'en_US',
             ])))->toBe('That template is not allowed. Allowed templates: order_update.');
@@ -142,7 +142,7 @@ it('reports unsupported platform capabilities instead of throwing', function ():
     $context->enter(Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1')));
 
     try {
-        expect((new SendEphemeral($context))->handle(new Request(['text' => 'Only for you'])))
+        expect(new SendEphemeral($context)->handle(new Request(['text' => 'Only for you'])))
             ->toBe('Unable to send an ephemeral message without a recipient.');
     } finally {
         $context->leave();
@@ -201,18 +201,18 @@ it('executes active-thread mutations without accepting a target scope', function
     $context->enter($thread);
 
     try {
-        expect((new RemoveReaction($context))->handle(new Request(['message_id' => 'message-1', 'emoji' => 'white_check_mark'])))
+        expect(new RemoveReaction($context)->handle(new Request(['message_id' => 'message-1', 'emoji' => 'white_check_mark'])))
             ->toBe('Reaction removed.')
-            ->and((new EditMessage($context))->handle(new Request(['message_id' => 'message-1', 'text' => 'Updated'])))
+            ->and(new EditMessage($context)->handle(new Request(['message_id' => 'message-1', 'text' => 'Updated'])))
             ->toBe('Message [message-1] edited.')
-            ->and((new DeleteMessage($context))->handle(new Request(['message_id' => 'message-1'])))
+            ->and(new DeleteMessage($context)->handle(new Request(['message_id' => 'message-1'])))
             ->toBe('Message deleted.')
-            ->and((new Typing($context))->handle(new Request(['status' => 'Searching documentation'])))
+            ->and(new Typing($context)->handle(new Request(['status' => 'Searching documentation'])))
             ->toBe('Typing indicator updated.')
-            ->and((new Subscribe($context))->handle(new Request))
+            ->and(new Subscribe($context)->handle(new Request))
             ->toBe('Subscribed to the active thread.')
             ->and($thread->isSubscribed())->toBeTrue()
-            ->and((new Unsubscribe($context))->handle(new Request))
+            ->and(new Unsubscribe($context)->handle(new Request))
             ->toBe('Unsubscribed from the active thread.')
             ->and($thread->isSubscribed())->toBeFalse();
     } finally {

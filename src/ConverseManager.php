@@ -10,14 +10,16 @@ use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
+use Laravel\Converse\Models\Message;
+use Laravel\Converse\Models\Thread;
 
 class ConverseManager extends MultipleInstanceManager
 {
-    /** @var class-string<Models\Thread> */
-    public static string $threadModel = Models\Thread::class;
+    /** @var class-string<Thread> */
+    public static string $threadModel = Thread::class;
 
-    /** @var class-string<Models\Message> */
-    public static string $messageModel = Models\Message::class;
+    /** @var class-string<Message> */
+    public static string $messageModel = Message::class;
 
     public function getDefaultInstance(): never
     {

@@ -22,9 +22,9 @@ PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and
 ## Quick Commands
 
 - Full validation: `composer test`
-- Static analysis: `composer analyse`
-- Formatting check: `composer lint:check` (fix with `composer lint`)
-- Type coverage: `composer test:types`
+- Lint check: `composer test:lint` (fix with `composer lint`)
+- Static analysis: `composer test:types`
+- Type coverage: `composer test:type-coverage`
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
 - Workbench server: `composer serve` (the demo bot is registered in `workbench/routes/bot.php`; pair Telegram with `vendor/bin/testbench converse:listen demo`)

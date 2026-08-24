@@ -50,8 +50,8 @@ class SendTemplate implements Approvable, Tool
                 (string) $request->string('language'),
                 $this->components($request->array('parameters')),
             );
-        } catch (RuntimeException $e) {
-            return $e->getMessage();
+        } catch (RuntimeException $runtimeException) {
+            return $runtimeException->getMessage();
         }
 
         return "Template [{$name}] sent as message [{$message->id}].";

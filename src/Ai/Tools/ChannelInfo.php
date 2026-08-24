@@ -25,7 +25,7 @@ class ChannelInfo implements Tool
 
         return json_encode([
             'platform' => $thread->platform(),
-            ...$info === null ? [
+            ...! $info instanceof \Laravel\Converse\ValueObjects\ChannelInfo ? [
                 'id' => $thread->threadId->channel,
                 'is_direct_message' => $thread->isDirectMessage(),
             ] : [

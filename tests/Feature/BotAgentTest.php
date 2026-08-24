@@ -129,9 +129,8 @@ it('accepts multiple drivers and answers direct messages with one complete messa
 
     $this->converse->assertSent('Hello!');
 
-    expect($this->converse->streamed)->toBeEmpty();
-
-    expect(SupportAgent::$instances)->toBe(2);
+    expect($this->converse->streamed)->toBeEmpty()
+        ->and(SupportAgent::$instances)->toBe(2);
 });
 
 it('runs the agent on mentions without subscribing the thread', function (): void {
@@ -425,7 +424,7 @@ it('steers an in-flight run when a new message arrives', function (): void {
     $this->converse->assertSent('Part done');
 
     expect($this->converse->sent)->toHaveCount(1)
-        ->and(app(ConversationStore::class)->pendingMessages('support', $threadId))->toBe([]);
+        ->and(app(ConversationStore::class)->pendingMessages('support', $threadId))->toBeEmpty();
 });
 
 it('requests approval and resumes it for the original author', function (): void {

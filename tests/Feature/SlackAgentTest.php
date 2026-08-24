@@ -19,7 +19,7 @@ beforeEach(function (): void {
     config()->set('converse.connections.slack.signing_secret', 'secret');
     config()->set('converse.processing.debounce', 0);
 
-    Http::fake(fn ($request) => isset($this->slackResponder)
+    Http::fake(fn ($request) => property_exists($this, 'slackResponder') && $this->slackResponder !== null
         ? ($this->slackResponder)($request)
         : Http::response(['ok' => true, 'ts' => '1700000000.000500']));
 

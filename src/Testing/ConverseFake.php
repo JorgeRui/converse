@@ -158,7 +158,7 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
     /** @param  array<int, array<string, mixed>>  $components */
     public function sendTemplate(ThreadId $threadId, string $name, string $language, array $components = []): SentMessage
     {
-        $this->templates[] = compact('threadId', 'name', 'language', 'components');
+        $this->templates[] = ['threadId' => $threadId, 'name' => $name, 'language' => $language, 'components' => $components];
 
         return new SentMessage($threadId, 'fake-'.++$this->nextId);
     }

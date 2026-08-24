@@ -148,7 +148,7 @@ it('retries events instead of dropping them when the thread is busy', function (
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
         ->toThrow(LockTimeoutException::class)
-        ->and($this->handled)->toBe([]);
+        ->and($this->handled)->toBeEmpty();
 
     $lock->release();
 
