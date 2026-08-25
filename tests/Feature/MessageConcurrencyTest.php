@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
@@ -220,6 +223,33 @@ it('waits for a burst to finish landing before opening the turn', function (): v
 
     expect($this->handled)->toBe(['7'])
         ->and($this->skipped[0])->toBe(['1', '2', '3', '4', '5', '6']);
+});
+
+it('waits for a burst on a cache store that hands numerics back as strings', function (): void {
+    $store = new class extends ArrayStore
+    {
+        public function get($key): mixed
+        {
+            $value = parent::get($key);
+
+            return is_int($value) || is_float($value) ? (string) $value : $value;
+        }
+    };
+
+    Cache::extend('numeric-string', fn (): Repository => Cache::repository($store));
+    config()->set('cache.stores.numeric-string', ['driver' => 'numeric-string']);
+    config()->set('converse.cache.store', 'numeric-string');
+
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $this->manager->dispatch($this->bot, queued($this->threadId, '1', '1'));
+    $this->manager->dispatch($this->bot, queued($this->threadId, '2', '2'));
+
+    new ProcessPendingMessages('demo', $this->threadId)->handle($this->manager);
+
+    expect($this->handled)->toBeEmpty();
+
+    Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->settled === 1);
 });
 
 it('opens the turn at once for a message nothing follows', function (): void {

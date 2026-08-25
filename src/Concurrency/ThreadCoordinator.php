@@ -71,26 +71,22 @@ class ThreadCoordinator
 
     public function markScheduled(string $bot, ThreadId $threadId, int $debounce = 0): void
     {
-        $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), microtime(true), $this->coordinationSeconds($debounce));
+        $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), $this->microseconds(), $this->coordinationSeconds($debounce));
     }
 
-    public function scheduledAt(string $bot, ThreadId $threadId): ?float
+    public function scheduledAt(string $bot, ThreadId $threadId): ?int
     {
-        $at = $this->cache()->get($this->key('scheduled', $bot, $threadId->encode()));
-
-        return is_float($at) ? $at : null;
+        return $this->microsecondsAt($this->key('scheduled', $bot, $threadId->encode()));
     }
 
     public function markArrival(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->put($this->key('arrival', $bot, $threadId->encode()), microtime(true), $this->coordinationSeconds());
+        $this->cache()->put($this->key('arrival', $bot, $threadId->encode()), $this->microseconds(), $this->coordinationSeconds());
     }
 
-    public function arrivedAt(string $bot, ThreadId $threadId): ?float
+    public function arrivedAt(string $bot, ThreadId $threadId): ?int
     {
-        $at = $this->cache()->get($this->key('arrival', $bot, $threadId->encode()));
-
-        return is_float($at) ? $at : null;
+        return $this->microsecondsAt($this->key('arrival', $bot, $threadId->encode()));
     }
 
     public function clearScheduled(string $bot, ThreadId $threadId): void
@@ -148,9 +144,21 @@ class ThreadCoordinator
         });
     }
 
+    protected function microseconds(): int
+    {
+        return (int) (microtime(true) * 1_000_000);
+    }
+
+    protected function microsecondsAt(string $key): ?int
+    {
+        $at = $this->cache()->get($key);
+
+        return is_numeric($at) ? (int) $at : null;
+    }
+
     protected function key(string $prefix, ?string $bot, string ...$parts): string
     {
-        return "converse:{$prefix}:".($bot === null
+        return "laravel_converse:{$prefix}:".($bot === null
             ? implode(':', $parts)
             : hash('sha256', implode(':', [$bot, ...$parts])));
     }
