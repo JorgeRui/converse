@@ -424,6 +424,64 @@ it('steers an in-flight run when a queued message arrives', function (): void {
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
+it('ignores a duplicate delivery of the message a run is answering', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+
+    Converse::agent('support', SteerAgent::class)->connection('telegram');
+
+    SteerAgent::$midStream = function () use ($threadId): void {
+        Converse::incoming('support', agentMessage([
+            'threadId' => $threadId,
+            'text' => 'deploy it',
+            'isDirectMessage' => true,
+            'id' => 'M1',
+        ]));
+    };
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => 'deploy it',
+        'isDirectMessage' => true,
+        'id' => 'M1',
+    ]));
+
+    expect(SteerAgent::$prompts)->toBe(['deploy it'])
+        ->and($this->converse->sent)->toHaveCount(1)
+        ->and(MessageModel::query()->where('role', 'user')->count())->toBe(1);
+});
+
+it('keeps the agent conversation when a steer lands after the run', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $arrived = false;
+
+    Converse::agent('support', function () use ($threadId, &$arrived): MemoryAgent {
+        if (! $arrived) {
+            $arrived = true;
+
+            Converse::incoming('support', agentMessage([
+                'threadId' => $threadId,
+                'text' => 'and hurry',
+                'isDirectMessage' => true,
+                'id' => 'M2',
+            ]));
+        }
+
+        return new MemoryAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => 'ship it',
+        'isDirectMessage' => true,
+        'id' => 'M1',
+    ]));
+
+    expect(MemoryAgent::$started)->toBe(1)
+        ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
+        ->and(end(MemoryAgent::$prompts))->toBe("ship it\n\nand hurry")
+        ->and($this->converse->sent)->toHaveCount(1);
+});
+
 it('answers a burst of rapid messages once', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
     $next = 2;
