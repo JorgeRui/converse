@@ -167,6 +167,6 @@ it('uses the configured cache store', function (): void {
 
     $this->coordination->markProcessed('telegram', 'e1');
 
-    expect(cache()->store('dedicated')->has('converse:dedupe:telegram:e1'))->toBeTrue()
-        ->and(cache()->store('array')->has('converse:dedupe:telegram:e1'))->toBeFalse();
+    expect(cache()->store('dedicated')->has('laravel_converse:dedupe:telegram:e1'))->toBeTrue()
+        ->and(cache()->store('array')->has('laravel_converse:dedupe:telegram:e1'))->toBeFalse();
 });
