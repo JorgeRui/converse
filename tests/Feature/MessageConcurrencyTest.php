@@ -264,6 +264,20 @@ it('opens the turn at once for a message nothing follows', function (): void {
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
 });
 
+it('opens the turn at once when the same message is delivered twice', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $this->manager->dispatch($this->bot, queued($this->threadId, 'Only one', '1'));
+    $this->manager->dispatch($this->bot, queued($this->threadId, 'Only one', '1'));
+
+    new ProcessPendingMessages('demo', $this->threadId)->handle($this->manager);
+
+    expect($this->handled)->toBe(['Only one'])
+        ->and(MessageModel::query()->count())->toBe(1);
+
+    Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
+});
+
 it('stops waiting once a thread nobody stops typing on hits the settle limit', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 

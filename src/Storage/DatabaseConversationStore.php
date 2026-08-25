@@ -128,26 +128,22 @@ class DatabaseConversationStore implements ConversationStore
 
         $message->storageId = (int) $row->getKey();
 
-        if ($row->role === 'bot') {
+        if ($row->role === 'bot' || ! $message->isEdited()) {
             return false;
         }
 
-        if ($message->isEdited()) {
-            if ($row->text === $message->text && $row->external_edited_at?->equalTo($message->editedAt) === true) {
-                return $this->unhandled($row);
-            }
-
-            $row->forceFill([
-                ...$this->userMessageAttributes($message),
-                'status' => MessageStatus::Pending,
-            ])->save();
-
-            $thread->touch();
-
-            return ! $row->trashed();
+        if ($row->text === $message->text && $row->external_edited_at?->equalTo($message->editedAt) === true) {
+            return false;
         }
 
-        return $this->unhandled($row);
+        $row->forceFill([
+            ...$this->userMessageAttributes($message),
+            'status' => MessageStatus::Pending,
+        ])->save();
+
+        $thread->touch();
+
+        return ! $row->trashed();
     }
 
     public function storeCommand(string $bot, Command $command): void
@@ -393,11 +389,6 @@ class DatabaseConversationStore implements ConversationStore
     protected function pendingQuery(ThreadModel $thread): HasMany
     {
         return $thread->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
-    }
-
-    protected function unhandled(MessageModel $row): bool
-    {
-        return $row->status === MessageStatus::Pending && ! $row->trashed();
     }
 
     protected function settle(Message $message, MessageStatus $status): void
