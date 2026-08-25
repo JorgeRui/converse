@@ -17,6 +17,8 @@ class HandleInboundEvent implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
+    public ?int $timeout = null;
+
     /**
      * @param  array<string, mixed>  $payload
      */
@@ -24,6 +26,8 @@ class HandleInboundEvent implements ShouldQueue
     {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
+
+        $this->timeout = config()->integer('converse.processing.timeout');
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency): void
@@ -33,7 +37,7 @@ class HandleInboundEvent implements ShouldQueue
         $driver = $registrar->connectionFor($this->bot, $this->chatConnection);
 
         foreach ($driver->events($this->payload) as $event) {
-            $concurrency->dispatch($bot, $driver, $event);
+            $concurrency->dispatch($bot, $event);
         }
     }
 }

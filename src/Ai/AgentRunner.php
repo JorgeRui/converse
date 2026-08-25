@@ -61,7 +61,6 @@ class AgentRunner
 
         $user = $message->user();
         $agent = $this->resolve($bot, $message, $thread, $user);
-        $epoch = $this->coordinator->steerEpoch($bot->name, $message->threadId);
         $prompt = $messages->pluck('text')->implode("\n\n");
 
         if ($agent instanceof RemembersConversations) {
@@ -80,7 +79,7 @@ class AgentRunner
             $agent,
             $prompt,
             $thread,
-            interrupted: fn (): bool => $this->coordinator->steerEpoch($bot->name, $message->threadId) !== $epoch,
+            interrupted: fn (): bool => $this->coordinator->steered($bot->name, $message->threadId),
             onCompleted: $this->rememberDelivery($bot->name, $message->threadId, $messages),
         );
 
@@ -164,6 +163,10 @@ class AgentRunner
                 $thread,
                 $interrupted,
             );
+
+            if ($interrupted instanceof Closure && $interrupted()) {
+                throw new SteeredException;
+            }
 
             if ($completed instanceof StreamedAgentResponse) {
                 $onCompleted?->__invoke($completed, $text);
@@ -294,12 +297,12 @@ class AgentRunner
     protected function initialPrompt(Bot $bot, Message $message, Collection $current): string
     {
         $driver = $this->registrar->connectionFor($bot->name, $message->threadId->connection);
-        $historyPending = collect($this->conversations->pendingMessages($bot->name, $message->threadId));
         $limit = max(0, config()->integer('converse.agent.history_limit'));
+        $queued = count($this->conversations->pendingMessages($bot->name, $message->threadId));
         $history = collect($driver instanceof SupportsHistory
-            ? $driver->allMessages($message->threadId, $limit + $historyPending->count())
+            ? $driver->allMessages($message->threadId, $limit + $queued)
             : $this->conversations->messages($message->threadId, $bot->name, oldestFirst: true));
-        $pending = collect($this->conversations->pendingMessages($bot->name, $message->threadId));
+        $pending = $current->merge($this->conversations->pendingMessages($bot->name, $message->threadId));
         $ids = $pending->pluck('id')->whereNotNull()->all();
         $storageIds = $pending->pluck('storageId')->whereNotNull()->all();
 

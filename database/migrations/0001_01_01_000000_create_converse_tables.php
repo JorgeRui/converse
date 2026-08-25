@@ -37,13 +37,13 @@ return new class extends Migration
             $table->text('text');
             $table->string('type');
             $table->json('meta')->nullable();
-            $table->timestamp('external_sent_at');
-            $table->timestamp('external_edited_at')->nullable();
+            $table->timestamp('external_sent_at', 6);
+            $table->timestamp('external_edited_at', 6)->nullable();
             $table->timestamps();
             $table->softDeletes();
 
             $table->unique(['thread_id', 'external_message_id']);
-            $table->index(['thread_id', 'status']);
+            $table->index(['thread_id', 'status', 'external_sent_at']);
         });
 
     }

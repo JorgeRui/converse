@@ -287,7 +287,7 @@ public function handleMessage(Message $message): void
 }
 ```
 
-The active thread is also the unit Converse uses for transcripts, subscriptions, meta, AI conversation pointers, debouncing, and serialized processing. Work in separate threads may run independently, while handler work in the same thread does not run concurrently.
+The active thread is also the unit Converse uses for transcripts, subscriptions, meta, AI conversation pointers, and serialized processing. Work in separate threads may run independently, while handler work in the same thread does not run concurrently.
 
 An event exposes its thread, and a thread exposes its parent channel:
 
@@ -670,7 +670,9 @@ $user = $message->thread()->user();
 
 ## Message Concurrency
 
-Incoming messages are grouped by bot and thread during the configured debounce window. Converse invokes the handler with the latest message and exposes earlier messages through `$message->skipped`:
+Converse handles one message at a time for each bot and thread. Locks are scoped to the bot and thread, so bots sharing a channel never affect each other.
+
+Nothing a person sends is discarded. The newest message drives the turn, and the ones it superseded are handed to the handler through `$message->skipped`:
 
 ```php
 public function handleDirectMessage(Message $message): void
@@ -683,19 +685,29 @@ public function handleDirectMessage(Message $message): void
 }
 ```
 
-Messages that arrive while a handler is running are drained after it completes. On agent bots, a message that arrives while the agent is running instead cancels the run and starts a replacement with the combined messages. Handler and agent execution is serialized with a cache lock for the thread. Actions, reactions, and commands are processed individually under the same lock.
+So a person firing off seven messages in a row gets one answer, to the seventh, with the first six on hand. A handler that ignores `$message->skipped` answers only the newest message, and the rest are still recorded as handled — read it, or say so in the reply. Agent bots fold them into the prompt for you.
 
-Override the application debounce on the bot definition:
+A message arriving once the turn is running is drained into the next one rather than waiting for the person to send another.
+
+Add a debounce window to group the rapid-fire messages people send on Telegram and WhatsApp into a single turn. On an idle thread, Converse waits before the first invocation and hands every message that landed inside the window to one handler call:
 
 ```php
 Converse::bot('support', SupportBot::class)
-    ->connection('slack')
-    ->debounce(0);
+    ->connection('whatsapp')
+    ->debounce(2);
 ```
 
-Each queued turn is bounded by `processing.timeout`. Agent turns that make several tool calls may need a larger value, and it should be raised together with `processing.lock_ttl`, which must stay above it so a thread's lock never expires while the turn is still running, and with the queue connection's `retry_after`, which must stay above both so the job is not retried while it is still running.
+A turn also waits on its own for a burst that is still arriving: when a message lands after the turn was scheduled, the job returns to the queue for a second rather than opening on a partial batch, which hands the worker back so the rest of the burst can be recorded. It waits at most ten times in a row, so a thread nobody stops typing on is still answered. This needs no configuration; `debounce()` is for holding an idle thread open longer than that on purpose.
 
-The debounce is expressed in whole seconds, the finest resolution Laravel's queue delays support. A value of `0` removes the queue delay, although messages accumulated before processing begins may still be grouped. Any other value leaves the job unavailable until its delay elapses, so the worker's own `--sleep` interval applies on top of the window.
+`debounce()` is expressed in whole seconds — the finest resolution Laravel's queue delays support — so the worker's own `--sleep` interval applies on top of the window. The window is fixed rather than sliding: it opens when the thread is idle and is not extended by later messages, and messages that arrive while a handler is running are drained immediately after it returns rather than waiting again.
+
+Agent bots also steer. When a message arrives while a run is in flight, the active run is cancelled before anything is posted and a replacement run starts on the earlier and new messages together, so a correction like "actually, cancel that" lands before the agent acts on the request it was given.
+
+### Everything Else
+
+Actions, reactions, commands, and message edits are never collected into a turn. They wait for the thread's lock up to `processing.lock_wait`, then run under the same lock, so a button click never lands in the middle of a handler.
+
+A handler that throws leaves its messages unhandled, and the queued job may retry them. Each queued turn is bounded by `processing.timeout`. Agent turns that make several tool calls may need a larger value, and it should be raised together with `processing.lock_ttl`, which must stay above it so a thread's lock never expires while the turn is still running, and with the queue connection's `retry_after`, which must stay above both so the job is not retried while it is still running.
 
 ## Message History
 
@@ -756,7 +768,7 @@ Converse::agent('support', SupportAgent::class)
     ->connection('slack', 'telegram');
 ```
 
-By default the agent answers mentions, direct messages, and messages on subscribed threads with a fresh agent instance per turn. Everything else — plain channel messages, reactions, actions, and slash commands — is dropped. Mentions do not subscribe their thread unless you opt in:
+By default the agent answers mentions, direct messages, and messages on subscribed threads with a fresh agent instance per turn. Everything else — plain channel messages, reactions, actions, and slash commands — is ignored. Mentions do not subscribe their thread unless you opt in:
 
 ```php
 Converse::agent('support', SupportAgent::class)
@@ -766,7 +778,7 @@ Converse::agent('support', SupportAgent::class)
 
 While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes. `Thread::stream()` remains available for manual streaming.
 
-If a new message arrives on the thread while a run is in flight, Converse steers: the active run is cancelled before anything is posted and a replacement run starts with the earlier and new messages combined into one prompt.
+A message that arrives on the thread while a run is in flight cancels it, and the run restarts on the earlier and newer messages combined.
 
 ### Overriding Agent Behavior
 
@@ -824,9 +836,9 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 }
 ```
 
-Converse combines debounced message text into one prompt, posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
+Converse sends the message text as the prompt — combining a queued turn's messages into one — posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. On the first turn, Converse seeds the prompt with up to 100 recent thread messages as role- and author-aware JSON. Connections that support platform history, such as Slack, fetch it directly so a bot mentioned midway through a thread receives the preceding conversation. Other connections, including Telegram and WhatsApp, seed from messages already observed in the Converse transcript. The active debounced batch is excluded from the history and included once as the current request. Configure the initial history limit with `CONVERSE_AGENT_HISTORY_LIMIT`.
+For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. On the first turn, Converse seeds the prompt with up to 100 recent thread messages as role- and author-aware JSON. Connections that support platform history, such as Slack, fetch it directly so a bot mentioned midway through a thread receives the preceding conversation. Other connections, including Telegram and WhatsApp, seed from messages already observed in the Converse transcript. The current turn's messages are excluded from the history and included once as the current request. Configure the initial history limit with `CONVERSE_AGENT_HISTORY_LIMIT`.
 
 After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` without replaying or fetching channel history again. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. The mapping is owned by the thread, so memory does not depend on the author resolving to an application user. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 

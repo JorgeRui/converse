@@ -21,7 +21,7 @@ use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 
-it('merges the default driver, cache, queue, streaming, and concurrency config', function (): void {
+it('merges the default driver, cache, queue, streaming, and processing config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)

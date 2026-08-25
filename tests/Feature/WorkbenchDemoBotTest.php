@@ -13,7 +13,6 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Facades\Converse;
@@ -140,18 +139,18 @@ it('subscribes the thread on a mention', function (): void {
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
 });
 
-it('reports debounced messages batched into one turn', function (): void {
-    Bus::fake();
+it('reports queued messages batched into one turn', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
     Converse::bot('knowledge')->thread('slack', 'C123', '1700.1')->subscribe();
 
     Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->author));
     Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
-    $owner = app(ThreadCoordinator::class)->concurrencyState('knowledge', $this->threadId)['owner'];
-    app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, $owner);
+    app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId);
+    app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, 1);
 
-    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Debounced 2 messages')
+    $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Queued 2 messages')
         && str_contains($content, 'first | second'));
 });
 

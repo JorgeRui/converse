@@ -197,10 +197,6 @@ class BotRegistrar
 
     public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
-        Container::getInstance()->make(ConcurrencyManager::class)->dispatch(
-            $this->registered($bot),
-            $this->connectionFor($bot, $event->threadId->connection),
-            $event,
-        );
+        Container::getInstance()->make(ConcurrencyManager::class)->dispatch($this->registered($bot), $event);
     }
 }

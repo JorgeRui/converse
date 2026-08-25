@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
@@ -17,7 +16,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
     config()->set('converse.connections.slack.signing_secret', 'secret');
-    config()->set('converse.processing.debounce', 0);
 
     Http::fake(fn ($request) => property_exists($this, 'slackResponder') && $this->slackResponder !== null
         ? ($this->slackResponder)($request)
@@ -191,9 +189,6 @@ it('retries a failed reply delivery without replaying the AI turn', function ():
     expect(fn () => Converse::incoming('failing-send', $mention))->toThrow(RuntimeException::class, 'Slack send failed.')
         ->and(app(ConversationStore::class)->agentConversation('failing-send', $mention->threadId))->toBe('conversation-one');
 
-    $owner = app(ThreadCoordinator::class)->concurrencyState('failing-send', $mention->threadId)['owner'];
-    app(ConcurrencyManager::class)->release('failing-send', $mention->threadId, $owner);
-
     Converse::incoming('failing-send', $mention);
 
     expect(MemoryAgent::$prompts)->toHaveCount(1)
@@ -231,9 +226,12 @@ it('does not bootstrap messages that arrive while Slack history is loading', fun
 
     Converse::incoming('history-race', $mention);
 
+    $history = json_decode(Str::after(MemoryAgent::$prompts[1], "\n\n"), true, flags: JSON_THROW_ON_ERROR);
+
     expect(MemoryAgent::$prompts)->toHaveCount(2)
         ->and(MemoryAgent::$prompts[0])->toContain('Earlier context')
         ->and(MemoryAgent::$prompts[0])->not->toContain('<@UBOT> later message')
-        ->and(MemoryAgent::$prompts[1])->toBe('<@UBOT> later message')
-        ->and(slackRequests('conversations.replies'))->toHaveCount(1);
+        ->and(collect($history['history'])->pluck('content')->all())->toBe(['Earlier context'])
+        ->and(collect($history['current_messages'])->pluck('content')->all())->toBe(['<@UBOT> current message', '<@UBOT> later message'])
+        ->and(slackRequests('chat.postMessage'))->toHaveCount(1);
 });

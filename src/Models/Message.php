@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
+use Laravel\Converse\Casts\MicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
@@ -46,8 +47,8 @@ class Message extends Model
             'author' => 'array',
             'meta' => 'array',
             'type' => MessageType::class,
-            'external_sent_at' => 'immutable_datetime',
-            'external_edited_at' => 'immutable_datetime',
+            'external_sent_at' => MicrosecondTimestamp::class,
+            'external_edited_at' => MicrosecondTimestamp::class,
             'status' => MessageStatus::class,
         ];
     }

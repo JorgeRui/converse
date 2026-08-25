@@ -14,7 +14,6 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
@@ -23,6 +22,10 @@ use Throwable;
 
 class ConcurrencyManager
 {
+    public const int SETTLE_SECONDS = 1;
+
+    public const int SETTLE_LIMIT = 10;
+
     public function __construct(
         protected BotRegistrar $registrar,
         protected ThreadCoordinator $coordinator,
@@ -31,51 +34,50 @@ class ConcurrencyManager
         protected Dispatcher $bus,
     ) {}
 
-    public function dispatch(Bot $bot, Driver $driver, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    public function dispatch(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
-        if ($event instanceof Message) {
-            $this->enqueue($bot, $driver, $event);
+        if (! $event instanceof Message) {
+            $this->process($bot, $event);
 
             return;
         }
 
-        $this->process($bot, $driver, $event);
+        $this->enqueue($bot, $event);
     }
 
-    public function enqueue(Bot $bot, Driver $driver, Message $message): void
+    public function enqueue(Bot $bot, Message $message): void
     {
-        $owner = $this->coordinator->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): ?string {
+        $scheduled = $this->coordinator->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): bool {
             $appended = $this->conversations->appendUserMessage($bot->name, $message);
 
-            $state = $this->coordinator->concurrencyState($bot->name, $message->threadId);
+            if ($appended) {
+                $this->coordinator->markArrival($bot->name, $message->threadId);
+            }
 
-            if ($state['scheduled']) {
-                if ($appended && $state['claimed'] && $bot->isAgentBot()) {
-                    $this->coordinator->bumpSteerEpoch($bot->name, $message->threadId);
+            if ($this->coordinator->scheduled($bot->name, $message->threadId)) {
+                if ($appended && $bot->isAgentBot()) {
+                    $this->coordinator->markSteered($bot->name, $message->threadId);
                 }
 
-                return null;
+                return false;
             }
 
             if (! $appended && ! $this->conversations->hasPendingMessages($bot->name, $message->threadId)) {
-                return null;
+                return false;
             }
 
-            $state = ['scheduled' => true, 'claimed' => false, 'owner' => bin2hex(random_bytes(16))];
+            $this->coordinator->markScheduled($bot->name, $message->threadId, $bot->debounceSeconds());
 
-            $this->coordinator->putConcurrencyState($bot->name, $message->threadId, $state);
-
-            return $state['owner'];
+            return true;
         });
 
-        if ($owner === null) {
+        if ($scheduled !== true) {
             return;
         }
 
-        $debounce = $bot->debounceSeconds();
-
         try {
-            $job = new ProcessPendingMessages($bot->name, $message->threadId, $owner);
+            $job = new ProcessPendingMessages($bot->name, $message->threadId);
+            $debounce = $bot->debounceSeconds();
 
             if ($debounce > 0) {
                 $job->delay($debounce);
@@ -83,37 +85,28 @@ class ConcurrencyManager
 
             $this->bus->dispatch($job);
         } catch (Throwable $throwable) {
-            $this->release($bot->name, $message->threadId, $owner);
+            $this->release($bot->name, $message->threadId);
 
             throw $throwable;
         }
     }
 
-    public function processPending(string $botName, ThreadId $threadId, ?string $owner = null): void
+    public function processPending(string $botName, ThreadId $threadId, int $settled = 0): void
     {
-        if (! $this->claim($botName, $threadId, $owner)) {
-            return;
-        }
-
-        $batch = $this->batch($botName, $threadId, $owner);
-
-        if ($batch === null) {
-            return;
-        }
-
         $bot = $this->registrar->registered($botName);
-        $driver = $this->registrar->connectionFor($botName, $threadId->connection);
 
-        do {
-            if (! $this->processMessages($bot, $driver, $batch)) {
-                $this->complete($botName, $threadId, $batch, $owner);
-            }
-        } while (($batch = $this->batch($botName, $threadId, $owner)) !== null);
+        if ($this->settling($bot, $threadId, $settled)) {
+            return;
+        }
+
+        $this->coordinator->withThreadLock($botName, $threadId, function () use ($bot, $threadId): void {
+            $this->drain($bot, $threadId);
+        });
     }
 
-    public function process(Bot $bot, Driver $driver, MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    public function process(Bot $bot, MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
-        $this->coordinator->withThreadLock($event->threadId, function () use ($bot, $event): void {
+        $this->coordinator->withThreadLock($bot->name, $event->threadId, function () use ($bot, $event): void {
             if ($event->id !== null && $this->coordinator->wasProcessed($event->threadId->connection, $event->id, $bot->name)) {
                 return;
             }
@@ -139,101 +132,100 @@ class ConcurrencyManager
         });
     }
 
-    public function release(string $bot, ThreadId $threadId, ?string $owner = null): void
+    public function release(string $bot, ThreadId $threadId): void
     {
-        $this->coordinator->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): void {
-            $state = $this->coordinator->concurrencyState($bot, $threadId);
-
-            if (! $state['scheduled'] || $state['owner'] !== $owner) {
-                return;
-            }
-
-            $this->coordinator->forgetConcurrencyState($bot, $threadId);
-        });
+        $this->coordinator->clearScheduled($bot, $threadId);
     }
 
-    /**
-     * @param  array<int, Message>  $batch
-     */
-    protected function processMessages(Bot $bot, Driver $driver, array $batch): bool
+    protected function settling(Bot $bot, ThreadId $threadId, int $settled): bool
     {
-        return (bool) $this->coordinator->withThreadLock($batch[0]->threadId, function () use ($batch, $bot): bool {
-            $messages = $batch;
+        if ($settled >= self::SETTLE_LIMIT) {
+            return false;
+        }
 
-            $message = array_pop($messages);
+        $resettled = $this->coordinator->withConcurrencyLock($bot->name, $threadId, function () use ($bot, $threadId): bool {
+            $arrival = $this->coordinator->arrivedAt($bot->name, $threadId);
+            $scheduledAt = $this->coordinator->scheduledAt($bot->name, $threadId);
 
-            if (! $message instanceof Message) {
+            if ($arrival === null || $scheduledAt === null || $arrival <= $scheduledAt) {
                 return false;
             }
 
-            try {
-                $this->router->route(
-                    $bot,
-                    $message,
-                    $this->registrar->threadFor($message->threadId, $message->author, $message->isDirectMessage, $bot->name, $message->id),
-                    $messages,
-                );
-            } catch (SteeredException) {
-                return true;
+            $this->coordinator->markScheduled($bot->name, $threadId, $bot->debounceSeconds());
+
+            return true;
+        });
+
+        if ($resettled !== true) {
+            return false;
+        }
+
+        try {
+            $this->bus->dispatch(new ProcessPendingMessages($bot->name, $threadId, $settled + 1)->delay(self::SETTLE_SECONDS));
+        } catch (Throwable $throwable) {
+            $this->release($bot->name, $threadId);
+
+            throw $throwable;
+        }
+
+        return true;
+    }
+
+    protected function drain(Bot $bot, ThreadId $threadId): void
+    {
+        while (($batch = $this->batch($bot, $threadId)) !== null) {
+            $skipped = $batch;
+            $message = array_pop($skipped);
+
+            if (! $message instanceof Message) {
+                return;
             }
 
-            return false;
-        });
+            try {
+                $this->route($bot, $message, $skipped);
+            } catch (SteeredException) {
+                continue;
+            }
+
+            foreach ([...$skipped, $message] as $handled) {
+                $this->conversations->completeUserMessage($bot->name, $handled);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, Message>  $skipped
+     */
+    protected function route(Bot $bot, Message $message, array $skipped): void
+    {
+        $this->router->route($bot, $message, $this->registrar->threadFor(
+            $message->threadId,
+            $message->author,
+            $message->isDirectMessage,
+            $bot->name,
+            $message->id,
+        ), $skipped);
     }
 
     /**
      * @return array<int, Message>|null
      */
-    protected function batch(string $bot, ThreadId $threadId, ?string $owner): ?array
+    protected function batch(Bot $bot, ThreadId $threadId): ?array
     {
-        return $this->coordinator->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): ?array {
-            $state = $this->coordinator->concurrencyState($bot, $threadId);
+        $batch = $this->coordinator->withConcurrencyLock($bot->name, $threadId, function () use ($bot, $threadId): ?array {
+            $this->coordinator->clearSteered($bot->name, $threadId);
 
-            if (! $state['scheduled'] || $state['owner'] !== $owner) {
-                return null;
-            }
-
-            $pending = $this->conversations->pendingMessages($bot, $threadId);
+            $pending = $this->conversations->pendingMessages($bot->name, $threadId);
 
             if ($pending === []) {
-                $this->coordinator->forgetConcurrencyState($bot, $threadId);
+                $this->coordinator->clearScheduled($bot->name, $threadId);
 
                 return null;
             }
 
             return $pending;
         });
-    }
 
-    protected function claim(string $bot, ThreadId $threadId, ?string $owner): bool
-    {
-        return $this->coordinator->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $owner): bool {
-            $state = $this->coordinator->concurrencyState($bot, $threadId);
-
-            if (! $state['scheduled'] || $state['claimed'] || $state['owner'] !== $owner) {
-                return false;
-            }
-
-            $state['claimed'] = true;
-            $this->coordinator->putConcurrencyState($bot, $threadId, $state);
-
-            return true;
-        });
-    }
-
-    /**
-     * @param  array<int, Message>  $batch
-     */
-    protected function complete(string $bot, ThreadId $threadId, array $batch, ?string $owner): void
-    {
-        $this->coordinator->withConcurrencyLock($bot, $threadId, function () use ($bot, $threadId, $batch, $owner): void {
-            $state = $this->coordinator->concurrencyState($bot, $threadId);
-
-            if (! $state['scheduled'] || $state['owner'] !== $owner) {
-                return;
-            }
-
-            $this->conversations->completePendingMessages($bot, $threadId, $batch);
-        });
+        return is_array($batch) ? $batch : null;
     }
 }

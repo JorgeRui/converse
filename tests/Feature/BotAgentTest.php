@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\AgentRunner;
@@ -13,10 +12,11 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
+use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
@@ -357,24 +357,21 @@ it('keeps Telegram root history separate from forum topics', function (): void {
         ->not->toContain('This belongs to a forum topic.');
 });
 
-it('retains every author in the first debounced memory turn', function (): void {
+it('retains every author in the first queued memory turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     $threadId = new ThreadId('telegram', 'C1', 'T1');
-    $bot = Converse::agent('support', MemoryAgent::class)
-        ->connection('telegram')
-        ->debounce(2);
+    $bot = Converse::agent('support', MemoryAgent::class)->connection('telegram');
     $manager = app(ConcurrencyManager::class);
-    $driver = Converse::connection('telegram');
 
-    $manager->enqueue($bot, $driver, agentMessage([
+    $manager->enqueue($bot, agentMessage([
         'threadId' => $threadId,
         'text' => 'First report',
         'author' => new Author('U1', name: 'Alex'),
         'isDirectMessage' => true,
         'id' => 'M1',
     ]));
-    $manager->enqueue($bot, $driver, agentMessage([
+    $manager->enqueue($bot, agentMessage([
         'threadId' => $threadId,
         'text' => 'Second report',
         'author' => new Author('U2', name: 'Taylor'),
@@ -382,8 +379,8 @@ it('retains every author in the first debounced memory turn', function (): void 
         'id' => 'M2',
     ]));
 
-    $owner = app(ThreadCoordinator::class)->concurrencyState('support', $threadId)['owner'];
-    new ProcessPendingMessages('support', $threadId, $owner)->handle($manager);
+    new ProcessPendingMessages('support', $threadId)->handle($manager);
+    new ProcessPendingMessages('support', $threadId, 1)->handle($manager);
 
     [, $json] = explode("\n\n", MemoryAgent::$prompts[0], 2);
     $payload = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
@@ -393,7 +390,7 @@ it('retains every author in the first debounced memory turn', function (): void 
         ->and(collect($payload['current_messages'])->pluck('author.name')->all())->toBe(['Alex', 'Taylor']);
 });
 
-it('steers an in-flight run when a new message arrives', function (): void {
+it('steers an in-flight run when a queued message arrives', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
     Converse::agent('support', SteerAgent::class)->connection('telegram');
@@ -424,7 +421,40 @@ it('steers an in-flight run when a new message arrives', function (): void {
     $this->converse->assertSent('Part done');
 
     expect($this->converse->sent)->toHaveCount(1)
-        ->and(app(ConversationStore::class)->pendingMessages('support', $threadId))->toBeEmpty();
+        ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
+});
+
+it('answers a burst of rapid messages once', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $next = 2;
+
+    Converse::agent('support', function () use ($threadId, &$next): SteerAgent {
+        if ($next <= 8) {
+            Converse::incoming('support', agentMessage([
+                'threadId' => $threadId,
+                'text' => (string) $next,
+                'isDirectMessage' => true,
+                'id' => 'M'.$next++,
+            ]));
+        }
+
+        return new SteerAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', agentMessage([
+        'threadId' => $threadId,
+        'text' => '1',
+        'isDirectMessage' => true,
+        'id' => 'M1',
+    ]));
+
+    $this->converse->assertSent('Part done');
+
+    expect($this->converse->sent)->toHaveCount(1)
+        ->and(SteerAgent::$prompts)->toHaveCount(8)
+        ->and(end(SteerAgent::$prompts))->toBe(implode("\n\n", range(1, 8)))
+        ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Processed)->count())->toBe(8)
+        ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
 it('requests approval and resumes it for the original author', function (): void {

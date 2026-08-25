@@ -17,8 +17,6 @@ class ThreadCoordinator
 {
     public const int DEDUPE_TTL = 600;
 
-    public const int COORDINATION_TTL = 86400;
-
     public function __construct(protected Factory $cache) {}
 
     public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
@@ -46,17 +44,17 @@ class ThreadCoordinator
         });
     }
 
-    public function lock(ThreadId $threadId): Lock
+    public function lock(string $bot, ThreadId $threadId): Lock
     {
         return $this->lockProvider()->lock(
-            $this->key('lock', null, $threadId->encode()),
+            $this->key('lock', $bot, $threadId->encode()),
             $this->lockSeconds(),
         );
     }
 
-    public function withThreadLock(ThreadId $threadId, Closure $callback): mixed
+    public function withThreadLock(string $bot, ThreadId $threadId, Closure $callback): mixed
     {
-        return $this->lock($threadId)->block($this->waitSeconds(), $callback);
+        return $this->lock($bot, $threadId)->block($this->waitSeconds(), $callback);
     }
 
     public function withConcurrencyLock(string $bot, ThreadId $threadId, Closure $callback): mixed
@@ -66,52 +64,60 @@ class ThreadCoordinator
             ->block($this->waitSeconds(), $callback);
     }
 
+    public function scheduled(string $bot, ThreadId $threadId): bool
+    {
+        return $this->cache()->has($this->key('scheduled', $bot, $threadId->encode()));
+    }
+
+    public function markScheduled(string $bot, ThreadId $threadId, int $debounce = 0): void
+    {
+        $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), microtime(true), $this->coordinationSeconds($debounce));
+    }
+
+    public function scheduledAt(string $bot, ThreadId $threadId): ?float
+    {
+        $at = $this->cache()->get($this->key('scheduled', $bot, $threadId->encode()));
+
+        return is_float($at) ? $at : null;
+    }
+
+    public function markArrival(string $bot, ThreadId $threadId): void
+    {
+        $this->cache()->put($this->key('arrival', $bot, $threadId->encode()), microtime(true), $this->coordinationSeconds());
+    }
+
+    public function arrivedAt(string $bot, ThreadId $threadId): ?float
+    {
+        $at = $this->cache()->get($this->key('arrival', $bot, $threadId->encode()));
+
+        return is_float($at) ? $at : null;
+    }
+
+    public function clearScheduled(string $bot, ThreadId $threadId): void
+    {
+        $this->cache()->forget($this->key('scheduled', $bot, $threadId->encode()));
+    }
+
+    public function steered(string $bot, ThreadId $threadId): bool
+    {
+        return $this->cache()->has($this->key('steer', $bot, $threadId->encode()));
+    }
+
+    public function markSteered(string $bot, ThreadId $threadId): void
+    {
+        $this->cache()->put($this->key('steer', $bot, $threadId->encode()), true, $this->coordinationSeconds());
+    }
+
+    public function clearSteered(string $bot, ThreadId $threadId): void
+    {
+        $this->cache()->forget($this->key('steer', $bot, $threadId->encode()));
+    }
+
     public function withMetaLock(ThreadId $threadId, ?string $bot, Closure $callback): mixed
     {
         return $this->lockProvider()
             ->lock($this->key('meta-lock', $bot, $threadId->encode()), $this->lockSeconds())
             ->block($this->waitSeconds(), $callback);
-    }
-
-    /**
-     * @return array{scheduled: bool, claimed: bool, owner: string|null}
-     */
-    public function concurrencyState(string $bot, ThreadId $threadId): array
-    {
-        $state = $this->cache()->get($this->key('concurrency', $bot, $threadId->encode()));
-
-        if (! is_array($state) || ! is_bool($state['scheduled'] ?? null)) {
-            return ['scheduled' => false, 'claimed' => false, 'owner' => null];
-        }
-
-        return [
-            'scheduled' => $state['scheduled'],
-            'claimed' => is_bool($state['claimed'] ?? null) && $state['claimed'],
-            'owner' => is_string($state['owner'] ?? null) ? $state['owner'] : null,
-        ];
-    }
-
-    /**
-     * @param  array{scheduled: bool, claimed: bool, owner: string|null}  $state
-     */
-    public function putConcurrencyState(string $bot, ThreadId $threadId, array $state): void
-    {
-        $this->cache()->put($this->key('concurrency', $bot, $threadId->encode()), $state, self::COORDINATION_TTL);
-    }
-
-    public function forgetConcurrencyState(string $bot, ThreadId $threadId): void
-    {
-        $this->cache()->forget($this->key('concurrency', $bot, $threadId->encode()));
-    }
-
-    public function steerEpoch(string $bot, ThreadId $threadId): int
-    {
-        return (int) $this->cache()->get($this->key('steer', $bot, $threadId->encode()), 0);
-    }
-
-    public function bumpSteerEpoch(string $bot, ThreadId $threadId): void
-    {
-        $this->cache()->put($this->key('steer', $bot, $threadId->encode()), $this->steerEpoch($bot, $threadId) + 1, self::COORDINATION_TTL);
     }
 
     public function putApproval(string $token, ApprovalContinuation $continuation): void
@@ -147,6 +153,11 @@ class ThreadCoordinator
         return "converse:{$prefix}:".($bot === null
             ? implode(':', $parts)
             : hash('sha256', implode(':', [$bot, ...$parts])));
+    }
+
+    protected function coordinationSeconds(int $debounce = 0): int
+    {
+        return $debounce + config()->integer('converse.processing.timeout') + $this->lockSeconds();
     }
 
     protected function waitSeconds(): int

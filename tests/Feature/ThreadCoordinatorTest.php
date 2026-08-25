@@ -126,15 +126,16 @@ it('never moves a listener offset backwards', function (): void {
     expect($this->coordination->listenerOffset('telegram'))->toBe(100);
 });
 
-it('provides a per-thread lock for serialized work', function (): void {
-    $lock = $this->coordination->lock($this->threadId);
+it('provides a per-bot thread lock for serialized work', function (): void {
+    $lock = $this->coordination->lock('support', $this->threadId);
 
     expect($lock->get())->toBeTrue()
-        ->and($this->coordination->lock($this->threadId)->get())->toBeFalse();
+        ->and($this->coordination->lock('support', $this->threadId)->get())->toBeFalse()
+        ->and($this->coordination->lock('sales', $this->threadId)->get())->toBeTrue();
 
     $lock->release();
 
-    expect($this->coordination->lock($this->threadId)->get())->toBeTrue();
+    expect($this->coordination->lock('support', $this->threadId)->get())->toBeTrue();
 });
 
 it('binds approval continuations and consumes them once', function (): void {

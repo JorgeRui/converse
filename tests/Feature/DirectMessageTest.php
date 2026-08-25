@@ -45,8 +45,7 @@ it('marks inbound direct message threads as direct', function (): void {
     };
 
     Converse::bot('support', DirectMessageHandler::class)
-        ->connection('telegram')
-        ->debounce(0);
+        ->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', '12345'),

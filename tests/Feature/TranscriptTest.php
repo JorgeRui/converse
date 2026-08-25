@@ -92,30 +92,38 @@ it('reprocesses an edited message and resets its row', function (): void {
         ->and($row->status)->toBe(MessageStatus::Processed);
 });
 
-it('processes buffered messages after the cache is flushed away', function (): void {
+it('processes messages after the cache is flushed away', function (): void {
+    Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, isDirectMessage: true, id: '1'));
+    Cache::flush();
+    Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, isDirectMessage: true, id: '2'));
+
+    expect($this->handled)->toBe(['First', 'Second'])
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+});
+
+it('recovers a queued turn after the cache is flushed away', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, isDirectMessage: true, id: '1'));
     Cache::flush();
     Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, isDirectMessage: true, id: '2'));
 
-    $owner = $this->coordination->concurrencyState('demo', $this->threadId)['owner'];
-    new ProcessPendingMessages('demo', $this->threadId, $owner)->handle(app(ConcurrencyManager::class));
+    Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
+
+    new ProcessPendingMessages('demo', $this->threadId)->handle(app(ConcurrencyManager::class));
 
     expect($this->handled)->toBe(['Second'])
-        ->and($this->store->pendingMessages('demo', $this->threadId))->toBeEmpty()
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
 it('leaves a message pending when an edit lands mid-processing', function (): void {
-    $this->store->appendUserMessage('demo', new Message($this->threadId, 'Hello', $this->author, id: '10'));
+    $message = new Message($this->threadId, 'Hello', $this->author, id: '10');
 
-    $batch = $this->store->pendingMessages('demo', $this->threadId);
-
+    $this->store->appendUserMessage('demo', $message);
     $this->store->appendUserMessage('demo', new Message($this->threadId, 'Hello!', $this->author, id: '10', editedAt: new DateTimeImmutable));
-    $this->store->completePendingMessages('demo', $this->threadId, $batch);
+    $this->store->completeUserMessage('demo', $message);
 
-    expect($this->store->pendingMessages('demo', $this->threadId))->toHaveCount(1);
+    expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
 });
 
 it('records commands in the transcript', function (): void {

@@ -128,19 +128,6 @@ class Bot
         return $this;
     }
 
-    /**
-     * @return class-string<Agent>|Closure|null
-     */
-    public function agentResolver(): string|Closure|null
-    {
-        return $this->agent;
-    }
-
-    public function subscribesToMentions(): bool
-    {
-        return $this->subscribeToMentions;
-    }
-
     public function debounce(int $seconds): static
     {
         if ($seconds < 0) {
@@ -155,6 +142,19 @@ class Bot
     public function debounceSeconds(): int
     {
         return $this->debounce ?? config()->integer('converse.processing.debounce');
+    }
+
+    /**
+     * @return class-string<Agent>|Closure|null
+     */
+    public function agentResolver(): string|Closure|null
+    {
+        return $this->agent;
+    }
+
+    public function subscribesToMentions(): bool
+    {
+        return $this->subscribeToMentions;
     }
 
     /**

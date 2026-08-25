@@ -2,18 +2,16 @@
 
 declare(strict_types=1);
 
-use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
-use Laravel\Converse\Jobs\ProcessPendingMessages;
+use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\LifecycleHandler;
 use Laravel\Converse\ValueObjects\Author;
@@ -70,16 +68,16 @@ it('does not collapse fake events from different connections', function (): void
     Converse::fake();
     Converse::bot('demo')->connection('slack', 'telegram');
     $manager = app(ConcurrencyManager::class);
-    $bot = Converse::bot('demo')->debounce(0);
+    $bot = Converse::bot('demo');
 
-    $manager->enqueue($bot, Converse::connection('slack'), new Message(
+    $manager->dispatch($bot, new Message(
         new ThreadId('slack', 'C1'),
         'Slack',
         new Author('1'),
         isDirectMessage: true,
         id: 'same',
     ));
-    $manager->enqueue($bot, Converse::connection('telegram'), new Message(
+    $manager->dispatch($bot, new Message(
         new ThreadId('telegram', 'C1'),
         'Telegram',
         new Author('1'),
@@ -139,162 +137,71 @@ it('marks an event processed only after its handler succeeds', function (): void
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('retries events instead of dropping them when the thread is busy', function (): void {
-    $threadId = new ThreadId('telegram', '12345');
-    config()->set('converse.processing.lock_wait', 0);
+it('keeps handling messages for other bots sharing the thread', function (): void {
+    Converse::bot('sales', DirectMessageHandler::class)->connection('telegram');
 
-    $lock = app(ThreadCoordinator::class)->lock($threadId);
+    $lock = app(ThreadCoordinator::class)->lock('demo', new ThreadId('telegram', '12345'));
     $lock->get();
 
-    expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
-        ->toThrow(LockTimeoutException::class)
-        ->and($this->handled)->toBeEmpty();
+    HandleInboundEvent::dispatchSync('sales', 'telegram', payload('telegram/message'));
+
+    expect($this->handled)->toBe(['Hello there']);
 
     $lock->release();
+});
 
+it('handles messages that arrive while a handler is running', function (): void {
+    $threadId = new ThreadId('telegram', '12345');
+    $manager = app(ConcurrencyManager::class);
+    $bot = Converse::bot('demo');
+
+    DirectMessageHandler::$callback = function (Message $message) use ($bot, $manager, $threadId): void {
+        $this->handled[] = $message->text;
+
+        if ($message->text === 'First') {
+            $manager->dispatch($bot, new Message($threadId, 'Second', new Author('1'), isDirectMessage: true, id: '2'));
+        }
+    };
+
+    $manager->dispatch($bot, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
+
+    expect($this->handled)->toBe(['First', 'Second'])
+        ->and(MessageModel::query()->where('external_message_id', '1')->sole()->status)->toBe(MessageStatus::Processed)
+        ->and(MessageModel::query()->where('external_message_id', '2')->sole()->status)->toBe(MessageStatus::Processed);
+});
+
+it('never handles a message twice on a later delivery', function (): void {
+    HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
 
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('drains messages queued while a handler is running', function (): void {
-    $contexts = [];
-    $threadId = new ThreadId('telegram', '12345');
-    $manager = app(ConcurrencyManager::class);
-    $driver = Converse::connection('telegram');
-
-    $bot = Converse::bot('demo')->debounce(0);
-    DirectMessageHandler::$callback = function (Message $message) use (&$bot, &$contexts, $driver, $manager, $threadId): void {
-        $this->handled[] = $message->text;
-        $contexts[] = $message->skipped;
-
-        if ($message->text === 'First') {
-            $manager->enqueue($bot, $driver, new Message($threadId, 'Skipped', new Author('1'), isDirectMessage: true, id: '2'));
-            $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '3'));
-        }
+it('releases the thread lock after a handler fails', function (): void {
+    DirectMessageHandler::$callback = function (): void {
+        throw new RuntimeException('failed');
     };
 
-    $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
-
-    expect($this->handled)->toBe(['First', 'Latest'])
-        ->and($contexts)->toHaveCount(2)
-        ->and($contexts[0])->toBeEmpty()
-        ->and($contexts[1])->toHaveCount(1)
-        ->and($contexts[1][0]->text)->toBe('Skipped');
+    expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
+        ->toThrow(RuntimeException::class, 'failed')
+        ->and(app(ThreadCoordinator::class)->lock('demo', new ThreadId('telegram', '12345'))->get())->toBeTrue();
 });
 
-it('delays the first batch by the configured debounce', function (): void {
-    Bus::fake([ProcessPendingMessages::class]);
+it('waits for the thread lock instead of dropping other events', function (): void {
+    config()->set('converse.processing.lock_wait', 0);
 
-    $contexts = [];
-    $bot = Converse::bot('demo')->debounce(2);
-    DirectMessageHandler::$callback = function (Message $message) use (&$contexts): void {
-        $this->handled[] = $message->text;
-        $contexts[] = $message->skipped;
-    };
+    [$action] = iterator_to_array(Converse::connection('telegram')->events(payload('telegram/callback_query')));
+    $lock = app(ThreadCoordinator::class)->lock('demo', $action->threadId);
+    $lock->get();
 
-    $manager = app(ConcurrencyManager::class);
-    $driver = Converse::connection('telegram');
-    $threadId = new ThreadId('telegram', '12345');
+    expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/callback_query')))
+        ->toThrow(LockTimeoutException::class);
 
-    $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
-    $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '2'));
-
-    Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay !== null);
-
-    $owner = app(ThreadCoordinator::class)->concurrencyState('demo', $threadId)['owner'];
-    new ProcessPendingMessages('demo', $threadId, $owner)->handle($manager);
-
-    expect($this->handled)->toBe(['Latest'])
-        ->and($contexts[0][0]->text)->toBe('First');
+    $lock->release();
 });
 
-it('bounds the pending job with the configured timeout', function (): void {
+it('bounds the inbound job with the configured timeout', function (): void {
     config()->set('converse.processing.timeout', 120);
 
-    expect(new ProcessPendingMessages('demo', new ThreadId('telegram', '12345'))->timeout)->toBe(120);
-});
-
-it('ignores stale pending jobs after a newer generation is scheduled', function (): void {
-    Bus::fake([ProcessPendingMessages::class]);
-
-    $manager = app(ConcurrencyManager::class);
-    $store = app(ThreadCoordinator::class);
-    $bot = Converse::bot('demo')->debounce(0);
-    $driver = Converse::connection('telegram');
-    $threadId = new ThreadId('telegram', '12345');
-
-    $manager->enqueue($bot, $driver, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
-    $firstOwner = $store->concurrencyState('demo', $threadId)['owner'];
-    $stale = new ProcessPendingMessages('demo', $threadId, $firstOwner);
-    $manager->release('demo', $threadId, $firstOwner);
-
-    $manager->enqueue($bot, $driver, new Message($threadId, 'Latest', new Author('1'), isDirectMessage: true, id: '2'));
-    $secondOwner = $store->concurrencyState('demo', $threadId)['owner'];
-
-    $stale->handle($manager);
-    $stale->failed(null);
-
-    expect($store->concurrencyState('demo', $threadId))
-        ->toMatchArray(['scheduled' => true, 'owner' => $secondOwner])
-        ->and(app(ConversationStore::class)->pendingMessages('demo', $threadId))->toHaveCount(2)
-        ->and($this->handled)->toBeEmpty();
-
-    new ProcessPendingMessages('demo', $threadId, $secondOwner)->handle($manager);
-
-    expect($this->handled)->toBe(['Latest']);
-});
-
-it('allows only one delivery of a pending job to claim its generation', function (): void {
-    Bus::fake([ProcessPendingMessages::class]);
-
-    $manager = app(ConcurrencyManager::class);
-    $store = app(ThreadCoordinator::class);
-    $bot = Converse::bot('demo')->debounce(0);
-    $driver = Converse::connection('telegram');
-    $threadId = new ThreadId('telegram', '12345');
-
-    $manager->enqueue($bot, $driver, new Message($threadId, 'Only once', new Author('1'), isDirectMessage: true, id: '1'));
-    $owner = $store->concurrencyState('demo', $threadId)['owner'];
-    $job = new ProcessPendingMessages('demo', $threadId, $owner);
-
-    $state = $store->concurrencyState('demo', $threadId);
-    $state['claimed'] = true;
-    $store->putConcurrencyState('demo', $threadId, $state);
-
-    $job->handle($manager);
-
-    expect($this->handled)->toBeEmpty()
-        ->and(app(ConversationStore::class)->pendingMessages('demo', $threadId))->toHaveCount(1);
-});
-
-it('processes tokenless pending state without dropping messages', function (): void {
-    $store = app(ThreadCoordinator::class);
-    $threadId = new ThreadId('telegram', '12345');
-    $message = new Message($threadId, 'Legacy', new Author('1'), isDirectMessage: true, id: 'legacy');
-
-    app(ConversationStore::class)->appendUserMessage('demo', $message);
-    $store->putConcurrencyState('demo', $threadId, ['scheduled' => true, 'claimed' => false, 'owner' => null]);
-
-    new ProcessPendingMessages('demo', $threadId)->handle(app(ConcurrencyManager::class));
-
-    expect($this->handled)->toBe(['Legacy'])
-        ->and(app(ConversationStore::class)->pendingMessages('demo', $threadId))->toBeEmpty()
-        ->and($store->concurrencyState('demo', $threadId)['scheduled'])->toBeFalse();
-});
-
-it('releases a batch after its processing job fails to dispatch', function (): void {
-    $dispatcher = Mockery::mock(Dispatcher::class);
-    $dispatcher->shouldReceive('dispatch')->once()->andThrow(new RuntimeException('queue unavailable'));
-    app()->instance(Dispatcher::class, $dispatcher);
-
-    $bot = Converse::bot('demo')->debounce(0);
-    $threadId = new ThreadId('telegram', '12345');
-
-    expect(fn () => app(ConcurrencyManager::class)->enqueue(
-        $bot,
-        Converse::connection('telegram'),
-        new Message($threadId, 'Hello', new Author('1'), isDirectMessage: true, id: '1'),
-    ))->toThrow(RuntimeException::class, 'queue unavailable')
-        ->and(app(ThreadCoordinator::class)->concurrencyState('demo', $threadId))->toMatchArray(['scheduled' => false]);
+    expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
 });

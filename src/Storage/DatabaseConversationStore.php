@@ -15,6 +15,7 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\Casts\MicrosecondTimestamp;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
@@ -133,7 +134,7 @@ class DatabaseConversationStore implements ConversationStore
 
         if ($message->isEdited()) {
             if ($row->text === $message->text && $row->external_edited_at?->equalTo($message->editedAt) === true) {
-                return false;
+                return $this->unhandled($row);
             }
 
             $row->forceFill([
@@ -146,7 +147,7 @@ class DatabaseConversationStore implements ConversationStore
             return ! $row->trashed();
         }
 
-        return false;
+        return $this->unhandled($row);
     }
 
     public function storeCommand(string $bot, Command $command): void
@@ -285,6 +286,7 @@ class DatabaseConversationStore implements ConversationStore
         }
 
         return $this->pendingQuery($thread)
+            ->orderBy('external_sent_at')
             ->orderBy('id')
             ->get()
             ->map(fn (MessageModel $row): Message => $row->toMessage($thread))
@@ -298,28 +300,9 @@ class DatabaseConversationStore implements ConversationStore
         return $thread instanceof ThreadModel && $this->pendingQuery($thread)->exists();
     }
 
-    /**
-     * @param  array<int, Message>  $messages
-     */
-    public function completePendingMessages(string $bot, ThreadId $threadId, array $messages): void
+    public function completeUserMessage(string $bot, Message $message): void
     {
-        foreach ($messages as $message) {
-            if ($message->storageId === null) {
-                continue;
-            }
-
-            $this->messageModel()->newQuery()
-                ->withTrashed()
-                ->whereKey($message->storageId)
-                ->where('status', MessageStatus::Pending)
-                ->where('text', $message->text)
-                ->when(
-                    $message->editedAt === null,
-                    fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
-                    fn (Builder $query): Builder => $query->where('external_edited_at', $message->editedAt),
-                )
-                ->update(['status' => MessageStatus::Processed]);
-        }
+        $this->settle($message, MessageStatus::Processed);
     }
 
     /**
@@ -410,6 +393,30 @@ class DatabaseConversationStore implements ConversationStore
     protected function pendingQuery(ThreadModel $thread): HasMany
     {
         return $thread->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
+    }
+
+    protected function unhandled(MessageModel $row): bool
+    {
+        return $row->status === MessageStatus::Pending && ! $row->trashed();
+    }
+
+    protected function settle(Message $message, MessageStatus $status): void
+    {
+        if ($message->storageId === null) {
+            return;
+        }
+
+        $this->messageModel()->newQuery()
+            ->withTrashed()
+            ->whereKey($message->storageId)
+            ->where('status', MessageStatus::Pending)
+            ->where('text', $message->text)
+            ->when(
+                $message->isEdited(),
+                fn (Builder $query): Builder => $query->where('external_edited_at', MicrosecondTimestamp::format($message->editedAt)),
+                fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
+            )
+            ->update(['status' => $status]);
     }
 
     /**

@@ -75,9 +75,9 @@ return [
     | Thread Processing
     |--------------------------------------------------------------------------
     |
-    | Incoming messages are grouped into debounced turns, and each thread's
-    | work is then serialized using a cache lock. Every value below is in
-    | seconds, including how long approvals await an answer.
+    | Each thread's work is serialized using a cache lock. The newest message
+    | drives the turn and the ones it passed over ride along with it. Values
+    | below are given in seconds.
     |
     */
 

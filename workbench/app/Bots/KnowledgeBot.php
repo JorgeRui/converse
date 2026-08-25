@@ -376,7 +376,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         ];
 
         if (count($batch) > 1) {
-            $lines[] = sprintf('Debounced %d messages into this turn: %s', count($batch), collect($batch)->pluck('text')->implode(' | '));
+            $lines[] = sprintf('Queued %d messages into this turn: %s', count($batch), collect($batch)->pluck('text')->implode(' | '));
         }
 
         return implode("\n", $lines);

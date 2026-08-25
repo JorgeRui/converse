@@ -57,10 +57,7 @@ interface ConversationStore
 
     public function hasPendingMessages(string $bot, ThreadId $threadId): bool;
 
-    /**
-     * @param  array<int, Message>  $messages
-     */
-    public function completePendingMessages(string $bot, ThreadId $threadId, array $messages): void;
+    public function completeUserMessage(string $bot, Message $message): void;
 
     /**
      * @return LazyCollection<int, Message>
