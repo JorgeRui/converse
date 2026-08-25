@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai;
 
+use Closure;
 use Laravel\Converse\Thread;
 use RuntimeException;
 
@@ -11,14 +12,21 @@ class AgentContext
 {
     protected ?Thread $thread = null;
 
-    public function enter(Thread $thread): void
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public function for(Thread $thread, Closure $callback): mixed
     {
         $this->thread = $thread;
-    }
 
-    public function leave(): void
-    {
-        $this->thread = null;
+        try {
+            return $callback();
+        } finally {
+            $this->thread = null;
+        }
     }
 
     public function thread(): Thread

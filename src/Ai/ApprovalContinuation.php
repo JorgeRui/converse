@@ -22,9 +22,4 @@ readonly class ApprovalContinuation
         public SentMessage $card,
         public ?AgentParticipant $participant = null,
     ) {}
-
-    public function participant(): ?AgentParticipant
-    {
-        return $this->participant ?? null;
-    }
 }

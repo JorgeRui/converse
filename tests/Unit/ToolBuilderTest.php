@@ -91,16 +91,12 @@ it('looks up participants of the active thread only', function (): void {
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
     $thread->send('Seeding the transcript');
-    $context->enter($thread);
-
-    try {
+    $context->for($thread, function () use ($context): void {
         $tool = new GetUser($context);
 
         expect($tool->handle(new Request(['user_id' => 'ghost'])))
             ->toBe('No participant with that ID has been seen in the active thread.');
-    } finally {
-        $context->leave();
-    }
+    });
 });
 
 it('sends connection specific ephemerals and templates within the active thread', function (): void {
@@ -108,9 +104,7 @@ it('sends connection specific ephemerals and templates within the active thread'
     $context = app(AgentContext::class);
     $author = new Author('user-1', 'Taylor');
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), $author);
-    $context->enter($thread);
-
-    try {
+    $context->for($thread, function () use ($context): void {
         expect(new SendEphemeral($context)->handle(new Request(['text' => 'Only for you'])))
             ->toStartWith('Ephemeral message [')
             ->and(new SendTemplate($context, ['order_update'])->handle(new Request([
@@ -122,9 +116,7 @@ it('sends connection specific ephemerals and templates within the active thread'
                 'name' => 'invented_template',
                 'language' => 'en_US',
             ])))->toBe('That template is not allowed. Allowed templates: order_update.');
-    } finally {
-        $context->leave();
-    }
+    });
 
     expect($fake->templates)->toHaveCount(1)
         ->and($fake->templates[0]['components'])->toBe([[
@@ -139,14 +131,10 @@ it('sends connection specific ephemerals and templates within the active thread'
 it('reports unsupported platform capabilities instead of throwing', function (): void {
     Converse::fake();
     $context = app(AgentContext::class);
-    $context->enter(Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1')));
-
-    try {
+    $context->for(Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1')), function () use ($context): void {
         expect(new SendEphemeral($context)->handle(new Request(['text' => 'Only for you'])))
             ->toBe('Unable to send an ephemeral message without a recipient.');
-    } finally {
-        $context->leave();
-    }
+    });
 });
 
 it('pages thread messages newest first with a cursor', function (): void {
@@ -158,9 +146,7 @@ it('pages thread messages newest first with a cursor', function (): void {
         $thread->send("Message {$number}");
     }
 
-    $context->enter($thread);
-
-    try {
+    $context->for($thread, function () use ($context): void {
         $tool = new Messages($context);
         $first = json_decode($tool->handle(new Request(['limit' => 2])), true);
 
@@ -183,9 +169,7 @@ it('pages thread messages newest first with a cursor', function (): void {
             ->and($last['next_before_message_id'])->toBeNull()
             ->and($tool->handle(new Request(['before_message_id' => 'nope'])))
             ->toStartWith('No message with that before_message_id');
-    } finally {
-        $context->leave();
-    }
+    });
 });
 
 it('fails closed outside an active Converse agent context', function (): void {
@@ -198,9 +182,7 @@ it('executes active-thread mutations without accepting a target scope', function
     $fake = Converse::fake();
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
-    $context->enter($thread);
-
-    try {
+    $context->for($thread, function () use ($context, $thread): void {
         expect(new RemoveReaction($context)->handle(new Request(['message_id' => 'message-1', 'emoji' => 'white_check_mark'])))
             ->toBe('Reaction removed.')
             ->and(new EditMessage($context)->handle(new Request(['message_id' => 'message-1', 'text' => 'Updated'])))
@@ -215,9 +197,7 @@ it('executes active-thread mutations without accepting a target scope', function
             ->and(new Unsubscribe($context)->handle(new Request))
             ->toBe('Unsubscribed from the active thread.')
             ->and($thread->isSubscribed())->toBeFalse();
-    } finally {
-        $context->leave();
-    }
+    });
 
     expect($fake->removedReactions[0]['message']->threadId)->toEqual($thread->threadId)
         ->and($fake->edited[0]['message']->threadId)->toEqual($thread->threadId)

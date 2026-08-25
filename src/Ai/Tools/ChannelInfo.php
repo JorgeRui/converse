@@ -8,6 +8,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\ValueObjects\ChannelInfo as Info;
 
 class ChannelInfo implements Tool
 {
@@ -25,14 +26,14 @@ class ChannelInfo implements Tool
 
         return json_encode([
             'platform' => $thread->platform(),
-            ...! $info instanceof \Laravel\Converse\ValueObjects\ChannelInfo ? [
-                'id' => $thread->threadId->channel,
-                'is_direct_message' => $thread->isDirectMessage(),
-            ] : [
+            ...$info instanceof Info ? [
                 'id' => $info->id,
                 'name' => $info->name,
                 'is_direct_message' => $info->isDirectMessage,
                 'member_count' => $info->memberCount,
+            ] : [
+                'id' => $thread->threadId->channel,
+                'is_direct_message' => $thread->isDirectMessage(),
             ],
         ], JSON_THROW_ON_ERROR);
     }

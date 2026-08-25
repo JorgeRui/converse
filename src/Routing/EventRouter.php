@@ -42,8 +42,8 @@ class EventRouter
             $event->withSkipped($skipped);
         }
 
-        if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handles($event)) {
-            $this->agents->resolveApproval($bot, $event, $thread);
+        if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handlesApproval($event)) {
+            $this->agents->handleApproval($bot, $event, $thread);
 
             return;
         }

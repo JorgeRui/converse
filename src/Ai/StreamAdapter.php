@@ -11,6 +11,8 @@ use Stringable;
 
 class StreamAdapter
 {
+    protected ?string $lastMessageId = null;
+
     /**
      * @return Generator<int, string>
      */
@@ -26,23 +28,21 @@ class StreamAdapter
             return;
         }
 
-        $lastMessageId = null;
+        $adapter = new self;
 
         foreach ($stream as $chunk) {
-            $delta = static::text($chunk, $lastMessageId);
-
-            if ($delta !== '') {
+            if (($delta = $adapter->text($chunk)) !== '') {
                 yield $delta;
             }
         }
     }
 
-    public static function text(mixed $chunk, ?string &$lastMessageId): string
+    public function text(mixed $chunk): string
     {
         if ($chunk instanceof TextDelta) {
-            $boundary = $lastMessageId !== null && $chunk->messageId !== $lastMessageId;
+            $boundary = $this->lastMessageId !== null && $chunk->messageId !== $this->lastMessageId;
 
-            $lastMessageId = $chunk->messageId;
+            $this->lastMessageId = $chunk->messageId;
 
             return $boundary ? "\n\n".$chunk->delta : $chunk->delta;
         }
