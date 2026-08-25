@@ -61,7 +61,7 @@ class AgentRunner
 
         $thread->typing();
 
-        $agent = $this->agentFor($bot, $message, $thread, $message->user());
+        $agent = $this->agentFor($bot, $message, $thread, $message->authenticatable());
         $prompt = $messages->pluck('text')->implode("\n\n");
 
         if ($agent instanceof RemembersConversations) {

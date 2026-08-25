@@ -1,0 +1,197 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\ThreadId;
+
+beforeEach(function (): void {
+    config()->set('converse.connections.telegram.bot_token', 'test-token');
+    config()->set('converse.connections.telegram.bot_username', 'converse_bot');
+
+    $this->driver = Converse::connection('telegram');
+});
+
+it('sends plain strings without a Telegram parse mode', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    $threadId = new ThreadId('telegram', '12345');
+
+    $sent = $this->driver->send($threadId, 'Hello there.');
+
+    expect($sent->id)->toBe('7');
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'bottest-token/sendMessage')
+        && $request['chat_id'] === '12345'
+        && $request['text'] === 'Hello there.'
+        && ! isset($request['parse_mode']));
+});
+
+it('opens a direct message thread without making an api request', function (): void {
+    Http::fake();
+
+    $thread = Converse::sendDirectMessage('telegram', '12345');
+
+    expect($thread->threadId->channel)->toBe('12345')
+        ->and($thread->threadId->thread)->toBeNull()
+        ->and($thread->isDirectMessage())->toBeTrue();
+
+    Http::assertNothingSent();
+});
+
+it('does not retry unrelated Telegram API errors as plain text', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response([
+        'ok' => false,
+        'description' => 'Too Many Requests: retry after 5',
+    ], 429)]);
+
+    expect(fn () => $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Busy')))
+        ->toThrow(RequestException::class);
+
+    Http::assertSentCount(1);
+});
+
+it('falls back to plain text when Telegram rejects formatted content', function (): void {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => "Bad Request: can't parse entities"], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 8]]),
+    ]);
+
+    $sent = $this->driver->send(new ThreadId('telegram', '12345'), Markdown::make('broken **markdown**'));
+
+    expect($sent->id)->toBe('8');
+
+    Http::assertSent(fn ($request): bool => $request['text'] === 'broken *markdown*'
+        && $request['parse_mode'] === 'MarkdownV2');
+    Http::assertSent(fn ($request): bool => $request['text'] === 'broken **markdown**'
+        && ! isset($request['parse_mode']));
+});
+
+it('renders cards as inline keyboards', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
+
+    $this->driver->send(
+        new ThreadId('telegram', '12345'),
+        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
+    );
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
+        && isset($request['reply_markup']['inline_keyboard'])
+        && isset($request['rich_message']['html']));
+});
+
+it('falls back to regular Telegram cards when rich messages are unavailable', function (): void {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => 'Bad Request: method not found'], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 9]]),
+    ]);
+
+    $sent = $this->driver->send(
+        new ThreadId('telegram', '12345'),
+        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
+    );
+
+    expect($sent->id)->toBe('9');
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage'));
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendMessage')
+        && $request['text'] === '<b>Hi</b>'
+        && $request['parse_mode'] === 'HTML'
+        && isset($request['reply_markup']['inline_keyboard']));
+});
+
+it('edits Telegram cards as rich messages', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
+    $message = new SentMessage(new ThreadId('telegram', '12345'), '9');
+
+    $this->driver->edit($message, Card::make('Resolved'));
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
+        && $request['rich_message']['html'] === '<h1>Resolved</h1>'
+        && $request['message_id'] === 9);
+});
+
+it('escapes dynamic Telegram card content', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
+
+    $this->driver->send(
+        new ThreadId('telegram', '12345'),
+        Card::make('R&D <review>')->children(Fields::make(Field::make('Owner', 'Jane & John'))),
+    );
+
+    Http::assertSent(fn ($request): bool => $request['rich_message']['html'] === '<h1>R&amp;D &lt;review&gt;</h1><table bordered><tr><th>Owner</th><td>Jane &amp; John</td></tr></table>');
+});
+
+it('falls back from Telegram card HTML without exposing tags', function (): void {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => "Bad Request: can't parse entities"], 400)
+            ->push(['ok' => false, 'description' => "Bad Request: can't parse entities"], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 11]]),
+    ]);
+
+    $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->children(Text::make('**Important**')));
+
+    Http::assertSent(fn ($request): bool => isset($request['text'])
+        && $request['text'] === "Review\n\nImportant"
+        && ! isset($request['parse_mode']));
+});
+
+it('does not let raw Telegram cards override transport routing', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 12]])]);
+    $card = Card::make('Safe')->raw('telegram', [
+        'text' => 'Safe',
+        'chat_id' => 'other',
+        'message_thread_id' => 99,
+    ]);
+
+    $this->driver->send(new ThreadId('telegram', '12345'), $card);
+
+    Http::assertSent(fn ($request): bool => $request['chat_id'] === '12345'
+        && ! isset($request['message_thread_id']));
+});
+
+it('reacts with unicode emoji', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+
+    $this->driver->react(new SentMessage(new ThreadId('telegram', '99'), '5'), Emoji::ThumbsUp);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'setMessageReaction')
+        && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
+});
+
+it('deletes messages and removes Telegram reactions', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $message = new SentMessage(new ThreadId('telegram', '99'), '5');
+
+    $this->driver->delete($message);
+    $this->driver->removeReaction($message, Emoji::ThumbsUp);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'deleteMessage')
+        && $request['chat_id'] === '99'
+        && $request['message_id'] === 5);
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'setMessageReaction')
+        && $request['reaction'] === []);
+});
+
+it('sends typing activity to the active forum topic', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+
+    $this->driver->typing(new ThreadId('telegram', '-100123', '42'));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'sendChatAction')
+        && $request['message_thread_id'] === 42);
+});

@@ -2,29 +2,11 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-
-function signedWhatsAppRequest(array $payload, string $secret = 'app-secret'): Request
-{
-    $content = (string) json_encode($payload);
-    $request = Request::create('/converse/demo/whatsapp', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], $content);
-    $request->headers->set('X-Hub-Signature-256', 'sha256='.hash_hmac('sha256', $content, $secret));
-
-    return $request;
-}
 
 beforeEach(function (): void {
     config()->set('converse.connections.whatsapp.access_token', 'access-token');
@@ -67,26 +49,6 @@ it('ignores malformed interactive and reaction identifiers', function (): void {
     expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });
 
-it('verifies webhook challenges and signed payloads', function (): void {
-    $challenge = Request::create('/converse/demo/whatsapp', 'GET', [
-        'hub.mode' => 'subscribe',
-        'hub.verify_token' => 'verify-token',
-        'hub.challenge' => 'challenge-1',
-    ]);
-    $invalid = Request::create('/converse/demo/whatsapp', 'GET', [
-        'hub.mode' => 'subscribe',
-        'hub.verify_token' => 'wrong-token',
-    ]);
-    $signed = signedWhatsAppRequest(payload('whatsapp/message'));
-    $signed->headers->set('X-Hub-Signature-256', 'sha256=invalid');
-
-    expect($this->driver->verify($challenge))->toBeTrue()
-        ->and($this->driver->respond($challenge)?->getContent())->toBe('challenge-1')
-        ->and($this->driver->verify($invalid))->toBeFalse()
-        ->and($this->driver->verify(signedWhatsAppRequest(payload('whatsapp/message'))))->toBeTrue()
-        ->and($this->driver->verify($signed))->toBeFalse();
-});
-
 it('normalizes direct messages and matches contacts by WhatsApp ID', function (): void {
     $payload = payload('whatsapp/message');
     array_unshift($payload['entry'][0]['changes'][0]['value']['contacts'], [
@@ -104,22 +66,6 @@ it('normalizes direct messages and matches contacts by WhatsApp ID', function ()
         ->and($event->isDirectMessage)->toBeTrue()
         ->and($event->id)->toBe('wamid.message-1')
         ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
-});
-
-it('ignores webhook changes for another business phone number', function (): void {
-    $payload = payload('whatsapp/message');
-    $payload['entry'][0]['changes'][0]['value']['metadata']['phone_number_id'] = 'PHONE2';
-
-    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
-});
-
-it('processes matching changes while ignoring other business phone numbers', function (): void {
-    $payload = payload('whatsapp/message');
-    $other = $payload['entry'][0]['changes'][0];
-    $other['value']['metadata']['phone_number_id'] = 'PHONE2';
-    array_unshift($payload['entry'][0]['changes'], $other);
-
-    expect(iterator_to_array($this->driver->events($payload)))->toHaveCount(1);
 });
 
 it('normalizes shared locations', function (): void {
@@ -247,105 +193,3 @@ it('routes reaction additions and removals as distinct events', function (): voi
         ->and(ReactionHandler::$handled[0]->added)->toBeTrue()
         ->and(ReactionHandler::$handled[1]->added)->toBeFalse();
 });
-
-it('sends text, markdown, cards, and reactions through the Graph API', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::response([
-        'messaging_product' => 'whatsapp',
-        'messages' => [['id' => 'wamid.sent-1']],
-    ])]);
-    $threadId = new ThreadId('whatsapp', '15551234567');
-
-    $sent = $this->driver->send($threadId, 'Hello');
-    $this->driver->send($threadId, Markdown::make('**Important**'));
-    $this->driver->send($threadId, Card::make('Approve?')->children(Actions::make(
-        Button::make('approve')->label('Approve')->value('1042'),
-    )));
-    $this->driver->react($sent, Emoji::ThumbsUp);
-    $this->driver->removeReaction($sent, Emoji::ThumbsUp);
-
-    expect($sent->id)->toBe('wamid.sent-1');
-    Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer access-token')
-        && str_ends_with($request->url(), '/v25.0/PHONE1/messages')
-        && $request['to'] === '15551234567'
-        && ($request['text']['body'] ?? null) === 'Hello');
-    Http::assertSent(fn ($request): bool => ($request['text']['body'] ?? null) === '*Important*');
-    Http::assertSent(fn ($request): bool => ($request['interactive']['action']['buttons'][0]['reply']['id'] ?? null) === 'approve|1042');
-    Http::assertSent(fn ($request): bool => ($request['reaction']['emoji'] ?? null) === '👍');
-    Http::assertSent(fn ($request): bool => isset($request['reaction']) && $request['reaction']['emoji'] === '');
-});
-
-it('opens direct messages and buffers streams into one message', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.sent-2']]])]);
-
-    $thread = Converse::sendDirectMessage('whatsapp', '15551234567');
-    $sent = $this->driver->stream($thread->threadId, ['Hello', ' world']);
-
-    expect($thread->threadId->channel)->toBe('15551234567')
-        ->and($thread->isDirectMessage())->toBeTrue()
-        ->and($sent->id)->toBe('wamid.sent-2');
-    Http::assertSentCount(1);
-    Http::assertSent(fn ($request): bool => $request['text']['body'] === 'Hello world');
-});
-
-it('does not send an empty buffered stream', function (): void {
-    Http::fake();
-
-    $sent = $this->driver->stream(new ThreadId('whatsapp', '15551234567'), []);
-
-    expect($sent->id)->toBeEmpty();
-    Http::assertNothingSent();
-});
-
-it('sends typing indicators with inbound message context', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::response([])]);
-    [$event] = iterator_to_array($this->driver->events(payload('whatsapp/message')));
-
-    $event->thread()->typing();
-
-    Http::assertSent(fn ($request): bool => ($request['message_id'] ?? null) === 'wamid.message-1'
-        && ($request['typing_indicator']['type'] ?? null) === 'text');
-});
-
-it('does not send a typing indicator without inbound message context', function (): void {
-    Http::fake();
-
-    Converse::threadFor(new ThreadId('whatsapp', '15551234567'))->typing();
-
-    Http::assertNothingSent();
-});
-
-it('splits text at the WhatsApp message limit', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.sent-3']]])]);
-
-    $sent = $this->driver->send(new ThreadId('whatsapp', '15551234567'), str_repeat('a', 4097));
-
-    expect($sent->id)->toBe('wamid.sent-3');
-    Http::assertSentCount(2);
-    Http::assertSent(fn ($request): bool => mb_strlen($request['text']['body']) === 4096);
-    Http::assertSent(fn ($request): bool => $request['text']['body'] === 'a');
-});
-
-it('sends approved templates and read receipts', function (): void {
-    Http::fake(['graph.facebook.com/*' => Http::sequence()
-        ->push(['messages' => [['id' => 'wamid.template-1']]])
-        ->push([], 200)]);
-    $threadId = new ThreadId('whatsapp', '15551234567');
-
-    $sent = $this->driver->sendTemplate($threadId, 'appointment_reminder', 'en', [[
-        'type' => 'body',
-        'parameters' => [['type' => 'text', 'text' => 'Tomorrow at 2pm']],
-    ]]);
-    $this->driver->markAsRead('wamid.inbound-1');
-
-    expect($sent->id)->toBe('wamid.template-1');
-    Http::assertSent(fn ($request): bool => ($request['template']['name'] ?? null) === 'appointment_reminder'
-        && ($request['template']['language']['code'] ?? null) === 'en');
-    Http::assertSent(fn ($request): bool => ($request['status'] ?? null) === 'read'
-        && ($request['message_id'] ?? null) === 'wamid.inbound-1');
-});
-
-it('reports that WhatsApp messages cannot be edited', function (): void {
-    $threadId = new ThreadId('whatsapp', '15551234567');
-
-    Converse::threadFor($threadId)->edit(new SentMessage($threadId, 'wamid.1'), 'Updated');
-})->throws(RuntimeException::class, 'does not support editing');

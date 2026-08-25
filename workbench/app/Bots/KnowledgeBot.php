@@ -284,7 +284,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $command->thread();
         $author = $command->author;
-        $user = $command->user();
+        $user = $command->authenticatable();
 
         $thread->send(implode("\n", [
             'id: '.$author->id,

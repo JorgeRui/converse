@@ -13,5 +13,5 @@ interface BotEvent
 
     public function thread(): Thread;
 
-    public function user(): ?Authenticatable;
+    public function authenticatable(): ?Authenticatable;
 }

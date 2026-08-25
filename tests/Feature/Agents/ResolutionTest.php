@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Auth\User;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
+
+beforeEach(function (): void {
+    SupportAgent::$instances = 0;
+    SupportAgent::fake(['Hello!', 'Welcome back!']);
+    $this->converse = Converse::fake();
+});
+
+it('resolves tenant-specific agents from a closure', function (): void {
+    Converse::agent('support', fn (Message $message, Thread $thread): SupportAgent => new SupportAgent)
+        ->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    SupportAgent::assertPrompted('hello');
+});
+
+it('injects the identified user into an agent closure', function (): void {
+    $identified = new User;
+    $resolved = null;
+
+    Converse::resolveUsersUsing(fn (): User => $identified);
+    Converse::agent('support', function (User $user) use (&$resolved): SupportAgent {
+        $resolved = $user;
+
+        return new SupportAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    expect($resolved)->toBe($identified);
+});
+
+it('injects null into an agent closure for an unidentified author', function (): void {
+    $resolved = new User;
+
+    Converse::agent('support', function (?User $user) use (&$resolved): SupportAgent {
+        $resolved = $user;
+
+        return new SupportAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    expect($resolved)->toBeNull();
+});

@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+use Laravel\Converse\ConverseServiceProvider;
+use Laravel\Converse\Facades\Converse;
+
+it('merges the default driver, cache, queue, streaming, and processing config', function (): void {
+    expect(config('converse.connections.slack.driver'))->toBe('slack')
+        ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
+        ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
+        ->and(config('converse.connections.whatsapp.driver'))->toBe('whatsapp')
+        ->and(config('converse.cache.store'))->toBeNull()
+        ->and(config('converse.queue.connection'))->toBeNull()
+        ->and(config('converse.streaming.interval'))->toBe(1000)
+        ->and(config('converse.processing.debounce'))->toBe(0)
+        ->and(config('converse.processing.timeout'))->toBe(60)
+        ->and(config('converse.processing.lock_ttl'))->toBe(90)
+        ->and(config('converse.processing.lock_wait'))->toBe(60)
+        ->and(config('converse.processing.approval_ttl'))->toBe(3600)
+        ->and(config('converse.agent.history_limit'))->toBe(100);
+});
+
+it('keeps package defaults for nested keys the published config omits', function (): void {
+    config()->set('converse.processing', ['debounce' => 5]);
+
+    $this->app->register(new ConverseServiceProvider($this->app), true);
+
+    expect(config('converse.processing.debounce'))->toBe(5)
+        ->and(config('converse.processing.timeout'))->toBe(60)
+        ->and(config('converse.processing.lock_ttl'))->toBe(90)
+        ->and(config('converse.processing.lock_wait'))->toBe(60)
+        ->and(config('converse.processing.approval_ttl'))->toBe(3600);
+});
+
+it('registers the webhook route', function (): void {
+    $route = Route::getRoutes()->getByName('converse.webhook');
+
+    expect($route)->not->toBeNull()
+        ->and($route->uri())->toBe('converse/{bot}/{connection}')
+        ->and($route->methods())->toContain('POST');
+});
+
+it('registers the publishable config and routes stub', function (): void {
+    expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-bots']);
+});
+
+it('loads bot definitions from routes/bot.php broadcasting-style', function (): void {
+    $provider = new ConverseServiceProvider(app());
+
+    file_put_contents(base_path('routes/bot.php'), <<<'PHP'
+    <?php
+
+    Laravel\Converse\Facades\Converse::bot('from-routes-file')->connection('telegram');
+    PHP);
+
+    try {
+        $provider->boot();
+
+        expect(Converse::has('from-routes-file'))->toBeTrue();
+    } finally {
+        unlink(base_path('routes/bot.php'));
+    }
+});
