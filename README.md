@@ -939,7 +939,6 @@ settings:
   event_subscriptions:
     request_url: https://example.com/converse/support/slack
     bot_events:
-      - app_mention
       - message.im
       - message.channels
       - reaction_added
@@ -950,7 +949,6 @@ settings:
 oauth_config:
   scopes:
     bot:
-      - app_mentions:read
       - channels:history
       - channels:read
       - chat:write
