@@ -170,3 +170,26 @@ it('uses the configured cache store', function (): void {
     expect(cache()->store('dedicated')->has('laravel_converse:dedupe:telegram:e1'))->toBeTrue()
         ->and(cache()->store('array')->has('laravel_converse:dedupe:telegram:e1'))->toBeFalse();
 });
+
+it('counts arrivals on a cache store that returns numerics as strings', function (): void {
+    config()->set('converse.cache.store', 'redis');
+    config()->set('database.redis.cache.database', 14);
+
+    try {
+        cache()->store('redis')->clear();
+    } catch (Throwable) {
+        $this->markTestSkipped('Redis is unavailable.');
+    }
+
+    $this->coordination->markArrival('demo', $this->threadId);
+    $this->coordination->markScheduled('demo', $this->threadId);
+
+    expect($this->coordination->scheduled('demo', $this->threadId))->toBeTrue()
+        ->and($this->coordination->arrivals('demo', $this->threadId))->toBe(1)
+        ->and($this->coordination->scheduledArrivals('demo', $this->threadId))->toBe(1);
+
+    $this->coordination->markArrival('demo', $this->threadId);
+
+    expect($this->coordination->arrivals('demo', $this->threadId))->toBe(2)
+        ->and($this->coordination->scheduledArrivals('demo', $this->threadId))->toBe(1);
+});

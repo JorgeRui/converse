@@ -226,12 +226,12 @@ it('does not bootstrap messages that arrive while Slack history is loading', fun
 
     Converse::incoming('history-race', $mention);
 
-    $history = json_decode(Str::after(MemoryAgent::$prompts[1], "\n\n"), true, flags: JSON_THROW_ON_ERROR);
+    $bootstrap = json_decode(Str::after(MemoryAgent::$prompts[0], "\n\n"), true, flags: JSON_THROW_ON_ERROR);
 
     expect(MemoryAgent::$prompts)->toHaveCount(2)
-        ->and(MemoryAgent::$prompts[0])->toContain('Earlier context')
-        ->and(MemoryAgent::$prompts[0])->not->toContain('<@UBOT> later message')
-        ->and(collect($history['history'])->pluck('content')->all())->toBe(['Earlier context'])
-        ->and(collect($history['current_messages'])->pluck('content')->all())->toBe(['<@UBOT> current message', '<@UBOT> later message'])
+        ->and(collect($bootstrap['history'])->pluck('content')->all())->toBe(['Earlier context'])
+        ->and(collect($bootstrap['current_messages'])->pluck('content')->all())->toBe(['<@UBOT> current message'])
+        ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
+        ->and(MemoryAgent::$prompts[1])->toBe("<@UBOT> current message\n\n<@UBOT> later message")
         ->and(slackRequests('chat.postMessage'))->toHaveCount(1);
 });

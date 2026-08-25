@@ -71,22 +71,22 @@ class ThreadCoordinator
 
     public function markScheduled(string $bot, ThreadId $threadId, int $debounce = 0): void
     {
-        $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), $this->microseconds(), $this->coordinationSeconds($debounce));
+        $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), $this->arrivals($bot, $threadId), $this->coordinationSeconds($debounce));
     }
 
-    public function scheduledAt(string $bot, ThreadId $threadId): ?int
+    public function scheduledArrivals(string $bot, ThreadId $threadId): ?int
     {
-        return $this->microsecondsAt($this->key('scheduled', $bot, $threadId->encode()));
+        return $this->counter($this->key('scheduled', $bot, $threadId->encode()));
     }
 
     public function markArrival(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->put($this->key('arrival', $bot, $threadId->encode()), $this->microseconds(), $this->coordinationSeconds());
+        $this->cache()->put($this->key('arrival', $bot, $threadId->encode()), $this->arrivals($bot, $threadId) + 1, $this->coordinationSeconds());
     }
 
-    public function arrivedAt(string $bot, ThreadId $threadId): ?int
+    public function arrivals(string $bot, ThreadId $threadId): int
     {
-        return $this->microsecondsAt($this->key('arrival', $bot, $threadId->encode()));
+        return $this->counter($this->key('arrival', $bot, $threadId->encode())) ?? 0;
     }
 
     public function clearScheduled(string $bot, ThreadId $threadId): void
@@ -144,16 +144,11 @@ class ThreadCoordinator
         });
     }
 
-    protected function microseconds(): int
+    protected function counter(string $key): ?int
     {
-        return (int) (microtime(true) * 1_000_000);
-    }
+        $count = $this->cache()->get($key);
 
-    protected function microsecondsAt(string $key): ?int
-    {
-        $at = $this->cache()->get($key);
-
-        return is_numeric($at) ? (int) $at : null;
+        return is_numeric($count) ? (int) $count : null;
     }
 
     protected function key(string $prefix, ?string $bot, string ...$parts): string

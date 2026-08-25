@@ -144,10 +144,9 @@ class ConcurrencyManager
         }
 
         $resettled = $this->coordinator->withConcurrencyLock($bot->name, $threadId, function () use ($bot, $threadId): bool {
-            $arrival = $this->coordinator->arrivedAt($bot->name, $threadId);
-            $scheduledAt = $this->coordinator->scheduledAt($bot->name, $threadId);
+            $scheduled = $this->coordinator->scheduledArrivals($bot->name, $threadId);
 
-            if ($arrival === null || $scheduledAt === null || $arrival <= $scheduledAt) {
+            if ($scheduled === null || $this->coordinator->arrivals($bot->name, $threadId) <= $scheduled) {
                 return false;
             }
 
