@@ -129,6 +129,7 @@ class AgentRunner
             $agent,
             Decisions::from($ids),
             $thread,
+            interrupted: fn (): bool => false,
             onCompleted: $this->rememberConversation($bot->name, $action->threadId),
         );
 
@@ -145,10 +146,10 @@ class AgentRunner
     }
 
     /**
-     * @param  (Closure(): bool)|null  $interrupted
-     * @param  (Closure(StreamedAgentResponse, string): void)|null  $onCompleted
+     * @param  Closure(): bool  $interrupted
+     * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function run(Agent $agent, mixed $prompt, Thread $thread, ?Closure $interrupted = null, ?Closure $onCompleted = null): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, Thread $thread, Closure $interrupted, Closure $onCompleted): ?StreamedAgentResponse
     {
         $completed = null;
         $this->context->enter($thread);
@@ -164,12 +165,16 @@ class AgentRunner
                 $interrupted,
             );
 
-            if ($interrupted instanceof Closure && $interrupted()) {
+            if ($interrupted()) {
+                if ($completed instanceof StreamedAgentResponse) {
+                    $onCompleted($completed, '');
+                }
+
                 throw new SteeredException;
             }
 
             if ($completed instanceof StreamedAgentResponse) {
-                $onCompleted?->__invoke($completed, $text);
+                $onCompleted($completed, $text);
             }
 
             if (trim($text) !== '') {
@@ -184,9 +189,9 @@ class AgentRunner
 
     /**
      * @param  iterable<int, mixed>  $stream
-     * @param  (Closure(): bool)|null  $interrupted
+     * @param  Closure(): bool  $interrupted
      */
-    protected function consume(iterable $stream, Thread $thread, ?Closure $interrupted): string
+    protected function consume(iterable $stream, Thread $thread, Closure $interrupted): string
     {
         $text = '';
         $lastMessageId = null;
@@ -202,7 +207,7 @@ class AgentRunner
 
             $text .= StreamAdapter::text($event, $lastMessageId);
 
-            if ($interrupted instanceof Closure && microtime(true) - $checkedAt >= 1.0) {
+            if (microtime(true) - $checkedAt >= 1.0) {
                 $checkedAt = microtime(true);
 
                 if ($interrupted()) {
