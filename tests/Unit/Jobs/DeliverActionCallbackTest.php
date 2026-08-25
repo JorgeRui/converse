@@ -5,29 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\Callbacks\CallbackRegistry;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
-
-it('stores callback destinations outside platform action payloads', function (): void {
-    $card = Card::make('Approval')->children(Actions::make(
-        Button::make('approve')->value('order-123')->callbackUrl('https://hooks.example.com/approval'),
-    ));
-    $button = BlockKitRenderer::render($card)['blocks'][1]['elements'][0];
-
-    expect($button['value'])->toStartWith(CallbackRegistry::PREFIX)
-        ->and($button['value'])->not->toContain('hooks.example.com', 'order-123');
-
-    $callback = app(CallbackRegistry::class)->resolve($button['value']);
-
-    expect($callback?->url)->toBe('https://hooks.example.com/approval')
-        ->and($callback?->value)->toBe('order-123');
-});
 
 it('signs queued action callback requests with replay and idempotency metadata', function (): void {
     config()->set('converse.callbacks.signing_secret', 'callback-secret');

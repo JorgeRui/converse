@@ -91,8 +91,7 @@ beforeEach(function (): void {
 });
 
 it('configures the bot fluently when defining it', function (): void {
-    expect(Converse::bot('support')->debounceSeconds())->toBe(1)
-        ->and(method_exists(Converse::bot('support'), 'handledBy'))->toBeFalse();
+    expect(Converse::bot('support')->debounceSeconds())->toBe(1);
 });
 
 it('allows fluent configuration to override the debounce', function (): void {

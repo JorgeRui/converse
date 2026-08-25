@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplate;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\ThreadId;
+
+it('sends an allowed template with its body parameters', function (): void {
+    $fake = Converse::fake();
+    $context = app(AgentContext::class);
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
+
+    $context->for($thread, function () use ($context): void {
+        expect(new SendTemplate($context, ['order_update'])->handle(new Request([
+            'name' => 'order_update',
+            'language' => 'en_US',
+            'parameters' => ['ABC-1', 'today'],
+        ])))->toContain('Template [order_update] sent');
+    });
+
+    expect($fake->templates)->toHaveCount(1)
+        ->and($fake->templates[0]['components'])->toBe([[
+            'type' => 'body',
+            'parameters' => [
+                ['type' => 'text', 'text' => 'ABC-1'],
+                ['type' => 'text', 'text' => 'today'],
+            ],
+        ]]);
+});
+
+it('refuses templates outside the allowed list', function (): void {
+    Converse::fake();
+    $context = app(AgentContext::class);
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
+
+    $context->for($thread, function () use ($context): void {
+        expect(new SendTemplate($context, ['order_update'])->handle(new Request([
+            'name' => 'invented_template',
+            'language' => 'en_US',
+        ])))->toBe('That template is not allowed. Allowed templates: order_update.');
+    });
+});

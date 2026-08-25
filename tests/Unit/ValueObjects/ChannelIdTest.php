@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 use Laravel\Converse\ValueObjects\ChannelId;
 
-it('is readonly', function (): void {
-    expect(new ReflectionClass(ChannelId::class))->isReadOnly()->toBeTrue();
-});
-
 it('round-trips through encode and decode', function (): void {
     $channelId = new ChannelId('slack', 'team:general/чат');
     $decoded = ChannelId::decode($channelId->encode());

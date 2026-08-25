@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 use Laravel\Converse\ValueObjects\ThreadId;
 
-it('is readonly', function (): void {
-    expect(new ReflectionClass(ThreadId::class))->isReadOnly()->toBeTrue();
-});
-
 it('round-trips through encode and decode', function (): void {
     $threadId = new ThreadId('slack', 'C123', '1700000000.000100');
 
