@@ -20,11 +20,8 @@ class ProcessPendingMessages implements ShouldQueue
 
     public ?int $timeout = null;
 
-    public function __construct(
-        public string $bot,
-        public ThreadId $threadId,
-        public ?string $owner = null,
-    ) {
+    public function __construct(public string $bot, public ThreadId $threadId, public int $settled = 0)
+    {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
 
@@ -33,11 +30,11 @@ class ProcessPendingMessages implements ShouldQueue
 
     public function handle(ConcurrencyManager $concurrency): void
     {
-        $concurrency->processPending($this->bot, $this->threadId, $this->owner);
+        $concurrency->processPending($this->bot, $this->threadId, $this->settled);
     }
 
     public function failed(?Throwable $exception): void
     {
-        app(ConcurrencyManager::class)->release($this->bot, $this->threadId, $this->owner);
+        app(ConcurrencyManager::class)->release($this->bot, $this->threadId);
     }
 }
