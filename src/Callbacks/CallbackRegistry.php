@@ -31,7 +31,7 @@ class CallbackRegistry
             return null;
         }
 
-        $callback = $this->cache()->get('converse:callback:'.substr($value, strlen(self::PREFIX)));
+        $callback = $this->cache()->get('laravel_converse:callback:'.substr($value, strlen(self::PREFIX)));
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
@@ -61,7 +61,7 @@ class CallbackRegistry
         $token = Str::random(32);
 
         $this->cache()->put(
-            'converse:callback:'.$token,
+            'laravel_converse:callback:'.$token,
             new ActionCallback($action->callbackUrl, $action->value),
             config()->integer('converse.callbacks.ttl'),
         );
