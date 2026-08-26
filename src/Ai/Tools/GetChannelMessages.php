@@ -10,7 +10,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Concerns\PaginatesMessages;
 
-class ChannelMessages implements Tool
+class GetChannelMessages implements Tool
 {
     use PaginatesMessages;
 
@@ -18,7 +18,7 @@ class ChannelMessages implements Tool
 
     public function description(): string
     {
-        return 'Read top-level messages in the active channel, newest first, paging with next_before_message_id. Thread replies are excluded; use the Messages tool for the active thread. Always scoped to the active channel.';
+        return 'Read top-level messages in the active channel, newest first, paging with next_before_message_id. Thread replies are excluded; use getThreadMessages for the active thread. Always scoped to the active channel.';
     }
 
     public function handle(Request $request): string

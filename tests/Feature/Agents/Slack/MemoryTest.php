@@ -3,14 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
-use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
-use Laravel\Converse\ValueObjects\Author;
-use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -22,23 +18,13 @@ beforeEach(function (): void {
 
     MemoryAgent::$continued = [];
     MemoryAgent::$prompts = [];
+    MemoryAgent::$tools = [];
 
     Converse::agent('support', ApprovalAgent::class)->connection('slack');
 });
 
-it('bootstraps a remembered agent from Slack thread history once', function (): void {
-    config()->set('converse.agent.history_limit', 2);
-
+it('does not fetch Slack history when running a remembered agent', function (): void {
     $this->slackResponder = function ($request) {
-        if (str_contains($request->url(), 'conversations.replies')) {
-            return Http::response(['ok' => true, 'messages' => [
-                ['ts' => '1699999999.000000', 'user' => 'U999', 'text' => 'This is outside the context limit.'],
-                ['ts' => '1700000000.000000', 'user' => 'U456', 'username' => 'Taylor', 'text' => 'The deployment failed.'],
-                ['ts' => '1700000000.000050', 'bot_id' => 'BSELF', 'text' => 'Which environment?'],
-                ['ts' => '1700000000.000100', 'user' => 'U123', 'text' => '<@UBOT> production'],
-            ]]);
-        }
-
         if (str_contains($request->url(), 'auth.test')) {
             return Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']);
         }
@@ -63,13 +49,8 @@ it('bootstraps a remembered agent from Slack thread history once', function (): 
 
     Converse::incoming('history', $followUp);
 
-    expect(slackRequests('conversations.replies'))->toHaveCount(1)
-        ->and(MemoryAgent::$prompts)->toHaveCount(2)
-        ->and(MemoryAgent::$prompts[0])->toContain('The deployment failed.')
-        ->and(MemoryAgent::$prompts[0])->toContain('"role":"assistant","content":"Which environment?"')
-        ->and(MemoryAgent::$prompts[0])->not->toContain('This is outside the context limit.')
-        ->and(substr_count(MemoryAgent::$prompts[0], '<@UBOT> production'))->toBe(1)
-        ->and(MemoryAgent::$prompts[1])->toBe('<@UBOT> it is still failing')
+    expect(slackRequests('conversations.replies'))->toBeEmpty()
+        ->and(MemoryAgent::$prompts)->toBe(['<@UBOT> production', '<@UBOT> it is still failing'])
         ->and(MemoryAgent::$continued)->toBe(['conversation-one']);
 });
 
@@ -101,45 +82,4 @@ it('retries a failed reply delivery without replaying the AI turn', function ():
 
     expect(MemoryAgent::$prompts)->toHaveCount(1)
         ->and(slackRequests('chat.postMessage')->filter(fn ($request): bool => ($request['text'] ?? null) === 'Remembered'))->toHaveCount(1);
-});
-
-it('does not bootstrap messages that arrive while Slack history is loading', function (): void {
-    $threadId = new ThreadId('slack', 'C123', '1700000000.000000');
-    $later = new Message($threadId, '<@UBOT> later message', new Author('U789'), isMention: true, id: '1700000000.000200');
-    $injected = false;
-
-    $this->slackResponder = function ($request) use (&$injected, $later) {
-        if (str_contains($request->url(), 'conversations.replies')) {
-            if (! $injected) {
-                $injected = true;
-                Converse::incoming('history-race', $later);
-            }
-
-            return Http::response(['ok' => true, 'messages' => [
-                ['ts' => '1700000000.000000', 'user' => 'U456', 'text' => 'Earlier context'],
-                ['ts' => '1700000000.000100', 'user' => 'U123', 'text' => '<@UBOT> current message'],
-                ['ts' => '1700000000.000200', 'user' => 'U789', 'text' => '<@UBOT> later message'],
-            ]]);
-        }
-
-        return Http::response(['ok' => true, 'ts' => '1700000000.000500']);
-    };
-
-    Converse::agent('history-race', MemoryAgent::class)->connection('slack');
-
-    $payload = payload('slack/app_mention');
-    $payload['event']['thread_ts'] = $threadId->thread;
-    $payload['event']['text'] = '<@UBOT> current message';
-    [$mention] = iterator_to_array(Converse::connection('slack')->events($payload));
-
-    Converse::incoming('history-race', $mention);
-
-    $bootstrap = json_decode(Str::after(MemoryAgent::$prompts[0], "\n\n"), true, flags: JSON_THROW_ON_ERROR);
-
-    expect(MemoryAgent::$prompts)->toHaveCount(2)
-        ->and(collect($bootstrap['history'])->pluck('content')->all())->toBe(['Earlier context'])
-        ->and(collect($bootstrap['current_messages'])->pluck('content')->all())->toBe(['<@UBOT> current message'])
-        ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
-        ->and(MemoryAgent::$prompts[1])->toBe("<@UBOT> current message\n\n<@UBOT> later message")
-        ->and(slackRequests('chat.postMessage'))->toHaveCount(1);
 });

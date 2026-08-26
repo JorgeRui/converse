@@ -19,6 +19,7 @@ beforeEach(function (): void {
     MemoryAgent::$continued = [];
     MemoryAgent::$participants = [];
     MemoryAgent::$prompts = [];
+    MemoryAgent::$tools = [];
     $this->converse = Converse::fake();
 });
 
@@ -69,7 +70,7 @@ it('persists an opaque integer participant through the Laravel AI conversation s
         ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(2);
 });
 
-it('bootstraps remembered agents from locally observed thread history once', function (): void {
+it('prompts remembered agents with plain message text and no history payload', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
     Converse::agent('support', MemoryAgent::class)
@@ -105,48 +106,8 @@ it('bootstraps remembered agents from locally observed thread history once', fun
         id: 'M3',
     ));
 
-    expect(MemoryAgent::$prompts)->toHaveCount(2)
-        ->and(MemoryAgent::$prompts[0])->toContain('The deployment failed in production.')
-        ->and(substr_count(MemoryAgent::$prompts[0], '@support can you help?'))->toBe(1)
-        ->and(MemoryAgent::$prompts[0])->toContain('"role":"user"')
-        ->and(MemoryAgent::$prompts[0])->toContain('"name":"Taylor"')
-        ->and(MemoryAgent::$prompts[0])->not->toContain('This belongs to another topic.')
-        ->and(MemoryAgent::$prompts[1])->toBe('It is still failing.')
+    expect(MemoryAgent::$prompts)->toBe(['@support can you help?', 'It is still failing.'])
         ->and(MemoryAgent::$continued)->toContain('conversation-one');
-});
-
-it('keeps Telegram root history separate from forum topics', function (): void {
-    $root = new ThreadId('telegram', 'C1');
-
-    Converse::agent('support', MemoryAgent::class)
-        ->connection('telegram')
-        ->subscribeMentions();
-
-    Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
-        'This belongs to a forum topic.',
-        new Author('U1'),
-        id: 'M1',
-    ));
-
-    Converse::incoming('support', new Message(
-        $root,
-        'This belongs to the group root.',
-        new Author('U1'),
-        id: 'M2',
-    ));
-
-    Converse::incoming('support', new Message(
-        $root,
-        '@support help with the root conversation',
-        new Author('U1'),
-        isMention: true,
-        id: 'M3',
-    ));
-
-    expect(MemoryAgent::$prompts[0])
-        ->toContain('This belongs to the group root.')
-        ->not->toContain('This belongs to a forum topic.');
 });
 
 it('retains every author in the first queued memory turn', function (): void {
@@ -174,10 +135,33 @@ it('retains every author in the first queued memory turn', function (): void {
     new ProcessPendingMessages('support', $threadId)->handle($manager);
     new ProcessPendingMessages('support', $threadId, 1)->handle($manager);
 
-    [, $json] = explode("\n\n", MemoryAgent::$prompts[0], 2);
-    $payload = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+    expect(MemoryAgent::$prompts[0])->toBe("First report\n\nSecond report");
+});
 
-    expect($payload['history'])->toBeEmpty()
-        ->and(collect($payload['current_messages'])->pluck('content')->all())->toBe(['First report', 'Second report'])
-        ->and(collect($payload['current_messages'])->pluck('author.name')->all())->toBe(['Alex', 'Taylor']);
+it('injects context tools into agents by default', function (): void {
+    Converse::agent('support', MemoryAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    expect(MemoryAgent::$tools)->toHaveCount(1)
+        ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
+        ->toBe(['GetThreadMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
+});
+
+it('does not inject context tools when context is disabled', function (): void {
+    Converse::agent('support', MemoryAgent::class)->connection('telegram')->withContext(false);
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    expect(MemoryAgent::$tools)->toBeEmpty();
 });

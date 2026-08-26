@@ -5,28 +5,28 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
+use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\ValueObjects\Author;
 
-class Participants implements Tool
+class SubscribeToThread implements Approvable, Tool
 {
+    use InteractsWithApprovals;
+
     public function __construct(protected AgentContext $context) {}
 
     public function description(): string
     {
-        return 'List the non-bot participants observed in the active thread. Always scoped to the active thread.';
+        return 'Subscribe the bot to every future message in the active thread, not only mentions.';
     }
 
     public function handle(Request $request): string
     {
-        return json_encode(array_map(fn (Author $author): array => [
-            'id' => $author->id,
-            'name' => $author->name,
-            'username' => $author->username,
-            'is_bot' => $author->isBot,
-        ], $this->context->thread()->participants()), JSON_THROW_ON_ERROR);
+        $this->context->thread()->subscribe();
+
+        return 'Subscribed to the active thread.';
     }
 
     public function schema(JsonSchema $schema): array

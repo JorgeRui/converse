@@ -17,6 +17,7 @@ beforeEach(function (): void {
 
     MemoryAgent::$continued = [];
     MemoryAgent::$prompts = [];
+    MemoryAgent::$tools = [];
 
     Converse::agent('support', ApprovalAgent::class)->connection('slack');
 });

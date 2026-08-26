@@ -10,7 +10,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\ValueObjects\ChannelInfo as Info;
 
-class ChannelInfo implements Tool
+class GetChannelInfo implements Tool
 {
     public function __construct(protected AgentContext $context) {}
 

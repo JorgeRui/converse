@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplate;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplateMessage;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
@@ -22,7 +22,7 @@ it('sends an allowed template with its body parameters', function (): void {
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
 
     $context->for($thread, function () use ($context): void {
-        expect(new SendTemplate($context, ['order_update'])->handle(new Request([
+        expect(new SendTemplateMessage($context, ['order_update'])->handle(new Request([
             'name' => 'order_update',
             'language' => 'en_US',
             'parameters' => ['ABC-1', 'today'],
@@ -45,7 +45,7 @@ it('refuses templates outside the allowed list', function (): void {
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
 
     $context->for($thread, function () use ($context): void {
-        expect(new SendTemplate($context, ['order_update'])->handle(new Request([
+        expect(new SendTemplateMessage($context, ['order_update'])->handle(new Request([
             'name' => 'invented_template',
             'language' => 'en_US',
         ])))->toBe('That template is not allowed. Allowed templates: order_update.');
@@ -56,7 +56,7 @@ it('describes an unrestricted template list and sends without parameters', funct
     $fake = Converse::fake();
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
-    $tool = new SendTemplate($context);
+    $tool = new SendTemplateMessage($context);
 
     $context->for($thread, function () use ($tool): void {
         expect($tool->handle(new Request(['name' => 'order_update', 'language' => 'en_US'])))
@@ -72,7 +72,7 @@ it('reports platforms without template support', function (): void {
     $thread = new Thread(new ThreadId('bare', 'C1', 'T1'), new BareTemplateDriver(['name' => 'bare']), app(ConversationStore::class));
 
     $context->for($thread, function () use ($context): void {
-        expect(new SendTemplate($context)->handle(new Request(['name' => 'order_update', 'language' => 'en_US'])))
+        expect(new SendTemplateMessage($context)->handle(new Request(['name' => 'order_update', 'language' => 'en_US'])))
             ->toBe('The [bare] platform does not support message templates.');
     });
 });

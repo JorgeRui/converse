@@ -5,27 +5,27 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\ChannelInfo;
-use Laravel\Converse\Ai\Tools\ChannelMessages;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\EditMessage;
-use Laravel\Converse\Ai\Tools\Messages;
-use Laravel\Converse\Ai\Tools\Participants;
-use Laravel\Converse\Ai\Tools\React;
+use Laravel\Converse\Ai\Tools\GetChannelInfo;
+use Laravel\Converse\Ai\Tools\GetChannelMessages;
+use Laravel\Converse\Ai\Tools\GetThreadMessages;
+use Laravel\Converse\Ai\Tools\ListParticipants;
+use Laravel\Converse\Ai\Tools\ReactToMessage;
 use Laravel\Converse\Ai\Tools\RemoveReaction;
 use Laravel\Converse\Ai\Tools\SendMessage;
-use Laravel\Converse\Ai\Tools\Subscribe;
-use Laravel\Converse\Ai\Tools\Typing;
-use Laravel\Converse\Ai\Tools\Unsubscribe;
+use Laravel\Converse\Ai\Tools\SubscribeToThread;
+use Laravel\Converse\Ai\Tools\UnsubscribeFromThread;
+use Laravel\Converse\Ai\Tools\UpdateAgentStatus;
 use Laravel\Converse\Facades\Converse;
 
 it('builds explicit current-thread tools that run without approval by default', function (): void {
     $tools = iterator_to_array(Converse::tools()->messages()->send()->react(requireApproval: true));
 
     expect($tools)->toHaveCount(3)
-        ->and($tools[0])->toBeInstanceOf(Messages::class)
+        ->and($tools[0])->toBeInstanceOf(GetThreadMessages::class)
         ->and($tools[1])->toBeInstanceOf(SendMessage::class)
-        ->and($tools[2])->toBeInstanceOf(React::class)
+        ->and($tools[2])->toBeInstanceOf(ReactToMessage::class)
         ->and($tools[1])->toBeInstanceOf(Approvable::class)
         ->and($tools[1]->shouldRequestApproval(new Request))->toBeNull()
         ->and($tools[2]->shouldRequestApproval(new Request))->not->toBeNull();
@@ -45,15 +45,15 @@ it('builds current-channel and thread-management tools', function (): void {
 
     expect($tools)->toHaveCount(9)
         ->and(array_map(fn (object $tool): string => $tool::class, $tools))->toBe([
-            ChannelMessages::class,
-            Participants::class,
-            ChannelInfo::class,
+            GetChannelMessages::class,
+            ListParticipants::class,
+            GetChannelInfo::class,
             RemoveReaction::class,
             EditMessage::class,
             DeleteMessage::class,
-            Subscribe::class,
-            Unsubscribe::class,
-            Typing::class,
+            SubscribeToThread::class,
+            UnsubscribeFromThread::class,
+            UpdateAgentStatus::class,
         ]);
 
     foreach ([3, 4, 5, 6, 7] as $index) {
@@ -90,20 +90,20 @@ it('describes every tool it can build and exposes its parameters', function (): 
     }
 
     expect($parameters)->toBe([
-        'Messages' => ['limit', 'before_message_id'],
-        'ChannelMessages' => ['limit', 'before_message_id'],
-        'Participants' => [],
+        'GetThreadMessages' => ['limit', 'before_message_id'],
+        'GetChannelMessages' => ['limit', 'before_message_id'],
+        'ListParticipants' => [],
         'GetUser' => ['user_id'],
-        'ChannelInfo' => [],
-        'Typing' => ['status'],
+        'GetChannelInfo' => [],
+        'UpdateAgentStatus' => ['status'],
         'SendMessage' => ['text'],
-        'SendEphemeral' => ['text'],
-        'SendTemplate' => ['name', 'language', 'parameters'],
-        'React' => ['message_id', 'emoji'],
+        'SendEphemeralMessage' => ['text'],
+        'SendTemplateMessage' => ['name', 'language', 'parameters'],
+        'ReactToMessage' => ['message_id', 'emoji'],
         'RemoveReaction' => ['message_id', 'emoji'],
         'EditMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
-        'Subscribe' => [],
-        'Unsubscribe' => [],
+        'SubscribeToThread' => [],
+        'UnsubscribeFromThread' => [],
     ]);
 });

@@ -12,7 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use RuntimeException;
 
-class SendTemplate implements Approvable, Tool
+class SendTemplateMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
 

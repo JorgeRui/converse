@@ -12,7 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-class React implements Approvable, Tool
+class ReactToMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
 
@@ -42,7 +42,7 @@ class React implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a Messages tool result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a getThreadMessages result. Never invent an ID.')->required(),
             'emoji' => $schema->string()->description('A single emoji, as a unicode character or a shortcode name without colons, such as thumbsup.')->required(),
         ];
     }

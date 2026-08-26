@@ -42,7 +42,7 @@ class EditMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a SendMessage or Messages tool result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a sendMessage or getThreadMessages result. Never invent an ID.')->required(),
             'text' => $schema->string()->description('The full replacement text. It replaces the message rather than appending to it.')->required(),
         ];
     }

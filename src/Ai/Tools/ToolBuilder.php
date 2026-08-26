@@ -9,8 +9,8 @@ use IteratorAggregate;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\Slack\SendEphemeral;
-use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplate;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplateMessage;
 use Traversable;
 
 /** @implements IteratorAggregate<int, Tool> */
@@ -21,19 +21,24 @@ class ToolBuilder implements IteratorAggregate
 
     public function __construct(protected AgentContext $context) {}
 
+    public function threadContext(): static
+    {
+        return $this->messages()->participants()->user()->channel();
+    }
+
     public function messages(): static
     {
-        return $this->add(new Messages($this->context));
+        return $this->add(new GetThreadMessages($this->context));
     }
 
     public function channelMessages(): static
     {
-        return $this->add(new ChannelMessages($this->context));
+        return $this->add(new GetChannelMessages($this->context));
     }
 
     public function participants(): static
     {
-        return $this->add(new Participants($this->context));
+        return $this->add(new ListParticipants($this->context));
     }
 
     public function user(): static
@@ -43,12 +48,12 @@ class ToolBuilder implements IteratorAggregate
 
     public function channel(): static
     {
-        return $this->add(new ChannelInfo($this->context));
+        return $this->add(new GetChannelInfo($this->context));
     }
 
     public function typing(): static
     {
-        return $this->add(new Typing($this->context));
+        return $this->add(new UpdateAgentStatus($this->context));
     }
 
     public function send(bool $requireApproval = false): static
@@ -58,7 +63,7 @@ class ToolBuilder implements IteratorAggregate
 
     public function slackEphemeral(bool $requireApproval = false): static
     {
-        return $this->add(new SendEphemeral($this->context), $requireApproval);
+        return $this->add(new SendEphemeralMessage($this->context), $requireApproval);
     }
 
     /**
@@ -66,12 +71,12 @@ class ToolBuilder implements IteratorAggregate
      */
     public function whatsAppTemplate(array $templates = [], bool $requireApproval = false): static
     {
-        return $this->add(new SendTemplate($this->context, $templates), $requireApproval);
+        return $this->add(new SendTemplateMessage($this->context, $templates), $requireApproval);
     }
 
     public function react(bool $requireApproval = false): static
     {
-        return $this->add(new React($this->context), $requireApproval);
+        return $this->add(new ReactToMessage($this->context), $requireApproval);
     }
 
     public function removeReaction(bool $requireApproval = false): static
@@ -91,12 +96,12 @@ class ToolBuilder implements IteratorAggregate
 
     public function subscribe(bool $requireApproval = false): static
     {
-        return $this->add(new Subscribe($this->context), $requireApproval);
+        return $this->add(new SubscribeToThread($this->context), $requireApproval);
     }
 
     public function unsubscribe(bool $requireApproval = false): static
     {
-        return $this->add(new Unsubscribe($this->context), $requireApproval);
+        return $this->add(new UnsubscribeFromThread($this->context), $requireApproval);
     }
 
     /** @return Traversable<int, Tool> */

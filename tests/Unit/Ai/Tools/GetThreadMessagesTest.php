@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\Messages;
+use Laravel\Converse\Ai\Tools\GetThreadMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -18,7 +18,7 @@ it('pages thread messages newest first with a cursor', function (): void {
     }
 
     $context->for($thread, function () use ($context): void {
-        $tool = new Messages($context);
+        $tool = new GetThreadMessages($context);
         $first = json_decode($tool->handle(new Request(['limit' => 2])), true);
 
         expect($first['messages'])->toHaveCount(2)

@@ -10,7 +10,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Concerns\PaginatesMessages;
 
-class Messages implements Tool
+class GetThreadMessages implements Tool
 {
     use PaginatesMessages;
 
@@ -18,7 +18,7 @@ class Messages implements Tool
 
     public function description(): string
     {
-        return 'Read messages in the active thread, newest first. Older messages are reached by paging with next_before_message_id. Always scoped to the active thread; another thread or channel cannot be targeted.';
+        return 'Get the conversation history for the active thread. Use this to read earlier messages, recover prior context, or answer questions about what was said in this thread. Returns newest messages first; page through older messages with next_before_message_id. Cannot access another thread or channel.';
     }
 
     public function handle(Request $request): string

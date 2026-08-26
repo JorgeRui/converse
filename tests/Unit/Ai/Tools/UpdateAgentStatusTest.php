@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\Typing;
+use Laravel\Converse\Ai\Tools\UpdateAgentStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -14,7 +14,7 @@ it('updates the typing status of the active thread', function (): void {
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     $context->for($thread, function () use ($context): void {
-        expect(new Typing($context)->handle(new Request(['status' => 'Searching documentation'])))
+        expect(new UpdateAgentStatus($context)->handle(new Request(['status' => 'Searching documentation'])))
             ->toBe('Typing indicator updated.');
     });
 

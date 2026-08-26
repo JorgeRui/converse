@@ -51,6 +51,8 @@ class Bot
 
     protected bool $subscribeToMentions = false;
 
+    protected bool $context = true;
+
     protected bool $agentFirst = false;
 
     protected ?int $debounce = null;
@@ -126,6 +128,18 @@ class Bot
         $this->subscribeToMentions = $subscribe;
 
         return $this;
+    }
+
+    public function withContext(bool $context = true): static
+    {
+        $this->context = $context;
+
+        return $this;
+    }
+
+    public function wantsContext(): bool
+    {
+        return $this->context;
     }
 
     public function debounce(int $seconds): static

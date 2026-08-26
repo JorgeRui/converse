@@ -16,6 +16,7 @@ beforeEach(function (): void {
     MemoryAgent::$continued = [];
     MemoryAgent::$participants = [];
     MemoryAgent::$prompts = [];
+    MemoryAgent::$tools = [];
     SteerAgent::$prompts = [];
     SteerAgent::$midStream = null;
     $this->converse = Converse::fake();

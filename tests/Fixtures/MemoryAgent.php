@@ -37,9 +37,22 @@ class MemoryAgent implements Agent, RemembersConversationsContract
     /** @var array<int, string> */
     public static array $prompts = [];
 
+    /** @var array<int, array<int, object>> */
+    public static array $tools = [];
+
     public function instructions(): string
     {
         return 'Remember the conversation.';
+    }
+
+    /**
+     * @param  iterable<int, object>  \$tools
+     */
+    public function withTools(iterable $tools): static
+    {
+        self::$tools[] = collect($tools)->all();
+
+        return $this;
     }
 
     public function forParticipant(object $participant): static

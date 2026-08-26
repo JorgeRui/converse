@@ -19,6 +19,7 @@ beforeEach(function (): void {
     MemoryAgent::$continued = [];
     MemoryAgent::$participants = [];
     MemoryAgent::$prompts = [];
+    MemoryAgent::$tools = [];
     $this->converse = Converse::fake();
 });
 

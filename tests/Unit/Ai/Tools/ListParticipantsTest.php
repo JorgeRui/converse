@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\Participants;
+use Laravel\Converse\Ai\Tools\ListParticipants;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
@@ -22,7 +22,7 @@ it('lists the non-bot participants of the active thread', function (): void {
 
     $context = app(AgentContext::class);
     $context->for($thread, function () use ($context): void {
-        expect(json_decode(new Participants($context)->handle(new Request), true))->toBe([
+        expect(json_decode(new ListParticipants($context)->handle(new Request), true))->toBe([
             ['id' => 'U1', 'name' => 'Jane', 'username' => 'janedoe', 'is_bot' => false],
             ['id' => 'U2', 'name' => 'Taylor', 'username' => null, 'is_bot' => false],
         ]);
