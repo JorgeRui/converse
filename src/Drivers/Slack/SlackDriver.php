@@ -543,7 +543,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return Generator<int, Message>
      */
-    protected function historyPages(ThreadId $threadId, ?int $limit = null): Generator
+    protected function historyPages(ThreadId $threadId, ?int $limit): Generator
     {
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
         $cursor = null;

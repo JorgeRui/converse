@@ -18,7 +18,7 @@ class ProcessPendingMessages implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
-    public ?int $timeout = null;
+    public int $timeout;
 
     public function __construct(public string $bot, public ThreadId $threadId, public int $settled = 0)
     {

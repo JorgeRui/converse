@@ -91,7 +91,7 @@ class ConcurrencyManager
         }
     }
 
-    public function processPending(string $botName, ThreadId $threadId, int $settled = 0): void
+    public function processPending(string $botName, ThreadId $threadId, int $settled): void
     {
         $bot = $this->registrar->registered($botName);
 

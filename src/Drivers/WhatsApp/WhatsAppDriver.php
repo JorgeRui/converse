@@ -235,7 +235,6 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
         }
 
         $body = (string) ($payload['text']['body'] ?? '');
-        $sent = null;
 
         do {
             $chunk = mb_substr($body, 0, 4096);

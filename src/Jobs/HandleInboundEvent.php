@@ -17,7 +17,7 @@ class HandleInboundEvent implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
-    public ?int $timeout = null;
+    public int $timeout;
 
     /**
      * @param  array<string, mixed>  $payload

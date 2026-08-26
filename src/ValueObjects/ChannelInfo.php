@@ -15,8 +15,8 @@ class ChannelInfo implements Arrayable, JsonSerializable
      */
     public function __construct(
         public string $id,
-        public ?string $name = null,
-        public ?bool $isDirectMessage = null,
+        public ?string $name,
+        public bool $isDirectMessage,
         public ?int $memberCount = null,
         public array $raw = [],
     ) {}

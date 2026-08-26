@@ -19,12 +19,12 @@ class ThreadCoordinator
 
     public function __construct(protected Factory $cache) {}
 
-    public function wasProcessed(string $connection, string $eventId, ?string $bot = null): bool
+    public function wasProcessed(string $connection, string $eventId, string $bot): bool
     {
         return $this->cache()->has($this->key('dedupe', $bot, $connection, $eventId));
     }
 
-    public function markProcessed(string $connection, string $eventId, ?string $bot = null): void
+    public function markProcessed(string $connection, string $eventId, string $bot): void
     {
         $this->cache()->put($this->key('dedupe', $bot, $connection, $eventId), true, self::DEDUPE_TTL);
     }
@@ -69,7 +69,7 @@ class ThreadCoordinator
         return $this->cache()->has($this->key('scheduled', $bot, $threadId->encode()));
     }
 
-    public function markScheduled(string $bot, ThreadId $threadId, int $debounce = 0): void
+    public function markScheduled(string $bot, ThreadId $threadId, int $debounce): void
     {
         $this->cache()->put($this->key('scheduled', $bot, $threadId->encode()), $this->arrivals($bot, $threadId), $this->coordinationSeconds($debounce));
     }
