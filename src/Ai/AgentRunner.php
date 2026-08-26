@@ -11,9 +11,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
@@ -221,11 +224,28 @@ class AgentRunner
             throw new RuntimeException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
         }
 
-        if ($bot->wantsContext() && method_exists($agent, 'withTools')) {
-            $agent->withTools([...new ToolBuilder($this->context)->threadContext()]);
-        }
+        $this->injectContextTools($bot, $agent);
 
         return $agent;
+    }
+
+    protected function injectContextTools(Bot $bot, Agent $agent): void
+    {
+        if (! $bot->wantsContext() || ! method_exists($agent, 'withTools')) {
+            return;
+        }
+
+        $existing = $agent instanceof HasTools
+            ? collect([...$agent->tools()])->whereInstanceOf(Tool::class)->map(ToolNameResolver::resolve(...))
+            : collect();
+
+        $tools = collect([...new ToolBuilder($this->context)->threadContext()])
+            ->reject(fn (Tool $tool): bool => $existing->contains(ToolNameResolver::resolve($tool)))
+            ->values();
+
+        if ($tools->isNotEmpty()) {
+            $agent->withTools($tools->all());
+        }
     }
 
     /**

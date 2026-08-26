@@ -23,7 +23,7 @@ class ToolBuilder implements IteratorAggregate
 
     public function threadContext(): static
     {
-        return $this->getMessages()->ListParticipants()->getUser()->getChannelInfo();
+        return $this->getMessages()->listParticipants()->getUser()->getChannelInfo();
     }
 
     public function getMessages(): static
@@ -31,7 +31,7 @@ class ToolBuilder implements IteratorAggregate
         return $this->add(new GetMessages($this->context));
     }
 
-    public function ListParticipants(): static
+    public function listParticipants(): static
     {
         return $this->add(new ListParticipants($this->context));
     }
