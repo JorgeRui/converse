@@ -32,11 +32,11 @@ it('overrides the configured debounce per bot', function (): void {
         ->and(Converse::bot('overridden')->debounce(2)->debounceSeconds())->toBe(2);
 });
 
-it('rejects a configured debounce that is not an integer', function (): void {
+it('coerces a configured debounce that arrives from the environment as a string', function (): void {
     config()->set('converse.processing.debounce', '2');
 
-    Converse::bot('configured')->debounceSeconds();
-})->throws(InvalidArgumentException::class);
+    expect(Converse::bot('configured')->debounceSeconds())->toBe(2);
+});
 
 it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);

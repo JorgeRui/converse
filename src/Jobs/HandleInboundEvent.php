@@ -27,7 +27,7 @@ class HandleInboundEvent implements ShouldQueue
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
 
-        $this->timeout = config()->integer('converse.processing.timeout');
+        $this->timeout = (int) config('converse.processing.timeout');
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency): void

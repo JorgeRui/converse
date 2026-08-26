@@ -62,6 +62,34 @@ it('binds approval continuations and consumes them once', function (): void {
         ->and($coordination->consumeApproval('secret', 'support', $threadId, 'U1'))->toBeNull();
 });
 
+it('coordinates threads when processing values arrive from the environment as strings', function (): void {
+    config()->set('converse.processing', [
+        'debounce' => '2',
+        'timeout' => '120',
+        'lock_ttl' => '90',
+        'lock_wait' => '60',
+        'approval_ttl' => '3600',
+    ]);
+
+    $coordination = app(ThreadCoordinator::class);
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+
+    $continuation = new ApprovalContinuation(
+        'support',
+        $threadId->encode(),
+        'U1',
+        new Message($threadId, 'Hello', new Author('U1')),
+        'conversation-one',
+        ['approval-one'],
+        new SentMessage($threadId, 'M1'),
+    );
+
+    $coordination->lock('support', $threadId)->get();
+    $coordination->putApproval('secret', $continuation);
+
+    expect($coordination->consumeApproval('secret', 'support', $threadId, 'U1'))->toEqual($continuation);
+});
+
 it('uses the configured cache store', function (): void {
     config()->set('cache.stores.dedicated', ['driver' => 'array']);
     config()->set('converse.cache.store', 'dedicated');

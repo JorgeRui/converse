@@ -106,7 +106,7 @@ class ThreadCoordinator
         $this->cache()->put(
             $this->key('approval', null, $token),
             $continuation,
-            config()->integer('converse.processing.approval_ttl'),
+            (int) config('converse.processing.approval_ttl'),
         );
     }
 
@@ -145,17 +145,17 @@ class ThreadCoordinator
 
     protected function coordinationSeconds(int $debounce = 0): int
     {
-        return $debounce + config()->integer('converse.processing.timeout') + $this->lockSeconds();
+        return $debounce + (int) config('converse.processing.timeout') + $this->lockSeconds();
     }
 
     protected function waitSeconds(): int
     {
-        return config()->integer('converse.processing.lock_wait');
+        return (int) config('converse.processing.lock_wait');
     }
 
     protected function lockSeconds(): int
     {
-        return config()->integer('converse.processing.lock_ttl');
+        return (int) config('converse.processing.lock_ttl');
     }
 
     protected function lockProvider(): LockProvider

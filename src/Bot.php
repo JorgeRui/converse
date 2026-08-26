@@ -155,7 +155,7 @@ class Bot
 
     public function debounceSeconds(): int
     {
-        return $this->debounce ?? config()->integer('converse.processing.debounce');
+        return $this->debounce ?? (int) config('converse.processing.debounce');
     }
 
     /**

@@ -154,6 +154,10 @@ it('bounds the queued turn with the configured timeout', function (): void {
     config()->set('converse.processing.timeout', 120);
 
     expect(new ProcessPendingMessages('demo', $this->threadId)->timeout)->toBe(120);
+
+    config()->set('converse.processing.timeout', '120');
+
+    expect(new ProcessPendingMessages('demo', $this->threadId)->timeout)->toBe(120);
 });
 
 it('schedules again after a queued turn fails', function (): void {

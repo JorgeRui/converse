@@ -204,4 +204,8 @@ it('bounds the inbound job with the configured timeout', function (): void {
     config()->set('converse.processing.timeout', 120);
 
     expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
+
+    config()->set('converse.processing.timeout', '120');
+
+    expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
 });
