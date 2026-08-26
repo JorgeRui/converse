@@ -39,7 +39,7 @@
     },
     "require-dev": {
         "larastan/larastan": "^3.10",
-        "laravel/ai": "^1.0",
+        "laravel/ai": "1.x-dev",
         "laravel/mcp": "^0.9.4",
         "laravel/pint": "^1.30.5",
         "mockery/mockery": "^1.6.15",
@@ -53,7 +53,7 @@
         "rector/rector": "^2.6.3"
     },
     "suggest": {
-        "laravel/ai": "Required to attach AI agents and agent tools to a bot (^1.0)."
+        "laravel/ai": "Required to attach AI agents and agent tools to a bot (1.x-dev)."
     },
     "autoload": {
         "psr-4": {
