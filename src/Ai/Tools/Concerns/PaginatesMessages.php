@@ -6,6 +6,7 @@ namespace Laravel\Converse\Ai\Tools\Concerns;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Number;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\BotEvents\Message;
 
@@ -20,7 +21,7 @@ trait PaginatesMessages
      */
     protected function page(iterable $messages, Request $request): string
     {
-        $limit = min(max($request->integer('limit', self::PER_PAGE), 1), self::MAX_PER_PAGE);
+        $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
         $cursor = (string) $request->string('before_message_id');
         $reached = $cursor === '';
         $page = [];
