@@ -59,6 +59,10 @@ class CallbackRegistry
             return;
         }
 
+        if ($action->value !== null && str_starts_with($action->value, self::PREFIX)) {
+            return;
+        }
+
         $token = Str::random(32);
 
         $this->cache()->put(
