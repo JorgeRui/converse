@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Storage;
 
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -306,18 +307,21 @@ class DatabaseConversationStore implements ConversationStore
      */
     public function messages(ThreadId $threadId, ?string $bot = null, bool $oldestFirst = false): LazyCollection
     {
-        $threads = $this->threadRows($threadId, $bot);
+        $threads = $this->threadRows($threadId, $bot)->all();
 
-        if ($threads->isEmpty()) {
+        if ($threads === []) {
             return LazyCollection::empty();
         }
 
-        $query = $this->messageModel()->newQuery()->whereIn('thread_id', $threads->keys());
+        $query = $this->messageModel()->newQuery()->whereIn('thread_id', array_keys($threads));
 
         return ($oldestFirst ? $query->lazyById() : $query->lazyByIdDesc())
             ->map(fn (MessageModel $row): Message => $row->toMessage($threads[$row->thread_id]));
     }
 
+    /**
+     * @return ($create is true ? ThreadModel : ThreadModel|null)
+     */
     protected function threadRow(ThreadId $threadId, ?string $bot, bool $create = false, ?bool $directMessage = null): ?ThreadModel
     {
         $attributes = $this->threadAttributes($threadId, $bot);
@@ -403,8 +407,8 @@ class DatabaseConversationStore implements ConversationStore
             ->where('status', MessageStatus::Pending)
             ->where('text', $message->text)
             ->when(
-                $message->isEdited(),
-                fn (Builder $query): Builder => $query->where('external_edited_at', MicrosecondTimestamp::format($message->editedAt)),
+                $message->editedAt,
+                fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', MicrosecondTimestamp::format($editedAt)),
                 fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
             )
             ->update(['status' => $status]);

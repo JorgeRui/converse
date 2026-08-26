@@ -9,6 +9,7 @@ use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
@@ -77,3 +78,27 @@ it('lets raw payloads bypass the renderer', function (): void {
     expect(BlockKitRenderer::render(Card::make('Portable')->raw('slack', ['blocks' => []])))
         ->toBe(['blocks' => [], 'text' => 'Portable']);
 });
+
+it('renders images and inline code', function (): void {
+    $card = Card::make()->children(
+        Image::make('https://example.com/photo.jpg', 'A photo'),
+        Text::make('Run `composer test` first.'),
+    );
+
+    $blocks = BlockKitRenderer::render($card)['blocks'];
+
+    expect($blocks[0])->toBe(['type' => 'image', 'image_url' => 'https://example.com/photo.jpg', 'alt_text' => 'A photo'])
+        ->and($blocks[1]['text']['text'])->toBe('Run `composer test` first.');
+});
+
+it('rejects a card that exceeds a Block Kit limit', function (): void {
+    BlockKitRenderer::render(Card::make(str_repeat('a', 151)));
+})->throws(RuntimeException::class, 'exceeds a Block Kit limit');
+
+it('rejects card text beyond the Slack section limit', function (): void {
+    BlockKitRenderer::render(Card::make()->fallback('Long')->children(Text::make(str_repeat('a', 3001))));
+})->throws(RuntimeException::class, 'exceeds the 3000 character limit');
+
+it('rejects a card without visible content or actions', function (): void {
+    BlockKitRenderer::render(Card::make());
+})->throws(RuntimeException::class, 'must contain visible content or actions');

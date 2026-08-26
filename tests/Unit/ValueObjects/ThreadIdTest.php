@@ -39,3 +39,15 @@ it('casts to its encoded string form', function (): void {
 it('rejects malformed keys', function (): void {
     ThreadId::decode('not-a-key');
 })->throws(InvalidArgumentException::class);
+
+it('serializes to an array and to JSON', function (): void {
+    $threadId = new ThreadId('slack', 'C123', '1700000000.000100');
+
+    expect($threadId->toArray())->toBe([
+        'connection' => 'slack',
+        'channel' => 'C123',
+        'thread' => '1700000000.000100',
+    ])
+        ->and(json_decode(json_encode($threadId, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR))
+        ->toBe($threadId->toArray());
+});

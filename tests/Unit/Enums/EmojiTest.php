@@ -28,3 +28,7 @@ it('passes custom emoji through untouched', function (): void {
     expect(Emoji::unicode('unicorn_face'))->toBe('unicorn_face')
         ->and(Emoji::shortcode(':unicorn_face:'))->toBe('unicorn_face');
 });
+
+it('returns an emoji case unchanged when parsing', function (): void {
+    expect(Emoji::parse(Emoji::ThumbsUp))->toBe(Emoji::ThumbsUp);
+});

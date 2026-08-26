@@ -38,6 +38,9 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public ?DateTimeImmutable $editedAt = null,
     ) {}
 
+    /**
+     * @phpstan-assert-if-true DateTimeImmutable $this->editedAt
+     */
     public function isEdited(): bool
     {
         return $this->editedAt instanceof DateTimeImmutable;

@@ -3,8 +3,12 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\Section;
@@ -59,3 +63,32 @@ it('lets raw payloads bypass the renderer', function (): void {
     expect(KeyboardRenderer::render(Card::make('Portable')->raw('telegram', ['text' => 'Native'])))
         ->toBe(['text' => 'Native']);
 });
+
+it('renders subtitles, dividers, fields, and tables as plain text', function (): void {
+    $card = Card::make('Invoice')
+        ->subtitle('Awaiting review')
+        ->children(
+            Divider::make(),
+            Fields::make(Field::make('Customer', 'Jane')),
+            Table::make()->headers(['Name'])->row(['Alice']),
+        );
+
+    expect(KeyboardRenderer::render($card)['text'])
+        ->toContain('<i>Awaiting review</i>', '———', "<b>Customer</b>\nJane", '<pre>');
+});
+
+it('falls back to the card fallback text when only actions render', function (): void {
+    $card = Card::make()->fallback('Nothing to show')->children(Actions::make(Button::make('go')->label('Go')));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe('Nothing to show');
+});
+
+it('rejects card text beyond the Telegram length limit', function (): void {
+    KeyboardRenderer::render(Card::make()->children(Text::make(str_repeat('a', 4097))));
+})->throws(RuntimeException::class, 'between 1 and 4096 characters');
+
+it('rejects callback data beyond the Telegram byte limit', function (): void {
+    KeyboardRenderer::render(Card::make('Priority')->children(Actions::make(
+        Select::make(str_repeat('p', 60))->option('High', 'high'),
+    )));
+})->throws(RuntimeException::class, 'exceeds the 64 byte callback data limit');

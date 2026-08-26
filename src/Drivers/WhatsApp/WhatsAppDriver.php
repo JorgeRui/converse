@@ -183,7 +183,10 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
     /** @param  array<string, mixed>  $message */
     protected function action(ThreadId $threadId, Author $author, array $message, string $id, string $fallback): Action
     {
-        [$actionId, $value] = array_pad(explode('|', $id, 2), 2, null);
+        $segments = explode('|', $id, 2);
+
+        $actionId = $segments[0];
+        $value = $segments[1] ?? null;
 
         return new Action(
             $threadId,

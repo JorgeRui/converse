@@ -30,3 +30,14 @@ it('derives a fallback from the first child that has text', function (): void {
 it('has no fallback text for a titleless card without textual children', function (): void {
     expect(Card::make()->children(Divider::make())->fallbackText())->toBeEmpty();
 });
+
+it('appends children one at a time', function (): void {
+    $card = Card::make()->add(Divider::make())->add(Text::make('Appended.'));
+
+    expect($card->children)->toHaveCount(2)
+        ->and($card->fallbackText())->toBe('Appended.');
+});
+
+it('rejects an empty title, subtitle, or fallback', function (): void {
+    Card::make('Order')->subtitle('')->validate();
+})->throws(InvalidArgumentException::class, 'Card [subtitle] must not be empty');

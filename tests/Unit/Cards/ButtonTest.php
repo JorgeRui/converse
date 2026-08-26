@@ -34,3 +34,7 @@ it('rejects an unsupported style', function (): void {
 
     $button->validate();
 })->throws(InvalidArgumentException::class, 'Unsupported portable card action style [warning]');
+
+it('uses the button label as fallback text', function (): void {
+    expect(Button::make('approve')->label('Approve')->fallbackText())->toBe('Approve');
+});

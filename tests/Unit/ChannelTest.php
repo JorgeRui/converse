@@ -86,6 +86,22 @@ it('sends channel-scoped ephemeral messages to an explicit recipient', function 
         ->and($driver->ephemeral[0]['to']->id)->toBe('U1');
 });
 
+it('exposes the connection and platform behind the channel', function (): void {
+    $channel = new Channel(new ChannelId('custom', 'C1'), new ActiveChannelDriver(['name' => 'custom']), app(ConversationStore::class));
+
+    expect($channel->connection())->toBe('custom')
+        ->and($channel->platform())->toBe('custom');
+});
+
+it('forgets channel-scoped meta', function (): void {
+    $channel = new Channel(new ChannelId('custom', 'C1'), new ActiveChannelDriver(['name' => 'custom']), app(ConversationStore::class));
+
+    $channel->putMeta('scope', 'channel');
+    $channel->forgetMeta('scope');
+
+    expect($channel->meta('scope'))->toBeNull();
+});
+
 class BasicChannelDriver extends Driver
 {
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}> */

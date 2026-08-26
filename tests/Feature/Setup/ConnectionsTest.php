@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
@@ -51,6 +52,14 @@ it('reports the platform behind each connection', function (): void {
         ->and(Converse::connection('slack-hr')->platform())->toBe('slack')
         ->and(Converse::connection('whatsapp')->platform())->toBe('whatsapp');
 });
+
+it('has no default connection to get or set', function (): void {
+    app(ConverseManager::class)->getDefaultInstance();
+})->throws(InvalidArgumentException::class, 'Converse does not support a default connection. Request one by name.');
+
+it('refuses to set a default connection', function (): void {
+    app(ConverseManager::class)->setDefaultInstance('slack');
+})->throws(InvalidArgumentException::class, 'Converse does not support a default connection.');
 
 class FakeWhatsAppDriver extends BaseDriver
 {

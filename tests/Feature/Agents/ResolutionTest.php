@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Foundation\Auth\User;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\Author;
@@ -69,3 +70,14 @@ it('injects null into an agent closure for an unidentified author', function ():
 
     expect($resolved)->toBeNull();
 });
+
+it('returns the existing agent bot when it is registered again identically', function (): void {
+    $bot = Converse::agent('support', SupportAgent::class)->connection('telegram');
+
+    expect(Converse::agent('support', SupportAgent::class))->toBe($bot);
+});
+
+it('rejects a different agent for an existing bot', function (): void {
+    Converse::agent('support', SupportAgent::class);
+    Converse::agent('support', MemoryAgent::class);
+})->throws(LogicException::class, 'already been registered with a different handler');
