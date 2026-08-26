@@ -21,7 +21,7 @@ it('resolves users through the registered user resolver', function (): void {
         author: new Author('U1', username: 'janedoe'),
     );
 
-    expect($message->authenticatable())->toBeInstanceOf(User::class);
+    expect($message->user())->toBeInstanceOf(User::class);
 });
 
 it('returns null from user() when no user resolver is registered', function (): void {
@@ -31,5 +31,5 @@ it('returns null from user() when no user resolver is registered', function (): 
         author: new Author('U1'),
     );
 
-    expect($message->authenticatable())->toBeNull();
+    expect($message->user())->toBeNull();
 });

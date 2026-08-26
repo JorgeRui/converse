@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Converse\Cards\Button;
+
+it('rejects an empty action ID', function (): void {
+    Button::make('');
+})->throws(InvalidArgumentException::class, 'must not be empty and may not contain [|]');
+
+it('rejects an action ID containing the callback separator', function (): void {
+    Button::make('approve|now');
+})->throws(InvalidArgumentException::class, 'may not contain [|]');
+
+it('rejects an empty label', function (): void {
+    Button::make('approve')->label('')->validate();
+})->throws(InvalidArgumentException::class, 'label must not be empty');
+
+it('rejects a URL that is not absolute HTTP', function (): void {
+    Button::make('open')->label('Open')->url('ftp://example.com');
+})->throws(InvalidArgumentException::class, 'must start with [http://] or [https://]');
+
+it('rejects a callback URL that is not absolute HTTP', function (): void {
+    Button::make('approve')->label('Approve')->callbackUrl('example.com/hook');
+})->throws(InvalidArgumentException::class, 'callback URL must be an absolute HTTP URL');
+
+it('rejects a button that both opens a URL and delivers a callback', function (): void {
+    Button::make('approve')->label('Approve')->url('https://example.com')->callbackUrl('https://example.com/hook');
+})->throws(InvalidArgumentException::class, 'cannot open a URL and deliver an action callback');
+
+it('rejects an unsupported style', function (): void {
+    $button = Button::make('approve')->label('Approve');
+    $button->style = 'warning';
+
+    $button->validate();
+})->throws(InvalidArgumentException::class, 'Unsupported portable card action style [warning]');

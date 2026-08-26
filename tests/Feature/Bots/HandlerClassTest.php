@@ -60,7 +60,7 @@ class BotAwareHandler implements HandlesMentions
     public function handleMention(Message $message): void
     {
         self::$seen = $this->bot->name;
-        self::$resolved = $message->authenticatable()?->getAuthIdentifier();
+        self::$resolved = $message->user()?->getAuthIdentifier();
     }
 }
 

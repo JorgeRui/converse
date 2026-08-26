@@ -664,7 +664,7 @@ Converse::resolveUsersUsing(function (Author $author, string $connection): ?User
 Events and their active thread then expose the identified user, or `null` when the author cannot be mapped:
 
 ```php
-$user = $message->authenticatable();
+$user = $message->user();
 $user = $message->thread()->user();
 ```
 

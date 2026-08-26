@@ -117,3 +117,45 @@ it('persists and confirms Telegram polling offsets', function (): void {
     expect($offsets)->toBe([0, 100002, 100002]);
     Bus::assertDispatchedTimes(HandleInboundEvent::class, 1);
 });
+
+it('discovers the only listening connection when no bot is given', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response([
+        'ok' => true,
+        'result' => [payload('telegram/message')],
+    ])]);
+
+    Converse::bot('demo')->connection('telegram');
+
+    $this->artisan('converse:listen --once')->assertSuccessful();
+
+    Bus::assertDispatched(
+        HandleInboundEvent::class,
+        fn (HandleInboundEvent $job): bool => $job->bot === 'demo' && $job->chatConnection === 'telegram',
+    );
+});
+
+it('reports that no registered bot connection can listen when no bot is given', function (): void {
+    config()->set('converse.connections.slack.bot_token', 'xoxb-token');
+
+    Converse::bot('demo')->connection('slack');
+
+    $this->artisan('converse:listen')
+        ->expectsOutputToContain('No registered bot connections can listen for events.')
+        ->assertFailed();
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
+
+it('lists a dedicated command per listener when several are registered', function (): void {
+    config()->set('converse.connections.telegram-hr', ['driver' => 'telegram', 'bot_token' => 'hr-token']);
+    Converse::bot('demo')->connection('telegram');
+    Converse::bot('hr')->connection('telegram-hr');
+    Http::fake();
+
+    $this->artisan('converse:listen')
+        ->expectsOutputToContain('converse:listen demo telegram')
+        ->expectsOutputToContain('converse:listen hr telegram-hr')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+});

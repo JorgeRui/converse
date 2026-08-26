@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\ChannelInfo;
@@ -72,4 +73,37 @@ it('may require approval on any write tool', function (): void {
         expect($tool)->toBeInstanceOf(Approvable::class)
             ->and($tool->shouldRequestApproval(new Request))->not->toBeNull();
     }
+});
+
+it('describes every tool it can build and exposes its parameters', function (): void {
+    $tools = iterator_to_array(Converse::tools()
+        ->messages()->channelMessages()->participants()->user()->channel()->typing()
+        ->send()->slackEphemeral()->whatsAppTemplate(['order_update'])
+        ->react()->removeReaction()->edit()->delete()->subscribe()->unsubscribe());
+
+    $parameters = [];
+
+    foreach ($tools as $tool) {
+        expect($tool->description())->not->toBeEmpty();
+
+        $parameters[class_basename($tool)] = array_keys($tool->schema(new JsonSchemaTypeFactory));
+    }
+
+    expect($parameters)->toBe([
+        'Messages' => ['limit', 'before_message_id'],
+        'ChannelMessages' => ['limit', 'before_message_id'],
+        'Participants' => [],
+        'GetUser' => ['user_id'],
+        'ChannelInfo' => [],
+        'Typing' => ['status'],
+        'SendMessage' => ['text'],
+        'SendEphemeral' => ['text'],
+        'SendTemplate' => ['name', 'language', 'parameters'],
+        'React' => ['message_id', 'emoji'],
+        'RemoveReaction' => ['message_id', 'emoji'],
+        'EditMessage' => ['message_id', 'text'],
+        'DeleteMessage' => ['message_id'],
+        'Subscribe' => [],
+        'Unsubscribe' => [],
+    ]);
 });

@@ -38,7 +38,7 @@ trait InteractsWithThread
             );
     }
 
-    public function authenticatable(): ?Authenticatable
+    public function user(): ?Authenticatable
     {
         return $this->thread()->user();
     }
