@@ -8,6 +8,7 @@ use Generator;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\BotEvents\Message;
@@ -280,17 +281,25 @@ class Thread
      */
     protected function history(bool $oldestFirst = false): iterable
     {
-        if ($this->driver instanceof SupportsHistory) {
-            $messages = collect($oldestFirst
-                ? $this->driver->allMessages($this->threadId)
-                : $this->driver->messages($this->threadId));
-
-            if ($messages->isNotEmpty()) {
-                return $messages;
-            }
+        if (! $this->driver instanceof SupportsHistory) {
+            return $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
         }
 
-        return $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+        $driver = $this->driver;
+
+        return LazyCollection::make(function () use ($driver, $oldestFirst): Generator {
+            $delivered = false;
+
+            foreach ($oldestFirst ? $driver->allMessages($this->threadId) : $driver->messages($this->threadId) as $message) {
+                $delivered = true;
+
+                yield $message;
+            }
+
+            if (! $delivered) {
+                yield from $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+            }
+        })->remember();
     }
 
     /**

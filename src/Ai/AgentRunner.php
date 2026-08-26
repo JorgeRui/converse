@@ -31,6 +31,7 @@ use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
 use RuntimeException;
+use Throwable;
 
 class AgentRunner
 {
@@ -123,13 +124,19 @@ class AgentRunner
 
         $agent->continue($continuation->conversationId, as: $continuation->participant);
 
-        $completed = $this->run(
-            $agent,
-            Decisions::from($ids),
-            $thread,
-            interrupted: fn (): bool => false,
-            onCompleted: $this->rememberConversation($bot->name, $action->threadId),
-        );
+        try {
+            $completed = $this->run(
+                $agent,
+                Decisions::from($ids),
+                $thread,
+                interrupted: fn (): bool => false,
+                onCompleted: $this->rememberConversation($bot->name, $action->threadId),
+            );
+        } catch (Throwable $throwable) {
+            $this->coordinator->putApproval((string) $action->value, $continuation);
+
+            throw $throwable;
+        }
 
         $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
         $card = Card::make("{$decision} tool request");

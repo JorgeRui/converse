@@ -112,6 +112,39 @@ it('collects deduplicated human participants from the thread history', function 
     expect(array_column($thread->participants(), 'id'))->toBe(['U1', 'U2']);
 });
 
+it('falls back to the stored transcript when the driver has no history', function (): void {
+    $threadId = new ThreadId('custom', 'C1', 'T1');
+    $store = app(ConversationStore::class);
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), id: 'M1'));
+
+    $thread = new Thread($threadId, new EmptyHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
+
+    expect(collect($thread->messages())->pluck('text')->all())->toBe(['Stored'])
+        ->and(collect($thread->allMessages())->pluck('text')->all())->toBe(['Stored']);
+});
+
+it('surfaces a history failure instead of falling back to a partial transcript', function (): void {
+    $threadId = new ThreadId('custom', 'C1', 'T1');
+    $store = app(ConversationStore::class);
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), id: 'M1'));
+
+    $thread = new Thread($threadId, new FailingHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
+
+    expect(fn (): array => iterator_to_array($thread->messages()))
+        ->toThrow(RuntimeException::class, 'history unavailable');
+});
+
+it('reads driver history once when the messages are iterated more than once', function (): void {
+    $driver = new HistoryThreadDriver(['name' => 'custom']);
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
+
+    $messages = $thread->allMessages();
+
+    expect(collect($messages)->pluck('text')->all())->toBe(['hi', 'hello', 'again', 'me too', 'anonymous'])
+        ->and(collect($messages)->pluck('text')->all())->toBe(['hi', 'hello', 'again', 'me too', 'anonymous'])
+        ->and($driver->reads)->toBe(1);
+});
+
 it('falls back to the plain user id when a driver has no mention syntax', function (): void {
     $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ConversationStore::class));
 
@@ -199,6 +232,8 @@ class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements S
 
 class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
 {
+    public int $reads = 0;
+
     /** @return iterable<int, Message> */
     public function messages(ThreadId $threadId): iterable
     {
@@ -208,6 +243,8 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     /** @return iterable<int, Message> */
     public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
+        $this->reads++;
+
         yield new Message($threadId, 'hi', new Author('U1'));
         yield new Message($threadId, 'hello', new Author('bot', isBot: true));
         yield new Message($threadId, 'again', new Author('U1'));
@@ -234,5 +271,37 @@ class MutableThreadDriver extends ThreadDriver implements SupportsMessageDeletio
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->removedReactions[] = [$message, $emoji];
+    }
+}
+
+class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
+{
+    /** @return iterable<int, Message> */
+    public function messages(ThreadId $threadId): iterable
+    {
+        return [];
+    }
+
+    /** @return iterable<int, Message> */
+    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    {
+        return [];
+    }
+}
+
+class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
+{
+    /** @return iterable<int, Message> */
+    public function messages(ThreadId $threadId): iterable
+    {
+        return $this->allMessages($threadId);
+    }
+
+    /** @return iterable<int, Message> */
+    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    {
+        yield new Message($threadId, 'partial', new Author('U1'));
+
+        throw new RuntimeException('history unavailable');
     }
 }

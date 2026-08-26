@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\LazyCollection;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
@@ -145,4 +148,28 @@ it('keeps the newest thread replies when limiting oldest-first pages', function 
 
     expect(array_column(iterator_to_array($this->driver->allMessages($threadId, 2)), 'text'))
         ->toBe(['newer', 'newest']);
+});
+
+it('stops paginating Slack channel history once the reader has enough messages', function (): void {
+    $page = 0;
+
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']),
+        'slack.com/api/conversations.history' => function () use (&$page) {
+            $page++;
+
+            return Http::response([
+                'ok' => true,
+                'messages' => [['ts' => "1700.{$page}", 'user' => 'U1', 'text' => "page {$page}"]],
+                'response_metadata' => ['next_cursor' => $page < 25 ? "cursor-{$page}" : ''],
+            ]);
+        },
+    ]);
+
+    $thread = new Thread(new ThreadId('slack', 'C123'), $this->driver, app(ConversationStore::class));
+
+    $read = LazyCollection::make($thread->messages())->take(1)->pluck('text')->all();
+
+    expect($read)->toBe(['page 1'])
+        ->and($page)->toBe(1);
 });

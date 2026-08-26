@@ -16,6 +16,7 @@ use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ActionCallback;
+use Ramsey\Uuid\Uuid;
 
 class EventRouter
 {
@@ -34,7 +35,7 @@ class EventRouter
 
         if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) instanceof ActionCallback) {
             $event->value = $callback->value;
-            DeliverActionCallback::dispatch($callback->url, $event, (string) Str::uuid());
+            DeliverActionCallback::dispatch($callback->url, $event, $this->deliveryId($event));
         }
 
         if ($event instanceof Message) {
@@ -61,6 +62,13 @@ class EventRouter
         if ($handler !== null) {
             $this->invoke($bot, $handler, $event);
         }
+    }
+
+    protected function deliveryId(Action $event): string
+    {
+        return $event->id === null
+            ? (string) Str::uuid()
+            : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->threadId->encode(), $event->actionId, $event->id]))->toString();
     }
 
     /** @param  array{class-string, string}  $handler */

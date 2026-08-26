@@ -405,7 +405,6 @@ class DatabaseConversationStore implements ConversationStore
             ->withTrashed()
             ->whereKey($message->storageId)
             ->where('status', MessageStatus::Pending)
-            ->where('text', $message->text)
             ->when(
                 $message->editedAt,
                 fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', MicrosecondTimestamp::format($editedAt)),

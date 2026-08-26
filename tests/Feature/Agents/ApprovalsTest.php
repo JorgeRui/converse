@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Contracts\AgentInput;
+use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
@@ -13,6 +18,7 @@ use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Override;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -80,3 +86,44 @@ it('refuses an approval resumed by another author', function (): void {
 
     expect($this->converse->sent)->toHaveCount(2);
 });
+
+it('keeps the approval usable when the resumed run fails', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $failing = true;
+
+    Converse::agent('support', function () use (&$failing): ApprovalAgent {
+        return $failing ? new UnavailableApprovalAgent : new ApprovalAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isDirectMessage: true));
+
+    $approval = new Action(
+        threadId: $threadId,
+        actionId: AgentRunner::APPROVE_ACTION,
+        author: new Author('U1'),
+        value: $this->converse->sent[0]['content']->children[1]->children[0]->value,
+        id: 'A1',
+    );
+
+    expect(fn () => Converse::incoming('support', $approval))
+        ->toThrow(RuntimeException::class, 'provider unavailable');
+
+    $failing = false;
+
+    Converse::incoming('support', $approval);
+
+    $this->converse->assertSent('Deployment deleted.');
+
+    expect($this->converse->sent)->toHaveCount(2);
+});
+
+class UnavailableApprovalAgent extends ApprovalAgent
+{
+    #[Override]
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        return $prompt instanceof Decisions
+            ? throw new RuntimeException('provider unavailable')
+            : parent::stream($prompt, $attachments, $provider, $model, $timeout);
+    }
+}

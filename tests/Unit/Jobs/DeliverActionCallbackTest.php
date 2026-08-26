@@ -5,7 +5,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
+use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\Tests\Fixtures\FallbackHandler;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -65,4 +71,45 @@ it('keeps callback jobs queueable', function (): void {
     DeliverActionCallback::dispatch('https://example.com', $action, 'delivery');
 
     Bus::assertDispatched(DeliverActionCallback::class);
+});
+
+it('reuses one delivery id when a failed action is routed again', function (): void {
+    Converse::fake();
+    Bus::fake([DeliverActionCallback::class]);
+
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $card = Card::make('Deploy')->children(
+        Actions::make(Button::make('go')->callbackUrl('https://hooks.example.com/deploy')),
+    );
+
+    app(CallbackRegistry::class)->register($card);
+
+    $value = $card->children[0]->children[0]->value;
+    $click = fn (string $id): Action => new Action(
+        threadId: $threadId,
+        actionId: 'go',
+        author: new Author('U1'),
+        value: $value,
+        id: $id,
+    );
+
+    Converse::bot('demo', FallbackHandler::class)->connection('telegram');
+
+    FallbackHandler::$callback = function (): void {
+        throw new RuntimeException('handler failed');
+    };
+
+    foreach (['CLICK-1', 'CLICK-1', 'CLICK-2'] as $id) {
+        try {
+            Converse::incoming('demo', $click($id));
+        } catch (RuntimeException) {
+        }
+    }
+
+    $delivered = Bus::dispatched(DeliverActionCallback::class)
+        ->map(fn (DeliverActionCallback $job): string => $job->deliveryId);
+
+    expect($delivered)->toHaveCount(3)
+        ->and($delivered[0])->toBe($delivered[1])
+        ->and($delivered[2])->not->toBe($delivered[0]);
 });

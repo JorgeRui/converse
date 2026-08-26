@@ -47,6 +47,10 @@ class ConcurrencyManager
 
     public function enqueue(Bot $bot, Message $message): void
     {
+        if ($message->author->isCurrentBot) {
+            return;
+        }
+
         $scheduled = $this->coordinator->withConcurrencyLock($bot->name, $message->threadId, function () use ($bot, $message): bool {
             $appended = $this->conversations->appendUserMessage($bot->name, $message);
 

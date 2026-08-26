@@ -10,8 +10,10 @@ use Laravel\Converse\Ai\Tools\GetMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
+use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\ValueObjects\Author;
@@ -192,4 +194,23 @@ it('merges context tools with the agent tools without duplicates', function (): 
 
     expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetChannelInfo'])
         ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
+});
+
+it('replays a remembered delivery instead of running the agent twice', function (): void {
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+
+    Converse::agent('support', MemoryAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isDirectMessage: true, id: 'M1'));
+
+    MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
+
+    new ProcessPendingMessages('support', $threadId)->handle(app(ConcurrencyManager::class));
+
+    expect(MemoryAgent::$prompts)->toBe(['hello'])
+        ->and(MemoryAgent::$started)->toBe(1)
+        ->and($this->converse->sent)->toHaveCount(2)
+        ->and($this->converse->sent[1]['content'])->toBe('Remembered')
+        ->and(app(ConversationStore::class)->meta($threadId, 'support'))->not->toHaveKey('agent_delivery')
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
