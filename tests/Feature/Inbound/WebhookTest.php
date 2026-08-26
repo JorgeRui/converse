@@ -46,7 +46,7 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
 });
 
 it('answers WhatsApp verification challenges without dispatching a job', function (): void {
-    config()->set('converse.connections.whatsapp.verify_token', 'expected');
+    config()->set('converse.connections.whatsapp.webhook_secret', 'expected');
 
     Converse::bot('demo')->connection('whatsapp');
 
@@ -58,7 +58,7 @@ it('answers WhatsApp verification challenges without dispatching a job', functio
 });
 
 it('answers Slack verification challenges without dispatching a job', function (): void {
-    config()->set('converse.connections.slack.signing_secret', 'secret');
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
 
     Converse::bot('demo')->connection('slack');
 
@@ -95,7 +95,7 @@ it('rejects an inbound job for a connection the bot is not bound to', function (
 });
 
 it('queues verified platform retries for durable deduplication', function (): void {
-    config()->set('converse.connections.slack.signing_secret', 'secret');
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
 
     Converse::bot('demo')->connection('slack');
 

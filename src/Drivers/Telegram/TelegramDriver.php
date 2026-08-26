@@ -37,7 +37,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
 
     public function verify(Request $request): bool
     {
-        $secret = (string) ($this->config['webhook_secret'] ?? '');
+        $secret = $this->token('webhook_secret');
 
         return $secret !== ''
             && hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'));

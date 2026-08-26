@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Console;
+
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Console\ConfirmableTrait;
+use Illuminate\Support\Str;
+
+#[Signature('converse:webhook-secret {connection : The chat platform connection name}
+                                    {--env= : The environment variable to write}
+                                    {--force : Force the operation to run when in production}')]
+#[Description('Generate a webhook secret for a chat platform connection')]
+class WebhookSecretCommand extends Command
+{
+    use ConfirmableTrait;
+
+    public function handle(): int
+    {
+        $connection = (string) $this->argument('connection');
+        $config = config()->array("converse.connections.{$connection}", []);
+
+        if ($config === []) {
+            $this->components->error("Converse connection [{$connection}] is not defined.");
+
+            return self::FAILURE;
+        }
+
+        if (($config['driver'] ?? null) === 'slack') {
+            $this->components->error('Slack issues its own signing secret. Copy it from your Slack application under Basic Information.');
+
+            return self::FAILURE;
+        }
+
+        $secret = Str::random(64);
+        $current = (string) ($config['webhook_secret'] ?? '');
+
+        if ($current !== '' && ! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
+
+        $variable = $this->variable($connection);
+
+        if (! $this->write($variable, $secret)) {
+            return self::FAILURE;
+        }
+
+        config(["converse.connections.{$connection}.webhook_secret" => $secret]);
+
+        $this->components->info("Webhook secret set on [{$variable}].");
+
+        if ($current !== '') {
+            $this->components->warn('Register the new secret with the platform before the next webhook delivery.');
+        }
+
+        return self::SUCCESS;
+    }
+
+    protected function variable(string $connection): string
+    {
+        $variable = (string) $this->option('env');
+
+        return $variable === ''
+            ? Str::upper(str_replace('-', '_', Str::snake($connection))).'_WEBHOOK_SECRET'
+            : $variable;
+    }
+
+    protected function write(string $variable, string $secret): bool
+    {
+        $path = $this->laravel->environmentFilePath();
+
+        if (! is_file($path)) {
+            $this->components->error("No environment file was found at [{$path}].");
+
+            return false;
+        }
+
+        $contents = (string) file_get_contents($path);
+        $replaced = (string) preg_replace('/^'.preg_quote($variable, '/').'=.*$/m', $variable.'='.$secret, $contents, 1);
+
+        if ($replaced === $contents) {
+            $replaced = rtrim($contents, PHP_EOL).PHP_EOL.$variable.'='.$secret.PHP_EOL;
+        }
+
+        file_put_contents($path, $replaced);
+
+        return true;
+    }
+}

@@ -74,16 +74,16 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     public function verify(Request $request): bool
     {
         $timestamp = (string) $request->header('X-Slack-Request-Timestamp');
-        $signingSecret = $this->config['signing_secret'] ?? null;
+        $secret = $this->token('webhook_secret');
 
-        if (! is_string($signingSecret) || $signingSecret === '' || $timestamp === '' || abs(time() - (int) $timestamp) > 300) {
+        if ($secret === '' || $timestamp === '' || abs(time() - (int) $timestamp) > 300) {
             return false;
         }
 
         $signature = 'v0='.hash_hmac(
             'sha256',
             "v0:{$timestamp}:{$request->getContent()}",
-            $signingSecret,
+            $secret,
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));

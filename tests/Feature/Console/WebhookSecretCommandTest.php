@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->environment = sys_get_temp_dir().'/converse-env-'.Str::random(8);
+
+    File::makeDirectory($this->environment);
+    File::put($this->environment.'/.env', "APP_KEY=base64:key\nTELEGRAM_WEBHOOK_SECRET=\nQUEUE_CONNECTION=sync\n");
+
+    $this->app->useEnvironmentPath($this->environment);
+});
+
+afterEach(function (): void {
+    File::deleteDirectory($this->environment);
+});
+
+function envContents(): string
+{
+    return File::get(test()->environment.'/.env');
+}
+
+it('writes a generated secret to the existing environment variable', function (): void {
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram'])->assertSuccessful();
+
+    expect(envContents())
+        ->toMatch('/^TELEGRAM_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
+        ->toContain('APP_KEY=base64:key')
+        ->toContain('QUEUE_CONNECTION=sync');
+});
+
+it('appends the environment variable when it is absent', function (): void {
+    $this->artisan('converse:webhook-secret', ['connection' => 'whatsapp'])->assertSuccessful();
+
+    expect(envContents())
+        ->toMatch('/^WHATSAPP_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
+        ->toContain('TELEGRAM_WEBHOOK_SECRET=');
+});
+
+it('writes the environment variable given to it', function (): void {
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram', '--env' => 'TELEGRAM_HR_WEBHOOK_SECRET'])
+        ->assertSuccessful();
+
+    expect(envContents())
+        ->toMatch('/^TELEGRAM_HR_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
+        ->toContain("TELEGRAM_WEBHOOK_SECRET=\n");
+});
+
+it('makes the generated secret available to the connection', function (): void {
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram'])->assertSuccessful();
+
+    expect(config()->string('converse.connections.telegram.webhook_secret'))
+        ->toMatch('/^[A-Za-z0-9]{64}$/')
+        ->and(envContents())->toContain(config()->string('converse.connections.telegram.webhook_secret'));
+});
+
+it('replaces an existing secret and warns about registering it', function (): void {
+    config()->set('converse.connections.telegram.webhook_secret', 'shh');
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram', '--force' => true])
+        ->expectsOutputToContain('Register the new secret with the platform')
+        ->assertSuccessful();
+
+    expect(envContents())->toMatch('/^TELEGRAM_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m');
+});
+
+it('refuses to replace a secret in production without being forced', function (): void {
+    config()->set('converse.connections.telegram.webhook_secret', 'shh');
+
+    $this->app['env'] = 'production';
+
+    $before = envContents();
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram'])
+        ->expectsConfirmation('Are you sure you want to run this command?', 'no')
+        ->assertFailed();
+
+    expect(envContents())->toBe($before);
+});
+
+it('refuses to generate a secret Slack issues itself', function (): void {
+    $before = envContents();
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'slack'])
+        ->expectsOutputToContain('Slack issues its own signing secret')
+        ->assertFailed();
+
+    expect(envContents())->toBe($before);
+});
+
+it('refuses connections that are not defined', function (): void {
+    $before = envContents();
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'nope'])
+        ->expectsOutputToContain('is not defined')
+        ->assertFailed();
+
+    expect(envContents())->toBe($before);
+});
+
+it('reports a missing environment file', function (): void {
+    File::delete($this->environment.'/.env');
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram'])
+        ->expectsOutputToContain('No environment file was found')
+        ->assertFailed();
+});

@@ -10,6 +10,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Console\BotMakeCommand;
+use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Storage\DatabaseConversationStore;
@@ -78,6 +79,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->commands([
             BotMakeCommand::class,
+            WebhookSecretCommand::class,
         ]);
     }
 }

@@ -34,7 +34,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
     public function verify(Request $request): bool
     {
         if ($request->isMethod('GET')) {
-            $token = $this->token('verify_token');
+            $token = $this->token('webhook_secret');
 
             return $this->query($request, 'hub.mode') === 'subscribe'
                 && $token !== ''

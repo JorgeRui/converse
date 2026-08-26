@@ -15,7 +15,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 beforeEach(function (): void {
     config()->set('converse.connections.whatsapp.access_token', 'access-token');
     config()->set('converse.connections.whatsapp.app_secret', 'app-secret');
-    config()->set('converse.connections.whatsapp.verify_token', 'verify-token');
+    config()->set('converse.connections.whatsapp.webhook_secret', 'webhook-secret');
     config()->set('converse.connections.whatsapp.phone_number_id', 'PHONE1');
 
     $this->driver = Converse::connection('whatsapp');

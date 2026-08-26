@@ -17,7 +17,7 @@ return [
         'slack' => [
             'driver' => 'slack',
             'bot_token' => env('SLACK_BOT_TOKEN'),
-            'signing_secret' => env('SLACK_SIGNING_SECRET'),
+            'webhook_secret' => env('SLACK_WEBHOOK_SECRET'),
         ],
 
         'telegram' => [
@@ -31,7 +31,7 @@ return [
             'driver' => 'whatsapp',
             'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
             'app_secret' => env('WHATSAPP_APP_SECRET'),
-            'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+            'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET'),
             'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
             'api_version' => env('WHATSAPP_API_VERSION', 'v25.0'),
         ],

@@ -8,7 +8,7 @@ use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
-    config()->set('converse.connections.slack.signing_secret', 'secret');
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
 
     $this->driver = Converse::connection('slack');
 });
@@ -37,7 +37,7 @@ it('rejects requests missing their signature headers', function (): void {
         ->and($this->driver->verify($withoutTimestamp))->toBeFalse();
 });
 
-it('rejects requests when the signing secret is not configured', function (): void {
+it('rejects requests when the webhook secret is not configured', function (): void {
     $driver = new SlackDriver(['name' => 'slack', 'bot_token' => 'xoxb-test']);
 
     expect($driver->verify(signedSlackRequest('{}', '')))->toBeFalse();

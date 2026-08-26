@@ -9,7 +9,7 @@ use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
-    config()->set('converse.connections.slack.signing_secret', 'secret');
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
 
     Http::fake(fn ($request) => property_exists($this, 'slackResponder') && $this->slackResponder !== null
         ? ($this->slackResponder)($request)

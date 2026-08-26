@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
     config()->set('converse.connections.whatsapp.access_token', 'access-token');
     config()->set('converse.connections.whatsapp.app_secret', 'app-secret');
-    config()->set('converse.connections.whatsapp.verify_token', 'verify-token');
+    config()->set('converse.connections.whatsapp.webhook_secret', 'webhook-secret');
     config()->set('converse.connections.whatsapp.phone_number_id', 'PHONE1');
 
     $this->driver = Converse::connection('whatsapp');
@@ -17,7 +18,7 @@ beforeEach(function (): void {
 it('verifies webhook challenges and signed payloads', function (): void {
     $challenge = Request::create('/converse/demo/whatsapp', 'GET', [
         'hub.mode' => 'subscribe',
-        'hub.verify_token' => 'verify-token',
+        'hub.verify_token' => 'webhook-secret',
         'hub.challenge' => 'challenge-1',
     ]);
     $invalid = Request::create('/converse/demo/whatsapp', 'GET', [
@@ -32,6 +33,18 @@ it('verifies webhook challenges and signed payloads', function (): void {
         ->and($this->driver->verify($invalid))->toBeFalse()
         ->and($this->driver->verify(signedWhatsAppRequest(payload('whatsapp/message'))))->toBeTrue()
         ->and($this->driver->verify($signed))->toBeFalse();
+});
+
+it('rejects verification challenges when no secret is configured', function (): void {
+    $driver = new WhatsAppDriver(['name' => 'whatsapp', 'driver' => 'whatsapp']);
+
+    $challenge = Request::create('/converse/demo/whatsapp', 'GET', [
+        'hub.mode' => 'subscribe',
+        'hub.verify_token' => '',
+        'hub.challenge' => 'challenge-1',
+    ]);
+
+    expect($driver->verify($challenge))->toBeFalse();
 });
 
 it('ignores webhook changes for another business phone number', function (): void {

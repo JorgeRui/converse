@@ -40,7 +40,7 @@ Converse includes named connections for Slack, Telegram, and WhatsApp. Add the c
 
 ```ini
 SLACK_BOT_TOKEN=xoxb-...
-SLACK_SIGNING_SECRET=...
+SLACK_WEBHOOK_SECRET=...
 
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_BOT_USERNAME=...
@@ -48,7 +48,7 @@ TELEGRAM_WEBHOOK_SECRET=...
 
 WHATSAPP_ACCESS_TOKEN=...
 WHATSAPP_APP_SECRET=...
-WHATSAPP_VERIFY_TOKEN=...
+WHATSAPP_WEBHOOK_SECRET=...
 WHATSAPP_PHONE_NUMBER_ID=...
 WHATSAPP_API_VERSION=v25.0
 ```
@@ -60,18 +60,26 @@ Each entry in `converse.connections` is a named connection. You may define multi
     'slack' => [
         'driver' => 'slack',
         'bot_token' => env('SLACK_BOT_TOKEN'),
-        'signing_secret' => env('SLACK_SIGNING_SECRET'),
+        'webhook_secret' => env('SLACK_WEBHOOK_SECRET'),
     ],
 
     'slack-hr' => [
         'driver' => 'slack',
         'bot_token' => env('SLACK_HR_BOT_TOKEN'),
-        'signing_secret' => env('SLACK_HR_SIGNING_SECRET'),
+        'webhook_secret' => env('SLACK_HR_WEBHOOK_SECRET'),
     ],
 ],
 ```
 
 Converse does not have a default connection. Bots and outbound operations always identify a connection by name.
+
+Every connection verifies its inbound webhooks against its `webhook_secret`. Slack issues that value as the signing secret of your Slack application, so it must be copied from there. Telegram and WhatsApp accept a secret that you choose instead, and the `converse:webhook-secret` Artisan command generates one into your environment file:
+
+```bash
+php artisan converse:webhook-secret telegram
+```
+
+The variable is named after the connection, so `telegram` writes `TELEGRAM_WEBHOOK_SECRET` and `telegram-hr` writes `TELEGRAM_HR_WEBHOOK_SECRET`. Pass `--env` to write a different variable, or `--show` to print a secret without changing any file. Generating a new secret for a webhook that is already registered requires registering it again, and a connection with no secret rejects every inbound request.
 
 The remaining configuration options control package infrastructure and processing behavior:
 
@@ -85,15 +93,6 @@ The remaining configuration options control package infrastructure and processin
 | `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
 | `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
 | `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
-| `streaming.interval` | `CONVERSE_STREAMING_INTERVAL` | `1000` milliseconds |
-| `callbacks.signing_secret` | `CONVERSE_CALLBACKS_SIGNING_SECRET` | `APP_KEY` |
-| `callbacks.ttl` | `CONVERSE_CALLBACKS_TTL` | `2592000` seconds |
-| `callbacks.timeout` | `CONVERSE_CALLBACKS_TIMEOUT` | `10` seconds |
-| `callbacks.tries` | `CONVERSE_CALLBACKS_TRIES` | `3` attempts |
-| `callbacks.allow_http` | `CONVERSE_CALLBACKS_ALLOW_HTTP` | Enabled in `local` and `testing` environments |
-| `callbacks.allow_private_networks` | `CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS` | Enabled in `local` and `testing` environments |
-| `callbacks.queue.connection` | `CONVERSE_CALLBACKS_QUEUE_CONNECTION` | `CONVERSE_QUEUE_CONNECTION` |
-| `callbacks.queue.name` | `CONVERSE_CALLBACKS_QUEUE_NAME` | `CONVERSE_QUEUE_NAME` |
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
 
@@ -482,7 +481,7 @@ Button::make('approve')
     ->callbackUrl('https://example.com/webhooks/approval');
 ```
 
-Converse stores the callback URL and original value in the configured cache and sends only an opaque token through the chat platform. Use a persistent cache store such as `database` or Redis so buttons on older cards keep working across deploys. When the user clicks the button, Converse restores the original value, queues a `DeliverActionCallback` job, and continues routing the same action to the bot's local `HandlesActions` handler.
+Converse stores the callback URL and original value in the configured cache for thirty days and sends only an opaque token through the chat platform. Use a persistent cache store such as `database` or Redis so buttons on older cards keep working across deploys. When the user clicks the button, Converse restores the original value, queues a `DeliverActionCallback` job, and continues routing the same action to the bot's local `HandlesActions` handler.
 
 The callback receives JSON in this form:
 
@@ -498,9 +497,9 @@ The callback receives JSON in this form:
 }
 ```
 
-Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using `callbacks.signing_secret`. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
+Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using the application key. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
 
-Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Override `CONVERSE_CALLBACKS_ALLOW_HTTP` or `CONVERSE_CALLBACKS_ALLOW_PRIVATE_NETWORKS` only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
+Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Set `callbacks.allow_http` or `callbacks.allow_private_networks` in the published configuration only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
 
 When a platform needs a specialized payload, provide raw presentation data for that driver:
 
@@ -567,7 +566,7 @@ $thread->stream((function () {
 })());
 ```
 
-Slack uses its native streaming API when available and falls back to message edits if native streaming cannot start. Telegram sends a placeholder and edits it at the interval configured by `converse.streaming.interval`. The edit-based fallback repairs incomplete Markdown while the stream is in progress. WhatsApp buffers the complete stream and sends it as one or more messages because the Cloud API cannot edit messages.
+Slack uses its native streaming API when available and falls back to message edits if native streaming cannot start. Telegram sends a placeholder and edits it at most once per second. The edit-based fallback repairs incomplete Markdown while the stream is in progress. WhatsApp buffers the complete stream and sends it as one or more messages because the Cloud API cannot edit messages.
 
 ### Sending Outside A Handler
 
@@ -838,9 +837,9 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse sends the message text as the prompt — combining a queued turn's messages into one — posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. On the first turn, Converse seeds the prompt with up to 100 recent thread messages as role- and author-aware JSON. Connections that support platform history, such as Slack, fetch it directly so a bot mentioned midway through a thread receives the preceding conversation. Other connections, including Telegram and WhatsApp, seed from messages already observed in the Converse transcript. The current turn's messages are excluded from the history and included once as the current request. Configure the initial history limit with `CONVERSE_AGENT_HISTORY_LIMIT`.
+For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, every agent receives the thread context tools described below, so it reads the messages, participants, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in. Call `withContext(false)` on the bot to leave those tools out.
 
-After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` without replaying or fetching channel history again. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. The mapping is owned by the thread, so memory does not depend on the author resolving to an application user. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
+After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. The mapping is owned by the thread, so memory does not depend on the author resolving to an application user. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
 You may provide a closure when agent construction depends on the message, thread, or identified user:
 
@@ -859,7 +858,7 @@ Converse::agent(
 
 ### Agent Tools
 
-Converse provides fifteen tools, each scoped to the active thread or its channel. Enable only the ones an agent needs:
+Converse provides fourteen tools, each scoped to the active thread or its channel. Enable only the ones an agent needs:
 
 ```php
 return Converse::tools()
@@ -870,21 +869,22 @@ return Converse::tools()
 
 | Builder method | Reads or writes | Platform |
 | --- | --- | --- |
-| `messages()` | Messages in the active thread, paged | Any |
-| `channelMessages()` | Top-level messages in the active channel, paged | Any |
-| `participants()` | Non-bot participants of the active thread | Any |
-| `user()` | Profile of one participant, plus the application user | Any |
-| `channel()` | Active channel metadata | Any |
-| `typing()` | Typing indicator and status | Any |
-| `send()` | Posts an additional message | Any |
-| `slackEphemeral()` | Posts a message only the requester sees | Slack |
-| `whatsAppTemplate()` | Sends a pre-approved message template | WhatsApp |
-| `react()` | Adds a reaction | Any |
+| `getMessages()` | Messages in the active thread or its channel, paged | Any |
+| `listParticipants()` | Non-bot participants of the active thread | Any |
+| `getUser()` | Profile of one participant, plus the application user | Any |
+| `getChannelInfo()` | Active channel metadata | Any |
+| `updateAgentStatus()` | Typing indicator and status | Any |
+| `sendMessage()` | Posts an additional message | Any |
+| `sendEphemeralMessage()` | Posts a message only the requester sees | Slack |
+| `sendTemplateMessage()` | Sends a pre-approved message template | WhatsApp |
+| `reactToMessage()` | Adds a reaction | Any |
 | `removeReaction()` | Removes a reaction | Any |
-| `edit()` | Edits a message this bot posted | Any |
-| `delete()` | Deletes a message this bot posted | Any |
-| `subscribe()` | Subscribes to the active thread | Any |
-| `unsubscribe()` | Unsubscribes from the active thread | Any |
+| `editMessage()` | Edits a message this bot posted | Any |
+| `deleteMessage()` | Deletes a message this bot posted | Any |
+| `subscribeToThread()` | Subscribes to the active thread | Any |
+| `unsubscribeFromThread()` | Unsubscribes from the active thread | Any |
+
+`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
 
 Every tool you enable runs without approval. Require human approval per write tool when the action should not happen unattended:
 
@@ -895,7 +895,7 @@ return Converse::tools()
     ->deleteMessage(requireApproval: true);
 ```
 
-`slackEphemeral()` and `whatsAppTemplate()` are platform specific. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `whatsAppTemplate()` to templates you have approved with WhatsApp:
+`sendEphemeralMessage()` and `sendTemplateMessage()` are platform specific. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `sendTemplateMessage()` to templates you have approved with WhatsApp:
 
 ```php
 return Converse::tools()
@@ -903,9 +903,9 @@ return Converse::tools()
     ->sendTemplateMessage(['order_update', 'appointment_reminder']);
 ```
 
-`messages()` and `channelMessages()` return the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
+`getMessages()` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
 
-These tools cannot select another channel or thread. They read from the stored transcript, so they work on every platform, including Telegram and WhatsApp.
+These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
 
 When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Only the author who triggered the request may resume it. Approvals require an agent implementing `RemembersConversations` and durable Laravel AI conversation storage.
 
@@ -962,13 +962,13 @@ oauth_config:
       - reactions:write
 ```
 
-Configure the application using `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`. Add the corresponding Slack scopes and event subscriptions when using private channels, group direct messages, or other restricted conversation types.
+Configure the application using `SLACK_BOT_TOKEN` and `SLACK_WEBHOOK_SECRET`, the signing secret shown under **Basic Information**. Add the corresponding Slack scopes and event subscriptions when using private channels, group direct messages, or other restricted conversation types.
 
 Create each slash command in Slack and point its request URL to the same Converse webhook. Slack's assistant typing status may require additional Slack application access.
 
 ### Telegram
 
-Create a bot using [@BotFather](https://t.me/BotFather), then configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET`.
+Create a bot using [@BotFather](https://t.me/BotFather), then configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`. Generate the webhook secret with `php artisan converse:webhook-secret telegram`.
 
 Register the webhook and every update type understood by the Telegram driver:
 
@@ -1003,12 +1003,12 @@ The API Setup token expires and is only suitable for development. For production
 
 #### Configure the Webhook
 
-Choose a private, unpredictable string for the verification token and add it to the application environment:
+Add the WhatsApp credentials to the application environment and generate the webhook secret with `php artisan converse:webhook-secret whatsapp`:
 
 ```ini
 WHATSAPP_ACCESS_TOKEN=...
 WHATSAPP_APP_SECRET=...
-WHATSAPP_VERIFY_TOKEN=replace-with-a-private-random-value
+WHATSAPP_WEBHOOK_SECRET=...
 WHATSAPP_PHONE_NUMBER_ID=123456789012345
 WHATSAPP_API_VERSION=v25.0
 ```
@@ -1018,11 +1018,11 @@ Then configure Meta:
 1. Ensure the bot is registered in `routes/bot.php` with `->connection('whatsapp')`.
 2. Open **WhatsApp > Configuration** in the Meta app dashboard.
 3. Set the callback URL to the public Converse URL, such as `https://example.com/converse/support/whatsapp`.
-4. Enter the exact value of `WHATSAPP_VERIFY_TOKEN` in Meta's **Verify token** field.
+4. Enter the exact value of `WHATSAPP_WEBHOOK_SECRET` in Meta's **Verify token** field.
 5. Verify and save the callback URL.
 6. Under **Webhook fields**, subscribe to `messages`.
 
-Meta first sends a `GET` request containing `hub.verify_token` and `hub.challenge`. Converse compares the token and returns the challenge. Event deliveries use `POST` and are accepted only when the `X-Hub-Signature-256` signature matches `WHATSAPP_APP_SECRET`.
+Meta first sends a `GET` request containing `hub.verify_token` and `hub.challenge`. Converse compares the token against `WHATSAPP_WEBHOOK_SECRET` and returns the challenge. Event deliveries use `POST` and are accepted only when the `X-Hub-Signature-256` signature matches `WHATSAPP_APP_SECRET`.
 
 The callback URL must be publicly reachable over HTTPS. During local development, expose the Laravel application with a secure tunnel and use its HTTPS URL in Meta. Point the tunnel at the same application serving the `/converse/{bot}/{connection}` route.
 
