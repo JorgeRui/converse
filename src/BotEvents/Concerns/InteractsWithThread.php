@@ -6,6 +6,7 @@ namespace Laravel\Converse\BotEvents\Concerns;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Arr;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Thread;
 
@@ -23,7 +24,7 @@ trait InteractsWithThread
     /** @return array<string, mixed> */
     public function __serialize(): array
     {
-        return array_diff_key(get_object_vars($this), ['thread' => null]);
+        return Arr::except(get_object_vars($this), 'thread');
     }
 
     public function thread(): Thread

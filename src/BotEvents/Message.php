@@ -83,24 +83,4 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
         return $this;
     }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public function __unserialize(array $data): void
-    {
-        $this->threadId = $data['threadId'];
-        $this->text = $data['text'];
-        $this->author = $data['author'];
-        $this->isMention = $data['isMention'];
-        $this->isDirectMessage = $data['isDirectMessage'];
-        $this->id = $data['id'];
-        $this->meta = $data['meta'];
-        $this->eventId = is_string($data['eventId'] ?? null) ? $data['eventId'] : null;
-        $this->sentAt = ($data['sentAt'] ?? null) instanceof DateTimeImmutable ? $data['sentAt'] : null;
-        $this->editedAt = ($data['editedAt'] ?? null) instanceof DateTimeImmutable ? $data['editedAt'] : null;
-        $this->skipped = is_array($data['skipped'] ?? null) ? $data['skipped'] : [];
-        $this->storageId = is_int($data['storageId'] ?? null) ? $data['storageId'] : null;
-        $this->thread = null;
-    }
 }
