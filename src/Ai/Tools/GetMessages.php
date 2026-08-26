@@ -18,7 +18,7 @@ class GetMessages implements Tool
 
     public function description(): string
     {
-        return 'Get the conversation history for the active thread, newest first, paging older messages with next_before_message_id. Pass scope "channel" to read top-level channel messages instead of thread replies. Always scoped to the active thread and channel; another one cannot be targeted.';
+        return 'Get the message history of the active thread, newest first. Always call this before answering when the request references earlier messages or context you do not already have — summaries, follow-ups, "what did X say", or any prompt that reads like a reply. Page older messages with next_before_message_id. Pass scope "channel" to read top-level channel messages instead of thread replies. Always scoped to the active thread and channel; another one cannot be targeted.';
     }
 
     public function handle(Request $request): string
