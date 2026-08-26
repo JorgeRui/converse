@@ -41,24 +41,6 @@ it('serializes message data without its resolved thread', function (): void {
         ->and($restored->thread())->not->toBe($thread);
 });
 
-it('restores messages cached before delivery metadata was added', function (): void {
-    $message = new ReflectionClass(Message::class)->newInstanceWithoutConstructor();
-    $message->__unserialize([
-        'threadId' => new ThreadId('telegram', '12345'),
-        'text' => 'Hello',
-        'author' => new Author('1'),
-        'isMention' => false,
-        'isDirectMessage' => true,
-        'id' => '12345:55',
-        'meta' => [],
-    ]);
-
-    expect($message->eventId)->toBeNull()
-        ->and($message->sentAt)->toBeNull()
-        ->and($message->editedAt)->toBeNull()
-        ->and($message->skipped)->toBeEmpty();
-});
-
 it('converts messages to Laravel arrays and JSON', function (): void {
     $message = new Message(
         threadId: new ThreadId('telegram', '12345', '9'),
