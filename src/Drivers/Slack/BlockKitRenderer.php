@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Slack;
 
 use Illuminate\Support\Str;
-use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -23,6 +22,7 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Routing\CallbackRegistry;
 use RuntimeException;
 
 class BlockKitRenderer

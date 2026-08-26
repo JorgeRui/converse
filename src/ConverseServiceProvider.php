@@ -8,11 +8,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Http\Controllers\WebhookController;
+use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Override;
 

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
+use Laravel\Converse\Routing\CallbackRegistry;
 
 it('stores callback destinations outside platform action payloads', function (): void {
     $card = Card::make('Approval')->children(Actions::make(

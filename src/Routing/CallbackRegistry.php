@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Callbacks;
+namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository;
@@ -13,6 +13,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Section;
+use Laravel\Converse\ValueObjects\ActionCallback;
 
 class CallbackRegistry
 {

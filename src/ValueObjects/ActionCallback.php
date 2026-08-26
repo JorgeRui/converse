@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Callbacks;
+namespace Laravel\Converse\ValueObjects;
 
 class ActionCallback
 {

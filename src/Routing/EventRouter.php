@@ -11,12 +11,11 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\Callbacks\ActionCallback;
-use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ValueObjects\ActionCallback;
 
 class EventRouter
 {
