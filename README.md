@@ -829,9 +829,9 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
     public function tools(): iterable
     {
         return Converse::tools()
-            ->messages()
-            ->send()
-            ->react();
+            ->getMessages()
+            ->sendMessage()
+            ->reactToMessage();
     }
 }
 ```
@@ -863,9 +863,9 @@ Converse provides fifteen tools, each scoped to the active thread or its channel
 
 ```php
 return Converse::tools()
-    ->messages()
-    ->send()
-    ->react();
+    ->getMessages()
+    ->sendMessage()
+    ->reactToMessage();
 ```
 
 | Builder method | Reads or writes | Platform |
@@ -890,17 +890,17 @@ Every tool you enable runs without approval. Require human approval per write to
 
 ```php
 return Converse::tools()
-    ->messages()
-    ->send()
-    ->delete(requireApproval: true);
+    ->getMessages()
+    ->sendMessage()
+    ->deleteMessage(requireApproval: true);
 ```
 
 `slackEphemeral()` and `whatsAppTemplate()` are platform specific. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `whatsAppTemplate()` to templates you have approved with WhatsApp:
 
 ```php
 return Converse::tools()
-    ->messages()
-    ->whatsAppTemplate(['order_update', 'appointment_reminder']);
+    ->getMessages()
+    ->sendTemplateMessage(['order_update', 'appointment_reminder']);
 ```
 
 `messages()` and `channelMessages()` return the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.

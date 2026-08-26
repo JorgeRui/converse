@@ -150,7 +150,7 @@ it('injects context tools into agents by default', function (): void {
 
     expect(MemoryAgent::$tools)->toHaveCount(1)
         ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
-        ->toBe(['GetThreadMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
+        ->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
 });
 
 it('does not inject context tools when context is disabled', function (): void {

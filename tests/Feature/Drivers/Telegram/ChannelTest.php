@@ -47,6 +47,6 @@ it('does not support reading message history', function (): void {
 
     $thread = Converse::threadFor(new ThreadId('telegram', '12345'));
 
-    expect($thread->messages())->toBe([])
-        ->and($thread->allMessages())->toBe([]);
+    expect(iterator_to_array($thread->messages()))->toBeEmpty()
+        ->and(iterator_to_array($thread->allMessages()))->toBeEmpty();
 });

@@ -48,7 +48,7 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
 
         return [
             ...array_map(fn (array $payload): Tool => Tool::from($client, $payload), self::discover()),
-            ...Converse::tools()->messages()->send()->react(),
+            ...Converse::tools()->getMessages()->sendMessage()->reactToMessage(),
         ];
     }
 

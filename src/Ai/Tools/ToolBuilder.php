@@ -23,45 +23,40 @@ class ToolBuilder implements IteratorAggregate
 
     public function threadContext(): static
     {
-        return $this->messages()->participants()->user()->channel();
+        return $this->getMessages()->ListParticipants()->getUser()->getChannelInfo();
     }
 
-    public function messages(): static
+    public function getMessages(): static
     {
-        return $this->add(new GetThreadMessages($this->context));
+        return $this->add(new GetMessages($this->context));
     }
 
-    public function channelMessages(): static
-    {
-        return $this->add(new GetChannelMessages($this->context));
-    }
-
-    public function participants(): static
+    public function ListParticipants(): static
     {
         return $this->add(new ListParticipants($this->context));
     }
 
-    public function user(): static
+    public function getUser(): static
     {
         return $this->add(new GetUser($this->context));
     }
 
-    public function channel(): static
+    public function getChannelInfo(): static
     {
         return $this->add(new GetChannelInfo($this->context));
     }
 
-    public function typing(): static
+    public function updateAgentStatus(): static
     {
         return $this->add(new UpdateAgentStatus($this->context));
     }
 
-    public function send(bool $requireApproval = false): static
+    public function sendMessage(bool $requireApproval = false): static
     {
         return $this->add(new SendMessage($this->context), $requireApproval);
     }
 
-    public function slackEphemeral(bool $requireApproval = false): static
+    public function sendEphemeralMessage(bool $requireApproval = false): static
     {
         return $this->add(new SendEphemeralMessage($this->context), $requireApproval);
     }
@@ -69,12 +64,12 @@ class ToolBuilder implements IteratorAggregate
     /**
      * @param  array<int, string>  $templates
      */
-    public function whatsAppTemplate(array $templates = [], bool $requireApproval = false): static
+    public function sendTemplateMessage(array $templates = [], bool $requireApproval = false): static
     {
         return $this->add(new SendTemplateMessage($this->context, $templates), $requireApproval);
     }
 
-    public function react(bool $requireApproval = false): static
+    public function reactToMessage(bool $requireApproval = false): static
     {
         return $this->add(new ReactToMessage($this->context), $requireApproval);
     }
@@ -84,22 +79,22 @@ class ToolBuilder implements IteratorAggregate
         return $this->add(new RemoveReaction($this->context), $requireApproval);
     }
 
-    public function edit(bool $requireApproval = false): static
+    public function editMessage(bool $requireApproval = false): static
     {
         return $this->add(new EditMessage($this->context), $requireApproval);
     }
 
-    public function delete(bool $requireApproval = false): static
+    public function deleteMessage(bool $requireApproval = false): static
     {
         return $this->add(new DeleteMessage($this->context), $requireApproval);
     }
 
-    public function subscribe(bool $requireApproval = false): static
+    public function subscribeToThread(bool $requireApproval = false): static
     {
         return $this->add(new SubscribeToThread($this->context), $requireApproval);
     }
 
-    public function unsubscribe(bool $requireApproval = false): static
+    public function unsubscribeFromThread(bool $requireApproval = false): static
     {
         return $this->add(new UnsubscribeFromThread($this->context), $requireApproval);
     }

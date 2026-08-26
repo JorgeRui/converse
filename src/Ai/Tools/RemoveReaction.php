@@ -42,7 +42,7 @@ class RemoveReaction implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a getThreadMessages result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a GetMessages result. Never invent an ID.')->required(),
             'emoji' => $schema->string()->description('The emoji to remove, as a unicode character or a shortcode name without colons, such as thumbsup.')->required(),
         ];
     }

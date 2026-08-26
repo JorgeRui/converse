@@ -280,17 +280,17 @@ class Thread
      */
     protected function history(bool $oldestFirst = false): iterable
     {
-        $transcript = $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+        if ($this->driver instanceof SupportsHistory) {
+            $messages = collect($oldestFirst
+                ? $this->driver->allMessages($this->threadId)
+                : $this->driver->messages($this->threadId));
 
-        if ($transcript->isNotEmpty()) {
-            return $transcript;
+            if ($messages->isNotEmpty()) {
+                return $messages;
+            }
         }
 
-        if (! $this->driver instanceof SupportsHistory) {
-            return [];
-        }
-
-        return $oldestFirst ? $this->driver->allMessages($this->threadId) : $this->driver->messages($this->threadId);
+        return $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
     }
 
     /**

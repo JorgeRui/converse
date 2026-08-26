@@ -8,8 +8,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\EditMessage;
 use Laravel\Converse\Ai\Tools\GetChannelInfo;
-use Laravel\Converse\Ai\Tools\GetChannelMessages;
-use Laravel\Converse\Ai\Tools\GetThreadMessages;
+use Laravel\Converse\Ai\Tools\GetMessages;
 use Laravel\Converse\Ai\Tools\ListParticipants;
 use Laravel\Converse\Ai\Tools\ReactToMessage;
 use Laravel\Converse\Ai\Tools\RemoveReaction;
@@ -20,10 +19,10 @@ use Laravel\Converse\Ai\Tools\UpdateAgentStatus;
 use Laravel\Converse\Facades\Converse;
 
 it('builds explicit current-thread tools that run without approval by default', function (): void {
-    $tools = iterator_to_array(Converse::tools()->messages()->send()->react(requireApproval: true));
+    $tools = iterator_to_array(Converse::tools()->getMessages()->sendMessage()->reactToMessage(requireApproval: true));
 
     expect($tools)->toHaveCount(3)
-        ->and($tools[0])->toBeInstanceOf(GetThreadMessages::class)
+        ->and($tools[0])->toBeInstanceOf(GetMessages::class)
         ->and($tools[1])->toBeInstanceOf(SendMessage::class)
         ->and($tools[2])->toBeInstanceOf(ReactToMessage::class)
         ->and($tools[1])->toBeInstanceOf(Approvable::class)
@@ -33,19 +32,19 @@ it('builds explicit current-thread tools that run without approval by default', 
 
 it('builds current-channel and thread-management tools', function (): void {
     $tools = iterator_to_array(Converse::tools()
-        ->channelMessages()
-        ->participants()
-        ->channel()
+        ->getMessages()
+        ->listParticipants()
+        ->getChannelInfo()
         ->removeReaction()
-        ->edit()
-        ->delete()
-        ->subscribe()
-        ->unsubscribe()
-        ->typing());
+        ->editMessage()
+        ->deleteMessage()
+        ->subscribeToThread()
+        ->unsubscribeFromThread()
+        ->updateAgentStatus());
 
     expect($tools)->toHaveCount(9)
         ->and(array_map(fn (object $tool): string => $tool::class, $tools))->toBe([
-            GetChannelMessages::class,
+            GetMessages::class,
             ListParticipants::class,
             GetChannelInfo::class,
             RemoveReaction::class,
@@ -64,10 +63,10 @@ it('builds current-channel and thread-management tools', function (): void {
 
 it('may require approval on any write tool', function (): void {
     $tools = iterator_to_array(Converse::tools()
-        ->subscribe(requireApproval: true)
-        ->unsubscribe(requireApproval: true)
-        ->slackEphemeral(requireApproval: true)
-        ->whatsAppTemplate(requireApproval: true));
+        ->subscribeToThread(requireApproval: true)
+        ->unsubscribeFromThread(requireApproval: true)
+        ->sendEphemeralMessage(requireApproval: true)
+        ->sendTemplateMessage(requireApproval: true));
 
     foreach ($tools as $tool) {
         expect($tool)->toBeInstanceOf(Approvable::class)
@@ -77,9 +76,9 @@ it('may require approval on any write tool', function (): void {
 
 it('describes every tool it can build and exposes its parameters', function (): void {
     $tools = iterator_to_array(Converse::tools()
-        ->messages()->channelMessages()->participants()->user()->channel()->typing()
-        ->send()->slackEphemeral()->whatsAppTemplate(['order_update'])
-        ->react()->removeReaction()->edit()->delete()->subscribe()->unsubscribe());
+        ->getMessages()->getMessages()->listParticipants()->getUser()->getChannelInfo()->updateAgentStatus()
+        ->sendMessage()->sendEphemeralMessage()->sendTemplateMessage(['order_update'])
+        ->reactToMessage()->removeReaction()->editMessage()->deleteMessage()->subscribeToThread()->unsubscribeFromThread());
 
     $parameters = [];
 
@@ -90,8 +89,7 @@ it('describes every tool it can build and exposes its parameters', function (): 
     }
 
     expect($parameters)->toBe([
-        'GetThreadMessages' => ['limit', 'before_message_id'],
-        'GetChannelMessages' => ['limit', 'before_message_id'],
+        'GetMessages' => ['limit', 'before_message_id', 'scope'],
         'ListParticipants' => [],
         'GetUser' => ['user_id'],
         'GetChannelInfo' => [],
