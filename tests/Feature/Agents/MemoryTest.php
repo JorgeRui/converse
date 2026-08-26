@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\AgentParticipant;
+use Laravel\Converse\Ai\Tools\GetMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -164,4 +167,29 @@ it('does not inject context tools when context is disabled', function (): void {
     ));
 
     expect(MemoryAgent::$tools)->toBeEmpty();
+});
+
+it('merges context tools with the agent tools without duplicates', function (): void {
+    $agent = new class extends MemoryAgent implements HasTools
+    {
+        public function tools(): iterable
+        {
+            return [new GetMessages(app(AgentContext::class))];
+        }
+    };
+
+    Converse::agent('support', fn (): MemoryAgent => $agent)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new ThreadId('telegram', 'C1', 'T1'),
+        'hello',
+        new Author('U1'),
+        isDirectMessage: true,
+    ));
+
+    $injected = collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool));
+    $merged = collect($agent->tools())->map(fn (object $tool): string => class_basename($tool))->merge($injected);
+
+    expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetChannelInfo'])
+        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
 });
