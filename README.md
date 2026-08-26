@@ -981,22 +981,15 @@ curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
 
 The `message_reaction` update must be requested explicitly because Telegram excludes it by default. Telegram privacy mode may prevent plain group messages from reaching a bot.
 
-During local development, remove the registered webhook and poll Telegram instead:
+Telegram only delivers webhooks to ports `443`, `80`, `88`, and `8443` over a valid certificate. During local development, expose your application through a tunnel such as [Expose](https://expose.dev) or [ngrok](https://ngrok.com) and register the tunnel URL. Re-register the webhook whenever the tunnel URL changes, and remove it when you are done:
 
 ```bash
-php artisan converse:listen
-php artisan converse:listen support
-php artisan converse:listen support --once
-php artisan converse:listen support telegram
+curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/deleteWebhook"
 ```
-
-Without a bot argument, the command listens when exactly one registered bot connection implements `SupportsListening`; with several, run a dedicated `converse:listen <bot> <connection>` process for each. When a bot is given and exactly one of its connections implements `SupportsListening`, the connection argument is optional. Bots with several listening connections must name one explicitly. Telegram long-polls and persists its update offset in the configured cache store. Set `poll_timeout` on the connection to change Telegram's long-poll window.
-
-Running `php artisan dev` automatically starts a `converse:listen` process for every bot connection that implements `SupportsListening`. Use `php artisan dev:list` to see the registered processes.
 
 ### WhatsApp
 
-Converse uses the [WhatsApp Business Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api). It receives messages over HTTPS webhooks and does not require `converse:listen`.
+Converse uses the [WhatsApp Business Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api). It receives messages over HTTPS webhooks.
 
 #### Create a Meta App
 
@@ -1031,7 +1024,7 @@ Then configure Meta:
 
 Meta first sends a `GET` request containing `hub.verify_token` and `hub.challenge`. Converse compares the token and returns the challenge. Event deliveries use `POST` and are accepted only when the `X-Hub-Signature-256` signature matches `WHATSAPP_APP_SECRET`.
 
-The callback URL must be publicly reachable over HTTPS. During local development, expose the Laravel application with a secure tunnel and use its HTTPS URL in Meta. Point the tunnel at the same application serving the `/converse/{bot}/{connection}` route; WhatsApp has no polling mode.
+The callback URL must be publicly reachable over HTTPS. During local development, expose the Laravel application with a secure tunnel and use its HTTPS URL in Meta. Point the tunnel at the same application serving the `/converse/{bot}/{connection}` route.
 
 After verification, send a message from an allowed test recipient to the test number shown under **WhatsApp > API Setup**. Meta limits development numbers to recipients added on that page. Production phone numbers must complete Meta's registration and business requirements.
 
@@ -1138,7 +1131,6 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 | `SupportsInlineResponses` | Platform-specific webhook acknowledgement | ✅ | ❌ | ✅ | Returns `204 No Content` |
 | `SupportsMessageDeletion` | Message deletion | ✅ | ✅ | ❌ | Throws |
 | `SupportsMessageEditing` | Message editing | ✅ | ✅ | ❌ | Throws |
-| `SupportsListening` | A persistent inbound connection | ❌ | ✅ | ❌ | Listen command reports no supported connection |
 | `SupportsReadReceipts` | Marking messages as read | ❌ | ❌ | ✅ | Throws |
 | `SupportsReactions` | Adding and removing reactions | ✅ | ✅ | ✅ | Throws |
 | `SupportsTemplates` | Approved message templates | ❌ | ❌ | ✅ | Throws |

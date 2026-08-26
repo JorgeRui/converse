@@ -25,7 +25,7 @@ This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and WhatsA
 - Run one file with `vendor/bin/pest tests/Feature/WebhookTest.php`; filter while iterating with `composer test:unit -- --filter Webhook`.
 - Fix code style with `composer lint` (Rector then Pint); check it without changes using `composer test:lint`.
 - The Pest suite randomizes execution and fails on warnings, risky tests, or unexpected output.
-- Build the Testbench workbench with `composer build`; `composer serve` builds it first. The demo bot is registered in `workbench/routes/bot.php` and can be paired with `vendor/bin/testbench converse:listen demo`.
+- Build the Testbench workbench with `composer build`; `composer serve` builds it first. The demo bot is registered in `workbench/routes/bot.php` and receives platform webhooks through a tunnel.
 
 ## API Inspiration
 

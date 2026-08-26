@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Telegram;
 
-use Closure;
 use DateTimeImmutable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
@@ -15,10 +14,8 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
@@ -33,18 +30,10 @@ use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Override;
 
-class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsListening, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
-
-    /**
-     * @param  array<string, mixed>  $config
-     */
-    public function __construct(array $config, protected ThreadCoordinator $coordinator)
-    {
-        parent::__construct($config);
-    }
 
     public function verify(Request $request): bool
     {
@@ -348,45 +337,6 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         $label = $user instanceof Author ? $user->name ?? $id : $id;
 
         return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
-    }
-
-    public function listen(Closure $dispatch, ?int $seconds = null, bool $once = false): void
-    {
-        $offset = $this->coordinator->listenerOffset($this->connection());
-        $timeout = (int) ($this->config['poll_timeout'] ?? 30);
-        $stopAt = $seconds === null ? null : time() + $seconds;
-
-        do {
-            $updates = $this->updates($offset, $timeout);
-
-            foreach ($updates as $update) {
-                $dispatch($update);
-
-                $offset = ((int) ($update['update_id'] ?? 0)) + 1;
-                $this->coordinator->advanceListenerOffset($this->connection(), $offset);
-            }
-
-            if ($once && $updates !== []) {
-                $this->updates($offset, 0);
-            }
-        } while (! $once && ($stopAt === null || time() < $stopAt));
-    }
-
-    /**
-     * @return array<int, array<mixed>>
-     */
-    public function updates(int $offset, int $timeout): array
-    {
-        $result = $this->api('getUpdates', [
-            'offset' => $offset,
-            'timeout' => $timeout,
-            'allowed_updates' => self::UPDATES,
-        ], $timeout + 10);
-
-        return collect($result)
-            ->filter(fn (mixed $update): bool => is_array($update))
-            ->values()
-            ->all();
     }
 
     /**

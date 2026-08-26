@@ -29,21 +29,6 @@ class ThreadCoordinator
         $this->cache()->put($this->key('dedupe', $bot, $connection, $eventId), true, self::DEDUPE_TTL);
     }
 
-    public function listenerOffset(string $connection): int
-    {
-        return (int) $this->cache()->get($this->key('listener-offset', null, $connection), 0);
-    }
-
-    public function advanceListenerOffset(string $connection, int $offset): void
-    {
-        $this->lockProvider()->lock($this->key('listener-offset-lock', null, $connection), $this->lockSeconds())->block($this->waitSeconds(), function () use ($connection, $offset): void {
-            $key = $this->key('listener-offset', null, $connection);
-            $current = (int) $this->cache()->get($key, 0);
-
-            $this->cache()->forever($key, max($current, $offset));
-        });
-    }
-
     public function lock(string $bot, ThreadId $threadId): Lock
     {
         return $this->lockProvider()->lock(

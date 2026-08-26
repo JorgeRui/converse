@@ -27,15 +27,6 @@ it('isolates processed events between bots', function (): void {
         ->and($coordination->wasProcessed('telegram', 'e1', 'sales'))->toBeFalse();
 });
 
-it('never moves a listener offset backwards', function (): void {
-    $coordination = app(ThreadCoordinator::class);
-
-    $coordination->advanceListenerOffset('telegram', 100);
-    $coordination->advanceListenerOffset('telegram', 90);
-
-    expect($coordination->listenerOffset('telegram'))->toBe(100);
-});
-
 it('provides a per-bot thread lock for serialized work', function (): void {
     $coordination = app(ThreadCoordinator::class);
     $threadId = new ThreadId('telegram', 'C1', 'T1');
@@ -75,10 +66,14 @@ it('uses the configured cache store', function (): void {
     config()->set('cache.stores.dedicated', ['driver' => 'array']);
     config()->set('converse.cache.store', 'dedicated');
 
-    app(ThreadCoordinator::class)->advanceListenerOffset('telegram', 7);
+    $coordination = app(ThreadCoordinator::class);
+    $coordination->markProcessed('telegram', 'e1', 'support');
 
-    expect(cache()->store('dedicated')->has('laravel_converse:listener-offset:telegram'))->toBeTrue()
-        ->and(cache()->store('array')->has('laravel_converse:listener-offset:telegram'))->toBeFalse();
+    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue();
+
+    config()->set('converse.cache.store', 'array');
+
+    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeFalse();
 });
 
 it('counts arrivals on a cache store that returns numerics as strings', function (): void {

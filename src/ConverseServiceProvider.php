@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Contracts\Foundation\Application;
-use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Callbacks\CallbackRegistry;
 use Laravel\Converse\Console\BotMakeCommand;
-use Laravel\Converse\Console\ListenCommand;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsListening;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Override;
@@ -43,9 +40,6 @@ class ConverseServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
             $this->registerCommands();
-            $this->app->booted(function (): void {
-                $this->registerDevCommands();
-            });
         }
     }
 
@@ -84,20 +78,6 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->commands([
             BotMakeCommand::class,
-            ListenCommand::class,
         ]);
-    }
-
-    protected function registerDevCommands(): void
-    {
-        $registrar = $this->app->make(BotRegistrar::class);
-
-        foreach ($registrar->bots() as $bot) {
-            foreach ($bot->connectionNames() as $connection) {
-                if ($registrar->connection($connection) instanceof SupportsListening) {
-                    DevCommands::artisan("converse:listen {$bot->name} {$connection}", "converse:{$bot->name}:{$connection}");
-                }
-            }
-        }
     }
 }
