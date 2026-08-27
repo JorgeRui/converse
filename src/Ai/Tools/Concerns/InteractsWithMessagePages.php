@@ -10,7 +10,7 @@ use Illuminate\Support\Number;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\BotEvents\Message;
 
-trait PaginatesMessages
+trait InteractsWithMessagePages
 {
     protected const int PER_PAGE = 50;
 

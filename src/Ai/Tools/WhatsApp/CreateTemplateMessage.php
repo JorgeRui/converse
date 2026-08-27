@@ -9,13 +9,13 @@ use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use RuntimeException;
 
 class CreateTemplateMessage implements Approvable, Tool
 {
+    use InteractsWithAgentContext;
     use InteractsWithApprovals;
-    use ResolvesAgentContext;
 
     /**
      * @param  array<int, string>  $templates

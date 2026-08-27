@@ -9,14 +9,14 @@ use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 use RuntimeException;
 
 class DeleteMessage implements Approvable, Tool
 {
+    use InteractsWithAgentContext;
     use InteractsWithApprovals;
-    use ResolvesAgentContext;
 
     public function description(): string
     {

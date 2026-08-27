@@ -7,7 +7,7 @@ namespace Laravel\Converse\Ai\Tools\Concerns;
 use Illuminate\Container\Container;
 use Laravel\Converse\Ai\AgentContext;
 
-trait ResolvesAgentContext
+trait InteractsWithAgentContext
 {
     protected function context(): AgentContext
     {

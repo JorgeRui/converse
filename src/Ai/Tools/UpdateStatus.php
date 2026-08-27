@@ -7,11 +7,11 @@ namespace Laravel\Converse\Ai\Tools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 
 class UpdateStatus implements Tool
 {
-    use ResolvesAgentContext;
+    use InteractsWithAgentContext;
 
     public function description(): string
     {
