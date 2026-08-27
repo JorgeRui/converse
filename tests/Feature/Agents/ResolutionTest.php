@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Auth\User;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
@@ -33,48 +32,6 @@ it('resolves tenant-specific agents from a closure', function (): void {
     ));
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
-});
-
-it('injects the identified user into an agent closure', function (): void {
-    $identified = new User;
-    $resolved = null;
-
-    Converse::resolveUsersUsing(fn (): User => $identified);
-    Converse::agent('support', function (User $user) use (&$resolved): SupportAgent {
-        $resolved = $user;
-
-        return new SupportAgent;
-    })->connection('telegram');
-
-    Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
-        'hello',
-        new Author('U1'),
-        new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
-
-    expect($resolved)->toBe($identified);
-});
-
-it('injects null into an agent closure for an unidentified author', function (): void {
-    $resolved = new User;
-
-    Converse::agent('support', function (?User $user) use (&$resolved): SupportAgent {
-        $resolved = $user;
-
-        return new SupportAgent;
-    })->connection('telegram');
-
-    Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
-        'hello',
-        new Author('U1'),
-        new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
-
-    expect($resolved)->toBeNull();
 });
 
 it('returns the existing agent bot when it is registered again identically', function (): void {

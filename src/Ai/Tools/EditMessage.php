@@ -31,8 +31,8 @@ class EditMessage implements Approvable, Tool
         }
 
         $message = $thread->edit(
-            new SentMessage($thread->threadId, $request->string('message_id')),
-            $request->string('text'),
+            new SentMessage($thread->threadId, (string) $request->string('message_id')),
+            (string) $request->string('text'),
         );
 
         return "Message [{$message->id}] edited.";

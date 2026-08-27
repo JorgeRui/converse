@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Closure;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -63,7 +62,7 @@ class AgentRunner
 
         $thread->typing();
 
-        $agent = $this->agentFor($bot, $message, $thread, $message->user());
+        $agent = $this->agentFor($bot, $message, $thread);
         $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
         if ($agent instanceof RemembersConversations) {
@@ -108,7 +107,7 @@ class AgentRunner
         }
 
         $message = $continuation->message;
-        $agent = $this->agentFor($bot, $message, $thread, $thread->user());
+        $agent = $this->agentFor($bot, $message, $thread);
 
         if (! $agent instanceof RemembersConversations) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
@@ -219,15 +218,12 @@ class AgentRunner
         return $text;
     }
 
-    /**
-     * @param  Authenticatable|array<string, mixed>|null  $user
-     */
-    protected function agentFor(Bot $bot, Message $message, Thread $thread, Authenticatable|array|null $user): Agent
+    protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
     {
         $resolver = $bot->agentResolver();
 
         $agent = $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread, 'user' => $user])
+            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
             : $this->container->make($resolver ?? throw new RuntimeException("Bot [{$bot->name}] has no agent."));
 
         if (! $agent instanceof Agent) {

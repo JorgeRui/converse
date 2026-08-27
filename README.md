@@ -226,7 +226,7 @@ Handlers receive normalized event objects containing a `ThreadId`, author, norma
 | `Reaction` | `threadId`, `emoji`, `author`, `messageId`, `added`, `id`, `raw` |
 | `Command` | `threadId`, `command`, `author`, `text`, `id`, `raw` |
 
-Every event provides `thread()` to access its active `Thread` and `user()` to access the application user resolved for its author.
+Every event provides `thread()` to access its active `Thread`. Its `author` property contains the platform identity.
 
 Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram and WhatsApp do not provide general inbound message deletion events.
 
@@ -642,43 +642,7 @@ $thread->unsubscribe();
 
 The `typing()` method requests the platform's typing indicator when supported. `supportsReactions()` reports whether the current driver supports reaction mutations.
 
-## Resolving Users
-
-Define how platform authors map to your application's authenticated users in a service provider:
-
-```php
-use App\Models\User;
-use Laravel\Converse\ValueObjects\Author;
-use Laravel\Converse\Facades\Converse;
-
-Converse::resolveUsersUsing(function (Author $author, string $connection): ?User {
-    return match ($connection) {
-        'slack' => User::where('slack_user_id', $author->id)->first(),
-        'telegram' => User::where('telegram_user_id', $author->id)->first(),
-        default => null,
-    };
-});
-```
-
-Events and their active thread then expose the identified user, or `null` when the author cannot be mapped:
-
-```php
-$user = $message->user();
-$user = $message->thread()->user();
-```
-
-The resolver may also return an array describing the user instead of the model, controlling exactly what agents may see:
-
-```php
-Converse::resolveUsersUsing(fn (Author $author, string $connection): ?array => User::query()
-    ->where('slack_user_id', $author->id)
-    ->first()
-    ?->only(['id', 'name', 'plan']));
-```
-
-Agent bots surface the resolution through their context tools: `GetSender` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both resolve the application user first and fall back to the platform profile on connections that support user lookup.
-
-Whatever the resolver returns is also what `user()` returns and what agent closures receive, so a closure paired with an array resolver must type its `$user` parameter as `?array` rather than a user model.
+Agent bots expose platform profiles through their context tools: `GetSender` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both complete available details through user lookup on supported connections.
 
 ## Message Concurrency
 
@@ -856,20 +820,19 @@ Converse sends the message text as the prompt — combining a queued turn's mess
 
 For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, every agent receives the thread context tools described below, so it reads the messages, participants, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in. Call `withContext(false)` on the bot to leave those tools out.
 
-After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. The mapping is owned by the thread, so memory does not depend on the author resolving to an application user. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
+After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
-You may provide a closure when agent construction depends on the message, thread, or identified user:
+You may provide a closure when agent construction depends on the message or thread:
 
 ```php
-use App\Models\User;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Thread;
 
 Converse::agent(
     'support',
-    fn (Message $message, Thread $thread, ?User $user): Agent =>
-        SupportAgent::make(account: $user?->account),
+    fn (Message $message, Thread $thread): Agent =>
+        new SupportAgent(channel: $thread->threadId->channel),
 )->connection('slack');
 ```
 
@@ -892,8 +855,8 @@ return [
 | Tool | Reads or writes | Platform |
 | --- | --- | --- |
 | `GetMessages` | Messages in the active thread or its channel, paged | Any |
-| `ListParticipants` | Non-bot participants of the active thread, each with the application user | Any |
-| `GetSender` | Profile of the current sender, plus the application user | Any |
+| `ListParticipants` | Platform profiles of non-bot participants in the active thread | Any |
+| `GetSender` | Platform profile of the current sender | Any |
 | `GetChannel` | Active channel metadata | Any |
 | `UpdateStatus` | Typing indicator and status | Any |
 | `SendMessage` | Posts an additional message | Any |

@@ -6,7 +6,6 @@ namespace Laravel\Converse;
 
 use Closure;
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\BotEvents\Action;
@@ -34,8 +33,6 @@ class BotRegistrar
      * @var array<string, Bot>
      */
     protected array $bots = [];
-
-    protected ?Closure $resolveUsersUsing = null;
 
     protected ?ConverseFake $fake = null;
 
@@ -117,23 +114,6 @@ class BotRegistrar
     public function extend(string $driver, Closure $callback): void
     {
         $this->manager->extend($driver, $callback);
-    }
-
-    public function resolveUsersUsing(Closure $resolver): void
-    {
-        $this->resolveUsersUsing = $resolver;
-    }
-
-    /**
-     * @return Authenticatable|array<string, mixed>|null
-     */
-    public function resolveUser(Author $author, string $connection): Authenticatable|array|null
-    {
-        if (! $this->resolveUsersUsing instanceof Closure) {
-            return null;
-        }
-
-        return ($this->resolveUsersUsing)($author, $connection);
     }
 
     public function fake(): ConverseFake

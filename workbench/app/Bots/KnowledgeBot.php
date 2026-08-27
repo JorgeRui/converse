@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Workbench\App\Bots;
 
 use BadMethodCallException;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -134,7 +133,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/subscribe - Route later messages to the subscribed handler',
             '/unsubscribe - Stop routing them',
             '/typing - Show the platform typing indicator',
-            '/whoami - Author fields, mention syntax, and the resolved user',
+            '/whoami - Author fields and mention syntax',
             '/channel - Channel info, channel meta, and a channel-root post',
             '/history - Thread history and participants',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
@@ -285,7 +284,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $command->thread();
         $author = $command->author;
-        $user = $command->user();
 
         $thread->send(implode("\n", [
             'id: '.$author->id,
@@ -295,11 +293,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'isBot: '.($author->isBot ? 'true' : 'false'),
             'isCurrentBot: '.($author->isCurrentBot ? 'true' : 'false'),
             'mention: '.$thread->mention($author),
-            'resolved user: '.(match (true) {
-                $user instanceof Authenticatable => (string) $user->getAuthIdentifier(),
-                is_array($user) => json_encode($user, JSON_THROW_ON_ERROR),
-                default => 'none, set CONVERSE_DEMO_RESOLVE_USERS=true',
-            }),
             'direct message: '.($thread->isDirectMessage() ? 'true' : 'false'),
         ]));
     }

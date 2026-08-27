@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\GenericUser;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -53,14 +52,11 @@ class BotAwareHandler implements HandlesMentions
 {
     public static ?string $seen = null;
 
-    public static ?string $resolved = null;
-
     public function __construct(protected Bot $bot) {}
 
     public function handleMention(Message $message): void
     {
         self::$seen = $this->bot->name;
-        self::$resolved = $message->user()?->getAuthIdentifier();
     }
 }
 
@@ -160,16 +156,6 @@ it('injects the bot into a handler class constructor', function (): void {
     Converse::incoming('aware', botMessage(['isMention' => true]));
 
     expect(BotAwareHandler::$seen)->toBe('aware');
-});
-
-it('resolves the application user for the event being handled', function (): void {
-    BotAwareHandler::$resolved = null;
-
-    Converse::resolveUsersUsing(fn (Author $author, string $connection): GenericUser => new GenericUser(['id' => "{$connection}:{$author->id}"]));
-    Converse::bot('aware', BotAwareHandler::class)->connection('telegram');
-    Converse::incoming('aware', botMessage(['isMention' => true]));
-
-    expect(BotAwareHandler::$resolved)->toBe('telegram:U1');
 });
 
 it('subscribes to mentions fluently', function (): void {

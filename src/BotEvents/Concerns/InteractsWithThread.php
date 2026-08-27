@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\BotEvents\Concerns;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Arr;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Thread;
@@ -37,13 +36,5 @@ trait InteractsWithThread
                 directMessage: $this->isDirectMessage,
                 messageId: $this->id,
             );
-    }
-
-    /**
-     * @return Authenticatable|array<string, mixed>|null
-     */
-    public function user(): Authenticatable|array|null
-    {
-        return $this->thread()->user();
     }
 }

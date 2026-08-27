@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Generator;
-use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Traits\Macroable;
@@ -35,11 +33,6 @@ use RuntimeException;
 class Thread
 {
     use Macroable;
-
-    /** @var Authenticatable|array<string, mixed>|null */
-    protected Authenticatable|array|null $user = null;
-
-    protected bool $userResolved = false;
 
     public function __construct(
         public ThreadId $threadId,
@@ -346,21 +339,5 @@ class Thread
         }
 
         return $this->driver->userInfo($id);
-    }
-
-    /**
-     * @return Authenticatable|array<string, mixed>|null
-     */
-    public function user(): Authenticatable|array|null
-    {
-        if (! $this->author instanceof Author || $this->userResolved) {
-            return $this->user;
-        }
-
-        $this->userResolved = true;
-
-        return $this->user = Container::getInstance()
-            ->make(BotRegistrar::class)
-            ->resolveUser($this->author, $this->threadId->connection);
     }
 }
