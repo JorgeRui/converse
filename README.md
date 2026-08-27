@@ -676,7 +676,7 @@ Converse::resolveUsersUsing(fn (Author $author, string $connection): ?array => U
     ?->only(['id', 'name', 'plan']));
 ```
 
-Agent bots surface the resolution through their context tools: `GetUser` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both resolve the application user first and fall back to the platform profile on connections that support user lookup.
+Agent bots surface the resolution through their context tools: `GetSender` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both resolve the application user first and fall back to the platform profile on connections that support user lookup.
 
 Whatever the resolver returns is also what `user()` returns and what agent closures receive, so a closure paired with an array resolver must type its `$user` parameter as `?array` rather than a user model.
 
@@ -813,7 +813,7 @@ Converse::agent('support', SupportAgent::class)
     ->connection('slack');
 ```
 
-This is how reactions, actions, slash commands, message updates, and message deletions are supported on agent bots — implement their specialized handler contracts and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. `HandlesEvents` receives events with no specialized handler, and `HandlesFallback` remains the final fallback. An agent bot accepts one handler; calling `withHandler()` twice throws.
+This is how reactions, actions, slash commands, message updates, and message deletions are supported on agent bots — implement their specialized handler contracts and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. `HandlesEvents` receives events with no specialized handler, and `HandlesFallback` remains the final fallback. An agent bot accepts one handler; attaching a second handler throws.
 
 ### Writing An Agent
 
@@ -827,8 +827,8 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
-use Laravel\Converse\Ai\Tools\ConverseTools;
-use Laravel\Converse\Ai\Tools\ReactToMessage;
+use Laravel\Converse\Ai\Tools\Converse;
+use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\SendMessage;
 
 final class SupportAgent implements Agent, HasTools, RemembersConversations
@@ -844,9 +844,9 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
     public function tools(): iterable
     {
         return [
-            ...ConverseTools::threadContext(),
+            ...Converse::threadContext(),
             new SendMessage()->withoutApproval(),
-            new ReactToMessage()->withoutApproval(),
+            new AddReaction()->withoutApproval(),
         ];
     }
 }
@@ -875,17 +875,17 @@ Converse::agent(
 
 ### Agent Tools
 
-Converse provides fourteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `ConverseTools`:
+Converse provides fourteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `Converse`:
 
 ```php
-use Laravel\Converse\Ai\Tools\ConverseTools;
-use Laravel\Converse\Ai\Tools\ReactToMessage;
+use Laravel\Converse\Ai\Tools\Converse;
+use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\SendMessage;
 
 return [
-    ...ConverseTools::threadContext(),
+    ...Converse::threadContext(),
     new SendMessage()->withoutApproval(),
-    new ReactToMessage()->withoutApproval(),
+    new AddReaction()->withoutApproval(),
 ];
 ```
 
@@ -893,34 +893,34 @@ return [
 | --- | --- | --- |
 | `GetMessages` | Messages in the active thread or its channel, paged | Any |
 | `ListParticipants` | Non-bot participants of the active thread, each with the application user | Any |
-| `GetUser` | Profile of the current sender, plus the application user | Any |
-| `GetChannelInfo` | Active channel metadata | Any |
-| `UpdateAgentStatus` | Typing indicator and status | Any |
+| `GetSender` | Profile of the current sender, plus the application user | Any |
+| `GetChannel` | Active channel metadata | Any |
+| `UpdateStatus` | Typing indicator and status | Any |
 | `SendMessage` | Posts an additional message | Any |
 | `Slack\SendEphemeralMessage` | Posts a message only the requester sees | Slack |
 | `WhatsApp\SendTemplateMessage` | Sends a pre-approved message template | WhatsApp |
-| `ReactToMessage` | Adds a reaction | Any |
+| `AddReaction` | Adds a reaction | Any |
 | `RemoveReaction` | Removes a reaction | Any |
 | `EditMessage` | Edits a message this bot posted | Any |
 | `DeleteMessage` | Deletes a message this bot posted | Any |
-| `SubscribeToThread` | Subscribes to the active thread | Any |
-| `UnsubscribeFromThread` | Unsubscribes from the active thread | Any |
+| `SubscribeThread` | Subscribes to the active thread | Any |
+| `UnsubscribeThread` | Unsubscribes from the active thread | Any |
 
-`ConverseTools` collects the platform-agnostic tools into three sets:
+`Converse` collects the platform-agnostic tools into three sets:
 
 | Set | Tools |
 | --- | --- |
-| `ConverseTools::threadContext()` | `GetMessages`, `ListParticipants`, `GetUser`, `GetChannelInfo` |
-| `ConverseTools::messaging()` | `SendMessage`, `EditMessage`, `DeleteMessage`, `ReactToMessage`, `RemoveReaction`, `UpdateAgentStatus` |
-| `ConverseTools::all()` | Both of the above, plus `SubscribeToThread` and `UnsubscribeFromThread` |
+| `Converse::threadContext()` | `GetMessages`, `ListParticipants`, `GetSender`, `GetChannel` |
+| `Converse::messaging()` | `SendMessage`, `EditMessage`, `DeleteMessage`, `AddReaction`, `RemoveReaction`, `UpdateStatus` |
+| `Converse::all()` | Both of the above, plus `SubscribeThread` and `UnsubscribeThread` |
 
 `threadContext()` is the set a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one of those tools keeps its own.
 
-Tools taken from a `ConverseTools` set run without approval. A tool you construct yourself follows the Laravel AI default, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
+Tools taken from a `Converse` set run without approval. A tool you construct yourself follows the Laravel AI default, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
 
 ```php
 return [
-    ...ConverseTools::threadContext(),
+    ...Converse::threadContext(),
     new SendMessage()->withoutApproval(),
     new DeleteMessage()->requireApproval(),
 ];
@@ -930,7 +930,7 @@ return [
 
 ```php
 return [
-    ...ConverseTools::threadContext(),
+    ...Converse::threadContext(),
     new SendTemplateMessage(['order_update', 'appointment_reminder']),
 ];
 ```

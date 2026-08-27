@@ -6,7 +6,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\GetUser;
+use Laravel\Converse\Ai\Tools\GetSender;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -24,7 +24,7 @@ it('describes the sender driving the current turn with the application user it r
     );
 
     $context->for($thread, function () use ($context): void {
-        expect(json_decode(new GetUser($context)->handle(new Request), true))->toBe([
+        expect(json_decode(new GetSender($context)->handle(new Request), true))->toBe([
             'id' => 'U1',
             'name' => 'Jane',
             'username' => 'janedoe',
@@ -45,7 +45,7 @@ it('exposes the data an array resolver returns for the sender', function (): voi
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new Author('U1', 'Jane'));
 
     $context->for($thread, function () use ($context): void {
-        expect(json_decode(new GetUser($context)->handle(new Request), true)['user'])
+        expect(json_decode(new GetSender($context)->handle(new Request), true)['user'])
             ->toBe(['id' => 42, 'plan' => 'pro']);
     });
 });
@@ -57,7 +57,7 @@ it('falls back to the platform profile when no application user resolves', funct
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new Author('U9'));
 
     $context->for($thread, function () use ($context): void {
-        expect(json_decode(new GetUser($context)->handle(new Request), true))->toBe([
+        expect(json_decode(new GetSender($context)->handle(new Request), true))->toBe([
             'id' => 'U9',
             'name' => 'Sam Smith',
             'username' => 'samsmith',
@@ -75,7 +75,7 @@ it('reports when the active thread has no known sender', function (): void {
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'));
 
     $context->for($thread, function () use ($context): void {
-        expect(new GetUser($context)->handle(new Request))
+        expect(new GetSender($context)->handle(new Request))
             ->toBe('The active thread has no known sender.');
     });
 });

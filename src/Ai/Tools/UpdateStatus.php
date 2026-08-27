@@ -9,7 +9,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 
-class UpdateAgentStatus implements Tool
+class UpdateStatus implements Tool
 {
     use ResolvesAgentContext;
 

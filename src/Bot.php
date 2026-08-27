@@ -92,6 +92,14 @@ class Bot
      */
     public function withHandler(string $handler): static
     {
+        if (in_array($handler, $this->registered, true)) {
+            return $this;
+        }
+
+        if (is_subclass_of($handler, Agent::class)) {
+            throw new LogicException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
+        }
+
         if (count($this->registered) > ($this->agentFirst ? 1 : 0)) {
             throw new LogicException("Bot [{$this->name}] already has a handler.");
         }

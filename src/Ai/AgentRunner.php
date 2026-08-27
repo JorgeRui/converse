@@ -17,7 +17,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
-use Laravel\Converse\Ai\Tools\ConverseTools;
+use Laravel\Converse\Ai\Tools\Converse;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
@@ -249,7 +249,7 @@ class AgentRunner
             ? collect([...$agent->tools()])->whereInstanceOf(Tool::class)->map(ToolNameResolver::resolve(...))
             : collect();
 
-        $tools = ConverseTools::threadContext()
+        $tools = Converse::threadContext()
             ->reject(fn (Tool $tool): bool => $existing->contains(ToolNameResolver::resolve($tool)))
             ->values();
 

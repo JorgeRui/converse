@@ -7,6 +7,8 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
+use Laravel\Converse\Tests\Fixtures\MessageHandler;
+use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\Author;
@@ -80,6 +82,18 @@ it('returns the existing agent bot when it is registered again identically', fun
 
     expect(Converse::agent('support', SupportAgent::class))->toBe($bot);
 });
+
+it('returns the existing agent bot when the same handler is attached again', function (): void {
+    $bot = Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class)->connection('telegram');
+
+    expect(Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class))->toBe($bot);
+});
+
+it('rejects a second handler on an agent bot', function (): void {
+    Converse::agent('support', SupportAgent::class)
+        ->withHandler(MessageHandler::class)
+        ->withHandler(ReactionHandler::class);
+})->throws(LogicException::class, 'already has a handler');
 
 it('rejects a different agent for an existing bot', function (): void {
     Converse::agent('support', SupportAgent::class);

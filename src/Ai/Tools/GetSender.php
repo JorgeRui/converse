@@ -11,7 +11,7 @@ use Laravel\Converse\Ai\Tools\Concerns\DescribesUsers;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\Author;
 
-class GetUser implements Tool
+class GetSender implements Tool
 {
     use DescribesUsers;
     use ResolvesAgentContext;

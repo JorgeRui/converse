@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 
-class ConverseTools
+class Converse
 {
     /** @return Collection<int, Tool> */
     public static function threadContext(): Collection
@@ -16,8 +16,8 @@ class ConverseTools
         return self::unattended([
             new GetMessages,
             new ListParticipants,
-            new GetUser,
-            new GetChannelInfo,
+            new GetSender,
+            new GetChannel,
         ]);
     }
 
@@ -28,9 +28,9 @@ class ConverseTools
             new SendMessage,
             new EditMessage,
             new DeleteMessage,
-            new ReactToMessage,
+            new AddReaction,
             new RemoveReaction,
-            new UpdateAgentStatus,
+            new UpdateStatus,
         ]);
     }
 
@@ -40,8 +40,8 @@ class ConverseTools
         return self::threadContext()
             ->merge(self::messaging())
             ->merge(self::unattended([
-                new SubscribeToThread,
-                new UnsubscribeFromThread,
+                new SubscribeThread,
+                new UnsubscribeThread,
             ]));
     }
 

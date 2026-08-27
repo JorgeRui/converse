@@ -12,7 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-class ReactToMessage implements Approvable, Tool
+class AddReaction implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
