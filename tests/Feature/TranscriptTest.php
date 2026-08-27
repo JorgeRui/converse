@@ -53,7 +53,7 @@ afterEach(function (): void {
 it('persists inbound messages with their raw payload in meta', function (): void {
     $store = app(ConversationStore::class);
 
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', meta: ['raw' => ['update' => 1]]));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', meta: ['raw' => ['update' => 1]]));
 
     $row = MessageModel::query()->sole();
 
@@ -70,7 +70,7 @@ it('persists inbound messages with their raw payload in meta', function (): void
 });
 
 it('ignores replayed messages even after the cache is flushed', function (): void {
-    $message = fn (): Message => new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10');
+    $message = fn (): Message => new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10');
 
     Converse::incoming('demo', $message());
     Cache::flush();
@@ -81,8 +81,8 @@ it('ignores replayed messages even after the cache is flushed', function (): voi
 });
 
 it('reprocesses an edited message and resets its row', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', eventId: 'e1'));
-    Converse::incoming('demo', new Message($this->threadId, 'Hello!', $this->author, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e1'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello!', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable));
 
     $row = MessageModel::query()->sole();
 
@@ -93,9 +93,9 @@ it('reprocesses an edited message and resets its row', function (): void {
 });
 
 it('processes messages after the cache is flushed away', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
     Cache::flush();
-    Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
@@ -104,9 +104,9 @@ it('processes messages after the cache is flushed away', function (): void {
 it('recovers a queued turn after the cache is flushed away', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($this->threadId, 'First', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
     Cache::flush();
-    Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($this->threadId, 'Second', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
 
@@ -118,10 +118,10 @@ it('recovers a queued turn after the cache is flushed away', function (): void {
 
 it('leaves a message pending when an edit lands mid-processing', function (): void {
     $store = app(ConversationStore::class);
-    $message = new Message($this->threadId, 'Hello', $this->author, id: '10');
+    $message = new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, id: '10');
 
     $store->appendUserMessage('demo', $message);
-    $store->appendUserMessage('demo', new Message($this->threadId, 'Hello!', $this->author, id: '10', editedAt: new DateTimeImmutable));
+    $store->appendUserMessage('demo', new Message($this->threadId, 'Hello!', $this->author, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
     $store->completeUserMessage('demo', $message);
 
     expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
@@ -138,10 +138,10 @@ it('records commands in the transcript', function (): void {
 });
 
 it('applies message updates and deletes to the transcript', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 
     Converse::incoming('demo', new MessageUpdated(
-        new Message($this->threadId, 'Edited', $this->author, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable),
+        new Message($this->threadId, 'Edited', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable),
     ));
 
     expect(MessageModel::query()->sole()->getAttribute('text'))->toBe('Edited');
@@ -167,7 +167,7 @@ it('records outbound messages', function (): void {
 });
 
 it('classifies inbound direct-message threads', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 
     expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
 });
@@ -227,7 +227,7 @@ it('does not fail a delivered send when the transcript write fails', function ()
 it('reads thread history from the database on any platform', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($this->threadId, 'Question', $this->author, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($this->threadId, 'Question', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
     $thread->send('Answer');
 
     $newest = collect($thread->messages());
@@ -239,10 +239,10 @@ it('reads thread history from the database on any platform', function (): void {
 });
 
 it('reads channel history across every thread in the channel', function (): void {
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'One', $this->author, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T2'), 'Two', $this->author, isDirectMessage: true, id: '2'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C9', 'T1'), 'Elsewhere', $this->author, isDirectMessage: true, id: '3'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12', 'T1'), 'Sibling', $this->author, isDirectMessage: true, id: '4'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'One', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T2'), 'Two', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C9', 'T1'), 'Elsewhere', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12', 'T1'), 'Sibling', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '4'));
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
 
@@ -250,8 +250,8 @@ it('reads channel history across every thread in the channel', function (): void
 });
 
 it('scopes channel history when the channel id holds like wildcards', function (): void {
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C_1', 'T1'), 'Underscore', $this->author, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'CX1', 'T1'), 'Decoy', $this->author, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C_1', 'T1'), 'Underscore', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'CX1', 'T1'), 'Decoy', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C_1'), bot: 'demo');
 
@@ -259,16 +259,16 @@ it('scopes channel history when the channel id holds like wildcards', function (
 });
 
 it('stores a bare channel id for channel-level threads', function (): void {
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
 
     expect(DB::table('converse_threads')->orderBy('id')->pluck('external_id')->all())->toBe(['C1:T1', 'C1']);
 });
 
 it('reads channel history across both threaded and channel-level rows', function (): void {
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, isDirectMessage: true, id: '2'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12'), 'Sibling', $this->author, isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1', 'T1'), 'Threaded', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Root', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C12'), 'Sibling', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '3'));
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
 
@@ -276,7 +276,7 @@ it('reads channel history across both threaded and channel-level rows', function
 });
 
 it('handles a redelivered plain message once', function (): void {
-    $message = fn (): Message => new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', eventId: 'e1');
+    $message = fn (): Message => new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e1');
 
     Converse::incoming('demo', $message());
     Converse::incoming('demo', $message());
@@ -285,20 +285,20 @@ it('handles a redelivered plain message once', function (): void {
 });
 
 it('handles a redelivered edit once but reprocesses a genuine later edit', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10', eventId: 'e1'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e1'));
 
-    $edit = fn (): Message => new Message($this->threadId, 'Hello!', $this->author, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z'));
+    $edit = fn (): Message => new Message($this->threadId, 'Hello!', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e2', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z'));
 
     Converse::incoming('demo', $edit());
     Converse::incoming('demo', $edit());
 
-    Converse::incoming('demo', new Message($this->threadId, 'Hello!!', $this->author, isDirectMessage: true, id: '10', eventId: 'e3', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z')));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello!!', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10', eventId: 'e3', editedAt: new DateTimeImmutable('2026-01-01T00:00:00Z')));
 
     expect($this->handled)->toBe(['Hello', 'Hello!', 'Hello!!']);
 });
 
 it('restores direct message mentions from the transcript without losing either flag', function (): void {
-    Converse::incoming('demo', new Message($this->threadId, 'hey @bot', $this->author, isMention: true, isDirectMessage: true, id: '10'));
+    Converse::incoming('demo', new Message($this->threadId, 'hey @bot', $this->author, new DateTimeImmutable, isMention: true, isDirectMessage: true, id: '10'));
 
     $restored = app(ConversationStore::class)->messages($this->threadId, 'demo')->sole();
 
@@ -310,9 +310,9 @@ it('restores direct message mentions from the transcript without losing either f
 it('lists first-seen participants excluding bots', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($this->threadId, 'Hi', new Author('U1', name: 'First Name'), isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message($this->threadId, 'Hi again', new Author('U1', name: 'Renamed'), isDirectMessage: true, id: '2'));
-    Converse::incoming('demo', new Message($this->threadId, 'Hey', new Author('U2'), isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hi', new Author('U1', name: 'First Name'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hi again', new Author('U1', name: 'Renamed'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hey', new Author('U2'), new DateTimeImmutable, isDirectMessage: true, id: '3'));
     $thread->send('Welcome');
 
     $participants = $thread->participants();
@@ -328,7 +328,7 @@ it('rejects expired approvals at consumption time', function (): void {
         'demo',
         $this->threadId->encode(),
         'U1',
-        new Message($this->threadId, 'Hello', $this->author),
+        new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable),
         'conversation-one',
         ['approval-one'],
         new SentMessage($this->threadId, 'M1'),
@@ -358,7 +358,7 @@ it('stores rows through swapped custom models', function (): void {
     ConverseManager::$threadModel = TranscriptTestThread::class;
     ConverseManager::$messageModel = TranscriptTestMessage::class;
 
-    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, isDirectMessage: true, id: '10'));
+    Converse::incoming('demo', new Message($this->threadId, 'Hello', $this->author, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 
     expect(TranscriptTestMessage::query()->sole()->thread)->toBeInstanceOf(TranscriptTestThread::class)
         ->and($this->handled)->toBe(['Hello']);

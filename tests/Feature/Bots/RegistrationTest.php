@@ -70,6 +70,7 @@ it('requires incoming events to use a connection bound to a registered bot', fun
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1'),
+        sentAt: new DateTimeImmutable,
     ));
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
 
@@ -80,6 +81,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1'),
+        sentAt: new DateTimeImmutable,
     )))->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Telegram;
 
-use DateTimeImmutable;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -94,8 +94,8 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
             meta: ['raw' => $message],
             eventId: $eventId,
-            sentAt: $this->timestamp($message['date'] ?? null),
-            editedAt: $this->timestamp($message['edit_date'] ?? null),
+            sentAt: $this->timestamp($message['date']),
+            editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
         );
     }
 
@@ -398,13 +398,9 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         return $threadId->channel.':'.$messageId;
     }
 
-    protected function timestamp(mixed $timestamp): ?DateTimeImmutable
+    protected function timestamp(mixed $timestamp): CarbonImmutable
     {
-        if (! is_int($timestamp) && ! is_numeric($timestamp)) {
-            return null;
-        }
-
-        return (new DateTimeImmutable)->setTimestamp((int) $timestamp);
+        return CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC');
     }
 
     /**

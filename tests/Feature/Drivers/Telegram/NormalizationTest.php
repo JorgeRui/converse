@@ -26,7 +26,7 @@ it('normalizes a private message into a direct message event', function (): void
         ->and($event->threadId->channel)->toBe('12345')
         ->and($event->id)->toBe('12345:55')
         ->and($event->eventId)->toBe('100001')
-        ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
+        ->and($event->sentAt->getTimestamp())->toBe(1700000000);
 });
 
 it('detects messages that mention the configured bot username', function (): void {

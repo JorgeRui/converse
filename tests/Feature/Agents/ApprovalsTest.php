@@ -18,7 +18,6 @@ use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
-use Override;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -36,6 +35,7 @@ it('requests approval and resumes it for the original author', function (): void
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -70,6 +70,7 @@ it('refuses an approval resumed by another author', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -95,7 +96,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
         return $failing ? new UnavailableApprovalAgent : new ApprovalAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isDirectMessage: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isDirectMessage: true));
 
     $approval = new Action(
         threadId: $threadId,

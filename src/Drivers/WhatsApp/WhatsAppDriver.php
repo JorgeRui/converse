@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\WhatsApp;
 
-use DateTimeImmutable;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -176,7 +176,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             id: $id,
             meta: ['raw' => $message],
             eventId: $id,
-            sentAt: isset($message['timestamp']) ? new DateTimeImmutable('@'.(int) $message['timestamp']) : null,
+            sentAt: CarbonImmutable::createFromTimestamp((int) $message['timestamp'], 'UTC'),
         );
     }
 

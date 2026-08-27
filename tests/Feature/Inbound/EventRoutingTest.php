@@ -130,6 +130,7 @@ function message(array $overrides = []): Message
         threadId: $overrides['threadId'] ?? new ThreadId('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         author: $overrides['author'] ?? new Author('U1'),
+        sentAt: new DateTimeImmutable,
         isMention: $overrides['isMention'] ?? false,
         isDirectMessage: $overrides['isDirectMessage'] ?? false,
     );

@@ -16,8 +16,8 @@ it('lists the non-bot participants of the active thread', function (): void {
     $threadId = new ThreadId('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($threadId, 'Hi', new Author('U1', 'Jane', 'janedoe'), isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message($threadId, 'Hey', new Author('U2', 'Taylor'), isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($threadId, 'Hi', new Author('U1', 'Jane', 'janedoe'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($threadId, 'Hey', new Author('U2', 'Taylor'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
     $thread->send('Welcome');
 
     $context = app(AgentContext::class);

@@ -16,7 +16,7 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\Casts\MicrosecondTimestamp;
+use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
@@ -407,7 +407,7 @@ class DatabaseConversationStore implements ConversationStore
             ->where('status', MessageStatus::Pending)
             ->when(
                 $message->editedAt,
-                fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', MicrosecondTimestamp::format($editedAt)),
+                fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', UtcMicrosecondTimestamp::format($editedAt)),
                 fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
             )
             ->update(['status' => $status]);
@@ -425,7 +425,7 @@ class DatabaseConversationStore implements ConversationStore
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
             'meta' => $message->meta,
-            'external_sent_at' => $message->sentAt ?? Date::now(),
+            'external_sent_at' => $message->sentAt,
             'external_edited_at' => $message->editedAt,
             'status' => MessageStatus::Pending,
         ];

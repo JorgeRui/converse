@@ -29,12 +29,12 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public ThreadId $threadId,
         public string $text,
         public Author $author,
+        public DateTimeImmutable $sentAt,
         public bool $isMention = false,
         public bool $isDirectMessage = false,
         public ?string $id = null,
         public array $meta = [],
         public ?string $eventId = null,
-        public ?DateTimeImmutable $sentAt = null,
         public ?DateTimeImmutable $editedAt = null,
     ) {}
 
@@ -59,7 +59,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'is_direct_message' => $this->isDirectMessage,
             'id' => $this->id,
             'event_id' => $this->eventId,
-            'sent_at' => $this->sentAt?->format(DATE_ATOM),
+            'sent_at' => $this->sentAt->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
             'meta' => $this->meta,
             'skipped' => array_map(

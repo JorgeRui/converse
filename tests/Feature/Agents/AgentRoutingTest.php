@@ -45,6 +45,7 @@ it('prefers a catch-all message handler over the agent', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -66,6 +67,7 @@ it('prefers explicit handlers over the agent', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -83,7 +85,7 @@ it('runs the fallback only when the agent does not handle the message', function
     Converse::agent('support', SupportAgent::class, FallbackHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1')));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1'), new DateTimeImmutable));
 
     expect($handled)->toBeTrue();
 
@@ -91,6 +93,7 @@ it('runs the fallback only when the agent does not handle the message', function
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -105,12 +108,14 @@ it('accepts multiple drivers and answers direct messages with one complete messa
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'again',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -128,13 +133,13 @@ it('runs the agent on mentions without subscribing the thread', function (): voi
 
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isMention: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isMention: true));
 
     SupportAgent::assertPrompted('hello');
 
     expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeFalse();
 
-    Converse::incoming('support', new Message($threadId, 'follow up', new Author('U1')));
+    Converse::incoming('support', new Message($threadId, 'follow up', new Author('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNotPrompted('follow up');
 });
@@ -144,7 +149,7 @@ it('subscribes mentioned threads when opted in', function (): void {
 
     Converse::agent('support', SupportAgent::class)->connection('telegram')->subscribeMentions();
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isMention: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isMention: true));
 
     expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeTrue();
 });
@@ -152,7 +157,7 @@ it('subscribes mentioned threads when opted in', function (): void {
 it('drops plain channel messages by default', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1')));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNeverPrompted();
     $this->converse->assertNothingSent();
@@ -175,9 +180,10 @@ it('routes subscribed follow-ups when mention subscriptions are opted in', funct
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isMention: true,
     ));
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'follow up', new Author('U1')));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'follow up', new Author('U1'), new DateTimeImmutable));
 
     SupportAgent::assertPrompted('follow up');
 });
@@ -199,6 +205,7 @@ it('updates the typing status while running', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 

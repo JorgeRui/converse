@@ -25,6 +25,7 @@ it('resolves tenant-specific agents from a closure', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -46,6 +47,7 @@ it('injects the identified user into an agent closure', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -65,6 +67,7 @@ it('injects null into an agent closure for an unidentified author', function ():
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 

@@ -43,7 +43,7 @@ beforeEach(function (): void {
 
 function queued(ThreadId $threadId, string $text, string $id): Message
 {
-    return new Message($threadId, $text, new Author('1'), isDirectMessage: true, id: $id);
+    return new Message($threadId, $text, new Author('1'), new DateTimeImmutable, isDirectMessage: true, id: $id);
 }
 
 function turn(string $bot, ThreadId $threadId): void
@@ -78,9 +78,9 @@ it('collects a batch in send order when workers append out of order', function (
             $this->threadId,
             $text,
             new Author('1'),
+            sentAt: DateTimeImmutable::createFromFormat('U.u', $sent[$text]),
             isDirectMessage: true,
             id: $sent[$text],
-            sentAt: DateTimeImmutable::createFromFormat('U.u', $sent[$text]),
         ));
     }
 
@@ -305,18 +305,18 @@ it('does not lose a user message batched behind an echo of the bot own message',
         $this->threadId,
         'Where are we?',
         new Author('1'),
+        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
         isDirectMessage: true,
         id: '1700000000.000100',
-        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
     ));
 
     $this->manager->enqueue($this->bot, new Message(
         $this->threadId,
         'Still thinking...',
         new Author('B1', isBot: true, isCurrentBot: true),
+        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
         isDirectMessage: true,
         id: '1700000000.000200',
-        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
     ));
 
     turn('demo', $this->threadId);
@@ -331,18 +331,18 @@ it('never stores an echo of the bot own message as a user message', function ():
         $this->threadId,
         'Where are we?',
         new Author('1'),
+        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
         isDirectMessage: true,
         id: '1700000000.000100',
-        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
     ));
 
     $this->manager->enqueue($this->bot, new Message(
         $this->threadId,
         'Still thinking...',
         new Author('B1', isBot: true, isCurrentBot: true),
+        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
         isDirectMessage: true,
         id: '1700000000.000200',
-        sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
     ));
 
     turn('demo', $this->threadId);
@@ -362,6 +362,7 @@ it('does not steer an agent run with an echo of the bot own message', function (
         $this->threadId,
         'Still thinking...',
         new Author('B1', isBot: true, isCurrentBot: true),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: '2',
     ));
@@ -443,6 +444,7 @@ it('redelivers a message whose text changed while the turn was running', functio
             $this->threadId,
             'First, actually',
             new Author('1'),
+            new DateTimeImmutable,
             isDirectMessage: true,
             id: '1',
             editedAt: new DateTimeImmutable,
@@ -509,6 +511,7 @@ it('never opens a turn for an echo of the bot own message', function (): void {
         $this->threadId,
         'Still thinking...',
         new Author('B1', isBot: true, isCurrentBot: true),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: '1',
     ));
@@ -571,6 +574,7 @@ it('delivers an edit that landed before the turn with the new text', function ()
         $this->threadId,
         'First edited',
         new Author('1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: '1',
         editedAt: new DateTimeImmutable,

@@ -35,12 +35,14 @@ it('starts memory with an opaque participant and continues the conversation mapp
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'again',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -62,6 +64,7 @@ it('persists an opaque integer participant through the Laravel AI conversation s
         $threadId,
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
     ));
@@ -86,6 +89,7 @@ it('prompts remembered agents with plain message text and no history payload', f
         new ThreadId('telegram', 'C1', 'T2'),
         'This belongs to another topic.',
         new Author('U3', name: 'Sam'),
+        new DateTimeImmutable,
         id: 'M0',
     ));
 
@@ -93,6 +97,7 @@ it('prompts remembered agents with plain message text and no history payload', f
         $threadId,
         'The deployment failed in production.',
         new Author('U2', name: 'Taylor'),
+        new DateTimeImmutable,
         id: 'M1',
     ));
 
@@ -100,6 +105,7 @@ it('prompts remembered agents with plain message text and no history payload', f
         $threadId,
         '@support can you help?',
         new Author('U1', name: 'Alex'),
+        new DateTimeImmutable,
         isMention: true,
         id: 'M2',
     ));
@@ -108,6 +114,7 @@ it('prompts remembered agents with plain message text and no history payload', f
         $threadId,
         'It is still failing.',
         new Author('U1', name: 'Alex'),
+        new DateTimeImmutable,
         id: 'M3',
     ));
 
@@ -126,6 +133,7 @@ it('retains every author in the first queued memory turn', function (): void {
         $threadId,
         'First report',
         new Author('U1', name: 'Alex'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
     ));
@@ -133,6 +141,7 @@ it('retains every author in the first queued memory turn', function (): void {
         $threadId,
         'Second report',
         new Author('U2', name: 'Taylor'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M2',
     ));
@@ -150,6 +159,7 @@ it('injects context tools into agents by default', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -165,6 +175,7 @@ it('does not inject context tools when context is disabled', function (): void {
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -186,6 +197,7 @@ it('merges context tools with the agent tools without duplicates', function (): 
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
@@ -201,7 +213,7 @@ it('replays a remembered delivery instead of running the agent twice', function 
 
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
 

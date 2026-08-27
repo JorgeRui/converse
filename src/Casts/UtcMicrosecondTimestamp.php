@@ -10,13 +10,13 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 
 /** @implements CastsAttributes<CarbonImmutable, DateTimeInterface|string> */
-class MicrosecondTimestamp implements CastsAttributes
+class UtcMicrosecondTimestamp implements CastsAttributes
 {
     public const string FORMAT = 'Y-m-d H:i:s.u';
 
     public static function format(DateTimeInterface|string $value): string
     {
-        return CarbonImmutable::parse($value)->format(self::FORMAT);
+        return CarbonImmutable::parse($value)->utc()->format(self::FORMAT);
     }
 
     /**
@@ -24,7 +24,7 @@ class MicrosecondTimestamp implements CastsAttributes
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?CarbonImmutable
     {
-        return is_string($value) ? CarbonImmutable::parse($value) : null;
+        return is_string($value) ? CarbonImmutable::parse($value, 'UTC') : null;
     }
 
     /**

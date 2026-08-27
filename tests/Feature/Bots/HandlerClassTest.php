@@ -78,6 +78,7 @@ function botMessage(array $overrides = []): Message
         threadId: new ThreadId('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         author: new Author('U1'),
+        sentAt: new DateTimeImmutable,
         isMention: $overrides['isMention'] ?? false,
     );
 }

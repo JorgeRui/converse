@@ -18,6 +18,7 @@ function directMessage(string $text): Message
         threadId: new ThreadId('telegram', 'C1'),
         text: $text,
         author: new Author('U1'),
+        sentAt: new DateTimeImmutable,
         isDirectMessage: true,
     );
 }

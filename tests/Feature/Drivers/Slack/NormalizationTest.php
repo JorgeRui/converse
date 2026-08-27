@@ -27,7 +27,7 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
         ->and($event->threadId->thread)->toBe('1700000000.000100')
         ->and($event->id)->toBe('1700000000.000100')
         ->and($event->eventId)->toBe('Ev0001')
-        ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
+        ->and($event->sentAt->getTimestamp())->toBe(1700000000);
 });
 
 it('distinguishes the current Slack bot from other bots', function (): void {

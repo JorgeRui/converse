@@ -12,6 +12,7 @@ it('derives its routing data from the updated message', function (): void {
         new ThreadId('slack', 'C1', 'T1'),
         'Updated',
         new Author('U1'),
+        new DateTimeImmutable,
         id: 'M1',
         eventId: 'E1',
     );
@@ -23,7 +24,7 @@ it('derives its routing data from the updated message', function (): void {
 });
 
 it('serializes without its resolved thread', function (): void {
-    $message = new Message(new ThreadId('slack', 'C1', 'T1'), 'Updated', new Author('U1'), id: 'M1', eventId: 'E1');
+    $message = new Message(new ThreadId('slack', 'C1', 'T1'), 'Updated', new Author('U1'), new DateTimeImmutable, id: 'M1', eventId: 'E1');
     $event = new MessageUpdated($message);
     $event->withThread($message->thread());
 

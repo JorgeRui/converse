@@ -51,6 +51,7 @@ it('marks inbound direct message threads as direct', function (): void {
         new ThreadId('telegram', '12345'),
         'hello',
         new Author('12345'),
+        new DateTimeImmutable,
         isDirectMessage: true,
     ));
 });

@@ -29,7 +29,7 @@ it('fetches thread history from conversations.replies', function (): void {
         ->and($messages[0]->author->isBot)->toBeTrue()
         ->and($messages[1]->text)->toBe('question')
         ->and($messages[1]->id)->toBe('1700.0')
-        ->and($messages[1]->sentAt?->getTimestamp())->toBe(1700);
+        ->and($messages[1]->sentAt->getTimestamp())->toBe(1700);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies')
         && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'

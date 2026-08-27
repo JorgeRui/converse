@@ -131,7 +131,7 @@ it('handles reactions across platform emoji formats', function (): void {
 });
 
 it('subscribes the thread on a mention', function (): void {
-    $message = new Message($this->threadId, 'hey there', $this->author, isMention: true);
+    $message = new Message($this->threadId, 'hey there', $this->author, new DateTimeImmutable, isMention: true);
 
     Converse::incoming('knowledge', $message);
 
@@ -143,8 +143,8 @@ it('reports queued messages batched into one turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
     Converse::bot('knowledge')->thread('slack', 'C123', '1700.1')->subscribe();
 
-    Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->author));
-    Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->author, new DateTimeImmutable));
+    Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author, new DateTimeImmutable));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
     app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, 0);
@@ -155,17 +155,17 @@ it('reports queued messages batched into one turn', function (): void {
 });
 
 it('answers direct messages', function (): void {
-    Converse::incoming('knowledge', new Message($this->threadId, 'hello', $this->author, isDirectMessage: true));
+    Converse::incoming('knowledge', new Message($this->threadId, 'hello', $this->author, new DateTimeImmutable, isDirectMessage: true));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'direct message handler'));
 });
 
 it('only answers unsubscribed messages that match', function (): void {
-    Converse::incoming('knowledge', new Message($this->threadId, 'unrelated chatter', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'unrelated chatter', $this->author, new DateTimeImmutable));
 
     $this->fake->assertNothingSent();
 
-    Converse::incoming('knowledge', new Message($this->threadId, 'converse help', $this->author));
+    Converse::incoming('knowledge', new Message($this->threadId, 'converse help', $this->author, new DateTimeImmutable));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Send /help'));
 });

@@ -165,8 +165,8 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelI
     /** @return iterable<int, Message> */
     public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
-        yield new Message($threadId, 'oldest', new Author('U1'));
-        yield new Message($threadId, 'newest', new Author('U2'));
+        yield new Message($threadId, 'oldest', new Author('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'newest', new Author('U2'), new DateTimeImmutable);
     }
 
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void

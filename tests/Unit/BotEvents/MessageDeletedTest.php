@@ -10,7 +10,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 it('serializes without its resolved thread', function (): void {
     $threadId = new ThreadId('slack', 'C1', 'T1');
     $event = new MessageDeleted($threadId, 'M1', new Author('U1'), id: 'E2');
-    $event->withThread(new Message($threadId, 'Deleted', new Author('U1'))->thread());
+    $event->withThread(new Message($threadId, 'Deleted', new Author('U1'), new DateTimeImmutable)->thread());
 
     $restored = unserialize(serialize($event));
 

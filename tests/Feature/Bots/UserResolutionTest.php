@@ -19,6 +19,7 @@ it('resolves users through the registered user resolver', function (): void {
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1', username: 'janedoe'),
+        sentAt: new DateTimeImmutable,
     );
 
     expect($message->user())->toBeInstanceOf(User::class);
@@ -29,6 +30,7 @@ it('returns null from user() when no user resolver is registered', function (): 
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
         author: new Author('U1'),
+        sentAt: new DateTimeImmutable,
     );
 
     expect($message->user())->toBeNull();

@@ -40,6 +40,7 @@ it('returns the participant profile with the application user it resolves to', f
         new ThreadId('fake', 'C1', 'T1'),
         'Hi',
         new Author('U1', 'Jane', 'janedoe', email: 'jane@example.com'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: '1',
     ));

@@ -22,6 +22,7 @@ it('completes approvals without editing WhatsApp messages', function (): void {
         $threadId,
         'Delete the deployment',
         new Author('15551234567'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'wamid.inbound',
     ));

@@ -74,6 +74,7 @@ it('does not collapse fake events from different connections', function (): void
         new ThreadId('slack', 'C1'),
         'Slack',
         new Author('1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'same',
     ));
@@ -81,6 +82,7 @@ it('does not collapse fake events from different connections', function (): void
         new ThreadId('telegram', 'C1'),
         'Telegram',
         new Author('1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'same',
     ));
@@ -159,11 +161,11 @@ it('handles messages that arrive while a handler is running', function (): void 
         $this->handled[] = $message->text;
 
         if ($message->text === 'First') {
-            $manager->dispatch($bot, new Message($threadId, 'Second', new Author('1'), isDirectMessage: true, id: '2'));
+            $manager->dispatch($bot, new Message($threadId, 'Second', new Author('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
         }
     };
 
-    $manager->dispatch($bot, new Message($threadId, 'First', new Author('1'), isDirectMessage: true, id: '1'));
+    $manager->dispatch($bot, new Message($threadId, 'First', new Author('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('external_message_id', '1')->sole()->status)->toBe(MessageStatus::Processed)

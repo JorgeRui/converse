@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Slack;
 
-use DateTimeImmutable;
+use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -274,7 +274,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             meta: ['raw' => $message],
             eventId: $eventId,
             sentAt: $this->timestamp($ts),
-            editedAt: $this->timestamp((string) ($message['edited']['ts'] ?? '')),
+            editedAt: $this->editedAt($message),
         );
     }
 
@@ -608,16 +608,22 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         }
     }
 
-    protected function timestamp(string $timestamp): ?DateTimeImmutable
+    protected function timestamp(string $timestamp): CarbonImmutable
     {
-        if ($timestamp === '') {
-            return null;
-        }
-
         [$seconds, $microseconds] = array_pad(explode('.', $timestamp, 2), 2, '0');
-        $date = DateTimeImmutable::createFromFormat('U.u', $seconds.'.'.str_pad($microseconds, 6, '0'));
 
-        return $date === false ? null : $date;
+        return CarbonImmutable::createFromTimestamp((int) $seconds, 'UTC')
+            ->addMicroseconds((int) str_pad($microseconds, 6, '0'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    protected function editedAt(array $message): ?CarbonImmutable
+    {
+        $timestamp = (string) ($message['edited']['ts'] ?? '');
+
+        return $timestamp === '' ? null : $this->timestamp($timestamp);
     }
 
     public function channelInfo(ChannelId $channelId): ChannelInfo

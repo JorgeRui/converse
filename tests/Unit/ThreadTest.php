@@ -115,7 +115,7 @@ it('collects deduplicated human participants from the thread history', function 
 it('falls back to the stored transcript when the driver has no history', function (): void {
     $threadId = new ThreadId('custom', 'C1', 'T1');
     $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), id: 'M1'));
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = new Thread($threadId, new EmptyHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
 
@@ -126,7 +126,7 @@ it('falls back to the stored transcript when the driver has no history', functio
 it('surfaces a history failure instead of falling back to a partial transcript', function (): void {
     $threadId = new ThreadId('custom', 'C1', 'T1');
     $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), id: 'M1'));
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = new Thread($threadId, new FailingHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
 
@@ -245,11 +245,11 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     {
         $this->reads++;
 
-        yield new Message($threadId, 'hi', new Author('U1'));
-        yield new Message($threadId, 'hello', new Author('bot', isBot: true));
-        yield new Message($threadId, 'again', new Author('U1'));
-        yield new Message($threadId, 'me too', new Author('U2'));
-        yield new Message($threadId, 'anonymous', new Author(''));
+        yield new Message($threadId, 'hi', new Author('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'hello', new Author('bot', isBot: true), new DateTimeImmutable);
+        yield new Message($threadId, 'again', new Author('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'me too', new Author('U2'), new DateTimeImmutable);
+        yield new Message($threadId, 'anonymous', new Author(''), new DateTimeImmutable);
     }
 }
 
@@ -300,7 +300,7 @@ class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
     /** @return iterable<int, Message> */
     public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
-        yield new Message($threadId, 'partial', new Author('U1'));
+        yield new Message($threadId, 'partial', new Author('U1'), new DateTimeImmutable);
 
         throw new RuntimeException('history unavailable');
     }

@@ -32,6 +32,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
             $threadId,
             'actually, cancel that',
             new Author('U1'),
+            new DateTimeImmutable,
             isDirectMessage: true,
             id: 'M2',
         ));
@@ -43,6 +44,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
         $threadId,
         'delete the deployment',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
     ));
@@ -68,6 +70,7 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
             $threadId,
             'deploy it',
             new Author('U1'),
+            new DateTimeImmutable,
             isDirectMessage: true,
             id: 'M1',
         ));
@@ -77,6 +80,7 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
         $threadId,
         'deploy it',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
     ));
@@ -98,6 +102,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
                 $threadId,
                 'and hurry',
                 new Author('U1'),
+                new DateTimeImmutable,
                 isDirectMessage: true,
                 id: 'M2',
             ));
@@ -110,6 +115,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
         $threadId,
         'ship it',
         new Author('U1'),
+        new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
     ));
@@ -130,6 +136,7 @@ it('answers a burst of rapid messages once', function (): void {
                 $threadId,
                 (string) $next,
                 new Author('U1'),
+                new DateTimeImmutable,
                 isDirectMessage: true,
                 id: 'M'.$next++,
             ));
@@ -138,7 +145,7 @@ it('answers a burst of rapid messages once', function (): void {
         return new SteerAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, '1', new Author('U1'), isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($threadId, '1', new Author('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     $this->converse->assertSent('Part done');
 

@@ -65,7 +65,7 @@ it('normalizes direct messages and matches contacts by WhatsApp ID', function ()
         ->and($event->threadId->channel)->toBe('15551234567')
         ->and($event->isDirectMessage)->toBeTrue()
         ->and($event->id)->toBe('wamid.message-1')
-        ->and($event->sentAt?->getTimestamp())->toBe(1700000000);
+        ->and($event->sentAt->getTimestamp())->toBe(1700000000);
 });
 
 it('normalizes shared locations', function (): void {
