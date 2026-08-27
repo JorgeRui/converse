@@ -19,7 +19,7 @@ class UpdateMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Edit a message this bot posted in the active thread. Messages from other authors cannot be edited.';
+        return 'Edit a message this bot posted in the active thread. Messages from other users cannot be edited.';
     }
 
     public function handle(Request $request): string

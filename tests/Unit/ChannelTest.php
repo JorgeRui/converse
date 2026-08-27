@@ -14,27 +14,27 @@ use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('navigates between a thread and its channel', function (): void {
     $driver = new ActiveChannelDriver(['name' => 'custom']);
-    $author = new Author('U1');
-    $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, app(ConversationStore::class), $author, true);
+    $user = new User('U1');
+    $thread = new Thread(new ThreadId('custom', 'C1', 'T1'), $driver, app(ConversationStore::class), $user, true);
 
     $channel = $thread->channel();
     $nextThread = $channel->thread('T2');
 
     expect($channel)->toBeInstanceOf(Channel::class)
         ->and($channel->channelId)->toEqual(new ChannelId('custom', 'C1'))
-        ->and($channel->author)->toBe($author)
+        ->and($channel->user)->toBe($user)
         ->and($channel->isDirectMessage())->toBeTrue()
         ->and($nextThread->threadId)->toEqual(new ThreadId('custom', 'C1', 'T2'))
-        ->and($nextThread->author)->toBe($author)
+        ->and($nextThread->user)->toBe($user)
         ->and($nextThread->isDirectMessage())->toBeTrue();
 });
 
@@ -68,7 +68,7 @@ it('exposes channel history, metadata, typing, mentions, and isolated meta', fun
             'member_count' => 12,
             'raw' => [],
         ])
-        ->and($channel->mention(new Author('U1')))->toBe('U1')
+        ->and($channel->mention(new User('U1')))->toBe('U1')
         ->and($channel->meta('scope'))->toBe('channel')
         ->and($thread->meta('scope'))->toBe('thread')
         ->and($driver->typed)->toEqual([new ThreadId('custom', 'C1')])
@@ -79,7 +79,7 @@ it('sends channel-scoped ephemeral messages to an explicit recipient', function 
     $driver = new ActiveChannelDriver(['name' => 'custom']);
     $channel = new Channel(new ChannelId('custom', 'C1'), $driver, app(ConversationStore::class));
 
-    $channel->sendEphemeral('Private', new Author('U1'));
+    $channel->sendEphemeral('Private', new User('U1'));
 
     expect($driver->ephemeral)->toHaveCount(1)
         ->and($driver->ephemeral[0]['threadId'])->toEqual(new ThreadId('custom', 'C1'))
@@ -133,7 +133,7 @@ class BasicChannelDriver extends Driver
 
 class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsTyping
 {
-    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: Author}> */
+    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
 
     /** @var array<int, ThreadId> */
@@ -149,7 +149,7 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelI
         return new ThreadId('custom', 'D'.$recipient);
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
     {
         $this->ephemeral[] = ['threadId' => $threadId, 'content' => $content, 'to' => $to];
 
@@ -165,8 +165,8 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelI
     /** @return iterable<int, Message> */
     public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
-        yield new Message($threadId, 'oldest', new Author('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'newest', new Author('U2'), new DateTimeImmutable);
+        yield new Message($threadId, 'oldest', new User('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'newest', new User('U2'), new DateTimeImmutable);
     }
 
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void

@@ -27,9 +27,9 @@ use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Enums\RoutingSlot;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use LogicException;
 use RuntimeException;
 
@@ -210,7 +210,7 @@ class Bot
         return $this->registrar()->threadFor(new ThreadId($connection, $channel, $thread), bot: $this->name);
     }
 
-    public function sendDirectMessage(string $connection, Author|string $recipient): Thread
+    public function sendDirectMessage(string $connection, User|string $recipient): Thread
     {
         $this->registrar()->connectionFor($this->name, $connection);
 

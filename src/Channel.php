@@ -10,11 +10,11 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\ValueObjects\User;
 
 class Channel
 {
@@ -24,7 +24,7 @@ class Channel
         public ChannelId $channelId,
         protected Driver $driver,
         protected ConversationStore $conversations,
-        public ?Author $author = null,
+        public ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
     ) {}
@@ -54,9 +54,9 @@ class Channel
         return $this->threadFor()->send($content);
     }
 
-    public function sendEphemeral(Card|Markdown|string $content, Author|string $recipient): SentMessage
+    public function sendEphemeral(Card|Markdown|string $content, User|string $recipient): SentMessage
     {
-        return $this->threadFor(author: $recipient instanceof Author ? $recipient : new Author($recipient))
+        return $this->threadFor(user: $recipient instanceof User ? $recipient : new User($recipient))
             ->sendEphemeral($content);
     }
 
@@ -103,18 +103,18 @@ class Channel
         $this->threadFor()->typing();
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
         return $this->driver->mention($user);
     }
 
-    protected function threadFor(?string $thread = null, ?Author $author = null): Thread
+    protected function threadFor(?string $thread = null, ?User $user = null): Thread
     {
         return new Thread(
             $this->channelId->toThreadId($thread),
             $this->driver,
             $this->conversations,
-            $author ?? $this->author,
+            $user ?? $this->user,
             $this->directMessage,
             $this->bot,
         );

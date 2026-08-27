@@ -6,9 +6,9 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('requires bots to declare a connection', function (): void {
     Converse::bot('lost')->connectionNames();
@@ -69,7 +69,7 @@ it('requires incoming events to use a connection bound to a registered bot', fun
     Converse::incoming('slack-only', new Message(
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
-        author: new Author('U1'),
+        user: new User('U1'),
         sentAt: new DateTimeImmutable,
     ));
 })->throws(RuntimeException::class, 'not bound to the [telegram] connection');
@@ -80,7 +80,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
     expect(fn () => Converse::incoming('missing', new Message(
         threadId: new ThreadId('telegram', 'C1'),
         text: 'hi',
-        author: new Author('U1'),
+        user: new User('U1'),
         sentAt: new DateTimeImmutable,
     )))->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();

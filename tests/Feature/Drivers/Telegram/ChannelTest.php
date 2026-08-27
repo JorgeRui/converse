@@ -5,9 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
@@ -37,8 +37,8 @@ it('fetches chat information and counts members outside private chats', function
 });
 
 it('renders Telegram mentions from usernames and falls back to inline links', function (): void {
-    expect($this->driver->mention(new Author('1', username: 'jane')))->toBe('@jane')
-        ->and($this->driver->mention(new Author('2', 'Jane [Doe]')))->toBe('[Jane \[Doe\]](tg://user?id=2)')
+    expect($this->driver->mention(new User('1', username: 'jane')))->toBe('@jane')
+        ->and($this->driver->mention(new User('2', 'Jane [Doe]')))->toBe('[Jane \[Doe\]](tg://user?id=2)')
         ->and($this->driver->mention('3'))->toBe('[3](tg://user?id=3)');
 });
 

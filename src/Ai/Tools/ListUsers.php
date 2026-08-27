@@ -8,7 +8,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
-use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\User;
 
 class ListUsers implements Tool
 {
@@ -23,16 +23,16 @@ class ListUsers implements Tool
     {
         $thread = $this->context()->thread();
 
-        return json_encode(array_map(function (Author $author) use ($thread): array {
-            $author = $thread->userInfo($author) ?? $author;
+        return json_encode(array_map(function (User $user) use ($thread): array {
+            $user = $thread->userInfo($user) ?? $user;
 
             return [
-                'id' => $author->id,
-                'name' => $author->name,
-                'username' => $author->username,
-                'is_bot' => $author->isBot,
+                'id' => $user->id,
+                'name' => $user->name,
+                'username' => $user->username,
+                'is_bot' => $user->isBot,
             ];
-        }, $thread->participants()), JSON_THROW_ON_ERROR);
+        }, $thread->users()), JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array

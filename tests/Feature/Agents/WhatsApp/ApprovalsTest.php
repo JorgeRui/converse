@@ -8,8 +8,8 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('completes approvals without editing WhatsApp messages', function (): void {
     config()->set('converse.connections.whatsapp.access_token', 'access-token');
@@ -21,7 +21,7 @@ it('completes approvals without editing WhatsApp messages', function (): void {
     Converse::incoming('support', new Message(
         $threadId,
         'Delete the deployment',
-        new Author('15551234567'),
+        new User('15551234567'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'wamid.inbound',
@@ -38,7 +38,7 @@ it('completes approvals without editing WhatsApp messages', function (): void {
     Converse::incoming('support', new Action(
         $threadId,
         AgentRunner::APPROVE_ACTION,
-        new Author('15551234567'),
+        new User('15551234567'),
         value: $token,
         id: 'wamid.approval',
         isDirectMessage: true,

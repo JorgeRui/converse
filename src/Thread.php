@@ -24,10 +24,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 
 class Thread
@@ -38,7 +38,7 @@ class Thread
         public ThreadId $threadId,
         protected Driver $driver,
         protected ConversationStore $conversations,
-        public ?Author $author = null,
+        public ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
         protected ?string $messageId = null,
@@ -86,15 +86,15 @@ class Thread
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
-        if ($this->author instanceof Author && $this->driver instanceof SupportsEphemeralMessages) {
-            return $this->driver->sendEphemeral($this->threadId, $content, $this->author);
+        if ($this->user instanceof User && $this->driver instanceof SupportsEphemeralMessages) {
+            return $this->driver->sendEphemeral($this->threadId, $content, $this->user);
         }
 
         if ($this->directMessage) {
             return $this->send($content);
         }
 
-        if (! $this->author instanceof Author) {
+        if (! $this->user instanceof User) {
             throw new RuntimeException('Unable to send an ephemeral message without a recipient.');
         }
 
@@ -102,7 +102,7 @@ class Thread
             throw new RuntimeException("The [{$this->threadId->connection}] connection does not support ephemeral messages or direct messages.");
         }
 
-        $directMessage = $this->driver->openDirectMessage($this->author->id);
+        $directMessage = $this->driver->openDirectMessage($this->user->id);
 
         return $this->record($this->driver->send(
             new ThreadId($this->threadId->connection, $directMessage->channel, $directMessage->thread),
@@ -298,19 +298,19 @@ class Thread
     }
 
     /**
-     * @return array<int, Author>
+     * @return array<int, User>
      */
-    public function participants(): array
+    public function users(): array
     {
-        $participants = [];
+        $users = [];
 
         foreach ($this->allMessages() as $message) {
-            if (! $message->author->isBot && $message->author->id !== '') {
-                $participants[$message->author->id] ??= $message->author;
+            if (! $message->user->isBot && $message->user->id !== '') {
+                $users[$message->user->id] ??= $message->user;
             }
         }
 
-        return array_values($participants);
+        return array_values($users);
     }
 
     public function channel(): Channel
@@ -319,20 +319,20 @@ class Thread
             $this->threadId->channelId(),
             $this->driver,
             $this->conversations,
-            $this->author,
+            $this->user,
             $this->directMessage,
             $this->bot,
         );
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
         return $this->driver->mention($user);
     }
 
-    public function userInfo(Author|string $user): ?Author
+    public function userInfo(User|string $user): ?User
     {
-        $id = $user instanceof Author ? $user->id : $user;
+        $id = $user instanceof User ? $user->id : $user;
 
         if ($id === '' || ! $this->driver instanceof SupportsUserLookup) {
             return null;

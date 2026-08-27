@@ -29,7 +29,7 @@ class EventRouter
     {
         $event->withThread($thread);
 
-        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->author->isCurrentBot) {
+        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->user->isCurrentBot) {
             return;
         }
 

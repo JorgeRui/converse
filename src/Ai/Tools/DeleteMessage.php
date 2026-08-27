@@ -20,7 +20,7 @@ class DeleteMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Delete a message this bot posted in the active thread. Deletion cannot be undone, and messages from other authors cannot be deleted.';
+        return 'Delete a message this bot posted in the active thread. Deletion cannot be undone, and messages from other users cannot be deleted.';
     }
 
     public function handle(Request $request): string

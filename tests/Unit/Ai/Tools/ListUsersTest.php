@@ -7,18 +7,18 @@ use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
-it('lists the non-bot participants of the active thread and completes nameless profiles from the platform', function (): void {
-    Converse::fake()->withUserInfo(new Author('U3', 'Sam Smith', 'samsmith'));
+it('lists the non-bot users of the active thread and completes nameless profiles from the platform', function (): void {
+    Converse::fake()->withUserInfo(new User('U3', 'Sam Smith', 'samsmith'));
     Converse::bot('demo')->connection('fake');
     $threadId = new ThreadId('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($threadId, 'Hi', new Author('U1', 'Jane', 'janedoe'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message($threadId, 'Hey', new Author('U2', 'Taylor'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
-    Converse::incoming('demo', new Message($threadId, 'Hello', new Author('U3'), new DateTimeImmutable, isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message($threadId, 'Hi', new User('U1', 'Jane', 'janedoe'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($threadId, 'Hey', new User('U2', 'Taylor'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($threadId, 'Hello', new User('U3'), new DateTimeImmutable, isDirectMessage: true, id: '3'));
     $thread->send('Welcome');
 
     $context = app(AgentContext::class);

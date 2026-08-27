@@ -47,7 +47,7 @@ class ConcurrencyManager
 
     public function enqueue(Bot $bot, Message $message): void
     {
-        if ($message->author->isCurrentBot) {
+        if ($message->user->isCurrentBot) {
             return;
         }
 
@@ -124,7 +124,7 @@ class ConcurrencyManager
 
             $this->router->route($bot, $event, $this->registrar->threadFor(
                 $event->threadId,
-                $event->author,
+                $event->user,
                 $event->isDirectMessage,
                 $bot->name,
                 $event->id,
@@ -203,7 +203,7 @@ class ConcurrencyManager
     {
         $this->router->route($bot, $message, $this->registrar->threadFor(
             $message->threadId,
-            $message->author,
+            $message->user,
             $message->isDirectMessage,
             $bot->name,
             $message->id,

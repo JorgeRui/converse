@@ -6,8 +6,8 @@ namespace Laravel\Converse\BotEvents;
 
 use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 class Action implements BotEvent
 {
@@ -19,7 +19,7 @@ class Action implements BotEvent
     public function __construct(
         public ThreadId $threadId,
         public string $actionId,
-        public Author $author,
+        public User $user,
         public ?string $value = null,
         public ?string $messageId = null,
         public ?string $id = null,

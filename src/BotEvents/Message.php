@@ -9,8 +9,8 @@ use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
 use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable
@@ -28,7 +28,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     public function __construct(
         public ThreadId $threadId,
         public string $text,
-        public Author $author,
+        public User $user,
         public DateTimeImmutable $sentAt,
         public bool $isMention = false,
         public bool $isDirectMessage = false,
@@ -54,7 +54,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return [
             'thread_id' => $this->threadId->toArray(),
             'text' => $this->text,
-            'author' => $this->author->toArray(),
+            'user' => $this->user->toArray(),
             'is_mention' => $this->isMention,
             'is_direct_message' => $this->isDirectMessage,
             'id' => $this->id,
@@ -91,7 +91,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     {
         return implode("\n", [
             '<message>',
-            $this->author->toContext(),
+            $this->user->toContext(),
             ...($this->id !== null ? ["message_id: {$this->id}"] : []),
             '<content>',
             (string) preg_replace('~<(?=\s*/?\s*(?:message|content))~i', '<\\\\', $this->text),

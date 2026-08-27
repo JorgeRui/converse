@@ -17,9 +17,9 @@ use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use Laravel\Mcp\Client\Primitives\Tool;
 use Workbench\App\Ai\KnowledgeAgent;
 use Workbench\App\Bots\KnowledgeBot;
@@ -55,7 +55,7 @@ beforeEach(function (): void {
 
     $this->fake = Converse::fake();
     $this->threadId = new ThreadId('slack', 'C123', '1700.1');
-    $this->author = new Author('U1', 'Jane Doe', 'janedoe');
+    $this->user = new User('U1', 'Jane Doe', 'janedoe');
 });
 
 $commands = [
@@ -65,7 +65,7 @@ $commands = [
 ];
 
 it('handles every demo command', function (string $name): void {
-    Converse::incoming('knowledge', new Command($this->threadId, $name, $this->author));
+    Converse::incoming('knowledge', new Command($this->threadId, $name, $this->user));
 
     $name === 'stream'
         ? $this->fake->assertStreamed(fn (string $content): bool => str_contains($content, 'in place.'))
@@ -73,7 +73,7 @@ it('handles every demo command', function (string $name): void {
 })->with($commands);
 
 it('searches the documentation over MCP', function (): void {
-    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->author, 'queue retries'));
+    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->user, 'queue retries'));
 
     $this->fake->assertSent(fn (Markdown $content): bool => str_contains((string) $content, 'Laravel queues allow you to defer work.'));
 
@@ -84,7 +84,7 @@ it('searches the documentation over MCP', function (): void {
 });
 
 it('explains how to search when no query is given', function (): void {
-    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->author));
+    Converse::incoming('knowledge', new Command($this->threadId, 'docs', $this->user));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, '/docs queue retries'));
 
@@ -119,19 +119,19 @@ it('rebuilds cached MCP tools against a live client', function (): void {
 });
 
 it('handles card button actions', function (string $actionId): void {
-    Converse::incoming('knowledge', new Action($this->threadId, $actionId, $this->author, '1042', '99'));
+    Converse::incoming('knowledge', new Action($this->threadId, $actionId, $this->user, '1042', '99'));
 
     $this->fake->assertSent(fn (string $content): bool => $content !== '');
 })->with(['demo-approve', 'demo-deny', 'unknown-action']);
 
 it('handles reactions across platform emoji formats', function (): void {
-    Converse::incoming('knowledge', new Reaction($this->threadId, Emoji::ThumbsUp->value, $this->author, '99'));
+    Converse::incoming('knowledge', new Reaction($this->threadId, Emoji::ThumbsUp->value, $this->user, '99'));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'thumbs up'));
 });
 
 it('subscribes the thread on a mention', function (): void {
-    $message = new Message($this->threadId, 'hey there', $this->author, new DateTimeImmutable, isMention: true);
+    $message = new Message($this->threadId, 'hey there', $this->user, new DateTimeImmutable, isMention: true);
 
     Converse::incoming('knowledge', $message);
 
@@ -143,8 +143,8 @@ it('reports queued messages batched into one turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
     Converse::bot('knowledge')->thread('slack', 'C123', '1700.1')->subscribe();
 
-    Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->author, new DateTimeImmutable));
-    Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->author, new DateTimeImmutable));
+    Converse::incoming('knowledge', new Message($this->threadId, 'first', $this->user, new DateTimeImmutable));
+    Converse::incoming('knowledge', new Message($this->threadId, 'second', $this->user, new DateTimeImmutable));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
     app(ConcurrencyManager::class)->processPending('knowledge', $this->threadId, 0);
@@ -155,17 +155,17 @@ it('reports queued messages batched into one turn', function (): void {
 });
 
 it('answers direct messages', function (): void {
-    Converse::incoming('knowledge', new Message($this->threadId, 'hello', $this->author, new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('knowledge', new Message($this->threadId, 'hello', $this->user, new DateTimeImmutable, isDirectMessage: true));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'direct message handler'));
 });
 
 it('only answers unsubscribed messages that match', function (): void {
-    Converse::incoming('knowledge', new Message($this->threadId, 'unrelated chatter', $this->author, new DateTimeImmutable));
+    Converse::incoming('knowledge', new Message($this->threadId, 'unrelated chatter', $this->user, new DateTimeImmutable));
 
     $this->fake->assertNothingSent();
 
-    Converse::incoming('knowledge', new Message($this->threadId, 'converse help', $this->author, new DateTimeImmutable));
+    Converse::incoming('knowledge', new Message($this->threadId, 'converse help', $this->user, new DateTimeImmutable));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Send /help'));
 });

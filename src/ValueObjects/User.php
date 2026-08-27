@@ -9,7 +9,7 @@ use Illuminate\Support\Arr;
 use JsonSerializable;
 
 /** @implements Arrayable<string, mixed> */
-class Author implements Arrayable, JsonSerializable
+class User implements Arrayable, JsonSerializable
 {
     /**
      * @param  array<string, mixed>  $raw
@@ -69,7 +69,7 @@ class Author implements Arrayable, JsonSerializable
     public function toContext(): string
     {
         return implode("\n", [
-            'sender_type: '.$this->senderType(),
+            'sender_type: '.$this->userType(),
             ...($this->id !== '' ? ['sender_id: '.$this->singleLine($this->id)] : []),
             ...($this->name !== null ? ['sender_name: '.$this->singleLine($this->name)] : []),
             ...($this->username !== null ? ['sender_username: '.$this->singleLine($this->username)] : []),
@@ -85,7 +85,7 @@ class Author implements Arrayable, JsonSerializable
         );
     }
 
-    protected function senderType(): string
+    protected function userType(): string
     {
         return match (true) {
             $this->isCurrentBot => 'agent',

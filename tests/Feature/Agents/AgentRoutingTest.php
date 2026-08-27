@@ -12,8 +12,8 @@ use Laravel\Converse\Tests\Fixtures\FallbackHandler;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     SupportAgent::$instances = 0;
@@ -45,7 +45,7 @@ it('prefers a catch-all message handler over the agent', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -67,7 +67,7 @@ it('prefers explicit handlers over the agent', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -86,14 +86,14 @@ it('runs the fallback only when the agent does not handle the message', function
     Converse::agent('support', SupportAgent::class)->withHandler(FallbackHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1'), new DateTimeImmutable));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
 
     expect($handled)->toBeTrue();
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -108,14 +108,14 @@ it('accepts multiple drivers and answers direct messages with one complete messa
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'again',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -134,13 +134,13 @@ it('runs the agent on mentions without subscribing the thread', function (): voi
 
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isMention: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 
     expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeFalse();
 
-    Converse::incoming('support', new Message($threadId, 'follow up', new Author('U1'), new DateTimeImmutable));
+    Converse::incoming('support', new Message($threadId, 'follow up', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNotPrompted('follow up');
 });
@@ -150,7 +150,7 @@ it('subscribes mentioned threads when opted in', function (): void {
 
     Converse::agent('support', SupportAgent::class)->connection('telegram')->subscribeMentions();
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isMention: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
     expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeTrue();
 });
@@ -158,7 +158,7 @@ it('subscribes mentioned threads when opted in', function (): void {
 it('drops plain channel messages by default', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1'), new DateTimeImmutable));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNeverPrompted();
     $this->converse->assertNothingSent();
@@ -167,7 +167,7 @@ it('drops plain channel messages by default', function (): void {
 it('drops reactions and actions by default', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new Author('U1')));
+    Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new User('U1')));
 
     SupportAgent::assertNeverPrompted();
 });
@@ -180,11 +180,11 @@ it('routes subscribed follow-ups when mention subscriptions are opted in', funct
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isMention: true,
     ));
-    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'follow up', new Author('U1'), new DateTimeImmutable));
+    Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'follow up', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nfollow up\n</content>"));
 });
@@ -192,7 +192,7 @@ it('routes subscribed follow-ups when mention subscriptions are opted in', funct
 it('handles reactions manually through a handler class', function (): void {
     Converse::agent('support', SupportAgent::class)->withHandler(ReactionHandler::class)->connection('telegram');
 
-    Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new Author('U1')));
+    Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new User('U1')));
 
     expect(ReactionHandler::$handled)->toHaveCount(1);
 
@@ -205,7 +205,7 @@ it('updates the typing status while running', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));

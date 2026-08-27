@@ -7,8 +7,8 @@ use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 function nextCursor(string $page): ?string
 {
@@ -56,9 +56,9 @@ it('pages the active channel transcript newest first', function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel one', new Author('U1'), new DateTimeImmutable, id: '1'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel two', new Author('U1'), new DateTimeImmutable, id: '2'));
-    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel three', new Author('U1'), new DateTimeImmutable, id: '3'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel one', new User('U1'), new DateTimeImmutable, id: '1'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel two', new User('U1'), new DateTimeImmutable, id: '2'));
+    Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel three', new User('U1'), new DateTimeImmutable, id: '3'));
 
     $context = app(AgentContext::class);
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');

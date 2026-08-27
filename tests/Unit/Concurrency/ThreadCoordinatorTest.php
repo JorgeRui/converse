@@ -5,9 +5,9 @@ declare(strict_types=1);
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('records processed events per driver and event id', function (): void {
     $coordination = app(ThreadCoordinator::class);
@@ -50,7 +50,7 @@ it('binds approval continuations and consumes them once', function (): void {
         'support',
         $threadId->encode(),
         'U1',
-        new Message($threadId, 'Hello', new Author('U1'), new DateTimeImmutable),
+        new Message($threadId, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
         ['approval-one'],
         new SentMessage($threadId, 'M1'),
@@ -78,7 +78,7 @@ it('coordinates threads when processing values arrive from the environment as st
         'support',
         $threadId->encode(),
         'U1',
-        new Message($threadId, 'Hello', new Author('U1'), new DateTimeImmutable),
+        new Message($threadId, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
         ['approval-one'],
         new SentMessage($threadId, 'M1'),

@@ -8,9 +8,9 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -35,7 +35,7 @@ it('posts messages into the thread', function (): void {
 it('opens a direct message thread', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => ['id' => 'D123']])]);
 
-    $thread = Converse::sendDirectMessage('slack', new Author('U123'));
+    $thread = Converse::sendDirectMessage('slack', new User('U123'));
 
     expect($thread->threadId->channel)->toBe('D123')
         ->and($thread->threadId->thread)->toBeNull()

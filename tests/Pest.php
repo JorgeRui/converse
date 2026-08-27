@@ -44,11 +44,11 @@ function signedSlackRequest(string $content, ?string $secret = 'secret', ?int $t
 /**
  * @return array<string, mixed>
  */
-function slackAction(string $actionId, string $token, string $author = 'U123'): array
+function slackAction(string $actionId, string $token, string $user = 'U123'): array
 {
     return ['payload' => (string) json_encode([
         'type' => 'block_actions',
-        'user' => ['id' => $author],
+        'user' => ['id' => $user],
         'channel' => ['id' => 'C123'],
         'message' => ['ts' => '1700000000.000500', 'thread_ts' => '1700000000.000100'],
         'actions' => [['type' => 'button', 'action_id' => $actionId, 'value' => $token, 'action_ts' => '1700000001.000000']],

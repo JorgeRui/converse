@@ -33,7 +33,7 @@ return new class extends Migration
             $table->string('role');
             $table->string('status');
             $table->string('external_message_id')->nullable();
-            $table->json('author')->nullable();
+            $table->json('user')->nullable();
             $table->text('text');
             $table->string('type');
             $table->json('meta')->nullable();

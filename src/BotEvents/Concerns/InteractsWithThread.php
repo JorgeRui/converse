@@ -32,7 +32,7 @@ trait InteractsWithThread
             ->make(BotRegistrar::class)
             ->threadFor(
                 $this->threadId,
-                $this->author,
+                $this->user,
                 directMessage: $this->isDirectMessage,
                 messageId: $this->id,
             );

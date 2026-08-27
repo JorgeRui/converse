@@ -11,15 +11,15 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('sends an allowed template with its body parameters', function (): void {
     $fake = Converse::fake();
     $context = app(AgentContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
 
     $context->for($thread, function (): void {
         expect(new CreateTemplateMessage(['order_update'])->handle(new Request([
@@ -42,7 +42,7 @@ it('sends an allowed template with its body parameters', function (): void {
 it('refuses templates outside the allowed list', function (): void {
     Converse::fake();
     $context = app(AgentContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
 
     $context->for($thread, function (): void {
         expect(new CreateTemplateMessage(['order_update'])->handle(new Request([
@@ -55,7 +55,7 @@ it('refuses templates outside the allowed list', function (): void {
 it('describes an unrestricted template list and sends without parameters', function (): void {
     $fake = Converse::fake();
     $context = app(AgentContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new Author('user-1', 'Taylor'));
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
     $tool = new CreateTemplateMessage([]);
 
     $context->for($thread, function () use ($tool): void {

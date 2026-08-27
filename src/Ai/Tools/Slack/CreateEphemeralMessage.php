@@ -19,7 +19,7 @@ class CreateEphemeralMessage implements Approvable, Tool
 
     public function description(): string
     {
-        return 'Post a Slack ephemeral message that only the author of the current request can see. Nobody else in the thread can read it, and it disappears when they reload. Only available on Slack connections.';
+        return 'Post a Slack ephemeral message that only the sender of the current request can see. Nobody else in the thread can read it, and it disappears when they reload. Only available on Slack connections.';
     }
 
     public function handle(Request $request): string

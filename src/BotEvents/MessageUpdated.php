@@ -6,8 +6,8 @@ namespace Laravel\Converse\BotEvents;
 
 use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 class MessageUpdated implements BotEvent
 {
@@ -15,7 +15,7 @@ class MessageUpdated implements BotEvent
 
     public ThreadId $threadId;
 
-    public Author $author;
+    public User $user;
 
     public bool $isDirectMessage;
 
@@ -24,7 +24,7 @@ class MessageUpdated implements BotEvent
     public function __construct(public Message $message, public ?Message $previous = null)
     {
         $this->threadId = $message->threadId;
-        $this->author = $message->author;
+        $this->user = $message->user;
         $this->isDirectMessage = $message->isDirectMessage;
         $this->id = $message->eventId;
     }

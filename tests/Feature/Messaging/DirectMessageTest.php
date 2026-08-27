@@ -8,20 +8,20 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('opens a direct message thread for a platform user', function (): void {
     $fake = Converse::fake();
 
-    $thread = Converse::sendDirectMessage('telegram', new Author('12345', name: 'Jane'));
+    $thread = Converse::sendDirectMessage('telegram', new User('12345', name: 'Jane'));
 
     expect($thread->connection())->toBe('telegram')
         ->and($thread->isDirectMessage())->toBeTrue()
-        ->and($thread->author?->id)->toBe('12345')
-        ->and($thread->author?->name)->toBe('Jane');
+        ->and($thread->user?->id)->toBe('12345')
+        ->and($thread->user?->name)->toBe('Jane');
 
     $fake->assertNothingSent();
 
@@ -30,12 +30,12 @@ it('opens a direct message thread for a platform user', function (): void {
     $fake->assertDirectMessageSent('telegram', '12345', 'Hello Jane');
 });
 
-it('creates an author for string recipients', function (): void {
+it('creates an user for string recipients', function (): void {
     Converse::fake();
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
-    expect($thread->author?->id)->toBe('12345');
+    expect($thread->user?->id)->toBe('12345');
 });
 
 it('marks inbound direct message threads as direct', function (): void {
@@ -50,7 +50,7 @@ it('marks inbound direct message threads as direct', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', '12345'),
         'hello',
-        new Author('12345'),
+        new User('12345'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));

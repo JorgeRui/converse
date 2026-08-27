@@ -42,9 +42,9 @@ it('distinguishes the current Slack bot from other bots', function (): void {
     $payload['event']['bot_id'] = 'BSELF';
     [$self] = iterator_to_array($this->driver->events($payload));
 
-    expect($external->author->isBot)->toBeTrue()
-        ->and($external->author->isCurrentBot)->toBeFalse()
-        ->and($self->author->isCurrentBot)->toBeTrue();
+    expect($external->user->isBot)->toBeTrue()
+        ->and($external->user->isCurrentBot)->toBeFalse()
+        ->and($self->user->isCurrentBot)->toBeTrue();
 
     Http::assertSentCount(1);
 });
@@ -84,7 +84,7 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->value)->toBe('1042')
         ->and($event->messageId)->toBe('1700000000.000400')
         ->and($event->id)->toBe('1700000001.000000')
-        ->and($event->author->id)->toBe('U123');
+        ->and($event->user->id)->toBe('U123');
 });
 
 it('resolves interactivity from the container when the payload has no message', function (): void {
@@ -98,7 +98,7 @@ it('resolves interactivity from the container when the payload has no message', 
         ->and($event->messageId)->toBe('1700000000.000600')
         ->and($event->threadId->channel)->toBe('C777')
         ->and($event->threadId->thread)->toBe('1700000000.000500')
-        ->and($event->author->username)->toBe('casey');
+        ->and($event->user->username)->toBe('casey');
 });
 
 it('ignores Slack system message subtypes', function (): void {

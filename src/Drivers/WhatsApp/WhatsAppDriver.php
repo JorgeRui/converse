@@ -22,10 +22,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -112,7 +112,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             return;
         }
 
-        $author = new Author($from, name: $contact['profile']['name'] ?? $from, raw: $contact);
+        $user = new User($from, name: $contact['profile']['name'] ?? $from, raw: $contact);
         $threadId = new ThreadId($this->connection(), $from);
 
         if ($type === 'reaction' && is_array($message['reaction'] ?? null)) {
@@ -126,7 +126,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             yield new Reaction(
                 $threadId,
                 $emoji,
-                $author,
+                $user,
                 messageId: $messageId,
                 added: $emoji !== '',
                 id: implode(':', [
@@ -146,7 +146,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             $replyId = (string) ($reply['id'] ?? '');
 
             if ($replyId !== '') {
-                yield $this->action($threadId, $author, $message, $replyId, (string) ($reply['title'] ?? ''));
+                yield $this->action($threadId, $user, $message, $replyId, (string) ($reply['title'] ?? ''));
             }
 
             return;
@@ -156,7 +156,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             $payload = (string) ($message['button']['payload'] ?? '');
 
             if ($payload !== '') {
-                yield $this->action($threadId, $author, $message, $payload, (string) ($message['button']['text'] ?? ''));
+                yield $this->action($threadId, $user, $message, $payload, (string) ($message['button']['text'] ?? ''));
             }
 
             return;
@@ -171,7 +171,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
         yield new Message(
             $threadId,
             $text,
-            $author,
+            $user,
             sentAt: CarbonImmutable::createFromTimestamp((int) $message['timestamp'], 'UTC'),
             isDirectMessage: true,
             id: $id,
@@ -181,18 +181,15 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
     }
 
     /** @param  array<string, mixed>  $message */
-    protected function action(ThreadId $threadId, Author $author, array $message, string $id, string $fallback): Action
+    protected function action(ThreadId $threadId, User $user, array $message, string $id, string $fallback): Action
     {
         $segments = explode('|', $id, 2);
 
-        $actionId = $segments[0];
-        $value = $segments[1] ?? null;
-
         return new Action(
             $threadId,
-            $actionId,
-            $author,
-            value: $value ?? $fallback,
+            $segments[0],
+            $user,
+            value: $segments[1] ?? $fallback,
             messageId: isset($message['context']['id']) ? (string) $message['context']['id'] : null,
             id: (string) ($message['id'] ?? ''),
             raw: $message,

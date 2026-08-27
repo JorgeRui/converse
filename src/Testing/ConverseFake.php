@@ -20,17 +20,17 @@ use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use PHPUnit\Framework\Assert;
 
 class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping, SupportsUserLookup
 {
     use Macroable;
 
-    /** @var array<string, Author> */
+    /** @var array<string, User> */
     protected array $userInfo = [];
 
     /**
@@ -96,7 +96,7 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         return true;
     }
 
-    public function withUserInfo(Author ...$users): static
+    public function withUserInfo(User ...$users): static
     {
         foreach ($users as $user) {
             $this->userInfo[$user->id] = $user;
@@ -105,7 +105,7 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         return $this;
     }
 
-    public function userInfo(string $id): ?Author
+    public function userInfo(string $id): ?User
     {
         return $this->userInfo[$id] ?? null;
     }
@@ -136,7 +136,7 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         $this->directMessageRecipients[$threadId->encode()] = $recipient;
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
     {
         return $this->send($threadId, $content);
     }
@@ -191,9 +191,9 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         $this->typings[] = ['threadId' => $threadId, 'status' => $status];
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
-        return '<@'.($user instanceof Author ? $user->id : $user).'>';
+        return '<@'.($user instanceof User ? $user->id : $user).'>';
     }
 
     /**
@@ -229,9 +229,9 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
     /**
      * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
      */
-    public function assertDirectMessageSent(string $connection, Author|string $recipient, Closure|string|null $expected = null): void
+    public function assertDirectMessageSent(string $connection, User|string $recipient, Closure|string|null $expected = null): void
     {
-        $recipient = $recipient instanceof Author ? $recipient->id : $recipient;
+        $recipient = $recipient instanceof User ? $recipient->id : $recipient;
         $records = array_values(array_filter(
             $this->sent,
             fn (array $record): bool => $record['threadId']->connection === $connection

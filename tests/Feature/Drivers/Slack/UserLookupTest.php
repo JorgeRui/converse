@@ -21,13 +21,13 @@ it('fetches a user profile and caches it', function (): void {
         'profile' => ['display_name' => 'Jane', 'email' => 'jane@example.com'],
     ]])]);
 
-    $author = $this->driver->userInfo('U123');
+    $user = $this->driver->userInfo('U123');
 
-    expect($author->id)->toBe('U123')
-        ->and($author->name)->toBe('Jane')
-        ->and($author->username)->toBe('janedoe')
-        ->and($author->email)->toBe('jane@example.com')
-        ->and($author->isBot)->toBeFalse()
+    expect($user->id)->toBe('U123')
+        ->and($user->name)->toBe('Jane')
+        ->and($user->username)->toBe('janedoe')
+        ->and($user->email)->toBe('jane@example.com')
+        ->and($user->isBot)->toBeFalse()
         ->and($this->driver->userInfo('U123')->name)->toBe('Jane');
 
     Http::assertSentCount(1);

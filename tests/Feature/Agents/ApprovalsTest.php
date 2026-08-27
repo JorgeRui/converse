@@ -16,8 +16,8 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -28,13 +28,13 @@ beforeEach(function (): void {
     $this->converse = Converse::fake();
 });
 
-it('requests approval and resumes it for the original author', function (): void {
+it('requests approval and resumes it for the original user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -49,7 +49,7 @@ it('requests approval and resumes it for the original author', function (): void
     Converse::incoming('support', new Action(
         threadId: new ThreadId('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
-        author: new Author('U1'),
+        user: new User('U1'),
         value: $actions->children[0]->value,
     ));
 
@@ -63,13 +63,13 @@ it('requests approval and resumes it for the original author', function (): void
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
 });
 
-it('refuses an approval resumed by another author', function (): void {
+it('refuses an approval resumed by another user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -79,7 +79,7 @@ it('refuses an approval resumed by another author', function (): void {
     Converse::incoming('support', new Action(
         threadId: new ThreadId('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
-        author: new Author('U2'),
+        user: new User('U2'),
         value: $card->children[1]->children[0]->value,
     ));
 
@@ -96,12 +96,12 @@ it('keeps the approval usable when the resumed run fails', function (): void {
         return $failing ? new UnavailableApprovalAgent : new ApprovalAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
 
     $approval = new Action(
         threadId: $threadId,
         actionId: AgentRunner::APPROVE_ACTION,
-        author: new Author('U1'),
+        user: new User('U1'),
         value: $this->converse->sent[0]['content']->children[1]->children[0]->value,
         id: 'A1',
     );

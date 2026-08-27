@@ -14,8 +14,8 @@ use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\LifecycleHandler;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
@@ -73,7 +73,7 @@ it('does not collapse fake events from different connections', function (): void
     $manager->dispatch($bot, new Message(
         new ThreadId('slack', 'C1'),
         'Slack',
-        new Author('1'),
+        new User('1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'same',
@@ -81,7 +81,7 @@ it('does not collapse fake events from different connections', function (): void
     $manager->dispatch($bot, new Message(
         new ThreadId('telegram', 'C1'),
         'Telegram',
-        new Author('1'),
+        new User('1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'same',
@@ -161,11 +161,11 @@ it('handles messages that arrive while a handler is running', function (): void 
         $this->handled[] = $message->text;
 
         if ($message->text === 'First') {
-            $manager->dispatch($bot, new Message($threadId, 'Second', new Author('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+            $manager->dispatch($bot, new Message($threadId, 'Second', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
         }
     };
 
-    $manager->dispatch($bot, new Message($threadId, 'First', new Author('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    $manager->dispatch($bot, new Message($threadId, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('external_message_id', '1')->sole()->status)->toBe(MessageStatus::Processed)

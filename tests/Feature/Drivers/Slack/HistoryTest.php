@@ -26,7 +26,7 @@ it('fetches thread history from conversations.replies', function (): void {
 
     expect($messages)->toHaveCount(2)
         ->and($messages[0]->text)->toBe('answer')
-        ->and($messages[0]->author->isBot)->toBeTrue()
+        ->and($messages[0]->user->isBot)->toBeTrue()
         ->and($messages[1]->text)->toBe('question')
         ->and($messages[1]->id)->toBe('1700.0')
         ->and($messages[1]->sentAt->getTimestamp())->toBe(1700);
@@ -52,9 +52,9 @@ it('recognizes current bot history before callbacks with one identity lookup', f
 
     $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123', '1700.0')));
 
-    expect($messages[0]->author->isCurrentBot)->toBeTrue()
-        ->and($messages[1]->author->isCurrentBot)->toBeTrue()
-        ->and($messages[2]->author->isCurrentBot)->toBeFalse();
+    expect($messages[0]->user->isCurrentBot)->toBeTrue()
+        ->and($messages[1]->user->isCurrentBot)->toBeTrue()
+        ->and($messages[2]->user->isCurrentBot)->toBeFalse();
 
     Http::assertSentCount(2);
 });
@@ -75,8 +75,8 @@ it('keeps callback authorization authoritative after history identity resolution
     $payload['event']['user'] = 'UCURRENT';
     [$current] = iterator_to_array($this->driver->events($payload));
 
-    expect($external->author->isCurrentBot)->toBeFalse()
-        ->and($current->author->isCurrentBot)->toBeTrue();
+    expect($external->user->isCurrentBot)->toBeFalse()
+        ->and($current->user->isCurrentBot)->toBeTrue();
 
     Http::assertSentCount(2);
 });

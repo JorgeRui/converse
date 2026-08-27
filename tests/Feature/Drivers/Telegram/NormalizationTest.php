@@ -21,8 +21,8 @@ it('normalizes a private message into a direct message event', function (): void
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->text)->toBe('Hello there')
         ->and($event->isDirectMessage)->toBeTrue()
-        ->and($event->author->name)->toBe('Jane Doe')
-        ->and($event->author->username)->toBe('janedoe')
+        ->and($event->user->name)->toBe('Jane Doe')
+        ->and($event->user->username)->toBe('janedoe')
         ->and($event->threadId->channel)->toBe('12345')
         ->and($event->id)->toBe('12345:55')
         ->and($event->eventId)->toBe('100001')
@@ -97,8 +97,8 @@ it('normalizes channel posts with their sender chat', function (): void {
 
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->threadId->channel)->toBe('-100123')
-        ->and($event->author->id)->toBe('-100123')
-        ->and($event->author->name)->toBe('News');
+        ->and($event->user->id)->toBe('-100123')
+        ->and($event->user->name)->toBe('News');
 });
 
 it('normalizes a callback query into an action and answers it', function (): void {
@@ -180,6 +180,6 @@ it('normalizes custom reactions from an anonymous actor chat', function (): void
     ]));
 
     expect($event->emoji)->toBe('custom_emoji:custom-1')
-        ->and($event->author->id)->toBe('-100456')
-        ->and($event->author->name)->toBe('Moderators');
+        ->and($event->user->id)->toBe('-100456')
+        ->and($event->user->name)->toBe('Moderators');
 });

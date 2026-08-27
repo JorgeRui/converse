@@ -198,7 +198,7 @@ Converse routes a message to the first matching handler in the following order:
 3. `HandlesMentions` for mentions.
 4. `HandlesMessages` for every other message.
 
-Messages authored by the current bot are ignored. Messages from other bots remain available; use `Author::$isBot` to identify any bot and `Author::$isCurrentBot` to identify the configured bot itself.
+Messages sent by the current bot are ignored. Messages from other bots remain available; use `User::$isBot` to identify any bot and `User::$isCurrentBot` to identify the configured bot itself.
 
 `HandlesMessages` is a catch-all contract. If a handler should only respond to specific text, branch inside the handler:
 
@@ -215,22 +215,22 @@ public function handleMessage(Message $message): void
 
 ## Events
 
-Handlers receive normalized event objects containing a `ThreadId`, author, normalized fields, and platform metadata:
+Handlers receive normalized event objects containing a `ThreadId`, user, normalized fields, and platform metadata:
 
 | Event | Properties |
 | --- | --- |
-| `Message` | `threadId`, `text`, `author`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `meta`, `skipped` |
-| `MessageUpdated` | `message`, `previous`, `threadId`, `author`, `isDirectMessage`, `id` |
-| `MessageDeleted` | `threadId`, `messageId`, `author`, `previous`, `deletedAt`, `id`, `raw`, `isDirectMessage` |
-| `Action` | `threadId`, `actionId`, `author`, `value`, `messageId`, `id`, `raw` |
-| `Reaction` | `threadId`, `emoji`, `author`, `messageId`, `added`, `id`, `raw` |
-| `Command` | `threadId`, `command`, `author`, `text`, `id`, `raw` |
+| `Message` | `threadId`, `text`, `user`, `isMention`, `isDirectMessage`, `id`, `eventId`, `sentAt`, `editedAt`, `meta`, `skipped` |
+| `MessageUpdated` | `message`, `previous`, `threadId`, `user`, `isDirectMessage`, `id` |
+| `MessageDeleted` | `threadId`, `messageId`, `user`, `previous`, `deletedAt`, `id`, `raw`, `isDirectMessage` |
+| `Action` | `threadId`, `actionId`, `user`, `value`, `messageId`, `id`, `raw` |
+| `Reaction` | `threadId`, `emoji`, `user`, `messageId`, `added`, `id`, `raw` |
+| `Command` | `threadId`, `command`, `user`, `text`, `id`, `raw` |
 
-Every event provides `thread()` to access its active `Thread`. Its `author` property contains the platform identity.
+Every event provides `thread()` to access its active `Thread`. Its `user` property contains the platform identity.
 
 Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram and WhatsApp do not provide general inbound message deletion events.
 
-The event's `Author` contains `id`, `name`, `username`, `email`, `isBot`, `isCurrentBot`, and any platform-specific data supplied by the driver in `raw`.
+The event's `User` contains `id`, `name`, `username`, `email`, `isBot`, `isCurrentBot`, and any platform-specific data supplied by the driver in `raw`.
 
 `Message::$id` identifies a platform message. Redelivered messages are deduplicated against the stored transcript, so a message delivered as more than one event is only handled once, while an edit that changes the message is processed again. `Message::$eventId` identifies a webhook delivery when the platform supplies one and deduplicates updates, reactions, actions, and commands. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
 
@@ -339,7 +339,7 @@ $encoded = (string) $threadId;
 $threadId = ThreadId::decode($encoded);
 ```
 
-`Message`, `Author`, `ChannelId`, `ChannelInfo`, `ThreadId`, and `SentMessage` implement Laravel's `Arrayable` contract and PHP's `JsonSerializable` interface. Their array keys use snake case.
+`Message`, `User`, `ChannelId`, `ChannelInfo`, `ThreadId`, and `SentMessage` implement Laravel's `Arrayable` contract and PHP's `JsonSerializable` interface. Their array keys use snake case.
 
 ## Sending Messages
 
@@ -532,7 +532,7 @@ The `Emoji` enum translates common emoji into the format expected by each platfo
 
 ### Ephemeral Messages
 
-Within an event handler, `Thread::sendEphemeral()` addresses the event author:
+Within an event handler, `Thread::sendEphemeral()` addresses the event user:
 
 ```php
 $command->thread()->sendEphemeral('Only you can see this response.');
@@ -540,7 +540,7 @@ $command->thread()->sendEphemeral('Only you can see this response.');
 
 Slack uses native ephemeral messages. Drivers without native ephemeral support attempt a direct message instead. Converse never falls back to a public message and throws when it cannot identify or reach the recipient.
 
-A proactively resolved channel has no event author, so its recipient must be supplied explicitly:
+A proactively resolved channel has no event user, so its recipient must be supplied explicitly:
 
 ```php
 $channel->sendEphemeral('Only you can see this response.', 'U123');
@@ -548,10 +548,10 @@ $channel->sendEphemeral('Only you can see this response.', 'U123');
 
 ### Mentions
 
-Use `mention()` to render a platform-specific user mention from an `Author` or platform user ID:
+Use `mention()` to render a platform-specific user mention from an `User` or platform user ID:
 
 ```php
-$thread->send("Thanks {$thread->mention($message->author)}!");
+$thread->send("Thanks {$thread->mention($message->user)}!");
 ```
 
 ### Streaming
@@ -606,13 +606,13 @@ $thread = $this->converse->threadFor($threadId);
 `sendDirectMessage()` opens or resolves a private conversation and returns its `Thread`. It does not send anything until a thread operation is called:
 
 ```php
-use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\User;
 
 $thread = $this->converse->sendDirectMessage('slack', 'U123456');
 $thread->send('Your report is ready.');
 
-$this->converse->sendDirectMessage('slack', new Author('U123456'))
-    ->send('This uses an author from an incoming event.');
+$this->converse->sendDirectMessage('slack', new User('U123456'))
+    ->send('This uses an user from an incoming event.');
 ```
 
 Slack opens or resumes a conversation using its API. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot. WhatsApp treats the recipient ID as a phone number; free-form messages require an open 24-hour customer-service window.
@@ -711,7 +711,7 @@ When a thread has no stored transcript yet, drivers implementing `SupportsHistor
 
 A thread with any stored messages reads only from the transcript; pre-installation Slack history is not merged into it.
 
-`Thread::participants()` returns the deduplicated human authors found across the thread transcript, excluding bot authors.
+`Thread::users()` returns the deduplicated human users found across the thread transcript, excluding bot users.
 
 For queries beyond these iterators, the `Laravel\Converse\Models\Thread` and `Laravel\Converse\Models\Message` Eloquent models are the query surface. Applications may extend them and register replacements by assigning `ConverseManager::$threadModel` and `ConverseManager::$messageModel`.
 
@@ -818,9 +818,9 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse sends the message text as the prompt — combining a queued turn's messages into one — posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, every agent receives the thread context tools described below, so it reads the messages, participants, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in. Call `withContext(false)` on the bot to leave those tools out.
+For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, every agent receives the thread context tools described below, so it reads the messages, users, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in. Call `withContext(false)` on the bot to leave those tools out.
 
-After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque participant when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
+After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque user when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
 You may provide a closure when agent construction depends on the message or thread:
 
@@ -904,7 +904,7 @@ return [
 
 These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
 
-When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Only the author who triggered the request may resume it. Approvals require an agent implementing `RemembersConversations` and durable Laravel AI conversation storage.
+When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Only the user who triggered the request may resume it. Approvals require an agent implementing `RemembersConversations` and durable Laravel AI conversation storage.
 
 ### Testing Agents
 
@@ -1057,7 +1057,7 @@ Create and approve templates in [WhatsApp Manager](https://business.facebook.com
 `Converse::fake()` replaces configured platform drivers with an in-memory fake. You may dispatch normalized events using `Converse::incoming()` and assert against outgoing behavior:
 
 ```php
-use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\User;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\BotEvents\Message;
@@ -1079,7 +1079,7 @@ Converse::bot('support', TestBot::class)
 Converse::incoming('support', new Message(
     threadId: new ThreadId('slack', 'C123'),
     text: 'Taylor',
-    author: new Author('U1'),
+    user: new User('U1'),
     isDirectMessage: true,
 ));
 

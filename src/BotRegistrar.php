@@ -19,9 +19,9 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
 use Laravel\Converse\Testing\ConverseFake;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use LogicException;
 use RuntimeException;
 
@@ -121,32 +121,32 @@ class BotRegistrar
         return $this->fake ??= new ConverseFake;
     }
 
-    public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Channel
+    public function channelFor(ChannelId $channelId, ?User $user = null, bool $directMessage = false, ?string $bot = null): Channel
     {
         return new Channel(
             $channelId,
             $this->driverFor($bot, $channelId->connection),
             Container::getInstance()->make(ConversationStore::class),
-            $author,
+            $user,
             $directMessage,
             $bot,
         );
     }
 
-    public function threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): Thread
+    public function threadFor(ThreadId $threadId, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): Thread
     {
         return new Thread(
             $threadId,
             $this->driverFor($bot, $threadId->connection),
             Container::getInstance()->make(ConversationStore::class),
-            $author,
+            $user,
             $directMessage,
             $bot,
             $messageId,
         );
     }
 
-    public function sendDirectMessage(string $connection, Author|string $recipient, ?string $bot = null): Thread
+    public function sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
     {
         $driver = $this->connection($connection);
 
@@ -154,15 +154,15 @@ class BotRegistrar
             throw new RuntimeException("The [{$connection}] connection does not support direct messages.");
         }
 
-        $author = $recipient instanceof Author ? $recipient : new Author($recipient);
-        $resolved = $driver->openDirectMessage($author->id);
+        $user = $recipient instanceof User ? $recipient : new User($recipient);
+        $resolved = $driver->openDirectMessage($user->id);
         $threadId = new ThreadId($connection, $resolved->channel, $resolved->thread);
 
         if ($driver instanceof ConverseFake) {
-            $driver->recordDirectMessage($threadId, $author->id);
+            $driver->recordDirectMessage($threadId, $user->id);
         }
 
-        return $this->threadFor($threadId, $author, directMessage: true, bot: $bot);
+        return $this->threadFor($threadId, $user, directMessage: true, bot: $bot);
     }
 
     public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void

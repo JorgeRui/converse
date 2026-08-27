@@ -97,7 +97,7 @@ class AgentRunner
             (string) $action->value,
             $bot->name,
             $action->threadId,
-            $action->author->id,
+            $action->user->id,
         );
 
         if (! $continuation instanceof ApprovalContinuation) {
@@ -345,7 +345,7 @@ class AgentRunner
         $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name,
             $message->threadId->encode(),
-            $message->author->id,
+            $message->user->id,
             $message,
             $response->conversationId,
             $response->pendingApprovals->pluck('id')->all(),

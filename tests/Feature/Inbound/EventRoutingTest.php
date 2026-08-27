@@ -21,8 +21,8 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
 {
@@ -129,7 +129,7 @@ function message(array $overrides = []): Message
     return new Message(
         threadId: $overrides['threadId'] ?? new ThreadId('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
-        author: $overrides['author'] ?? new Author('U1'),
+        user: $overrides['user'] ?? new User('U1'),
         sentAt: new DateTimeImmutable,
         isMention: $overrides['isMention'] ?? false,
         isDirectMessage: $overrides['isDirectMessage'] ?? false,
@@ -168,7 +168,7 @@ it('routes agent approval action names for bots without agents', function (): vo
     Converse::incoming('support', new Action(
         new ThreadId('telegram', 'C1'),
         AgentRunner::APPROVE_ACTION,
-        new Author('U1'),
+        new User('U1'),
     ));
 
     expect(RoutingHandler::$handled)->toBe(['action:'.AgentRunner::APPROVE_ACTION]);
@@ -189,9 +189,9 @@ it('routes general messages to the message handler', function (): void {
 it('routes event categories to their handler methods', function (): void {
     $threadId = new ThreadId('telegram', 'C1');
 
-    Converse::incoming('support', new Action($threadId, 'approve-refund', new Author('U1')));
-    Converse::incoming('support', new Reaction($threadId, 'thumbs_up', new Author('U1')));
-    Converse::incoming('support', new Command($threadId, 'status', new Author('U1')));
+    Converse::incoming('support', new Action($threadId, 'approve-refund', new User('U1')));
+    Converse::incoming('support', new Reaction($threadId, 'thumbs_up', new User('U1')));
+    Converse::incoming('support', new Command($threadId, 'status', new User('U1')));
 
     expect(RoutingHandler::$handled)->toBe([
         'action:approve-refund',
@@ -205,9 +205,9 @@ it('routes events without a category handler to the fallback', function (): void
         ->connection('telegram');
 
     Converse::incoming('fallback', message());
-    Converse::incoming('fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new Author('U1')));
-    Converse::incoming('fallback', new Reaction(new ThreadId('telegram', 'C1'), 'wave', new Author('U1')));
-    Converse::incoming('fallback', new Command(new ThreadId('telegram', 'C1'), 'unknown', new Author('U1')));
+    Converse::incoming('fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
+    Converse::incoming('fallback', new Reaction(new ThreadId('telegram', 'C1'), 'wave', new User('U1')));
+    Converse::incoming('fallback', new Command(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
 
     expect(FallbackRoutingHandler::$handled)->toBe([
         Message::class,
@@ -224,7 +224,7 @@ it('prefers category handlers over the fallback handler', function (): void {
     Converse::incoming('fallback', new Action(
         threadId: new ThreadId('telegram', 'C1'),
         actionId: 'approve-refund',
-        author: new Author('U1'),
+        user: new User('U1'),
     ));
 
     expect(ActionFallbackRoutingHandler::$handled)->toBe(['action']);
@@ -233,7 +233,7 @@ it('prefers category handlers over the fallback handler', function (): void {
 it('never dispatches the bot own messages', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,
-        'author' => new Author('B1', isBot: true, isCurrentBot: true),
+        'user' => new User('B1', isBot: true, isCurrentBot: true),
     ]));
 
     expect(RoutingHandler::$handled)->toBeEmpty();
@@ -242,7 +242,7 @@ it('never dispatches the bot own messages', function (): void {
 it('dispatches messages from other bots', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,
-        'author' => new Author('B2', isBot: true),
+        'user' => new User('B2', isBot: true),
     ]));
 
     expect(RoutingHandler::$handled)->toBe(['dm']);
@@ -259,7 +259,7 @@ it('does not run the global handler when specialized routing handles the event',
 it('routes events without specialized handlers to the global handler', function (): void {
     Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
     $updated = new MessageUpdated(message(['text' => 'updated']));
-    $deleted = new MessageDeleted(new ThreadId('telegram', 'C1', 'T1'), '42', new Author('U1'));
+    $deleted = new MessageDeleted(new ThreadId('telegram', 'C1', 'T1'), '42', new User('U1'));
 
     Converse::incoming('global', $updated);
     Converse::incoming('global', $deleted);
@@ -273,7 +273,7 @@ it('routes events without specialized handlers to the global handler', function 
 it('prefers the global handler over the final fallback', function (): void {
     Converse::bot('global-fallback', GlobalFallbackRoutingHandler::class)->connection('telegram');
 
-    Converse::incoming('global-fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new Author('U1')));
+    Converse::incoming('global-fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
 
     expect(GlobalFallbackRoutingHandler::$handled)->toBe(['event']);
 });
@@ -281,7 +281,7 @@ it('prefers the global handler over the final fallback', function (): void {
 it('does not globally or specially dispatch current bot message updates', function (): void {
     Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
     $updated = new MessageUpdated(message([
-        'author' => new Author('B1', isBot: true, isCurrentBot: true),
+        'user' => new User('B1', isBot: true, isCurrentBot: true),
     ]));
 
     Converse::incoming('global', $updated);

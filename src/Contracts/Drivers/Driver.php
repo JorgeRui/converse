@@ -12,10 +12,10 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 interface Driver
 {
@@ -38,5 +38,5 @@ interface Driver
      */
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage;
 
-    public function mention(Author|string $user): string;
+    public function mention(User|string $user): string;
 }

@@ -15,8 +15,8 @@ use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -27,20 +27,20 @@ beforeEach(function (): void {
     $this->converse = Converse::fake();
 });
 
-it('starts memory with an opaque participant and continues the conversation mapped to the thread', function (): void {
+it('starts memory with an opaque user and continues the conversation mapped to the thread', function (): void {
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'again',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -53,7 +53,7 @@ it('starts memory with an opaque participant and continues the conversation mapp
         ->and(app(ConversationStore::class)->agentConversation('support', new ThreadId('telegram', 'C1', 'T1')))->toBe('conversation-one');
 });
 
-it('persists an opaque integer participant through the Laravel AI conversation store', function (): void {
+it('persists an opaque integer user through the Laravel AI conversation store', function (): void {
     PersistentMemoryAgent::fake(['Remembered']);
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
@@ -62,7 +62,7 @@ it('persists an opaque integer participant through the Laravel AI conversation s
     Converse::incoming('support', new Message(
         $threadId,
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
@@ -87,7 +87,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T2'),
         'This belongs to another topic.',
-        new Author('U3', name: 'Sam'),
+        new User('U3', name: 'Sam'),
         new DateTimeImmutable,
         id: 'M0',
     ));
@@ -95,7 +95,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     Converse::incoming('support', new Message(
         $threadId,
         'The deployment failed in production.',
-        new Author('U2', name: 'Taylor'),
+        new User('U2', name: 'Taylor'),
         new DateTimeImmutable,
         id: 'M1',
     ));
@@ -103,7 +103,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     Converse::incoming('support', new Message(
         $threadId,
         '@support can you help?',
-        new Author('U1', name: 'Alex'),
+        new User('U1', name: 'Alex'),
         new DateTimeImmutable,
         isMention: true,
         id: 'M2',
@@ -112,7 +112,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     Converse::incoming('support', new Message(
         $threadId,
         'It is still failing.',
-        new Author('U1', name: 'Alex'),
+        new User('U1', name: 'Alex'),
         new DateTimeImmutable,
         id: 'M3',
     ));
@@ -123,7 +123,7 @@ it('prompts remembered agents with plain message text and no history payload', f
         ->and(MemoryAgent::$continued)->toContain('conversation-one');
 });
 
-it('retains every author in the first queued memory turn', function (): void {
+it('retains every user in the first queued memory turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     $threadId = new ThreadId('telegram', 'C1', 'T1');
@@ -133,7 +133,7 @@ it('retains every author in the first queued memory turn', function (): void {
     $manager->enqueue($bot, new Message(
         $threadId,
         'First report',
-        new Author('U1', name: 'Alex'),
+        new User('U1', name: 'Alex'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
@@ -141,7 +141,7 @@ it('retains every author in the first queued memory turn', function (): void {
     $manager->enqueue($bot, new Message(
         $threadId,
         'Second report',
-        new Author('U2', name: 'Taylor'),
+        new User('U2', name: 'Taylor'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M2',
@@ -179,7 +179,7 @@ it('injects context tools into agents by default', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -195,7 +195,7 @@ it('does not inject context tools when context is disabled', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -217,7 +217,7 @@ it('merges context tools with the agent tools without duplicates', function (): 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
@@ -234,7 +234,7 @@ it('replays a remembered delivery instead of running the agent twice', function 
 
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
 

@@ -13,7 +13,7 @@ use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
-use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\User;
 
 /**
  * @property int $id
@@ -21,7 +21,7 @@ use Laravel\Converse\ValueObjects\Author;
  * @property string $role
  * @property MessageType $type
  * @property string|null $external_message_id
- * @property array<string, mixed>|null $author
+ * @property array<string, mixed>|null $user
  * @property string $text
  * @property array<string, mixed>|null $meta
  * @property CarbonImmutable $external_sent_at
@@ -44,7 +44,7 @@ class Message extends Model
     protected function casts(): array
     {
         return [
-            'author' => 'array',
+            'user' => 'array',
             'meta' => 'array',
             'type' => MessageType::class,
             'external_sent_at' => UtcMicrosecondTimestamp::class,
@@ -66,7 +66,7 @@ class Message extends Model
         $message = new MessageEvent(
             threadId: $thread->threadId(),
             text: $this->text,
-            author: is_array($this->author) ? Author::fromStoredArray($this->author) : new Author(''),
+            user: is_array($this->user) ? User::fromStoredArray($this->user) : new User(''),
             sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),

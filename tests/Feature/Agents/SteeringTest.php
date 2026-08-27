@@ -8,8 +8,8 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SteerAgent;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -31,7 +31,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
         Converse::incoming('support', new Message(
             $threadId,
             'actually, cancel that',
-            new Author('U1'),
+            new User('U1'),
             new DateTimeImmutable,
             isDirectMessage: true,
             id: 'M2',
@@ -43,7 +43,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
     Converse::incoming('support', new Message(
         $threadId,
         'delete the deployment',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
@@ -69,7 +69,7 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
         Converse::incoming('support', new Message(
             $threadId,
             'deploy it',
-            new Author('U1'),
+            new User('U1'),
             new DateTimeImmutable,
             isDirectMessage: true,
             id: 'M1',
@@ -79,7 +79,7 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
     Converse::incoming('support', new Message(
         $threadId,
         'deploy it',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
@@ -102,7 +102,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
             Converse::incoming('support', new Message(
                 $threadId,
                 'and hurry',
-                new Author('U1'),
+                new User('U1'),
                 new DateTimeImmutable,
                 isDirectMessage: true,
                 id: 'M2',
@@ -115,7 +115,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
     Converse::incoming('support', new Message(
         $threadId,
         'ship it',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: 'M1',
@@ -136,7 +136,7 @@ it('answers a burst of rapid messages once', function (): void {
             Converse::incoming('support', new Message(
                 $threadId,
                 (string) $next,
-                new Author('U1'),
+                new User('U1'),
                 new DateTimeImmutable,
                 isDirectMessage: true,
                 id: 'M'.$next++,
@@ -146,7 +146,7 @@ it('answers a burst of rapid messages once', function (): void {
         return new SteerAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, '1', new Author('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($threadId, '1', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     $this->converse->assertSent('Part done');
 

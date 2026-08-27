@@ -14,14 +14,14 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
-it('sends native ephemeral messages to the thread author', function (): void {
+it('sends native ephemeral messages to the thread user', function (): void {
     $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
-    $thread = new Thread(new ThreadId('slack', 'C1', 'T1'), $driver, app(ConversationStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('slack', 'C1', 'T1'), $driver, app(ConversationStore::class), new User('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
@@ -34,7 +34,7 @@ it('sends native ephemeral messages to the thread author', function (): void {
 
 it('falls back to a direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'C1', 'T1'), $driver, app(ConversationStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('telegram', 'C1', 'T1'), $driver, app(ConversationStore::class), new User('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
@@ -57,7 +57,7 @@ it('uses the current direct message when ephemeral messages are unsupported', fu
         ->and($driver->sent[0]['threadId'])->toEqual($thread->threadId);
 });
 
-it('requires an author when an ephemeral message must open a direct message', function (): void {
+it('requires an user when an ephemeral message must open a direct message', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
     $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ConversationStore::class));
 
@@ -69,7 +69,7 @@ it('requires an author when an ephemeral message must open a direct message', fu
 
 it('throws rather than posting publicly when direct messages are unsupported', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class), new Author('U1'));
+    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class), new User('U1'));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support ephemeral messages or direct messages.')
@@ -105,17 +105,17 @@ it('rejects unavailable message mutations', function (): void {
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support read receipts.');
 });
 
-it('collects deduplicated human participants from the thread history', function (): void {
+it('collects deduplicated human users from the thread history', function (): void {
     $driver = new HistoryThreadDriver(['name' => 'custom']);
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
 
-    expect(array_column($thread->participants(), 'id'))->toBe(['U1', 'U2']);
+    expect(array_column($thread->users(), 'id'))->toBe(['U1', 'U2']);
 });
 
 it('falls back to the stored transcript when the driver has no history', function (): void {
     $threadId = new ThreadId('custom', 'C1', 'T1');
     $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), new DateTimeImmutable, id: 'M1'));
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = new Thread($threadId, new EmptyHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
 
@@ -126,7 +126,7 @@ it('falls back to the stored transcript when the driver has no history', functio
 it('surfaces a history failure instead of falling back to a partial transcript', function (): void {
     $threadId = new ThreadId('custom', 'C1', 'T1');
     $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new Author('U1'), new DateTimeImmutable, id: 'M1'));
+    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = new Thread($threadId, new FailingHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
 
@@ -148,7 +148,7 @@ it('reads driver history once when the messages are iterated more than once', fu
 it('falls back to the plain user id when a driver has no mention syntax', function (): void {
     $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ConversationStore::class));
 
-    expect($thread->mention(new Author('U1')))->toBe('U1')
+    expect($thread->mention(new User('U1')))->toBe('U1')
         ->and($thread->mention('U2'))->toBe('U2');
 });
 
@@ -219,10 +219,10 @@ class DirectMessageThreadDriver extends ThreadDriver implements SupportsDirectMe
 
 class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsEphemeralMessages
 {
-    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: Author}> */
+    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
     {
         $this->ephemeral[] = ['threadId' => $threadId, 'content' => $content, 'to' => $to];
 
@@ -245,11 +245,11 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     {
         $this->reads++;
 
-        yield new Message($threadId, 'hi', new Author('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'hello', new Author('bot', isBot: true), new DateTimeImmutable);
-        yield new Message($threadId, 'again', new Author('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'me too', new Author('U2'), new DateTimeImmutable);
-        yield new Message($threadId, 'anonymous', new Author(''), new DateTimeImmutable);
+        yield new Message($threadId, 'hi', new User('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
+        yield new Message($threadId, 'again', new User('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'me too', new User('U2'), new DateTimeImmutable);
+        yield new Message($threadId, 'anonymous', new User(''), new DateTimeImmutable);
     }
 }
 
@@ -300,7 +300,7 @@ class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
     /** @return iterable<int, Message> */
     public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
     {
-        yield new Message($threadId, 'partial', new Author('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'partial', new User('U1'), new DateTimeImmutable);
 
         throw new RuntimeException('history unavailable');
     }

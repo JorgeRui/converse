@@ -30,12 +30,12 @@ use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -216,12 +216,12 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         $thread = $previous['thread_ts'] ?? $previous['ts'] ?? ($messageId !== '' ? $messageId : null);
         $threadId = new ThreadId($this->connection(), $channel, $thread);
         $directMessage = ($event['channel_type'] ?? null) === 'im';
-        $authorId = (string) ($previous['user'] ?? '');
+        $userId = (string) ($previous['user'] ?? '');
 
         return new MessageDeleted(
             threadId: $threadId,
             messageId: $messageId,
-            author: new Author($authorId, isCurrentBot: $authorId !== '' && $authorId === $botUserId),
+            user: new User($userId, isCurrentBot: $userId !== '' && $userId === $botUserId),
             previous: $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
             id: $eventId,
@@ -262,7 +262,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         return new Message(
             threadId: $threadId,
             text: (string) ($message['text'] ?? ''),
-            author: new Author(
+            user: new User(
                 id: $userId,
                 name: $message['username'] ?? null,
                 isBot: $botId !== '',
@@ -289,7 +289,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         return new Reaction(
             threadId: new ThreadId($this->connection(), (string) ($item['channel'] ?? ''), $ts !== '' ? $ts : null),
             emoji: (string) ($event['reaction'] ?? ''),
-            author: new Author(id: (string) ($event['user'] ?? '')),
+            user: new User(id: (string) ($event['user'] ?? '')),
             messageId: $ts !== '' ? $ts : null,
             added: $added,
             id: (string) ($event['event_ts'] ?? ''),
@@ -308,13 +308,13 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         $channel = (string) ($payload['channel']['id'] ?? $container['channel_id'] ?? '');
         $messageId = $message['ts'] ?? $container['message_ts'] ?? null;
         $thread = $message['thread_ts'] ?? $container['thread_ts'] ?? $messageId;
-        $author = $this->interactivityAuthor($payload);
+        $user = $this->interactivityUser($payload);
 
         foreach ($payload['actions'] ?? [] as $action) {
             yield new Action(
                 threadId: new ThreadId($this->connection(), $channel, $thread),
                 actionId: (string) ($action['action_id'] ?? ''),
-                author: $author,
+                user: $user,
                 value: $action['value'] ?? $action['selected_option']['value'] ?? null,
                 messageId: $messageId,
                 id: isset($action['action_ts']) ? (string) $action['action_ts'] : null,
@@ -331,7 +331,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         return new Command(
             threadId: new ThreadId($this->connection(), (string) ($payload['channel_id'] ?? '')),
             command: Str::ltrim((string) $payload['command'], '/'),
-            author: new Author(
+            user: new User(
                 id: (string) ($payload['user_id'] ?? ''),
                 username: $payload['user_name'] ?? null,
             ),
@@ -344,11 +344,11 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function interactivityAuthor(array $payload): Author
+    protected function interactivityUser(array $payload): User
     {
         $user = (array) ($payload['user'] ?? []);
 
-        return new Author(
+        return new User(
             id: (string) ($user['id'] ?? ''),
             name: $user['name'] ?? null,
             username: $user['username'] ?? null,
@@ -377,7 +377,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         return new ThreadId($this->connection(), $channel);
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, Author $to): SentMessage
+    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId->channel, $content), Arr::whereNotNull([
             'thread_ts' => $threadId->thread,
@@ -571,7 +571,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         } while ($cursor !== '');
     }
 
-    protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId = ''): bool
+    protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId): bool
     {
         if ($authorizedUserId !== '') {
             return $userId === $authorizedUserId;
@@ -642,12 +642,12 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         );
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
         return '<@'.$this->userId($user).'>';
     }
 
-    public function userInfo(string $id): ?Author
+    public function userInfo(string $id): ?User
     {
         $store = cache()->store(config('converse.cache.store'));
         $key = "converse:user-info:{$this->connection()}:{$id}";
@@ -668,7 +668,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
 
         $profile = (array) ($user['profile'] ?? []);
 
-        return new Author(
+        return new User(
             id: (string) ($user['id'] ?? $id),
             name: ($profile['display_name'] ?? '') !== '' ? $profile['display_name'] : ($user['real_name'] ?? null),
             username: $user['name'] ?? null,

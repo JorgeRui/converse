@@ -12,8 +12,8 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('signs queued action callback requests with replay and idempotency metadata', function (): void {
     config()->set('converse.callbacks.signing_secret', 'callback-secret');
@@ -22,7 +22,7 @@ it('signs queued action callback requests with replay and idempotency metadata',
     $action = new Action(
         new ThreadId('slack', 'C1', 'T1'),
         'approve',
-        new Author('U123', 'Alice'),
+        new User('U123', 'Alice'),
         'order-123',
         '1700.1',
     );
@@ -46,7 +46,7 @@ it('signs queued action callback requests with replay and idempotency metadata',
 it('rejects insecure production callback destinations', function (): void {
     config()->set('converse.callbacks.allow_http', false);
     config()->set('converse.callbacks.allow_private_networks', false);
-    $action = new Action(new ThreadId('slack', 'C1'), 'approve', new Author('U1'));
+    $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
 
     new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery')->handle();
 })->throws(RuntimeException::class, 'HTTPS');
@@ -56,7 +56,7 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
     config()->set('converse.callbacks.backoff', [5, 30]);
     config()->set('converse.callbacks.queue.connection', 'redis');
     config()->set('converse.callbacks.queue.name', 'callbacks');
-    $job = new DeliverActionCallback('https://example.com', new Action(new ThreadId('slack', 'C1'), 'go', new Author('U1')), 'delivery');
+    $job = new DeliverActionCallback('https://example.com', new Action(new ThreadId('slack', 'C1'), 'go', new User('U1')), 'delivery');
 
     expect($job->tries)->toBe(4)
         ->and($job->backoff)->toBe([5, 30])
@@ -66,7 +66,7 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
 
 it('keeps callback jobs queueable', function (): void {
     Bus::fake();
-    $action = new Action(new ThreadId('slack', 'C1'), 'go', new Author('U1'));
+    $action = new Action(new ThreadId('slack', 'C1'), 'go', new User('U1'));
 
     DeliverActionCallback::dispatch('https://example.com', $action, 'delivery');
 
@@ -88,7 +88,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
     $click = fn (string $id): Action => new Action(
         threadId: $threadId,
         actionId: 'go',
-        author: new Author('U1'),
+        user: new User('U1'),
         value: $value,
         id: $id,
     );

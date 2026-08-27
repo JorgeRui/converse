@@ -41,7 +41,7 @@ class DeliverActionCallback implements ShouldQueue
             'type' => 'action',
             'actionId' => $this->action->actionId,
             'value' => $this->action->value,
-            'user' => ['id' => $this->action->author->id, 'name' => $this->action->author->name],
+            'user' => ['id' => $this->action->user->id, 'name' => $this->action->user->name],
             'threadId' => $this->action->threadId->encode(),
             'messageId' => $this->action->messageId,
             'deliveryId' => $this->deliveryId,

@@ -8,7 +8,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
-use Laravel\Converse\ValueObjects\Author;
+use Laravel\Converse\ValueObjects\User;
 
 class GetUser implements Tool
 {
@@ -27,18 +27,18 @@ class GetUser implements Tool
         if ($id !== '') {
             $user = $thread->userInfo($id);
 
-            return $user instanceof Author
+            return $user instanceof User
                 ? $this->profile($user)
                 : "No profile is available for user [{$id}] on the [{$thread->platform()}] platform.";
         }
 
-        $author = $thread->author;
+        $user = $thread->user;
 
-        if (! $author instanceof Author) {
+        if (! $user instanceof User) {
             return 'The active thread has no known sender.';
         }
 
-        return $this->profile($thread->userInfo($author) ?? $author);
+        return $this->profile($thread->userInfo($user) ?? $user);
     }
 
     public function schema(JsonSchema $schema): array
@@ -48,13 +48,13 @@ class GetUser implements Tool
         ];
     }
 
-    protected function profile(Author $author): string
+    protected function profile(User $user): string
     {
         return json_encode([
-            'id' => $author->id,
-            'name' => $author->name,
-            'username' => $author->username,
-            'is_bot' => $author->isBot,
+            'id' => $user->id,
+            'name' => $user->name,
+            'username' => $user->username,
+            'is_bot' => $user->isBot,
         ], JSON_THROW_ON_ERROR);
     }
 }

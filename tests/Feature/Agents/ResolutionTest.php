@@ -10,8 +10,8 @@ use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     SupportAgent::$instances = 0;
@@ -26,7 +26,7 @@ it('resolves tenant-specific agents from a closure', function (): void {
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
         'hello',
-        new Author('U1'),
+        new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));

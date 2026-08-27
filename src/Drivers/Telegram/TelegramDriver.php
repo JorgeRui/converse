@@ -22,12 +22,12 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
@@ -72,14 +72,14 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
     protected function messageEvents(array $message, ?string $eventId): iterable
     {
         $threadId = $this->threadId($message);
-        $author = $this->author($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
+        $user = $this->user($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
         $isDirectMessage = ($message['chat']['type'] ?? null) === 'private';
 
         if ($this->isCommand($message)) {
             [$command, $arguments] = $this->parseCommand($text);
 
-            yield new Command($threadId, $command, $author, $arguments, $eventId, $message, $isDirectMessage);
+            yield new Command($threadId, $command, $user, $arguments, $eventId, $message, $isDirectMessage);
 
             return;
         }
@@ -87,7 +87,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         yield new Message(
             threadId: $threadId,
             text: $text,
-            author: $author,
+            user: $user,
             sentAt: $this->timestamp($message['date']),
             isMention: $this->isMention($text),
             isDirectMessage: $isDirectMessage,
@@ -109,17 +109,13 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         }
 
         $data = (string) ($query['data'] ?? '');
-        [$actionId, $value] = array_pad(explode('|', $data, 2), 2, null);
-
-        if ($actionId === '') {
-            $actionId = 'telegram_callback';
-        }
+        $segments = explode('|', $data, 2);
 
         return new Action(
             threadId: $this->threadId($query['message'] ?? []),
-            actionId: (string) $actionId,
-            author: $this->author($query['from'] ?? []),
-            value: $value,
+            actionId: $segments[0] === '' ? 'telegram_callback' : $segments[0],
+            user: $this->user($query['from'] ?? []),
+            value: $segments[1] ?? null,
             messageId: isset($query['message']['message_id']) ? (string) $query['message']['message_id'] : null,
             id: $id,
             raw: $query,
@@ -170,7 +166,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         return new Reaction(
             threadId: $this->threadId($update),
             emoji: $emoji,
-            author: $this->author($update['user'] ?? $update['actor_chat'] ?? []),
+            user: $this->user($update['user'] ?? $update['actor_chat'] ?? []),
             messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
             added: $added,
             id: $id,
@@ -323,16 +319,16 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         return $result === [] ? null : (int) $result[0];
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
-        $username = $user instanceof Author ? $user->username : null;
+        $username = $user instanceof User ? $user->username : null;
 
         if ($username !== null) {
             return '@'.Str::ltrim($username, '@');
         }
 
         $id = $this->userId($user);
-        $label = $user instanceof Author ? $user->name ?? $id : $id;
+        $label = $user instanceof User ? $user->name ?? $id : $id;
 
         return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
     }
@@ -365,17 +361,17 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
     }
 
     /**
-     * @param  array<string, mixed>  $user
+     * @param  array<string, mixed>  $data
      */
-    protected function author(array $user): Author
+    protected function user(array $data): User
     {
-        return new Author(
-            id: (string) ($user['id'] ?? ''),
-            name: Str::trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: ($user['title'] ?? null),
-            username: $user['username'] ?? null,
-            isBot: (bool) ($user['is_bot'] ?? false),
-            raw: $user,
-            isCurrentBot: $this->isCurrentBot($user),
+        return new User(
+            id: (string) ($data['id'] ?? ''),
+            name: Str::trim(($data['first_name'] ?? '').' '.($data['last_name'] ?? '')) ?: ($data['title'] ?? null),
+            username: $data['username'] ?? null,
+            isBot: (bool) ($data['is_bot'] ?? false),
+            raw: $data,
+            isCurrentBot: $this->isCurrentBot($data),
         );
     }
 
@@ -475,11 +471,11 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    protected function api(string $method, array $params, int $timeout = 30): array
+    protected function api(string $method, array $params): array
     {
         $token = $this->token('bot_token');
 
-        $response = Http::timeout($timeout)
+        $response = Http::timeout(30)
             ->setHandler($this->handler())
             ->asJson()
             ->post("https://api.telegram.org/bot{$token}/{$method}", $params)

@@ -15,7 +15,7 @@ readonly class ApprovalContinuation
     public function __construct(
         public string $bot,
         public string $threadId,
-        public string $author,
+        public string $user,
         public Message $message,
         public string $conversationId,
         public array $approvalIds,

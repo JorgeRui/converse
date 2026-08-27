@@ -25,9 +25,9 @@ use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use Throwable;
 
 class DatabaseConversationStore implements ConversationStore
@@ -112,7 +112,7 @@ class DatabaseConversationStore implements ConversationStore
     public function appendUserMessage(string $bot, Message $message): bool
     {
         $thread = $this->threadRow($message->threadId, $bot, create: true, directMessage: $message->isDirectMessage);
-        $row = $message->id === null ? null : $this->messageRow($thread, $message->id);
+        $row = $this->messageRow($thread, $message->id);
 
         if (! $row instanceof MessageModel) {
             try {
@@ -151,7 +151,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $thread = $this->threadRow($command->threadId, $bot, create: true, directMessage: $command->isDirectMessage);
 
-        if ($command->id !== null && $this->messageRow($thread, $command->id) instanceof MessageModel) {
+        if ($this->messageRow($thread, $command->id) instanceof MessageModel) {
             return;
         }
 
@@ -159,7 +159,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'user',
                 'external_message_id' => $command->id,
-                'author' => $command->author->toArray(),
+                'user' => $command->user->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
                 'meta' => ['raw' => $command->raw],
@@ -188,7 +188,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'bot',
                 'external_message_id' => $sent->id === '' ? null : $sent->id,
-                'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
+                'user' => new User(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
                 'meta' => [...$meta, 'raw' => $sent->raw],
@@ -248,7 +248,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        if ($event->message->author->isCurrentBot) {
+        if ($event->message->user->isCurrentBot) {
             return;
         }
 
@@ -421,7 +421,7 @@ class DatabaseConversationStore implements ConversationStore
         return [
             'role' => 'user',
             'external_message_id' => $message->id,
-            'author' => $message->author->toArray(),
+            'user' => $message->user->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
             'meta' => $message->meta,

@@ -110,16 +110,16 @@ class ThreadCoordinator
         );
     }
 
-    public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?ApprovalContinuation
+    public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $user): ?ApprovalContinuation
     {
-        return $this->lockProvider()->lock($this->tokenKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $threadId, $author): ?ApprovalContinuation {
+        return $this->lockProvider()->lock($this->tokenKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $threadId, $user): ?ApprovalContinuation {
             $cacheKey = $this->tokenKey('approval', $token);
             $continuation = $this->cache()->get($cacheKey);
 
             if (! $continuation instanceof ApprovalContinuation
                 || $continuation->bot !== $bot
                 || $continuation->threadId !== $threadId->encode()
-                || $continuation->author !== $author) {
+                || $continuation->user !== $user) {
                 return null;
             }
 

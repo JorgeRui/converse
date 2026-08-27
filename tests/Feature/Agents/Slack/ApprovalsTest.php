@@ -62,11 +62,11 @@ it('refuses a Slack approval carrying an unknown token', function (): void {
         ->and(slackRequests('chat.postEphemeral')->contains(fn ($request): bool => str_contains((string) ($request['text'] ?? ''), 'invalid or has expired')))->toBeTrue();
 });
 
-it('refuses a Slack approval resumed by another author', function (): void {
+it('refuses a Slack approval resumed by another user', function (): void {
     $token = slackApprovalRequest();
 
     [$approval] = iterator_to_array(Converse::connection('slack')->events(
-        slackAction('converse-approve-tools', $token, author: 'U999'),
+        slackAction('converse-approve-tools', $token, user: 'U999'),
     ));
 
     Converse::incoming('support', $approval);

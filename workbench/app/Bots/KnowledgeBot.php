@@ -133,9 +133,9 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/subscribe - Route later messages to the subscribed handler',
             '/unsubscribe - Stop routing them',
             '/typing - Show the platform typing indicator',
-            '/whoami - Author fields and mention syntax',
+            '/whoami - User fields and mention syntax',
             '/channel - Channel info, channel meta, and a channel-root post',
-            '/history - Thread history and participants',
+            '/history - Thread history and users',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
             '/dm - Open a direct message with you',
             '/stream - Stream a reply, edited in place',
@@ -283,16 +283,16 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function whoami(Command $command): void
     {
         $thread = $command->thread();
-        $author = $command->author;
+        $user = $command->user;
 
         $thread->send(implode("\n", [
-            'id: '.$author->id,
-            'name: '.($author->name ?? 'unknown'),
-            'username: '.($author->username ?? 'unknown'),
-            'email: '.($author->email ?? 'unknown'),
-            'isBot: '.($author->isBot ? 'true' : 'false'),
-            'isCurrentBot: '.($author->isCurrentBot ? 'true' : 'false'),
-            'mention: '.$thread->mention($author),
+            'id: '.$user->id,
+            'name: '.($user->name ?? 'unknown'),
+            'username: '.($user->username ?? 'unknown'),
+            'email: '.($user->email ?? 'unknown'),
+            'isBot: '.($user->isBot ? 'true' : 'false'),
+            'isCurrentBot: '.($user->isCurrentBot ? 'true' : 'false'),
+            'mention: '.$thread->mention($user),
             'direct message: '.($thread->isDirectMessage() ? 'true' : 'false'),
         ]));
     }
@@ -319,12 +319,12 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         try {
             $recent = LazyCollection::make($thread->messages())->take(5)->map(
-                fn (Message $message): string => "- {$message->author->id}: {$message->text}",
+                fn (Message $message): string => "- {$message->user->id}: {$message->text}",
             )->implode("\n");
 
-            $participants = collect($thread->participants())->pluck('id')->implode(', ');
+            $users = collect($thread->users())->pluck('id')->implode(', ');
 
-            $thread->send("Five most recent messages:\n{$recent}\n\nParticipants: {$participants}");
+            $thread->send("Five most recent messages:\n{$recent}\n\nUsers: {$users}");
         } catch (BadMethodCallException $e) {
             $thread->send("This platform exposes no history API: {$e->getMessage()}");
         }
@@ -334,8 +334,8 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         try {
             Converse::bot('knowledge')
-                ->sendDirectMessage($command->threadId->connection, $command->author)
-                ->send('This arrived as a direct message opened from your author record.');
+                ->sendDirectMessage($command->threadId->connection, $command->user)
+                ->send('This arrived as a direct message opened from your user record.');
         } catch (RuntimeException $e) {
             $command->thread()->send("Could not open a direct message: {$e->getMessage()}");
         }

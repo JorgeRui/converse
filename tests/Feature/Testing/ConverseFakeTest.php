@@ -7,9 +7,9 @@ use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 use PHPUnit\Framework\AssertionFailedError;
 
 function directMessage(string $text): Message
@@ -17,7 +17,7 @@ function directMessage(string $text): Message
     return new Message(
         threadId: new ThreadId('telegram', 'C1'),
         text: $text,
-        author: new Author('U1'),
+        user: new User('U1'),
         sentAt: new DateTimeImmutable,
         isDirectMessage: true,
     );

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ChannelId;
+use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -36,5 +36,5 @@ it('fetches channel information including the member count', function (): void {
 
 it('renders Slack user mentions', function (): void {
     expect($this->driver->mention('U123'))->toBe('<@U123>')
-        ->and($this->driver->mention(new Author('U456', 'Jane')))->toBe('<@U456>');
+        ->and($this->driver->mention(new User('U456', 'Jane')))->toBe('<@U456>');
 });

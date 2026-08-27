@@ -8,10 +8,10 @@ use GuzzleHttp\Handler\CurlHandler;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Streaming\StreamRelay;
-use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 abstract class Driver implements DriverContract
 {
@@ -52,7 +52,7 @@ abstract class Driver implements DriverContract
         return new StreamRelay($this, $threadId, config()->integer('converse.streaming.interval', 1000))->relay($deltas);
     }
 
-    public function mention(Author|string $user): string
+    public function mention(User|string $user): string
     {
         return $this->userId($user);
     }
@@ -67,8 +67,8 @@ abstract class Driver implements DriverContract
         return (string) ($this->config[$configKey] ?? '');
     }
 
-    protected function userId(Author|string $user): string
+    protected function userId(User|string $user): string
     {
-        return $user instanceof Author ? $user->id : $user;
+        return $user instanceof User ? $user->id : $user;
     }
 }
