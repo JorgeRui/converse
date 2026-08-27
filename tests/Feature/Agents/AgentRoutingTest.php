@@ -39,7 +39,7 @@ it('prefers a catch-all message handler over the agent', function (): void {
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class, MessageHandler::class)
+    Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
@@ -61,7 +61,7 @@ it('prefers explicit handlers over the agent', function (): void {
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class, DirectMessageHandler::class)
+    Converse::agent('support', SupportAgent::class)->withHandler(DirectMessageHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
@@ -83,7 +83,7 @@ it('runs the fallback only when the agent does not handle the message', function
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class, FallbackHandler::class)
+    Converse::agent('support', SupportAgent::class)->withHandler(FallbackHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'hello', new Author('U1'), new DateTimeImmutable));
@@ -190,7 +190,7 @@ it('routes subscribed follow-ups when mention subscriptions are opted in', funct
 });
 
 it('handles reactions manually through a handler class', function (): void {
-    Converse::agent('support', SupportAgent::class, ReactionHandler::class)->connection('telegram');
+    Converse::agent('support', SupportAgent::class)->withHandler(ReactionHandler::class)->connection('telegram');
 
     Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new Author('U1')));
 

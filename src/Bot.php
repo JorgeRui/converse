@@ -75,21 +75,32 @@ class Bot
 
     /**
      * @param  class-string<Agent>|Closure  $agent
-     * @param  class-string  ...$handlers
      */
-    public static function agent(string $name, Closure|string $agent, string ...$handlers): self
+    public static function agent(string $name, Closure|string $agent): self
     {
         $bot = new self($name);
 
         $bot->agentFirst = true;
-        $bot->registered = [$agent, ...array_values($handlers)];
+        $bot->registered = [$agent];
         $bot->registerAgent($agent);
 
-        foreach ($handlers as $handler) {
-            $bot->registerHandler($handler);
+        return $bot;
+    }
+
+    /**
+     * @param  class-string  $handler
+     */
+    public function withHandler(string $handler): static
+    {
+        if (count($this->registered) > ($this->agentFirst ? 1 : 0)) {
+            throw new LogicException("Bot [{$this->name}] already has a handler.");
         }
 
-        return $bot;
+        $this->registered[] = $handler;
+
+        $this->registerHandler($handler);
+
+        return $this;
     }
 
     public function isAgentBot(): bool

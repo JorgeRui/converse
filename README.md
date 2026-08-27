@@ -794,7 +794,7 @@ A message that arrives on the thread while a run is in flight cancels it, and th
 
 ### Overriding Agent Behavior
 
-Pass ordinary handler classes after the agent to take over specific events manually. Handlers use the same contracts as classic bots and always take precedence over the agent — an event claimed by a handler never reaches the agent:
+Attach a handler class with `withHandler()` to take over specific events manually. Handlers use the same contracts as classic bots and always take precedence over the agent — an event claimed by a handler never reaches the agent:
 
 ```php
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -808,11 +808,12 @@ class SupportCommands implements HandlesCommands
     }
 }
 
-Converse::agent('support', SupportAgent::class, SupportCommands::class)
+Converse::agent('support', SupportAgent::class)
+    ->withHandler(SupportCommands::class)
     ->connection('slack');
 ```
 
-This is how reactions, actions, slash commands, message updates, and message deletions are supported on agent bots — implement their specialized handler contracts and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. `HandlesEvents` receives events with no specialized handler, and `HandlesFallback` remains the final fallback.
+This is how reactions, actions, slash commands, message updates, and message deletions are supported on agent bots — implement their specialized handler contracts and respond manually. Implementing `HandlesMessages` claims every otherwise unmatched message, including messages that would otherwise reach the agent. `HandlesEvents` receives events with no specialized handler, and `HandlesFallback` remains the final fallback. An agent bot accepts one handler; calling `withHandler()` twice throws.
 
 ### Writing An Agent
 

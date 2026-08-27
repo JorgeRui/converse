@@ -59,19 +59,18 @@ class BotRegistrar
 
     /**
      * @param  class-string<Agent>|Closure  $agent
-     * @param  class-string  ...$handlers
      */
-    public function agent(string $name, string|Closure $agent, string ...$handlers): Bot
+    public function agent(string $name, string|Closure $agent): Bot
     {
         if (isset($this->bots[$name])) {
-            if ([$agent, ...array_values($handlers)] !== $this->bots[$name]->registered) {
+            if ($agent !== ($this->bots[$name]->registered[0] ?? null)) {
                 throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
             }
 
             return $this->bots[$name];
         }
 
-        return $this->bots[$name] = Bot::agent($name, $agent, ...$handlers);
+        return $this->bots[$name] = Bot::agent($name, $agent);
     }
 
     public function has(string $name): bool

@@ -25,7 +25,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)
- * @method static Bot agent(string $name, class-string|Closure $agent, class-string ...$handlers)
+ * @method static Bot agent(string $name, class-string|Closure $agent)
  * @method static bool has(string $name)
  * @method static Bot registered(string $name)
  * @method static array<string, Bot> bots()
