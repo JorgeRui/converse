@@ -148,7 +148,7 @@ class BotRegistrar
 
     public function sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
     {
-        $driver = $this->connection($connection);
+        $driver = $this->driverFor($bot, $connection);
 
         if (! $driver instanceof SupportsDirectMessages) {
             throw new RuntimeException("The [{$connection}] connection does not support direct messages.");

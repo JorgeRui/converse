@@ -38,6 +38,11 @@ class Message extends Model
     /** @var array<int, string> */
     protected $guarded = [];
 
+    public function getConnectionName(): ?string
+    {
+        return config('converse.storage.connection') ?? parent::getConnectionName();
+    }
+
     /**
      * @return array<string, string>
      */

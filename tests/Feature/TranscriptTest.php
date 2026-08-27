@@ -354,6 +354,14 @@ it('publishes the package migrations', function (): void {
     expect(ServiceProvider::$publishGroups)->toHaveKey('converse-migrations');
 });
 
+it('uses the configured storage connection for transcript models', function (): void {
+    config()->set('database.connections.converse-testing', config()->array('database.connections.testing'));
+    config()->set('converse.storage.connection', 'converse-testing');
+
+    expect((new ThreadModel)->getConnectionName())->toBe('converse-testing')
+        ->and((new MessageModel)->getConnectionName())->toBe('converse-testing');
+});
+
 it('stores rows through swapped custom models', function (): void {
     ConverseManager::$threadModel = TranscriptTestThread::class;
     ConverseManager::$messageModel = TranscriptTestMessage::class;

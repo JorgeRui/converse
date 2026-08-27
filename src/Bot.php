@@ -212,8 +212,6 @@ class Bot
 
     public function sendDirectMessage(string $connection, User|string $recipient): Thread
     {
-        $this->registrar()->connectionFor($this->name, $connection);
-
         return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
     }
 

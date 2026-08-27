@@ -7,12 +7,13 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 
-it('merges the default driver, cache, queue, and processing config', function (): void {
+it('merges the default driver, storage, cache, queue, and processing config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
         ->and(config('converse.connections.whatsapp.driver'))->toBe('whatsapp')
         ->and(config('converse.cache.store'))->toBeNull()
+        ->and(config('converse.storage.connection'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.processing.debounce'))->toBe(0)
         ->and(config('converse.processing.timeout'))->toBe(60)

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -47,6 +48,15 @@ it('writes the environment variable given to it', function (): void {
     expect(envContents())
         ->toMatch('/^TELEGRAM_HR_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
         ->toContain("TELEGRAM_WEBHOOK_SECRET=\n");
+});
+
+it('shows a generated secret without changing the environment file', function (): void {
+    $before = envContents();
+
+    expect(Artisan::call('converse:webhook-secret', ['connection' => 'telegram', '--show' => true]))->toBe(0)
+        ->and(envContents())->toBe($before)
+        ->and(trim(Artisan::output()))->toMatch('/^[A-Za-z0-9]{64}$/')
+        ->and(config('converse.connections.telegram.webhook_secret'))->toBeNull();
 });
 
 it('makes the generated secret available to the connection', function (): void {

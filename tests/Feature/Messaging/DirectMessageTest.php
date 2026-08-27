@@ -30,7 +30,7 @@ it('opens a direct message thread for a platform user', function (): void {
     $fake->assertDirectMessageSent('telegram', '12345', 'Hello Jane');
 });
 
-it('creates an user for string recipients', function (): void {
+it('creates a user for string recipients', function (): void {
     Converse::fake();
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
@@ -63,6 +63,13 @@ it('rejects direct messages on unsupported connections', function (): void {
 
     Converse::sendDirectMessage('unsupported', 'user-1');
 })->throws(RuntimeException::class, 'The [unsupported] connection does not support direct messages.');
+
+it('rejects direct messages on connections not bound to the bot', function (): void {
+    Converse::fake();
+    Converse::bot('support')->connection('slack');
+
+    Converse::sendDirectMessage('telegram', '12345', 'support');
+})->throws(RuntimeException::class, 'Bot [support] is not bound to the [telegram] connection.');
 
 class UnsupportedDirectMessageDriver extends Driver
 {

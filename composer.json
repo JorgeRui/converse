@@ -31,11 +31,9 @@
         "illuminate/contracts": "^13.26.1",
         "illuminate/database": "^13.26.1",
         "illuminate/http": "^13.26.1",
-        "illuminate/process": "^13.26.1",
         "illuminate/queue": "^13.26.1",
         "illuminate/routing": "^13.26.1",
-        "illuminate/support": "^13.26.1",
-        "symfony/mime": "^7.4.17|^8.1.5"
+        "illuminate/support": "^13.26.1"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",

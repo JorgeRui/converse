@@ -86,6 +86,7 @@ The remaining configuration options control package infrastructure and processin
 | Configuration | Environment Variable | Default |
 | --- | --- | --- |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
+| `storage.connection` | `CONVERSE_DB_CONNECTION` | Application database connection |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
 | `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `0` seconds |
@@ -729,7 +730,7 @@ $this->app->singleton(ConversationStore::class, MongoConversationStore::class);
 Everything described above works without AI. To let a Laravel AI agent answer on behalf of a bot, install the supported Laravel AI SDK version:
 
 ```bash
-composer require "laravel/ai:^0.10.3"
+composer require laravel/ai
 ```
 
 ### Defining An Agent Bot
@@ -1080,6 +1081,7 @@ Converse::incoming('support', new Message(
     threadId: new ThreadId('slack', 'C123'),
     text: 'Taylor',
     user: new User('U1'),
+    sentAt: new DateTimeImmutable,
     isDirectMessage: true,
 ));
 
@@ -1106,7 +1108,7 @@ String assertions perform substring matching. Closures may inspect the sent cont
 
 ## Custom Drivers
 
-Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, `send`, and `edit`. The base driver provides the configured connection and platform names, plain user-ID mentions, and edit-based streaming. Once your concrete driver is implemented, register it using the `extend` method:
+Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, and `send`. Message editing and edit-based streaming are available by implementing `SupportsMessageEditing`. The base driver provides the configured connection and platform names and plain user-ID mentions. Once your concrete driver is implemented, register it using the `extend` method:
 
 ```php
 use App\Converse\MatrixDriver;

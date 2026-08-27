@@ -55,6 +55,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Database Connection
+    |--------------------------------------------------------------------------
+    |
+    | Converse stores durable threads and their full message transcripts using
+    | the database connection configured below. When this option is null, the
+    | application's default database connection will be used automatically.
+    |
+    */
+
+    'storage' => [
+        'connection' => env('CONVERSE_DB_CONNECTION'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Queue Connection
     |--------------------------------------------------------------------------
     |
