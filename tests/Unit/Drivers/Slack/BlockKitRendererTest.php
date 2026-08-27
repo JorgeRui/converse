@@ -102,3 +102,143 @@ it('rejects card text beyond the Slack section limit', function (): void {
 it('rejects a card without visible content or actions', function (): void {
     BlockKitRenderer::render(Card::make());
 })->throws(RuntimeException::class, 'must contain visible content or actions');
+
+it('keeps a card link parseable when the label carries link delimiters', function (): void {
+    $text = BlockKitRenderer::render(Card::make()->children(CardLink::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];
+
+    expect($text)->toBe('<https://x.test|Compare a &gt; b>')
+        ->and(substr_count($text, '<'))->toBe(1)
+        ->and(substr_count($text, '>'))->toBe(1);
+});
+
+it('keeps a card link parseable when the url carries link delimiters', function (): void {
+    $text = BlockKitRenderer::render(Card::make()->children(CardLink::make('Report', 'https://x.test/a>b')))['blocks'][0]['text']['text'];
+
+    expect($text)->toBe('<https://x.test/a%3Eb|Report>')
+        ->and(substr_count($text, '>'))->toBe(1);
+});
+
+it('escapes link delimiters in a card link label', function (string $label, string $expected): void {
+    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make($label, 'https://x.test')))['blocks'][0]['text']['text'])
+        ->toBe('<https://x.test|'.$expected.'>');
+})->with([
+    'greater than closes the link early' => ['Compare a > b', 'Compare a &gt; b'],
+    'less than opens a stray tag' => ['a < b', 'a &lt; b'],
+    'both brackets' => ['a < b > c', 'a &lt; b &gt; c'],
+    'breadcrumb path' => ['Sales > EMEA > Q3', 'Sales &gt; EMEA &gt; Q3'],
+    'arrow' => ['Draft -> Published', 'Draft -&gt; Published'],
+    'comparison operators' => ['x <= y >= z', 'x &lt;= y &gt;= z'],
+    'ampersand' => ['Sales & Marketing', 'Sales &amp; Marketing'],
+    'forged user mention' => ['<@U0001>', '&lt;@U0001&gt;'],
+    'forged channel broadcast' => ['<!channel>', '&lt;!channel&gt;'],
+    'forged here broadcast' => ['<!here>', '&lt;!here&gt;'],
+    'nested slack link' => ['<http://evil.test|Click here>', '&lt;http://evil.test|Click here&gt;'],
+    'html tags' => ['<b>Bold</b>', '&lt;b&gt;Bold&lt;/b&gt;'],
+    'entities are escaped once' => ['a &amp; b', 'a &amp;amp; b'],
+    'pipe stays literal after the separator' => ['a | b', 'a | b'],
+    'bold markers still convert' => ['**Open** the > file', '*Open* the &gt; file'],
+    'strikethrough markers still convert' => ['~~Old~~ > new', '~Old~ &gt; new'],
+    'code spans are escaped too' => ['Run `a > b`', 'Run `a &gt; b`'],
+    'newlines survive' => ["a >\nb", "a &gt;\nb"],
+    'unicode survives' => ['Résumé → PDF', 'Résumé → PDF'],
+    'plain label is untouched' => ['View invoice', 'View invoice'],
+]);
+
+it('percent-encodes link delimiters in a card link url', function (string $url, string $expected): void {
+    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make('Report', $url)))['blocks'][0]['text']['text'])
+        ->toBe('<'.$expected.'|Report>');
+})->with([
+    'greater than' => ['https://x.test/a>b', 'https://x.test/a%3Eb'],
+    'less than' => ['https://x.test/a<b', 'https://x.test/a%3Cb'],
+    'pipe forges a second label' => ['https://x.test/a|b', 'https://x.test/a%7Cb'],
+    'trailing bracket' => ['https://x.test/a>', 'https://x.test/a%3E'],
+    'query ampersands are preserved' => ['https://x.test/?a=1&b=2', 'https://x.test/?a=1&b=2'],
+    'already encoded stays encoded' => ['https://x.test/a%3Eb', 'https://x.test/a%3Eb'],
+    'fragments and paths survive' => ['https://x.test/a/b?c=d#e', 'https://x.test/a/b?c=d#e'],
+    'plain http url is untouched' => ['http://x.test', 'http://x.test'],
+]);
+
+it('escapes card links nested inside a section', function (): void {
+    $card = Card::make('Invoice')->children(Section::make(CardLink::make('Totals > Tax', 'https://x.test/a|b')));
+
+    expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])->toBe('<https://x.test/a%7Cb|Totals &gt; Tax>');
+});
+
+it('leaves mrkdwn control sequences outside link syntax untouched', function (string $text): void {
+    expect(BlockKitRenderer::render(Card::make()->children(Text::make($text)))['blocks'][0]['text']['text'])->toBe($text);
+})->with([
+    'user mention' => ['Ping <@U0001> about this'],
+    'channel reference' => ['See <#C0001|general>'],
+    'user group' => ['Ask <!subteam^S0001>'],
+    'explicit link' => ['Read <https://x.test|the docs>'],
+    'ampersand' => ['Sales & Marketing'],
+    'comparison' => ['a > b'],
+]);
+
+it('leaves link labels unescaped in the plain-text fallback', function (): void {
+    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make('Totals > Tax', 'https://x.test')))['text'])
+        ->toBe('Totals > Tax: https://x.test');
+});
+
+it('leaves plain-text button labels unescaped', function (): void {
+    $elements = BlockKitRenderer::render(Card::make()->children(Actions::make(
+        LinkButton::make('Compare a > b')->url('https://x.test/a>b'),
+        Button::make('go')->label('a < b'),
+    )))['blocks'][0]['elements'];
+
+    expect($elements[0]['text']['text'])->toBe('Compare a > b')
+        ->and($elements[0]['url'])->toBe('https://x.test/a>b')
+        ->and($elements[1]['text']['text'])->toBe('a < b');
+});
+
+it('leaves markdown inside a fenced code block untouched', function (): void {
+    $text = BlockKitRenderer::render(Card::make()->children(Text::make("```\n**not bold** here\n```")))['blocks'][0]['text']['text'];
+
+    expect($text)->toBe("```\n**not bold** here\n```");
+});
+
+it('preserves the source of fenced and inline code spans', function (string $markdown, string $expected): void {
+    expect(BlockKitRenderer::render(Card::make()->children(Text::make($markdown)))['blocks'][0]['text']['text'])->toBe($expected);
+})->with([
+    'bold markers inside a fence' => ["```\n**not bold**\n```", "```\n**not bold**\n```"],
+    'strikethrough markers inside a fence' => ["```\n~~not struck~~\n```", "```\n~~not struck~~\n```"],
+    'both markers inside a fence' => ["```\n**a** ~~b~~\n```", "```\n**a** ~~b~~\n```"],
+    'markers spanning fenced lines' => ["```\n**open\nclose**\n```", "```\n**open\nclose**\n```"],
+    'language hint fence' => ["```php\n\$a = **b**;\n```", "```php\n\$a = **b**;\n```"],
+    'single line fence' => ['```**a**```', '```**a**```'],
+    'fence with surrounding blank lines' => ["\n```\n**a**\n```\n", "\n```\n**a**\n```\n"],
+    'inline span' => ['`**a**`', '`**a**`'],
+    'inline span mid sentence' => ['Run `**a**` now', 'Run `**a**` now'],
+    'empty inline span' => ['``', '``'],
+    'unterminated fence swallows the rest' => ["```\n**a**", "```\n**a**"],
+    'unterminated fence after prose' => ["**a** ```\n**b**", "*a* ```\n**b**"],
+    'lone backticks' => ['```', '```'],
+    'four backticks' => ['````', '````'],
+    'unterminated inline span is still rewritten' => ['`**a**', '`*a*'],
+    'markdown outside a fence still converts' => ["**a**\n```\n**b**\n```\n**c**", "*a*\n```\n**b**\n```\n*c*"],
+    'two fences protect both bodies' => ["```\n**a**\n```\n**b**\n```\n**c**\n```", "```\n**a**\n```\n*b*\n```\n**c**\n```"],
+    'inline span between fences' => ["```\n**a**\n``` `**b**` **c**", "```\n**a**\n``` `**b**` *c*"],
+    'fence inside prose with inline spans' => ['`**a**` **b** `**c**`', '`**a**` *b* `**c**`'],
+    'nested backticks inside a fence' => ["```\n`**a**`\n```", "```\n`**a**`\n```"],
+    'asterisks that are not emphasis' => ["```\n2 * 3 * 4\n```", "```\n2 * 3 * 4\n```"],
+    'tildes that are not strikethrough' => ["```\n~/home ~ ~\n```", "```\n~/home ~ ~\n```"],
+    'slack control sequences inside a fence' => ["```\n<@U0001> <!here>\n```", "```\n<@U0001> <!here>\n```"],
+    'no code at all' => ['**a** and ~~b~~', '*a* and ~b~'],
+]);
+
+it('rewrites markdown outside code while preserving code order', function (): void {
+    $markdown = "**one** `**two**` **three**\n```\n**four**\n```\n~~five~~";
+
+    expect(BlockKitRenderer::render(Card::make()->children(Text::make($markdown)))['blocks'][0]['text']['text'])
+        ->toBe("*one* `**two**` *three*\n```\n**four**\n```\n~five~");
+});
+
+it('protects fenced code in every mrkdwn surface', function (callable $render): void {
+    expect($render("```\n**a**\n```"))->toBe("```\n**a**\n```");
+})->with([
+    'subtitle' => [fn (string $fence): string => BlockKitRenderer::render(Card::make('Title')->subtitle($fence))['blocks'][1]['elements'][0]['text']],
+    'text' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->children(Text::make($fence)))['blocks'][0]['text']['text']],
+    'section child' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->children(Section::make(Text::make($fence))))['blocks'][0]['text']['text']],
+    'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->children(CardLink::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
+    'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->children(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
+]);

@@ -83,7 +83,7 @@ class BlockKitRenderer
         }
 
         if ($element instanceof CardLink) {
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '<'.$element->url.'|'.self::mrkdwn($element->label).'>']]];
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::link($element->url, self::mrkdwn($element->label))]]];
         }
 
         if ($element instanceof Fields) {
@@ -160,15 +160,23 @@ class BlockKitRenderer
         return $payload;
     }
 
+    protected static function link(string $url, string $label): string
+    {
+        return '<'.strtr($url, ['<' => '%3C', '>' => '%3E', '|' => '%7C']).'|'.strtr($label, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']).'>';
+    }
+
     protected static function mrkdwn(string $text): string
     {
         $code = [];
-        $text = preg_replace_callback('/`[^`\n]*`/', function (array $match) use (&$code): string {
-            $token = "\x1D".count($code)."\x1D";
-            $code[$token] = $match[0];
+        $token = function (array $match) use (&$code): string {
+            $key = "\x1D".count($code)."\x1D";
+            $code[$key] = $match[0];
 
-            return $token;
-        }, $text) ?? $text;
+            return $key;
+        };
+
+        $text = preg_replace_callback('/```.*?(?:```|$)/s', $token, $text) ?? $text;
+        $text = preg_replace_callback('/`[^`\n]*`/', $token, $text) ?? $text;
 
         return strtr(preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s'], ['*$1*', '~$1~'], $text) ?? $text, $code);
     }
