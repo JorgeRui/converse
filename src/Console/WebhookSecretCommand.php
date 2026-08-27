@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 
 #[Signature('converse:webhook-secret {connection : The chat platform connection name}
                                     {--env= : The environment variable to write}
+                                    {--show : Display the secret without writing the environment file}
                                     {--force : Force the operation to run when in production}')]
 #[Description('Generate a webhook secret for a chat platform connection')]
 class WebhookSecretCommand extends Command
@@ -37,6 +38,12 @@ class WebhookSecretCommand extends Command
 
         $secret = Str::random(64);
         $current = (string) ($config['webhook_secret'] ?? '');
+
+        if ($this->option('show')) {
+            $this->line($secret);
+
+            return self::SUCCESS;
+        }
 
         if ($current !== '' && ! $this->confirmToProceed()) {
             return self::FAILURE;
@@ -85,7 +92,11 @@ class WebhookSecretCommand extends Command
             $replaced = rtrim($contents, PHP_EOL).PHP_EOL.$variable.'='.$secret.PHP_EOL;
         }
 
-        file_put_contents($path, $replaced);
+        if (file_put_contents($path, $replaced) !== strlen($replaced)) {
+            $this->components->error("Unable to write the environment file at [{$path}].");
+
+            return false;
+        }
 
         return true;
     }
