@@ -27,6 +27,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\ValueObjects\Author;
@@ -39,7 +40,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping, SupportsUserLookup
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -644,6 +645,37 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     public function mention(Author|string $user): string
     {
         return '<@'.$this->userId($user).'>';
+    }
+
+    public function userInfo(string $id): ?Author
+    {
+        $store = cache()->store(config('converse.cache.store'));
+        $key = "converse:user-info:{$this->connection()}:{$id}";
+        $user = $store->get($key);
+
+        if (! is_array($user)) {
+            $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
+            $user = (array) ($result['user'] ?? []);
+
+            if ($user !== []) {
+                $store->put($key, $user, 3600);
+            }
+        }
+
+        if ($user === []) {
+            return null;
+        }
+
+        $profile = (array) ($user['profile'] ?? []);
+
+        return new Author(
+            id: (string) ($user['id'] ?? $id),
+            name: ($profile['display_name'] ?? '') !== '' ? $profile['display_name'] : ($user['real_name'] ?? null),
+            username: $user['name'] ?? null,
+            isBot: (bool) ($user['is_bot'] ?? false),
+            raw: $user,
+            email: $profile['email'] ?? null,
+        );
     }
 
     /**

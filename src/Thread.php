@@ -24,6 +24,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -334,6 +335,17 @@ class Thread
     public function mention(Author|string $user): string
     {
         return $this->driver->mention($user);
+    }
+
+    public function userInfo(Author|string $user): ?Author
+    {
+        $id = $user instanceof Author ? $user->id : $user;
+
+        if ($id === '' || ! $this->driver instanceof SupportsUserLookup) {
+            return null;
+        }
+
+        return $this->driver->userInfo($id);
     }
 
     /**

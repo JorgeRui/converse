@@ -18,6 +18,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -25,9 +26,12 @@ use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
+class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping, SupportsUserLookup
 {
     use Macroable;
+
+    /** @var array<string, Author> */
+    protected array $userInfo = [];
 
     /**
      * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}>
@@ -90,6 +94,20 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
     public function verify(Request $request): bool
     {
         return true;
+    }
+
+    public function withUserInfo(Author ...$users): static
+    {
+        foreach ($users as $user) {
+            $this->userInfo[$user->id] = $user;
+        }
+
+        return $this;
+    }
+
+    public function userInfo(string $id): ?Author
+    {
+        return $this->userInfo[$id] ?? null;
     }
 
     /**

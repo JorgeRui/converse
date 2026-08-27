@@ -676,7 +676,7 @@ Converse::resolveUsersUsing(fn (Author $author, string $connection): ?array => U
     ?->only(['id', 'name', 'plan']));
 ```
 
-Agent bots surface the resolution through their context tools: `GetCurrentUser` returns the resolved data for the sender driving the current turn, falling back to the platform profile when nothing resolves, and `GetUser` does the same for any participant of the thread.
+Agent bots surface the resolution through their context tools: `GetUser` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both resolve the application user first and fall back to the platform profile on connections that support user lookup.
 
 Whatever the resolver returns is also what `user()` returns and what agent closures receive, so a closure paired with an array resolver must type its `$user` parameter as `?array` rather than a user model.
 
@@ -883,9 +883,8 @@ return Converse::tools()
 | Builder method | Reads or writes | Platform |
 | --- | --- | --- |
 | `getMessages()` | Messages in the active thread or its channel, paged | Any |
-| `listParticipants()` | Non-bot participants of the active thread | Any |
-| `getUser()` | Profile of one participant, plus the application user | Any |
-| `getCurrentUser()` | Profile of the sender driving the current turn, plus the application user | Any |
+| `listParticipants()` | Non-bot participants of the active thread, each with the application user | Any |
+| `getUser()` | Profile of the current sender, plus the application user | Any |
 | `getChannelInfo()` | Active channel metadata | Any |
 | `updateAgentStatus()` | Typing indicator and status | Any |
 | `sendMessage()` | Posts an additional message | Any |
@@ -898,7 +897,7 @@ return Converse::tools()
 | `subscribeToThread()` | Subscribes to the active thread | Any |
 | `unsubscribeFromThread()` | Unsubscribes from the active thread | Any |
 
-`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, `getCurrentUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
+`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
 
 Every tool you enable runs without approval. Require human approval per write tool when the action should not happen unattended:
 

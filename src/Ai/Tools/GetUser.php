@@ -9,7 +9,6 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Concerns\DescribesUsers;
-use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
 
 class GetUser implements Tool
@@ -20,32 +19,23 @@ class GetUser implements Tool
 
     public function description(): string
     {
-        return 'Look up the profile of a participant of the active thread by their ID, including the application user they resolve to. Only participants of the active thread can be looked up; use the Participants tool to discover their IDs.';
+        return 'Look up the profile of the user whose message is driving the current turn, including the application user they resolve to. Falls back to the platform profile when no application user is resolved. Use the Participants tool for the other participants of the active thread.';
     }
 
     public function handle(Request $request): string
     {
         $thread = $this->context->thread();
-        $id = (string) $request->string('user_id');
+        $author = $thread->author;
 
-        $author = array_values(array_filter(
-            $thread->participants(),
-            fn (Author $participant): bool => $participant->id === $id,
-        ))[0] ?? null;
-
-        if ($author === null) {
-            return 'No participant with that ID has been seen in the active thread.';
+        if (! $author instanceof Author) {
+            return 'The active thread has no known sender.';
         }
 
-        return $this->describeUser($author, $author->id === $thread->author?->id
-            ? $thread->user()
-            : Converse::resolveUser($author, $thread->connection()));
+        return json_encode($this->describeUser($thread, $author), JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array
     {
-        return [
-            'user_id' => $schema->string()->description('The platform ID of a participant of the active thread, taken from a Participants tool result. Never invent an ID.')->required(),
-        ];
+        return [];
     }
 }

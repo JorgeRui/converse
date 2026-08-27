@@ -76,7 +76,7 @@ it('may require approval on any write tool', function (): void {
 
 it('describes every tool it can build and exposes its parameters', function (): void {
     $tools = iterator_to_array(Converse::tools()
-        ->getMessages()->getMessages()->listParticipants()->getUser()->getCurrentUser()->getChannelInfo()->updateAgentStatus()
+        ->getMessages()->getMessages()->listParticipants()->getUser()->getChannelInfo()->updateAgentStatus()
         ->sendMessage()->sendEphemeralMessage()->sendTemplateMessage(['order_update'])
         ->reactToMessage()->removeReaction()->editMessage()->deleteMessage()->subscribeToThread()->unsubscribeFromThread());
 
@@ -91,8 +91,7 @@ it('describes every tool it can build and exposes its parameters', function (): 
     expect($parameters)->toBe([
         'GetMessages' => ['limit', 'before_message_id', 'scope'],
         'ListParticipants' => [],
-        'GetUser' => ['user_id'],
-        'GetCurrentUser' => [],
+        'GetUser' => [],
         'GetChannelInfo' => [],
         'UpdateAgentStatus' => ['status'],
         'SendMessage' => ['text'],

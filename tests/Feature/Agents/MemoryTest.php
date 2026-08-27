@@ -187,7 +187,7 @@ it('injects context tools into agents by default', function (): void {
 
     expect(MemoryAgent::$tools)->toHaveCount(1)
         ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
-        ->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo']);
+        ->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
 });
 
 it('does not inject context tools when context is disabled', function (): void {
@@ -226,8 +226,8 @@ it('merges context tools with the agent tools without duplicates', function (): 
     $injected = collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool));
     $merged = collect($agent->tools())->map(fn (object $tool): string => class_basename($tool))->merge($injected);
 
-    expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo'])
-        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo']);
+    expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetChannelInfo'])
+        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
 });
 
 it('replays a remembered delivery instead of running the agent twice', function (): void {
