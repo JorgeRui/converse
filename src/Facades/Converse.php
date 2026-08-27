@@ -6,6 +6,7 @@ namespace Laravel\Converse\Facades;
 
 use Closure;
 use Illuminate\Support\Facades\Facade;
+use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -24,7 +25,7 @@ use Laravel\Converse\ValueObjects\User;
 
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)
- * @method static Bot agent(string $name, class-string|Closure $agent)
+ * @method static Bot agent(string $name, class-string<Agent>|Closure $agent)
  * @method static bool has(string $name)
  * @method static Bot registered(string $name)
  * @method static array<string, Bot> bots()
