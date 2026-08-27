@@ -92,3 +92,38 @@ it('rejects callback data beyond the Telegram byte limit', function (): void {
         Select::make(str_repeat('p', 60))->option('High', 'high'),
     )));
 })->throws(RuntimeException::class, 'exceeds the 64 byte callback data limit');
+
+it('protects code spans from inline emphasis', function (string $text, string $expected): void {
+    expect(KeyboardRenderer::render(Card::make()->children(Text::make($text)))['text'])->toBe($expected);
+})->with([
+    'bold markers inside code' => ['Run `git commit **-m**` now', 'Run <code>git commit **-m**</code> now'],
+    'italic markers inside code' => ['Use `a _b_ c` please', 'Use <code>a _b_ c</code> please'],
+    'strikethrough markers inside code' => ['Try `a ~~b~~ c` first', 'Try <code>a ~~b~~ c</code> first'],
+    'dunder identifiers inside code' => ['Override `__init__` here', 'Override <code>__init__</code> here'],
+    'emphasis outside code still renders' => ['**Deploy** the `main` branch', '<b>Deploy</b> the <code>main</code> branch'],
+    'every code span is protected' => ['`a **x**` then `b _y_`', '<code>a **x**</code> then <code>b _y_</code>'],
+    'code spans nest inside emphasis' => ['**Run `x` now**', '<b>Run <code>x</code> now</b>'],
+    'code adjacent to emphasis' => ['`a`_b_', '<code>a</code><i>b</i>'],
+    'html inside code is escaped' => ['`<b>hi</b>`', '<code>&lt;b&gt;hi&lt;/b&gt;</code>'],
+    'ampersands inside code are escaped' => ['`a && b`', '<code>a &amp;&amp; b</code>'],
+    'quotes inside code are escaped' => ['`say "hi"`', '<code>say &quot;hi&quot;</code>'],
+    'html outside code is escaped' => ['5 < 6 & 7 > 2', '5 &lt; 6 &amp; 7 &gt; 2'],
+    'all three emphases render' => ['**b** ~~s~~ _i_', '<b>b</b> <s>s</s> <i>i</i>'],
+    'emphasis spans newlines' => ["**a\nb**", "<b>a\nb</b>"],
+    'unterminated backticks stay literal' => ['a ` b', 'a ` b'],
+    'backticks across newlines are not code' => ["a `b\nc` d", "a `b\nc` d"],
+    'underscores inside words are not italics' => ['snake_case_name', 'snake_case_name'],
+    'plain text passes through' => ['Nothing to format', 'Nothing to format'],
+]);
+
+it('protects code spans in rich messages', function (): void {
+    $card = Card::make()->children(Text::make('Run `a **b**` now'));
+
+    expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])->toBe('<p>Run <code>a **b**</code> now</p>');
+});
+
+it('protects code spans in field values', function (): void {
+    $card = Card::make()->children(Fields::make(Field::make('Command', 'Run `git **push**`')));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe("<b>Command</b>\nRun <code>git **push**</code>");
+});

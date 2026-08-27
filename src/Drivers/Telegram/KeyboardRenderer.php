@@ -176,10 +176,18 @@ class KeyboardRenderer
 
     protected static function format(string $text): string
     {
+        $code = [];
+        $text = preg_replace_callback('/`([^`\n]*)`/', function (array $match) use (&$code): string {
+            $token = "\x1D".count($code)."\x1D";
+            $code[$token] = '<code>'.self::escape($match[1]).'</code>';
+
+            return $token;
+        }, $text) ?? $text;
+
         $text = self::escape($text);
         $text = preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s', '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'], ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'], $text) ?? $text;
 
-        return preg_replace('/`([^`\n]*)`/', '<code>$1</code>', $text) ?? $text;
+        return strtr($text, $code);
     }
 
     protected static function escape(string $text): string
