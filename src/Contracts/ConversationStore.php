@@ -38,9 +38,9 @@ interface ConversationStore
     public function storeCommand(string $bot, Command $command): void;
 
     /**
-     * @param  array<string, mixed>|null  $meta
+     * @param  array<string, mixed>  $meta
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null): void;
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = []): void;
 
     public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
 

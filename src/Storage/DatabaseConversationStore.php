@@ -174,9 +174,9 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @param  array<string, mixed>|null  $meta
+     * @param  array<string, mixed>  $meta
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, ?array $meta = null): void
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = []): void
     {
         try {
             $thread = $this->threadRow($sent->threadId, $bot, create: true);
@@ -191,7 +191,7 @@ class DatabaseConversationStore implements ConversationStore
                 'author' => new Author(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
-                'meta' => [...($meta ?? []), 'raw' => $sent->raw],
+                'meta' => [...$meta, 'raw' => $sent->raw],
                 'external_sent_at' => Date::now(),
                 'status' => MessageStatus::Processed,
             ]);

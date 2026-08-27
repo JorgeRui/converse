@@ -11,21 +11,21 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 
-class SubscribeThread implements Approvable, Tool
+class DeleteSubscription implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
 
     public function description(): string
     {
-        return 'Subscribe the bot to every future message in the active thread, not only mentions.';
+        return 'Stop receiving non-mention messages in the active thread. Mentions still reach the bot.';
     }
 
     public function handle(Request $request): string
     {
-        $this->context->thread()->subscribe();
+        $this->context()->thread()->unsubscribe();
 
-        return 'Subscribed to the active thread.';
+        return 'Unsubscribed from the active thread.';
     }
 
     public function schema(JsonSchema $schema): array

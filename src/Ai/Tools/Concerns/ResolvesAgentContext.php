@@ -9,10 +9,8 @@ use Laravel\Converse\Ai\AgentContext;
 
 trait ResolvesAgentContext
 {
-    protected AgentContext $context;
-
-    public function __construct(?AgentContext $context = null)
+    protected function context(): AgentContext
     {
-        $this->context = $context ?? Container::getInstance()->make(AgentContext::class);
+        return Container::getInstance()->make(AgentContext::class);
     }
 }

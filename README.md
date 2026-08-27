@@ -461,7 +461,7 @@ $card = Card::make('Invoices')->children(
         ->pageSize(10),
     CardLink::make('View all invoices', 'https://example.com/invoices'),
     Actions::make(
-        LinkButton::make('Open billing')->url('https://example.com/billing'),
+        LinkButton::make('Open billing', 'https://example.com/billing'),
     ),
 );
 ```
@@ -642,7 +642,7 @@ $thread->unsubscribe();
 
 The `typing()` method requests the platform's typing indicator when supported. `supportsReactions()` reports whether the current driver supports reaction mutations.
 
-Agent bots expose platform profiles through their context tools: `GetSender` describes the sender driving the current turn, and `ListParticipants` describes every participant of the thread in the same shape. Both complete available details through user lookup on supported connections.
+Agent bots expose platform profiles through their context tools: `GetUser` describes one user, defaulting to the sender driving the current turn, and `ListUsers` describes everyone seen in the thread in the same shape. Both complete available details through user lookup on supported connections.
 
 ## Message Concurrency
 
@@ -792,8 +792,8 @@ use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
 use Laravel\Converse\Ai\Tools\Converse;
-use Laravel\Converse\Ai\Tools\AddReaction;
-use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\CreateMessage;
 
 final class SupportAgent implements Agent, HasTools, RemembersConversations
 {
@@ -809,8 +809,8 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
     {
         return [
             ...Converse::threadContext(),
-            new SendMessage()->withoutApproval(),
-            new AddReaction()->withoutApproval(),
+            new CreateMessage()->withoutApproval(),
+            new CreateReaction()->withoutApproval(),
         ];
     }
 }
@@ -842,40 +842,40 @@ Converse provides fourteen tools under `Laravel\Converse\Ai\Tools`, each scoped 
 
 ```php
 use Laravel\Converse\Ai\Tools\Converse;
-use Laravel\Converse\Ai\Tools\AddReaction;
-use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\CreateMessage;
 
 return [
     ...Converse::threadContext(),
-    new SendMessage()->withoutApproval(),
-    new AddReaction()->withoutApproval(),
+    new CreateMessage()->withoutApproval(),
+    new CreateReaction()->withoutApproval(),
 ];
 ```
 
 | Tool | Reads or writes | Platform |
 | --- | --- | --- |
-| `GetMessages` | Messages in the active thread or its channel, paged | Any |
-| `ListParticipants` | Platform profiles of non-bot participants in the active thread | Any |
-| `GetSender` | Platform profile of the current sender | Any |
+| `ListMessages` | Messages in the active thread or its channel, paged | Any |
+| `ListUsers` | Platform profiles of the non-bot users seen in the active thread | Any |
+| `GetUser` | Platform profile of one user, defaulting to the current sender | Any |
 | `GetChannel` | Active channel metadata | Any |
 | `UpdateStatus` | Typing indicator and status | Any |
-| `SendMessage` | Posts an additional message | Any |
-| `Slack\SendEphemeralMessage` | Posts a message only the requester sees | Slack |
-| `WhatsApp\SendTemplateMessage` | Sends a pre-approved message template | WhatsApp |
-| `AddReaction` | Adds a reaction | Any |
-| `RemoveReaction` | Removes a reaction | Any |
-| `EditMessage` | Edits a message this bot posted | Any |
+| `CreateMessage` | Posts an additional message | Any |
+| `Slack\CreateEphemeralMessage` | Posts a message only the requester sees | Slack |
+| `WhatsApp\CreateTemplateMessage` | Sends a pre-approved message template | WhatsApp |
+| `CreateReaction` | Adds a reaction | Any |
+| `DeleteReaction` | Removes a reaction | Any |
+| `UpdateMessage` | Edits a message this bot posted | Any |
 | `DeleteMessage` | Deletes a message this bot posted | Any |
-| `SubscribeThread` | Subscribes to the active thread | Any |
-| `UnsubscribeThread` | Unsubscribes from the active thread | Any |
+| `CreateSubscription` | Subscribes to the active thread | Any |
+| `DeleteSubscription` | Unsubscribes from the active thread | Any |
 
 `Converse` collects the platform-agnostic tools into three sets:
 
 | Set | Tools |
 | --- | --- |
-| `Converse::threadContext()` | `GetMessages`, `ListParticipants`, `GetSender`, `GetChannel` |
-| `Converse::messaging()` | `SendMessage`, `EditMessage`, `DeleteMessage`, `AddReaction`, `RemoveReaction`, `UpdateStatus` |
-| `Converse::all()` | Both of the above, plus `SubscribeThread` and `UnsubscribeThread` |
+| `Converse::threadContext()` | `ListMessages`, `ListUsers`, `GetUser`, `GetChannel` |
+| `Converse::messaging()` | `CreateMessage`, `UpdateMessage`, `DeleteMessage`, `CreateReaction`, `DeleteReaction`, `UpdateStatus` |
+| `Converse::all()` | Both of the above, plus `CreateSubscription` and `DeleteSubscription` |
 
 `threadContext()` is the set a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one of those tools keeps its own.
 
@@ -884,21 +884,23 @@ Tools taken from a `Converse` set run without approval. A tool you construct you
 ```php
 return [
     ...Converse::threadContext(),
-    new SendMessage()->withoutApproval(),
+    new CreateMessage()->withoutApproval(),
     new DeleteMessage()->requireApproval(),
 ];
 ```
 
-`Slack\SendEphemeralMessage` and `WhatsApp\SendTemplateMessage` are platform specific and stay out of every set. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `SendTemplateMessage` to templates you have approved with WhatsApp:
+`Slack\CreateEphemeralMessage` and `WhatsApp\CreateTemplateMessage` are platform specific and stay out of every set. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `CreateTemplateMessage` to templates you have approved with WhatsApp:
 
 ```php
 return [
     ...Converse::threadContext(),
-    new SendTemplateMessage(['order_update', 'appointment_reminder']),
+    new CreateTemplateMessage(['order_update', 'appointment_reminder']),
 ];
 ```
 
-`GetMessages` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
+`ListMessages` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
+
+`GetUser` describes the sender when the agent omits `user_id`, and any other user it has seen when the agent passes one. Lookup by ID needs a connection supporting user lookup, such as Slack; elsewhere the tool reports that no profile is available rather than throwing. `ListUsers` returns the non-bot users observed in the thread transcript, which is who has spoken there rather than the full channel roster.
 
 These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
 

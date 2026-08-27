@@ -13,8 +13,8 @@ it('deletes a message in the active thread', function (): void {
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
-    $context->for($thread, function () use ($context): void {
-        expect(new DeleteMessage($context)->handle(new Request(['message_id' => 'message-1'])))
+    $context->for($thread, function (): void {
+        expect(new DeleteMessage()->handle(new Request(['message_id' => 'message-1'])))
             ->toBe('Message deleted.');
     });
 

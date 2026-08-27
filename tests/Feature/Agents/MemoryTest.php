@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Converse\Ai\AgentParticipant;
-use Laravel\Converse\Ai\Tools\GetMessages;
+use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -186,7 +186,7 @@ it('injects context tools into agents by default', function (): void {
 
     expect(MemoryAgent::$tools)->toHaveCount(1)
         ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
-        ->toBe(['GetMessages', 'ListParticipants', 'GetSender', 'GetChannel']);
+        ->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']);
 });
 
 it('does not inject context tools when context is disabled', function (): void {
@@ -208,7 +208,7 @@ it('merges context tools with the agent tools without duplicates', function (): 
     {
         public function tools(): iterable
         {
-            return [new GetMessages];
+            return [new ListMessages];
         }
     };
 
@@ -225,8 +225,8 @@ it('merges context tools with the agent tools without duplicates', function (): 
     $injected = collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool));
     $merged = collect($agent->tools())->map(fn (object $tool): string => class_basename($tool))->merge($injected);
 
-    expect($injected->all())->toBe(['ListParticipants', 'GetSender', 'GetChannel'])
-        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetSender', 'GetChannel']);
+    expect($injected->all())->toBe(['ListUsers', 'GetUser', 'GetChannel'])
+        ->and($merged->all())->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']);
 });
 
 it('replays a remembered delivery instead of running the agent twice', function (): void {

@@ -25,7 +25,7 @@ class DeleteMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         try {
             $thread->delete(new SentMessage($thread->threadId, (string) $request->string('message_id')));
@@ -39,7 +39,7 @@ class DeleteMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a SendMessage or GetMessages result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a [CreateMessage] or [ListMessages] result. Never invent an ID.')->required(),
         ];
     }
 }

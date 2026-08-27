@@ -153,7 +153,7 @@ class KeyboardRenderer
                         $buttons[] = [['text' => $option->label, 'callback_data' => self::callback($action->id, $option->value)]];
                     }
                 } elseif ($action instanceof LinkButton) {
-                    $buttons[] = [['text' => $action->label, 'url' => (string) $action->url]];
+                    $buttons[] = [['text' => $action->label, 'url' => $action->url]];
                 } elseif ($action instanceof Button) {
                     $buttons[] = [['text' => $action->label, ...($action->url === null ? ['callback_data' => self::callback($action->id, $action->value)] : ['url' => $action->url])]];
                 }

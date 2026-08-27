@@ -61,7 +61,7 @@ trait PaginatesMessages
     protected function pageSchema(JsonSchema $schema): array
     {
         return [
-            'limit' => $schema->integer()->min(1)->max(self::MAX_PER_PAGE)->description('How many messages to return, newest first. Defaults to '.self::PER_PAGE.'.'),
+            'limit' => $schema->integer()->min(1)->max(self::MAX_PER_PAGE)->description('How many messages to return, newest first. Defaults to ['.self::PER_PAGE.'], at most ['.self::MAX_PER_PAGE.'].'),
             'before_message_id' => $schema->string()->description('Return only messages older than this one, using the next_before_message_id of a previous call. Omit it to start from the newest message.'),
         ];
     }

@@ -63,11 +63,11 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         'group_unarchive',
     ];
 
-    protected ?string $botId = null;
+    protected string $botId = '';
 
-    protected ?string $botUserId = null;
+    protected string $botUserId = '';
 
-    protected ?string $appId = null;
+    protected string $appId = '';
 
     protected bool $botIdentityResolved = false;
 
@@ -600,8 +600,8 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         try {
             $result = $this->api('auth.test', []);
             $this->botId = $this->botId !== '' ? $this->botId : (string) ($result['bot_id'] ?? '');
-            $this->botUserId ??= (string) ($result['user_id'] ?? '');
-            $this->appId ??= (string) ($result['app_id'] ?? '');
+            $this->botUserId = $this->botUserId !== '' ? $this->botUserId : (string) ($result['user_id'] ?? '');
+            $this->appId = $this->appId !== '' ? $this->appId : (string) ($result['app_id'] ?? '');
         } catch (Throwable) {
             return;
         }

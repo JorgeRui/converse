@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\GetMessages;
+use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
@@ -24,8 +24,8 @@ it('pages thread messages newest first with a cursor', function (): void {
         $thread->send("Message {$number}");
     }
 
-    $context->for($thread, function () use ($context): void {
-        $tool = new GetMessages($context);
+    $context->for($thread, function (): void {
+        $tool = new ListMessages;
         $first = $tool->handle(new Request(['limit' => 2]));
 
         expect($first)->toStartWith('<messages>')
@@ -63,8 +63,8 @@ it('pages the active channel transcript newest first', function (): void {
     $context = app(AgentContext::class);
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    $context->for($thread, function () use ($context): void {
-        $tool = new GetMessages($context);
+    $context->for($thread, function (): void {
+        $tool = new ListMessages;
         $first = $tool->handle(new Request(['limit' => 2, 'scope' => 'channel']));
 
         expect($first)->toContain("<content>\nChannel three\n</content>")

@@ -10,19 +10,19 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\PaginatesMessages;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 
-class GetMessages implements Tool
+class ListMessages implements Tool
 {
     use PaginatesMessages;
     use ResolvesAgentContext;
 
     public function description(): string
     {
-        return 'Get the message history of the active thread, newest first. Always call this before answering when the request references earlier messages or context you do not already have — summaries, follow-ups, "what did X say", or any prompt that reads like a reply. Page older messages with next_before_message_id. Pass scope "channel" to read top-level channel messages instead of thread replies. Always scoped to the active thread and channel; another one cannot be targeted.';
+        return 'List the message history of the active thread, newest first. Always call this before answering when the request references earlier messages or context you do not already have — summaries, follow-ups, "what did X say", or any prompt that reads like a reply. Page older messages with next_before_message_id. Pass scope "channel" to read top-level channel messages instead of thread replies. Always scoped to the active thread and channel; another one cannot be targeted.';
     }
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         $messages = $request->string('scope')->value() === 'channel'
             ? $thread->channel()->messages()

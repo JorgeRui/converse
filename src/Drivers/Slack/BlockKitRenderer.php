@@ -129,7 +129,7 @@ class BlockKitRenderer
     protected static function action(ActionElement $action): array
     {
         if ($action instanceof LinkButton) {
-            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url ?? $action->label), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true], 'url' => $action->url];
+            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true], 'url' => $action->url];
         }
 
         if ($action instanceof Select) {

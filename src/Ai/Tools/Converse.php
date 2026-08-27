@@ -14,9 +14,9 @@ class Converse
     public static function threadContext(): Collection
     {
         return self::unattended([
-            new GetMessages,
-            new ListParticipants,
-            new GetSender,
+            new ListMessages,
+            new ListUsers,
+            new GetUser,
             new GetChannel,
         ]);
     }
@@ -25,11 +25,11 @@ class Converse
     public static function messaging(): Collection
     {
         return self::unattended([
-            new SendMessage,
-            new EditMessage,
+            new CreateMessage,
+            new UpdateMessage,
             new DeleteMessage,
-            new AddReaction,
-            new RemoveReaction,
+            new CreateReaction,
+            new DeleteReaction,
             new UpdateStatus,
         ]);
     }
@@ -40,8 +40,8 @@ class Converse
         return self::threadContext()
             ->merge(self::messaging())
             ->merge(self::unattended([
-                new SubscribeThread,
-                new UnsubscribeThread,
+                new CreateSubscription,
+                new DeleteSubscription,
             ]));
     }
 

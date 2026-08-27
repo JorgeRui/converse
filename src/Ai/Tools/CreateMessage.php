@@ -11,7 +11,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 
-class SendMessage implements Approvable, Tool
+class CreateMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
@@ -23,7 +23,7 @@ class SendMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $message = $this->context->thread()->send((string) $request->string('text'));
+        $message = $this->context()->thread()->send((string) $request->string('text'));
 
         return "Message [{$message->id}] sent.";
     }

@@ -67,8 +67,8 @@ class Card
 
     public function fallbackText(): string
     {
-        if ($this->fallback !== null || $this->title !== null) {
-            return $this->fallback ?? $this->title;
+        if (($text = $this->fallback ?? $this->title) !== null) {
+            return $text;
         }
 
         foreach ($this->children as $child) {

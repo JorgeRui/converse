@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\EditMessage;
+use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -13,8 +13,8 @@ it('edits a message in the active thread', function (): void {
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
-    $context->for($thread, function () use ($context): void {
-        expect(new EditMessage($context)->handle(new Request(['message_id' => 'message-1', 'text' => 'Updated'])))
+    $context->for($thread, function (): void {
+        expect(new UpdateMessage()->handle(new Request(['message_id' => 'message-1', 'text' => 'Updated'])))
             ->toBe('Message [message-1] edited.');
     });
 

@@ -12,7 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use RuntimeException;
 
-class SendEphemeralMessage implements Approvable, Tool
+class CreateEphemeralMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
@@ -24,7 +24,7 @@ class SendEphemeralMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         if (! $thread->supportsEphemeralMessages()) {
             return "The [{$thread->platform()}] platform does not support ephemeral messages.";

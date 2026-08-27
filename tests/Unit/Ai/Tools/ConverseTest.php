@@ -5,38 +5,38 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\Converse;
+use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\CreateSubscription;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Ai\Tools\EditMessage;
+use Laravel\Converse\Ai\Tools\DeleteReaction;
+use Laravel\Converse\Ai\Tools\DeleteSubscription;
 use Laravel\Converse\Ai\Tools\GetChannel;
-use Laravel\Converse\Ai\Tools\GetMessages;
-use Laravel\Converse\Ai\Tools\GetSender;
-use Laravel\Converse\Ai\Tools\ListParticipants;
-use Laravel\Converse\Ai\Tools\RemoveReaction;
-use Laravel\Converse\Ai\Tools\SendMessage;
-use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
-use Laravel\Converse\Ai\Tools\SubscribeThread;
-use Laravel\Converse\Ai\Tools\UnsubscribeThread;
+use Laravel\Converse\Ai\Tools\GetUser;
+use Laravel\Converse\Ai\Tools\ListMessages;
+use Laravel\Converse\Ai\Tools\ListUsers;
+use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
+use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
-use Laravel\Converse\Ai\Tools\WhatsApp\SendTemplateMessage;
+use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
 
 it('collects the read-only thread context tools', function (): void {
     expect(Converse::threadContext()->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        GetMessages::class,
-        ListParticipants::class,
-        GetSender::class,
+        ListMessages::class,
+        ListUsers::class,
+        GetUser::class,
         GetChannel::class,
     ]);
 });
 
 it('collects the messaging tools', function (): void {
     expect(Converse::messaging()->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        SendMessage::class,
-        EditMessage::class,
+        CreateMessage::class,
+        UpdateMessage::class,
         DeleteMessage::class,
-        AddReaction::class,
-        RemoveReaction::class,
+        CreateReaction::class,
+        DeleteReaction::class,
         UpdateStatus::class,
     ]);
 });
@@ -45,18 +45,18 @@ it('collects every platform agnostic tool and runs them without approval', funct
     $tools = Converse::all();
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        GetMessages::class,
-        ListParticipants::class,
-        GetSender::class,
+        ListMessages::class,
+        ListUsers::class,
+        GetUser::class,
         GetChannel::class,
-        SendMessage::class,
-        EditMessage::class,
+        CreateMessage::class,
+        UpdateMessage::class,
         DeleteMessage::class,
-        AddReaction::class,
-        RemoveReaction::class,
+        CreateReaction::class,
+        DeleteReaction::class,
         UpdateStatus::class,
-        SubscribeThread::class,
-        UnsubscribeThread::class,
+        CreateSubscription::class,
+        DeleteSubscription::class,
     ]);
 
     foreach ($tools->whereInstanceOf(Approvable::class) as $tool) {
@@ -66,11 +66,11 @@ it('collects every platform agnostic tool and runs them without approval', funct
 
 it('may require approval on any write tool', function (): void {
     $tools = [
-        new SendMessage()->requireApproval(),
+        new CreateMessage()->requireApproval(),
         new DeleteMessage()->requireApproval(),
-        new SubscribeThread()->requireApproval(),
-        new SendEphemeralMessage()->requireApproval(),
-        new SendTemplateMessage(['order_update'])->requireApproval(),
+        new CreateSubscription()->requireApproval(),
+        new CreateEphemeralMessage()->requireApproval(),
+        new CreateTemplateMessage(['order_update'])->requireApproval(),
     ];
 
     foreach ($tools as $tool) {
@@ -81,8 +81,8 @@ it('may require approval on any write tool', function (): void {
 it('describes every tool and exposes its parameters', function (): void {
     $tools = [
         ...Converse::all(),
-        new SendEphemeralMessage,
-        new SendTemplateMessage(['order_update']),
+        new CreateEphemeralMessage,
+        new CreateTemplateMessage(['order_update']),
     ];
 
     $parameters = [];
@@ -94,19 +94,19 @@ it('describes every tool and exposes its parameters', function (): void {
     }
 
     expect($parameters)->toBe([
-        'GetMessages' => ['limit', 'before_message_id', 'scope'],
-        'ListParticipants' => [],
-        'GetSender' => [],
+        'ListMessages' => ['limit', 'before_message_id', 'scope'],
+        'ListUsers' => [],
+        'GetUser' => ['user_id'],
         'GetChannel' => [],
-        'SendMessage' => ['text'],
-        'EditMessage' => ['message_id', 'text'],
+        'CreateMessage' => ['text'],
+        'UpdateMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
-        'AddReaction' => ['message_id', 'emoji'],
-        'RemoveReaction' => ['message_id', 'emoji'],
+        'CreateReaction' => ['message_id', 'emoji'],
+        'DeleteReaction' => ['message_id', 'emoji'],
         'UpdateStatus' => ['status'],
-        'SubscribeThread' => [],
-        'UnsubscribeThread' => [],
-        'SendEphemeralMessage' => ['text'],
-        'SendTemplateMessage' => ['name', 'language', 'parameters'],
+        'CreateSubscription' => [],
+        'DeleteSubscription' => [],
+        'CreateEphemeralMessage' => ['text'],
+        'CreateTemplateMessage' => ['name', 'language', 'parameters'],
     ]);
 });

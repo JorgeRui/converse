@@ -10,18 +10,18 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\Author;
 
-class ListParticipants implements Tool
+class ListUsers implements Tool
 {
     use ResolvesAgentContext;
 
     public function description(): string
     {
-        return 'List the non-bot participants observed in the active thread, completing available details from their platform profiles. Always scoped to the active thread.';
+        return 'List the non-bot users observed in the active thread, completing available details from their platform profiles. This is who has spoken here, not the full channel roster. Use [GetUser] for one user in more detail. Always scoped to the active thread.';
     }
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         return json_encode(array_map(function (Author $author) use ($thread): array {
             $author = $thread->userInfo($author) ?? $author;

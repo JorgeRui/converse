@@ -56,7 +56,7 @@ it('preserves nested section ordering and links', function (): void {
     $card = Card::make('Invoice')->children(Section::make(
         Text::make('Invoice is ready.'),
         CardLink::make('View invoice', 'https://example.com/invoices/123'),
-        Actions::make(LinkButton::make('Open invoice')->url('https://example.com/invoices/123')),
+        Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
     ));
 
     expect(CardRenderer::render($card)['text']['body'])->toContain(

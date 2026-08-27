@@ -70,9 +70,9 @@ class Thread
     }
 
     /**
-     * @param  array<string, mixed>|null  $meta
+     * @param  array<string, mixed>  $meta
      */
-    protected function record(SentMessage $sent, Card|Markdown|string $content, ?array $meta = null): SentMessage
+    protected function record(SentMessage $sent, Card|Markdown|string $content, array $meta = []): SentMessage
     {
         $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta);
 

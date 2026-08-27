@@ -104,7 +104,7 @@ class ThreadCoordinator
     public function putApproval(string $token, ApprovalContinuation $continuation): void
     {
         $this->cache()->put(
-            $this->key('approval', null, $token),
+            $this->tokenKey('approval', $token),
             $continuation,
             (int) config('converse.processing.approval_ttl'),
         );
@@ -112,8 +112,8 @@ class ThreadCoordinator
 
     public function consumeApproval(string $token, string $bot, ThreadId $threadId, string $author): ?ApprovalContinuation
     {
-        return $this->lockProvider()->lock($this->key('approval-lock', null, $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $threadId, $author): ?ApprovalContinuation {
-            $cacheKey = $this->key('approval', null, $token);
+        return $this->lockProvider()->lock($this->tokenKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $threadId, $author): ?ApprovalContinuation {
+            $cacheKey = $this->tokenKey('approval', $token);
             $continuation = $this->cache()->get($cacheKey);
 
             if (! $continuation instanceof ApprovalContinuation
@@ -138,9 +138,12 @@ class ThreadCoordinator
 
     protected function key(string $prefix, ?string $bot, string ...$parts): string
     {
-        return "laravel_converse:{$prefix}:".($bot === null
-            ? implode(':', $parts)
-            : hash('sha256', implode(':', [$bot, ...$parts])));
+        return "laravel_converse:{$prefix}:".hash('sha256', implode(':', [$bot ?? '', ...$parts]));
+    }
+
+    protected function tokenKey(string $prefix, string $token): string
+    {
+        return "laravel_converse:{$prefix}:{$token}";
     }
 
     protected function coordinationSeconds(int $debounce = 0): int

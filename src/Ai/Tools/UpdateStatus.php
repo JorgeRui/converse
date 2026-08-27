@@ -20,7 +20,7 @@ class UpdateStatus implements Tool
 
     public function handle(Request $request): string
     {
-        $this->context->thread()->typing($request->has('status') ? (string) $request->string('status') : null);
+        $this->context()->thread()->typing($request->has('status') ? (string) $request->string('status') : null);
 
         return 'Typing indicator updated.';
     }

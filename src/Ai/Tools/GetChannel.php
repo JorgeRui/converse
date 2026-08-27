@@ -21,7 +21,7 @@ class GetChannel implements Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
         $info = $thread->channel()->info();
 
         return json_encode([

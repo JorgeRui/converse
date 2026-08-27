@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\UnsubscribeThread;
+use Laravel\Converse\Ai\Tools\DeleteSubscription;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -14,8 +14,8 @@ it('unsubscribes the active thread', function (): void {
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
     $thread->subscribe();
 
-    $context->for($thread, function () use ($context): void {
-        expect(new UnsubscribeThread($context)->handle(new Request))
+    $context->for($thread, function (): void {
+        expect(new DeleteSubscription()->handle(new Request))
             ->toBe('Unsubscribed from the active thread.');
     });
 

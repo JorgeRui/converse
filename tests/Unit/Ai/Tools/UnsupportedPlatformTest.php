@@ -5,10 +5,10 @@ declare(strict_types=1);
 use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\AddReaction;
+use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Ai\Tools\EditMessage;
-use Laravel\Converse\Ai\Tools\RemoveReaction;
+use Laravel\Converse\Ai\Tools\DeleteReaction;
+use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
@@ -21,14 +21,14 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     $context = app(AgentContext::class);
     $thread = new Thread(new ThreadId('bare', 'C1', 'T1'), new BareToolDriver(['name' => 'bare']), app(ConversationStore::class));
 
-    $context->for($thread, function () use ($context, $tool, $arguments, $expected): void {
-        expect(new $tool($context)->handle(new Request($arguments)))->toBe($expected);
+    $context->for($thread, function () use ($tool, $arguments, $expected): void {
+        expect(new $tool()->handle(new Request($arguments)))->toBe($expected);
     });
 })->with([
     [DeleteMessage::class, ['message_id' => 'M1'], 'The active platform does not support deleting messages.'],
-    [EditMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The active platform does not support editing messages.'],
-    [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
-    [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
+    [UpdateMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The active platform does not support editing messages.'],
+    [CreateReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
+    [DeleteReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
 ]);
 
 class BareToolDriver extends Driver

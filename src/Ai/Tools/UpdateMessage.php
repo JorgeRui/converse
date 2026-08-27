@@ -12,7 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-class EditMessage implements Approvable, Tool
+class UpdateMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
@@ -24,7 +24,7 @@ class EditMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         if (! $thread->supportsEditing()) {
             return 'The active platform does not support editing messages.';
@@ -41,7 +41,7 @@ class EditMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a SendMessage or GetMessages result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a [CreateMessage] or [ListMessages] result. Never invent an ID.')->required(),
             'text' => $schema->string()->description('The full replacement text. It replaces the message rather than appending to it.')->required(),
         ];
     }

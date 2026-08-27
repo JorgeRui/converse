@@ -13,8 +13,8 @@ it('falls back to the thread channel id where the platform has no channel metada
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
-    $context->for($thread, function () use ($context): void {
-        expect(json_decode(new GetChannel($context)->handle(new Request), true))->toBe([
+    $context->for($thread, function (): void {
+        expect(json_decode(new GetChannel()->handle(new Request), true))->toBe([
             'platform' => 'fake',
             'id' => 'channel-1',
             'is_direct_message' => false,

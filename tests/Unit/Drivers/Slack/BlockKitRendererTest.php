@@ -67,7 +67,7 @@ it('preserves nested section ordering and links', function (): void {
     $card = Card::make('Invoice')->children(Section::make(
         Text::make('Invoice is ready.'),
         CardLink::make('View invoice', 'https://example.com/invoices/123'),
-        Actions::make(LinkButton::make('Open invoice')->url('https://example.com/invoices/123')),
+        Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
     ));
 
     expect(BlockKitRenderer::render($card)['blocks'][2]['text']['text'])
@@ -182,7 +182,7 @@ it('leaves link labels unescaped in the plain-text fallback', function (): void 
 
 it('leaves plain-text button labels unescaped', function (): void {
     $elements = BlockKitRenderer::render(Card::make()->children(Actions::make(
-        LinkButton::make('Compare a > b')->url('https://x.test/a>b'),
+        LinkButton::make('Compare a > b', 'https://x.test/a>b'),
         Button::make('go')->label('a < b'),
     )))['blocks'][0]['elements'];
 

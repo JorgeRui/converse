@@ -12,37 +12,37 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-class RemoveReaction implements Approvable, Tool
+class CreateReaction implements Approvable, Tool
 {
     use InteractsWithApprovals;
     use ResolvesAgentContext;
 
     public function description(): string
     {
-        return 'Remove a reaction this bot previously added to a message in the active thread.';
+        return 'Add an emoji reaction to a message in the active thread.';
     }
 
     public function handle(Request $request): string
     {
-        $thread = $this->context->thread();
+        $thread = $this->context()->thread();
 
         if (! $thread->supportsReactions()) {
             return 'The active platform does not support reactions.';
         }
 
-        $thread->removeReaction(
+        $thread->react(
             new SentMessage($thread->threadId, (string) $request->string('message_id')),
             (string) $request->string('emoji'),
         );
 
-        return 'Reaction removed.';
+        return 'Reaction added.';
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a GetMessages result. Never invent an ID.')->required(),
-            'emoji' => $schema->string()->description('The emoji to remove, as a unicode character or a shortcode name without colons, such as thumbsup.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message in the active thread, taken from a [ListMessages] result. Never invent an ID.')->required(),
+            'emoji' => $schema->string()->description('A single emoji, as a unicode character or a shortcode name without colons, such as thumbsup.')->required(),
         ];
     }
 }
