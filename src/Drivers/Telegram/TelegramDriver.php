@@ -28,7 +28,6 @@ use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
-use Override;
 
 class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
 {
@@ -89,12 +88,12 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             threadId: $threadId,
             text: $text,
             author: $author,
+            sentAt: $this->timestamp($message['date']),
             isMention: $this->isMention($text),
             isDirectMessage: $isDirectMessage,
             id: $this->messageId($threadId, (string) ($message['message_id'] ?? '')),
             meta: ['raw' => $message],
             eventId: $eventId,
-            sentAt: $this->timestamp($message['date']),
             editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
         );
     }
@@ -324,7 +323,6 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         return $result === [] ? null : (int) $result[0];
     }
 
-    #[Override]
     public function mention(Author|string $user): string
     {
         $username = $user instanceof Author ? $user->username : null;

@@ -35,7 +35,6 @@ use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
-use Override;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -268,12 +267,12 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
                 isBot: $botId !== '',
                 isCurrentBot: $this->isCurrentBot($userId, $botId, $appId, $authorizedUserId),
             ),
+            sentAt: $this->timestamp($ts),
             isMention: $isMention,
             isDirectMessage: $isDirectMessage,
             id: $ts !== '' ? $ts : null,
             meta: ['raw' => $message],
             eventId: $eventId,
-            sentAt: $this->timestamp($ts),
             editedAt: $this->editedAt($message),
         );
     }
@@ -420,7 +419,6 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @param  iterable<int, string>  $deltas
      */
-    #[Override]
     public function stream(ThreadId $threadId, iterable $deltas): SentMessage
     {
         if ($threadId->thread === null || ! str_starts_with($threadId->channel, 'D')) {
@@ -643,7 +641,6 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         );
     }
 
-    #[Override]
     public function mention(Author|string $user): string
     {
         return '<@'.$this->userId($user).'>';

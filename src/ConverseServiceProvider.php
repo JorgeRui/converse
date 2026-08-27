@@ -14,11 +14,9 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Storage\DatabaseConversationStore;
-use Override;
 
 class ConverseServiceProvider extends ServiceProvider
 {
-    #[Override]
     public function register(): void
     {
         $this->replaceConfigRecursivelyFrom(

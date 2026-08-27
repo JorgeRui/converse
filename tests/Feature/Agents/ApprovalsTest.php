@@ -120,7 +120,6 @@ it('keeps the approval usable when the resumed run fails', function (): void {
 
 class UnavailableApprovalAgent extends ApprovalAgent
 {
-    #[Override]
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
         return $prompt instanceof Decisions
