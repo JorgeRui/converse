@@ -34,7 +34,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
  * @method static Driver connectionFor(string $bot, string $name)
  * @method static void extend(string $driver, Closure $callback)
  * @method static void resolveUsersUsing(Closure $resolver)
- * @method static Authenticatable|null resolveUser(Author $author, string $connection)
+ * @method static Authenticatable|array<string, mixed>|null resolveUser(Author $author, string $connection)
  * @method static Thread threadFor(ThreadId $threadId, ?Author $author = null, bool $directMessage = false, ?string $bot = null)
  * @method static Channel channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null)
  * @method static Thread sendDirectMessage(string $connection, Author|string $recipient, ?string $bot = null)

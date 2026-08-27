@@ -39,7 +39,10 @@ trait InteractsWithThread
             );
     }
 
-    public function user(): ?Authenticatable
+    /**
+     * @return Authenticatable|array<string, mixed>|null
+     */
+    public function user(): Authenticatable|array|null
     {
         return $this->thread()->user();
     }

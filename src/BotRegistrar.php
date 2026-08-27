@@ -128,7 +128,10 @@ class BotRegistrar
         $this->resolveUsersUsing = $resolver;
     }
 
-    public function resolveUser(Author $author, string $connection): ?Authenticatable
+    /**
+     * @return Authenticatable|array<string, mixed>|null
+     */
+    public function resolveUser(Author $author, string $connection): Authenticatable|array|null
     {
         if (! $this->resolveUsersUsing instanceof Closure) {
             return null;

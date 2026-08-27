@@ -64,7 +64,7 @@ class AgentRunner
         $thread->typing();
 
         $agent = $this->agentFor($bot, $message, $thread, $message->user());
-        $prompt = $messages->pluck('text')->implode("\n\n");
+        $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
         if ($agent instanceof RemembersConversations) {
             $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId);
@@ -219,7 +219,10 @@ class AgentRunner
         return $text;
     }
 
-    protected function agentFor(Bot $bot, Message $message, Thread $thread, ?Authenticatable $user): Agent
+    /**
+     * @param  Authenticatable|array<string, mixed>|null  $user
+     */
+    protected function agentFor(Bot $bot, Message $message, Thread $thread, Authenticatable|array|null $user): Agent
     {
         $resolver = $bot->agentResolver();
 

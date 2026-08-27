@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User;
+use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
@@ -29,7 +30,7 @@ it('resolves tenant-specific agents from a closure', function (): void {
         isDirectMessage: true,
     ));
 
-    SupportAgent::assertPrompted('hello');
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 });
 
 it('injects the identified user into an agent closure', function (): void {

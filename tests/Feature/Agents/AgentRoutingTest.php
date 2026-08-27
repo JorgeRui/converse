@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -97,7 +98,7 @@ it('runs the fallback only when the agent does not handle the message', function
         isDirectMessage: true,
     ));
 
-    SupportAgent::assertPrompted('hello');
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 });
 
 it('accepts multiple drivers and answers direct messages with one complete message', function (): void {
@@ -119,8 +120,8 @@ it('accepts multiple drivers and answers direct messages with one complete messa
         isDirectMessage: true,
     ));
 
-    SupportAgent::assertPrompted('hello');
-    SupportAgent::assertPrompted('again');
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nagain\n</content>"));
 
     $this->converse->assertSent('Hello!');
 
@@ -135,7 +136,7 @@ it('runs the agent on mentions without subscribing the thread', function (): voi
 
     Converse::incoming('support', new Message($threadId, 'hello', new Author('U1'), new DateTimeImmutable, isMention: true));
 
-    SupportAgent::assertPrompted('hello');
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 
     expect(app(ConversationStore::class)->isSubscribed($threadId, 'support'))->toBeFalse();
 
@@ -185,7 +186,7 @@ it('routes subscribed follow-ups when mention subscriptions are opted in', funct
     ));
     Converse::incoming('support', new Message(new ThreadId('telegram', 'C1', 'T1'), 'follow up', new Author('U1'), new DateTimeImmutable));
 
-    SupportAgent::assertPrompted('follow up');
+    SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nfollow up\n</content>"));
 });
 
 it('handles reactions manually through a handler class', function (): void {

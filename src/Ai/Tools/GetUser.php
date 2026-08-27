@@ -8,11 +8,14 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\DescribesUsers;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
 
 class GetUser implements Tool
 {
+    use DescribesUsers;
+
     public function __construct(protected AgentContext $context) {}
 
     public function description(): string
@@ -34,16 +37,7 @@ class GetUser implements Tool
             return 'No participant with that ID has been seen in the active thread.';
         }
 
-        $user = Converse::resolveUser($author, $thread->connection());
-
-        return json_encode([
-            'id' => $author->id,
-            'name' => $author->name,
-            'username' => $author->username,
-            'email' => $author->email,
-            'is_bot' => $author->isBot,
-            'application_user_id' => $user?->getAuthIdentifier(),
-        ], JSON_THROW_ON_ERROR);
+        return $this->describeUser($author, Converse::resolveUser($author, $thread->connection()));
     }
 
     public function schema(JsonSchema $schema): array

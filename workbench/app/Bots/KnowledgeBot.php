@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Workbench\App\Bots;
 
 use BadMethodCallException;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -294,7 +295,11 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'isBot: '.($author->isBot ? 'true' : 'false'),
             'isCurrentBot: '.($author->isCurrentBot ? 'true' : 'false'),
             'mention: '.$thread->mention($author),
-            'resolved user: '.($user?->getAuthIdentifier() ?? 'none, set CONVERSE_DEMO_RESOLVE_USERS=true'),
+            'resolved user: '.(match (true) {
+                $user instanceof Authenticatable => (string) $user->getAuthIdentifier(),
+                is_array($user) => json_encode($user, JSON_THROW_ON_ERROR),
+                default => 'none, set CONVERSE_DEMO_RESOLVE_USERS=true',
+            }),
             'direct message: '.($thread->isDirectMessage() ? 'true' : 'false'),
         ]));
     }

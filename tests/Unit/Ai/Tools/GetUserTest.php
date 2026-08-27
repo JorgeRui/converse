@@ -53,7 +53,7 @@ it('returns the participant profile with the application user it resolves to', f
             'username' => 'janedoe',
             'email' => 'jane@example.com',
             'is_bot' => false,
-            'application_user_id' => 42,
+            'user' => ['id' => 42],
         ]);
     });
 });

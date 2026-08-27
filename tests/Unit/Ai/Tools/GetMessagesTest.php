@@ -10,6 +10,11 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Author;
 use Laravel\Converse\ValueObjects\ThreadId;
 
+function nextCursor(string $page): ?string
+{
+    return preg_match('/^next_before_message_id: (.+)$/m', $page, $matches) === 1 ? $matches[1] : null;
+}
+
 it('pages thread messages newest first with a cursor', function (): void {
     Converse::fake();
     $context = app(AgentContext::class);
@@ -21,25 +26,27 @@ it('pages thread messages newest first with a cursor', function (): void {
 
     $context->for($thread, function () use ($context): void {
         $tool = new GetMessages($context);
-        $first = json_decode($tool->handle(new Request(['limit' => 2])), true);
+        $first = $tool->handle(new Request(['limit' => 2]));
 
-        expect($first['messages'])->toHaveCount(2)
-            ->and(array_column($first['messages'], 'text'))->toBe(['Message 5', 'Message 4'])
-            ->and($first['next_before_message_id'])->toBe($first['messages'][1]['id']);
+        expect($first)->toStartWith('<messages>')
+            ->toContain("<content>\nMessage 5\n</content>")
+            ->toContain("<content>\nMessage 4\n</content>")
+            ->not->toContain('Message 3')
+            ->and(strpos($first, 'Message 5'))->toBeLessThan((int) strpos($first, 'Message 4'))
+            ->and(nextCursor($first))->not->toBeNull();
 
-        $second = json_decode($tool->handle(new Request([
+        $second = $tool->handle(new Request([
             'limit' => 2,
-            'before_message_id' => $first['next_before_message_id'],
-        ])), true);
+            'before_message_id' => nextCursor($first),
+        ]));
 
-        expect(array_column($second['messages'], 'text'))->toBe(['Message 3', 'Message 2']);
+        expect($second)->toContain("<content>\nMessage 3\n</content>")
+            ->toContain("<content>\nMessage 2\n</content>");
 
-        $last = json_decode($tool->handle(new Request([
-            'before_message_id' => $second['next_before_message_id'],
-        ])), true);
+        $last = $tool->handle(new Request(['before_message_id' => nextCursor($second)]));
 
-        expect(array_column($last['messages'], 'text'))->toBe(['Message 1'])
-            ->and($last['next_before_message_id'])->toBeNull()
+        expect($last)->toContain("<content>\nMessage 1\n</content>")
+            ->and(nextCursor($last))->toBeNull()
             ->and($tool->handle(new Request(['before_message_id' => 'nope'])))
             ->toStartWith('No message with that before_message_id');
     });
@@ -58,17 +65,19 @@ it('pages the active channel transcript newest first', function (): void {
 
     $context->for($thread, function () use ($context): void {
         $tool = new GetMessages($context);
-        $first = json_decode($tool->handle(new Request(['limit' => 2, 'scope' => 'channel'])), true);
+        $first = $tool->handle(new Request(['limit' => 2, 'scope' => 'channel']));
 
-        expect(array_column($first['messages'], 'text'))->toBe(['Channel three', 'Channel two'])
-            ->and($first['next_before_message_id'])->toBe($first['messages'][1]['id']);
+        expect($first)->toContain("<content>\nChannel three\n</content>")
+            ->toContain("<content>\nChannel two\n</content>")
+            ->not->toContain('Channel one')
+            ->and(nextCursor($first))->toBe('2');
 
-        $second = json_decode($tool->handle(new Request([
+        $second = $tool->handle(new Request([
             'scope' => 'channel',
-            'before_message_id' => $first['next_before_message_id'],
-        ])), true);
+            'before_message_id' => nextCursor($first),
+        ]));
 
-        expect(array_column($second['messages'], 'text'))->toBe(['Channel one'])
-            ->and($second['next_before_message_id'])->toBeNull();
+        expect($second)->toContain("<content>\nChannel one\n</content>")
+            ->and(nextCursor($second))->toBeNull();
     });
 });

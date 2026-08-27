@@ -13,5 +13,8 @@ interface BotEvent
 
     public function thread(): Thread;
 
-    public function user(): ?Authenticatable;
+    /**
+     * @return Authenticatable|array<string, mixed>|null
+     */
+    public function user(): Authenticatable|array|null;
 }

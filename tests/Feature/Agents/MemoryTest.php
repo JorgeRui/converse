@@ -118,7 +118,9 @@ it('prompts remembered agents with plain message text and no history payload', f
         id: 'M3',
     ));
 
-    expect(MemoryAgent::$prompts)->toBe(['@support can you help?', 'It is still failing.'])
+    expect(MemoryAgent::$prompts)->toHaveCount(2)
+        ->and(MemoryAgent::$prompts[0])->toContain("<content>\n@support can you help?\n</content>")
+        ->and(MemoryAgent::$prompts[1])->toContain("<content>\nIt is still failing.\n</content>")
         ->and(MemoryAgent::$continued)->toContain('conversation-one');
 });
 
@@ -149,7 +151,27 @@ it('retains every author in the first queued memory turn', function (): void {
     new ProcessPendingMessages('support', $threadId)->handle($manager);
     new ProcessPendingMessages('support', $threadId, 1)->handle($manager);
 
-    expect(MemoryAgent::$prompts[0])->toBe("First report\n\nSecond report");
+    expect(MemoryAgent::$prompts[0])->toBe(<<<'TEXT'
+    <message>
+    sender_type: user
+    sender_id: U1
+    sender_name: Alex
+    message_id: M1
+    <content>
+    First report
+    </content>
+    </message>
+
+    <message>
+    sender_type: user
+    sender_id: U2
+    sender_name: Taylor
+    message_id: M2
+    <content>
+    Second report
+    </content>
+    </message>
+    TEXT);
 });
 
 it('injects context tools into agents by default', function (): void {
@@ -165,7 +187,7 @@ it('injects context tools into agents by default', function (): void {
 
     expect(MemoryAgent::$tools)->toHaveCount(1)
         ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
-        ->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
+        ->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo']);
 });
 
 it('does not inject context tools when context is disabled', function (): void {
@@ -204,8 +226,8 @@ it('merges context tools with the agent tools without duplicates', function (): 
     $injected = collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool));
     $merged = collect($agent->tools())->map(fn (object $tool): string => class_basename($tool))->merge($injected);
 
-    expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetChannelInfo'])
-        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetChannelInfo']);
+    expect($injected->all())->toBe(['ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo'])
+        ->and($merged->all())->toBe(['GetMessages', 'ListParticipants', 'GetUser', 'GetCurrentUser', 'GetChannelInfo']);
 });
 
 it('replays a remembered delivery instead of running the agent twice', function (): void {

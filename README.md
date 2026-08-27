@@ -667,6 +667,19 @@ $user = $message->user();
 $user = $message->thread()->user();
 ```
 
+The resolver may also return an array describing the user instead of the model, controlling exactly what agents may see:
+
+```php
+Converse::resolveUsersUsing(fn (Author $author, string $connection): ?array => User::query()
+    ->where('slack_user_id', $author->id)
+    ->first()
+    ?->only(['id', 'name', 'plan']));
+```
+
+Agent bots surface the resolution through their context tools: `GetCurrentUser` returns the resolved data for the sender driving the current turn, falling back to the platform profile when nothing resolves, and `GetUser` does the same for any participant of the thread.
+
+Whatever the resolver returns is also what `user()` returns and what agent closures receive, so a closure paired with an array resolver must type its `$user` parameter as `?array` rather than a user model.
+
 ## Message Concurrency
 
 Converse handles one message at a time for each bot and thread. Locks are scoped to the bot and thread, so bots sharing a channel never affect each other.

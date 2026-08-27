@@ -7,9 +7,10 @@ namespace Laravel\Converse\ValueObjects;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use JsonSerializable;
+use Laravel\Converse\Contracts\Contextable;
 
 /** @implements Arrayable<string, mixed> */
-class Author implements Arrayable, JsonSerializable
+class Author implements Arrayable, Contextable, JsonSerializable
 {
     /**
      * @param  array<string, mixed>  $raw
@@ -64,5 +65,30 @@ class Author implements Arrayable, JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
+    }
+
+    public function toContext(): string
+    {
+        return implode("\n", [
+            'sender_type: '.$this->senderType(),
+            ...($this->id !== '' ? ['sender_id: '.$this->singleLine($this->id)] : []),
+            ...($this->name !== null ? ['sender_name: '.$this->singleLine($this->name)] : []),
+            ...($this->username !== null ? ['sender_username: '.$this->singleLine($this->username)] : []),
+        ]);
+    }
+
+    protected function singleLine(string $value): string
+    {
+        return str_replace(["\r\n", "\r", "\n"], ' ', $value);
+    }
+
+    protected function senderType(): string
+    {
+        return match (true) {
+            $this->isCurrentBot => 'agent',
+            $this->isBot => 'bot',
+            $this->id === '' => 'unknown',
+            default => 'user',
+        };
     }
 }

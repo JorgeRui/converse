@@ -49,10 +49,10 @@ it('steers an in-flight run when a queued message arrives', function (): void {
         id: 'M1',
     ));
 
-    expect(SteerAgent::$prompts)->toBe([
-        'delete the deployment',
-        "delete the deployment\n\nactually, cancel that",
-    ]);
+    expect(SteerAgent::$prompts)->toHaveCount(2)
+        ->and(SteerAgent::$prompts[0])->toContain('delete the deployment')
+        ->and(SteerAgent::$prompts[0])->not->toContain('actually, cancel that')
+        ->and(SteerAgent::$prompts[1])->toMatch("/<content>\ndelete the deployment\n<\/content>.*<content>\nactually, cancel that\n<\/content>/s");
 
     $this->converse->assertSent('Part done');
 
@@ -85,7 +85,8 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
         id: 'M1',
     ));
 
-    expect(SteerAgent::$prompts)->toBe(['deploy it'])
+    expect(SteerAgent::$prompts)->toHaveCount(1)
+        ->and(SteerAgent::$prompts[0])->toContain("<content>\ndeploy it\n</content>")
         ->and($this->converse->sent)->toHaveCount(1)
         ->and(MessageModel::query()->where('role', 'user')->count())->toBe(1);
 });
@@ -122,7 +123,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
 
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
-        ->and(end(MemoryAgent::$prompts))->toBe("ship it\n\nand hurry")
+        ->and(end(MemoryAgent::$prompts))->toMatch("/<content>\nship it\n<\/content>.*<content>\nand hurry\n<\/content>/s")
         ->and($this->converse->sent)->toHaveCount(1);
 });
 
@@ -151,7 +152,7 @@ it('answers a burst of rapid messages once', function (): void {
 
     expect($this->converse->sent)->toHaveCount(1)
         ->and(SteerAgent::$prompts)->toHaveCount(8)
-        ->and(end(SteerAgent::$prompts))->toBe(implode("\n\n", range(1, 8)))
+        ->and(end(SteerAgent::$prompts))->toMatch('/'.implode('.*', array_map(fn (int $number): string => "<content>\n{$number}\n<\/content>", range(1, 8))).'/s')
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Processed)->count())->toBe(8)
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
 });

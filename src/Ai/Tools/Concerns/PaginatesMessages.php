@@ -44,18 +44,15 @@ trait PaginatesMessages
             return 'No message with that before_message_id has been seen here. Omit it to read the newest messages.';
         }
 
-        $more = count($page) > $limit;
+        $next = count($page) > $limit ? $page[$limit - 1]->id : null;
         $page = array_slice($page, 0, $limit);
 
-        return json_encode([
-            'messages' => array_map(fn (Message $message): array => [
-                'id' => $message->id,
-                'text' => $message->text,
-                'author' => $message->author->name ?? $message->author->username ?? $message->author->id,
-                'is_bot' => $message->author->isBot,
-            ], $page),
-            'next_before_message_id' => $more && $page !== [] ? $page[count($page) - 1]->id : null,
-        ], JSON_THROW_ON_ERROR);
+        return implode("\n", [
+            '<messages>',
+            ...array_map(fn (Message $message): string => $message->toContext(), $page),
+            '</messages>',
+            ...($next !== null ? ["next_before_message_id: {$next}"] : []),
+        ]);
     }
 
     /**

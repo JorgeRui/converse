@@ -35,7 +35,8 @@ class Thread
 {
     use Macroable;
 
-    protected ?Authenticatable $user = null;
+    /** @var Authenticatable|array<string, mixed>|null */
+    protected Authenticatable|array|null $user = null;
 
     protected bool $userResolved = false;
 
@@ -335,7 +336,10 @@ class Thread
         return $this->driver->mention($user);
     }
 
-    public function user(): ?Authenticatable
+    /**
+     * @return Authenticatable|array<string, mixed>|null
+     */
+    public function user(): Authenticatable|array|null
     {
         if (! $this->author instanceof Author || $this->userResolved) {
             return $this->user;

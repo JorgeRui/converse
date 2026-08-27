@@ -50,7 +50,9 @@ it('does not fetch Slack history when running a remembered agent', function (): 
     Converse::incoming('history', $followUp);
 
     expect(slackRequests('conversations.replies'))->toBeEmpty()
-        ->and(MemoryAgent::$prompts)->toBe(['<@UBOT> production', '<@UBOT> it is still failing'])
+        ->and(MemoryAgent::$prompts)->toHaveCount(2)
+        ->and(MemoryAgent::$prompts[0])->toContain("<content>\n<@UBOT> production\n</content>")
+        ->and(MemoryAgent::$prompts[1])->toContain("<content>\n<@UBOT> it is still failing\n</content>")
         ->and(MemoryAgent::$continued)->toBe(['conversation-one']);
 });
 
