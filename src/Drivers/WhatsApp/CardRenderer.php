@@ -53,7 +53,7 @@ class CardRenderer
             ])];
         }
 
-        if ($buttons !== [] && count($buttons) === count($actions) && count($buttons) <= 3 && mb_strlen($body) <= 1024 && collect($buttons)->every(fn (Button $button): bool => mb_strlen($button->label) <= 20 && strlen($button->id.($button->value === null ? '' : '|'.$button->value)) <= 256)) {
+        if ($buttons !== [] && count($buttons) === count($actions) && count($buttons) <= 3 && mb_strlen($body) <= 1024 && array_all($buttons, fn (Button $button): bool => mb_strlen($button->label) <= 20 && strlen($button->id.($button->value === null ? '' : '|'.$button->value)) <= 256)) {
             return ['type' => 'interactive', 'interactive' => Arr::whereNotNull([
                 'type' => 'button',
                 'header' => $card->title === null ? null : ['type' => 'text', 'text' => $card->title],
