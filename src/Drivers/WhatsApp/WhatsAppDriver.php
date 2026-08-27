@@ -112,7 +112,7 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             return;
         }
 
-        $user = new User($from, name: $contact['profile']['name'] ?? $from, raw: $contact);
+        $user = new User($from, name: $contact['profile']['name'] ?? $from);
         $threadId = new ThreadId($this->connection(), $from);
 
         if ($type === 'reaction' && is_array($message['reaction'] ?? null)) {

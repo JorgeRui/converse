@@ -15,7 +15,7 @@ it('describes the sender driving the current turn by default', function (): void
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(
         new ThreadId('fake', 'C1', 'T1'),
-        new User('U1', 'Jane', 'janedoe', email: 'jane@example.com'),
+        new User('U1', 'Jane', 'janedoe'),
     );
 
     $context->for($thread, function (): void {
@@ -29,7 +29,7 @@ it('describes the sender driving the current turn by default', function (): void
 });
 
 it('completes the sender from the platform profile', function (): void {
-    Converse::fake()->withUserInfo(new User('U9', 'Sam Smith', 'samsmith', email: 'sam@example.com'));
+    Converse::fake()->withUserInfo(new User('U9', 'Sam Smith', 'samsmith'));
 
     $context = app(AgentContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U9'));

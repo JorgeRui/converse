@@ -241,7 +241,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 
     /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    public function allMessages(ThreadId $threadId): iterable
     {
         $this->reads++;
 
@@ -283,7 +283,7 @@ class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 
     /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    public function allMessages(ThreadId $threadId): iterable
     {
         return [];
     }
@@ -298,7 +298,7 @@ class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 
     /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    public function allMessages(ThreadId $threadId): iterable
     {
         yield new Message($threadId, 'partial', new User('U1'), new DateTimeImmutable);
 

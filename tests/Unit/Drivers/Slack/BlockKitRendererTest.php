@@ -74,6 +74,18 @@ it('preserves nested section ordering and links', function (): void {
         ->toBe('<https://example.com/invoices/123|View invoice>');
 });
 
+it('keeps a button value that collides with the default style name', function (): void {
+    $elements = BlockKitRenderer::render(Card::make()->children(Actions::make(
+        Button::make('go')->value('default'),
+        Button::make('stop')->value('yes')->danger(),
+    )))['blocks'][0]['elements'];
+
+    expect($elements[0])->not->toHaveKey('style')
+        ->and($elements[0]['value'])->toBe('default')
+        ->and($elements[1]['value'])->toBe('yes')
+        ->and($elements[1]['style'])->toBe('danger');
+});
+
 it('lets raw payloads bypass the renderer', function (): void {
     expect(BlockKitRenderer::render(Card::make('Portable')->raw('slack', ['blocks' => []])))
         ->toBe(['blocks' => [], 'text' => 'Portable']);

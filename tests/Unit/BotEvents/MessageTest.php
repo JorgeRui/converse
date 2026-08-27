@@ -45,7 +45,7 @@ it('converts messages to Laravel arrays and JSON', function (): void {
     $message = new Message(
         threadId: new ThreadId('telegram', '12345', '9'),
         text: 'Hello',
-        user: new User('1', 'Jane', 'jane', email: 'jane@example.com'),
+        user: new User('1', 'Jane', 'jane'),
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30+00:00'),
         isMention: true,
         id: '12345:55',
@@ -60,8 +60,7 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         'connection' => 'telegram',
         'channel' => '12345',
         'thread' => '9',
-    ])->and($array['user']['email'])->toBe('jane@example.com')
-        ->and($array['user']['is_current_bot'])->toBeFalse()
+    ])->and($array['user']['is_current_bot'])->toBeFalse()
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['meta']['raw'])->toBe(['message_id' => 55])
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')

@@ -163,7 +163,7 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelI
     }
 
     /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    public function allMessages(ThreadId $threadId): iterable
     {
         yield new Message($threadId, 'oldest', new User('U1'), new DateTimeImmutable);
         yield new Message($threadId, 'newest', new User('U2'), new DateTimeImmutable);

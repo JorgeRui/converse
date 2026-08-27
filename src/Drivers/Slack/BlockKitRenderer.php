@@ -149,15 +149,14 @@ class BlockKitRenderer
             return [];
         }
 
-        $payload = ['type' => 'button', 'action_id' => $action->id, 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true]];
-
-        foreach (['url', 'value', 'style'] as $property) {
-            if ($action->{$property} !== null && $action->{$property} !== 'default') {
-                $payload[$property] = $action->{$property};
-            }
-        }
-
-        return $payload;
+        return [
+            'type' => 'button',
+            'action_id' => $action->id,
+            'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true],
+            ...($action->url === null ? [] : ['url' => $action->url]),
+            ...($action->value === null ? [] : ['value' => $action->value]),
+            ...($action->style === 'default' ? [] : ['style' => $action->style]),
+        ];
     }
 
     protected static function link(string $url, string $label): string

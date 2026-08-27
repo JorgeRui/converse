@@ -26,8 +26,8 @@ it('fetches a user profile and caches it', function (): void {
     expect($user->id)->toBe('U123')
         ->and($user->name)->toBe('Jane')
         ->and($user->username)->toBe('janedoe')
-        ->and($user->email)->toBe('jane@example.com')
         ->and($user->isBot)->toBeFalse()
+        ->and(cache()->get('converse:user-info:slack:U123'))->not->toContain('jane@example.com')
         ->and($this->driver->userInfo('U123')->name)->toBe('Jane');
 
     Http::assertSentCount(1);

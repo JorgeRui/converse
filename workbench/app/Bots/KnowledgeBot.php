@@ -289,7 +289,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'id: '.$user->id,
             'name: '.($user->name ?? 'unknown'),
             'username: '.($user->username ?? 'unknown'),
-            'email: '.($user->email ?? 'unknown'),
             'isBot: '.($user->isBot ? 'true' : 'false'),
             'isCurrentBot: '.($user->isCurrentBot ? 'true' : 'false'),
             'mention: '.$thread->mention($user),

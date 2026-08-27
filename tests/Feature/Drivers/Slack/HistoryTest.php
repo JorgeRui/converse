@@ -106,50 +106,6 @@ it('paginates Slack history from oldest to newest', function (): void {
     Http::assertSentCount(5);
 });
 
-it('bounds Slack history requests to the requested limit', function (): void {
-    Http::fake(fn () => Http::response([
-        'ok' => true,
-        'messages' => [
-            ['ts' => '1700.2', 'user' => 'U2', 'text' => 'newest'],
-            ['ts' => '1700.1', 'user' => 'U1', 'text' => 'older'],
-        ],
-        'response_metadata' => ['next_cursor' => 'next-page'],
-    ]));
-
-    $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123'), 2));
-
-    expect(array_column($messages, 'text'))->toBe(['older', 'newest'])
-        ->and(collect(Http::recorded())
-            ->map(fn (array $exchange) => $exchange[0])->filter(fn ($request): bool => str_contains($request->url(), 'conversations.history')))->toHaveCount(1);
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.history')
-        && ($request->data()['limit'] ?? null) === 2);
-});
-
-it('keeps the newest thread replies when limiting oldest-first pages', function (): void {
-    Http::fake(function ($request) {
-        if (($request->data()['cursor'] ?? null) === 'next-page') {
-            return Http::response(['ok' => true, 'messages' => [
-                ['ts' => '1700.2', 'user' => 'U1', 'text' => 'newer'],
-                ['ts' => '1700.3', 'user' => 'U1', 'text' => 'newest'],
-            ]]);
-        }
-
-        return Http::response([
-            'ok' => true,
-            'messages' => [
-                ['ts' => '1700.0', 'user' => 'U1', 'text' => 'oldest'],
-                ['ts' => '1700.1', 'user' => 'U1', 'text' => 'older'],
-            ],
-            'response_metadata' => ['next_cursor' => 'next-page'],
-        ]);
-    });
-
-    $threadId = new ThreadId('slack', 'C123', '1700.0');
-
-    expect(array_column(iterator_to_array($this->driver->allMessages($threadId, 2)), 'text'))
-        ->toBe(['newer', 'newest']);
-});
-
 it('stops paginating Slack channel history once the reader has enough messages', function (): void {
     $page = 0;
 

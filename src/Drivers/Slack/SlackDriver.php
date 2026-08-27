@@ -352,7 +352,6 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             id: (string) ($user['id'] ?? ''),
             name: $user['name'] ?? null,
             username: $user['username'] ?? null,
-            raw: $user,
         );
     }
 
@@ -509,30 +508,19 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return iterable<int, Message>
      */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable
+    public function allMessages(ThreadId $threadId): iterable
     {
-        return $this->history($threadId, newestFirst: false, limit: $limit);
+        return $this->history($threadId, newestFirst: false);
     }
 
     /**
      * @return iterable<int, Message>
      */
-    protected function history(ThreadId $threadId, bool $newestFirst, ?int $limit = null): iterable
+    protected function history(ThreadId $threadId, bool $newestFirst): iterable
     {
-        if ($limit !== null && $limit <= 0) {
-            return LazyCollection::empty();
-        }
-
         $pagesNewestFirst = $threadId->thread === null;
 
-        $messages = LazyCollection::make(fn (): Generator => $this->historyPages(
-            $threadId,
-            $pagesNewestFirst ? $limit : null,
-        ));
-
-        if (! $pagesNewestFirst && $limit !== null) {
-            $messages = $messages->collect()->take(-$limit);
-        }
+        $messages = LazyCollection::make(fn (): Generator => $this->historyPages($threadId));
 
         return $pagesNewestFirst === $newestFirst
             ? $messages->values()
@@ -542,27 +530,22 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return Generator<int, Message>
      */
-    protected function historyPages(ThreadId $threadId, ?int $limit): Generator
+    protected function historyPages(ThreadId $threadId): Generator
     {
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
         $cursor = null;
-        $remaining = $limit;
 
         do {
             $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $threadId->channel,
                 'ts' => $threadId->thread,
-                'limit' => min(200, $remaining ?? 200),
+                'limit' => 200,
                 'cursor' => $cursor,
             ]), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
                     yield $this->normalizeMessage($message, $threadId);
-
-                    if ($remaining !== null && --$remaining === 0) {
-                        return;
-                    }
                 }
             }
 
@@ -651,16 +634,14 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     {
         $store = cache()->store(config('converse.cache.store'));
         $key = "converse:user-info:{$this->connection()}:{$id}";
-        $user = $store->get($key);
+        $cached = $store->get($key);
 
-        if (! is_array($user)) {
-            $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
-            $user = (array) ($result['user'] ?? []);
-
-            if ($user !== []) {
-                $store->put($key, $user, 3600);
-            }
+        if (is_array($cached)) {
+            return User::fromStoredArray($cached);
         }
+
+        $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
+        $user = (array) ($result['user'] ?? []);
 
         if ($user === []) {
             return null;
@@ -668,14 +649,16 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
 
         $profile = (array) ($user['profile'] ?? []);
 
-        return new User(
+        $resolved = new User(
             id: (string) ($user['id'] ?? $id),
             name: ($profile['display_name'] ?? '') !== '' ? $profile['display_name'] : ($user['real_name'] ?? null),
             username: $user['name'] ?? null,
             isBot: (bool) ($user['is_bot'] ?? false),
-            raw: $user,
-            email: $profile['email'] ?? null,
         );
+
+        $store->put($key, $resolved->toArray(), 3600);
+
+        return $resolved;
     }
 
     /**

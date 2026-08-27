@@ -17,5 +17,5 @@ interface SupportsHistory extends Driver
     /**
      * @return iterable<int, Message>
      */
-    public function allMessages(ThreadId $threadId, ?int $limit = null): iterable;
+    public function allMessages(ThreadId $threadId): iterable;
 }
