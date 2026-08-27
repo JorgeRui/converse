@@ -586,7 +586,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             $this->botUserId = $this->botUserId !== '' ? $this->botUserId : (string) ($result['user_id'] ?? '');
             $this->appId = $this->appId !== '' ? $this->appId : (string) ($result['app_id'] ?? '');
         } catch (Throwable) {
-            return;
+            //
         }
     }
 
