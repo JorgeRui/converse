@@ -78,7 +78,7 @@ class DeliverActionCallback implements ShouldQueue
 
         $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : gethostbynamel($host);
 
-        if ($addresses === false || collect($addresses)->contains(fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
+        if ($addresses === false || array_any($addresses, fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
             throw new RuntimeException("Action callback destination [{$host}] must resolve to a public IP address.");
         }
     }
