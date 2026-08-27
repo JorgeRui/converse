@@ -241,7 +241,8 @@ it('replays a remembered delivery instead of running the agent twice', function 
 
     new ProcessPendingMessages('support', $threadId)->handle(app(ConcurrencyManager::class));
 
-    expect(MemoryAgent::$prompts)->toBe(['hello'])
+    expect(MemoryAgent::$prompts)->toHaveCount(1)
+        ->and(MemoryAgent::$prompts[0])->toContain("<content>\nhello\n</content>")
         ->and(MemoryAgent::$started)->toBe(1)
         ->and($this->converse->sent)->toHaveCount(2)
         ->and($this->converse->sent[1]['content'])->toBe('Remembered')

@@ -885,6 +885,7 @@ return Converse::tools()
 | `getMessages()` | Messages in the active thread or its channel, paged | Any |
 | `listParticipants()` | Non-bot participants of the active thread | Any |
 | `getUser()` | Profile of one participant, plus the application user | Any |
+| `getCurrentUser()` | Profile of the sender driving the current turn, plus the application user | Any |
 | `getChannelInfo()` | Active channel metadata | Any |
 | `updateAgentStatus()` | Typing indicator and status | Any |
 | `sendMessage()` | Posts an additional message | Any |
@@ -897,7 +898,7 @@ return Converse::tools()
 | `subscribeToThread()` | Subscribes to the active thread | Any |
 | `unsubscribeFromThread()` | Unsubscribes from the active thread | Any |
 
-`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
+`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, `getCurrentUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
 
 Every tool you enable runs without approval. Require human approval per write tool when the action should not happen unattended:
 
@@ -932,7 +933,7 @@ $converse = Converse::fake();
 
 Converse::incoming('support', $message);
 
-SupportAgent::assertPrompted('hello');
+SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'hello'));
 $converse->assertSent('Hello!');
 ```
 

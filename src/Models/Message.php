@@ -67,11 +67,11 @@ class Message extends Model
             threadId: $thread->threadId(),
             text: $this->text,
             author: is_array($this->author) ? Author::fromStoredArray($this->author) : new Author(''),
+            sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),
             id: $this->external_message_id,
             meta: $this->meta ?? [],
-            sentAt: $this->external_sent_at,
             editedAt: $this->external_edited_at,
         );
 

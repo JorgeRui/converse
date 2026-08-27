@@ -7,10 +7,9 @@ namespace Laravel\Converse\ValueObjects;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use JsonSerializable;
-use Laravel\Converse\Contracts\Contextable;
 
 /** @implements Arrayable<string, mixed> */
-class Author implements Arrayable, Contextable, JsonSerializable
+class Author implements Arrayable, JsonSerializable
 {
     /**
      * @param  array<string, mixed>  $raw
@@ -79,7 +78,11 @@ class Author implements Arrayable, Contextable, JsonSerializable
 
     protected function singleLine(string $value): string
     {
-        return str_replace(["\r\n", "\r", "\n"], ' ', $value);
+        return (string) preg_replace(
+            ['~\R~', '~<(?=\s*/?\s*(?:message|content))~i'],
+            [' ', '<\\\\'],
+            $value,
+        );
     }
 
     protected function senderType(): string

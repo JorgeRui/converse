@@ -172,11 +172,11 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             $threadId,
             $text,
             $author,
+            sentAt: CarbonImmutable::createFromTimestamp((int) $message['timestamp'], 'UTC'),
             isDirectMessage: true,
             id: $id,
             meta: ['raw' => $message],
             eventId: $id,
-            sentAt: CarbonImmutable::createFromTimestamp((int) $message['timestamp'], 'UTC'),
         );
     }
 

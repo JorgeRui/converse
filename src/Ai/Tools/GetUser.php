@@ -37,7 +37,9 @@ class GetUser implements Tool
             return 'No participant with that ID has been seen in the active thread.';
         }
 
-        return $this->describeUser($author, Converse::resolveUser($author, $thread->connection()));
+        return $this->describeUser($author, $author->id === $thread->author?->id
+            ? $thread->user()
+            : Converse::resolveUser($author, $thread->connection()));
     }
 
     public function schema(JsonSchema $schema): array
