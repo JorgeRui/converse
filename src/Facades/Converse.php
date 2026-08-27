@@ -7,7 +7,6 @@ namespace Laravel\Converse\Facades;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Facade;
-use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -39,7 +38,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
  * @method static Channel channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null)
  * @method static Thread sendDirectMessage(string $connection, Author|string $recipient, ?string $bot = null)
  * @method static ConverseFake fake()
- * @method static ToolBuilder tools()
  * @method static void incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event)
  *
  * @see BotRegistrar

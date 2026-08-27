@@ -7,14 +7,13 @@ namespace Laravel\Converse\Ai\Tools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Concerns\PaginatesMessages;
+use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 
 class GetMessages implements Tool
 {
     use PaginatesMessages;
-
-    public function __construct(protected AgentContext $context) {}
+    use ResolvesAgentContext;
 
     public function description(): string
     {

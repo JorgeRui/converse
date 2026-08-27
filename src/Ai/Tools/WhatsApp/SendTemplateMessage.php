@@ -4,22 +4,28 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai\Tools\WhatsApp;
 
+use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use RuntimeException;
 
 class SendTemplateMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
+    use ResolvesAgentContext;
 
     /**
      * @param  array<int, string>  $templates
      */
-    public function __construct(protected AgentContext $context, protected array $templates = []) {}
+    public function __construct(protected array $templates = [], ?AgentContext $context = null)
+    {
+        $this->context = $context ?? Container::getInstance()->make(AgentContext::class);
+    }
 
     public function description(): string
     {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Contracts\HasTools;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\Tools\GetMessages;
 use Laravel\Converse\BotEvents\Message;
@@ -209,7 +208,7 @@ it('merges context tools with the agent tools without duplicates', function (): 
     {
         public function tools(): iterable
         {
-            return [new GetMessages(app(AgentContext::class))];
+            return [new GetMessages];
         }
     };
 

@@ -9,9 +9,6 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\Tool;
-use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\ToolBuilder;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -143,15 +140,6 @@ class BotRegistrar
     public function fake(): ConverseFake
     {
         return $this->fake ??= new ConverseFake;
-    }
-
-    public function tools(): ToolBuilder
-    {
-        if (! interface_exists(Tool::class)) {
-            throw new RuntimeException('Agent tools require the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
-        }
-
-        return new ToolBuilder(Container::getInstance()->make(AgentContext::class));
     }
 
     public function channelFor(ChannelId $channelId, ?Author $author = null, bool $directMessage = false, ?string $bot = null): Channel

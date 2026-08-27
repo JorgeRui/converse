@@ -7,15 +7,14 @@ namespace Laravel\Converse\Ai\Tools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Concerns\DescribesUsers;
+use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use Laravel\Converse\ValueObjects\Author;
 
 class ListParticipants implements Tool
 {
     use DescribesUsers;
-
-    public function __construct(protected AgentContext $context) {}
+    use ResolvesAgentContext;
 
     public function description(): string
     {

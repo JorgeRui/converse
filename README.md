@@ -826,7 +826,9 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
-use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Ai\Tools\ConverseTools;
+use Laravel\Converse\Ai\Tools\ReactToMessage;
+use Laravel\Converse\Ai\Tools\SendMessage;
 
 final class SupportAgent implements Agent, HasTools, RemembersConversations
 {
@@ -840,10 +842,11 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
     public function tools(): iterable
     {
-        return Converse::tools()
-            ->getMessages()
-            ->sendMessage()
-            ->reactToMessage();
+        return [
+            ...ConverseTools::threadContext(),
+            new SendMessage()->withoutApproval(),
+            new ReactToMessage()->withoutApproval(),
+        ];
     }
 }
 ```
@@ -871,52 +874,67 @@ Converse::agent(
 
 ### Agent Tools
 
-Converse provides fourteen tools, each scoped to the active thread or its channel. Enable only the ones an agent needs:
+Converse provides fourteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `ConverseTools`:
 
 ```php
-return Converse::tools()
-    ->getMessages()
-    ->sendMessage()
-    ->reactToMessage();
+use Laravel\Converse\Ai\Tools\ConverseTools;
+use Laravel\Converse\Ai\Tools\ReactToMessage;
+use Laravel\Converse\Ai\Tools\SendMessage;
+
+return [
+    ...ConverseTools::threadContext(),
+    new SendMessage()->withoutApproval(),
+    new ReactToMessage()->withoutApproval(),
+];
 ```
 
-| Builder method | Reads or writes | Platform |
+| Tool | Reads or writes | Platform |
 | --- | --- | --- |
-| `getMessages()` | Messages in the active thread or its channel, paged | Any |
-| `listParticipants()` | Non-bot participants of the active thread, each with the application user | Any |
-| `getUser()` | Profile of the current sender, plus the application user | Any |
-| `getChannelInfo()` | Active channel metadata | Any |
-| `updateAgentStatus()` | Typing indicator and status | Any |
-| `sendMessage()` | Posts an additional message | Any |
-| `sendEphemeralMessage()` | Posts a message only the requester sees | Slack |
-| `sendTemplateMessage()` | Sends a pre-approved message template | WhatsApp |
-| `reactToMessage()` | Adds a reaction | Any |
-| `removeReaction()` | Removes a reaction | Any |
-| `editMessage()` | Edits a message this bot posted | Any |
-| `deleteMessage()` | Deletes a message this bot posted | Any |
-| `subscribeToThread()` | Subscribes to the active thread | Any |
-| `unsubscribeFromThread()` | Unsubscribes from the active thread | Any |
+| `GetMessages` | Messages in the active thread or its channel, paged | Any |
+| `ListParticipants` | Non-bot participants of the active thread, each with the application user | Any |
+| `GetUser` | Profile of the current sender, plus the application user | Any |
+| `GetChannelInfo` | Active channel metadata | Any |
+| `UpdateAgentStatus` | Typing indicator and status | Any |
+| `SendMessage` | Posts an additional message | Any |
+| `Slack\SendEphemeralMessage` | Posts a message only the requester sees | Slack |
+| `WhatsApp\SendTemplateMessage` | Sends a pre-approved message template | WhatsApp |
+| `ReactToMessage` | Adds a reaction | Any |
+| `RemoveReaction` | Removes a reaction | Any |
+| `EditMessage` | Edits a message this bot posted | Any |
+| `DeleteMessage` | Deletes a message this bot posted | Any |
+| `SubscribeToThread` | Subscribes to the active thread | Any |
+| `UnsubscribeFromThread` | Unsubscribes from the active thread | Any |
 
-`threadContext()` enables `getMessages()`, `listParticipants()`, `getUser()`, and `getChannelInfo()` together. These are the tools a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one keeps its own.
+`ConverseTools` collects the platform-agnostic tools into three sets:
 
-Every tool you enable runs without approval. Require human approval per write tool when the action should not happen unattended:
+| Set | Tools |
+| --- | --- |
+| `ConverseTools::threadContext()` | `GetMessages`, `ListParticipants`, `GetUser`, `GetChannelInfo` |
+| `ConverseTools::messaging()` | `SendMessage`, `EditMessage`, `DeleteMessage`, `ReactToMessage`, `RemoveReaction`, `UpdateAgentStatus` |
+| `ConverseTools::all()` | Both of the above, plus `SubscribeToThread` and `UnsubscribeFromThread` |
+
+`threadContext()` is the set a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one of those tools keeps its own.
+
+Tools taken from a `ConverseTools` set run without approval. A tool you construct yourself follows the Laravel AI default, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
 
 ```php
-return Converse::tools()
-    ->getMessages()
-    ->sendMessage()
-    ->deleteMessage(requireApproval: true);
+return [
+    ...ConverseTools::threadContext(),
+    new SendMessage()->withoutApproval(),
+    new DeleteMessage()->requireApproval(),
+];
 ```
 
-`sendEphemeralMessage()` and `sendTemplateMessage()` are platform specific. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `sendTemplateMessage()` to templates you have approved with WhatsApp:
+`Slack\SendEphemeralMessage` and `WhatsApp\SendTemplateMessage` are platform specific and stay out of every set. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `SendTemplateMessage` to templates you have approved with WhatsApp:
 
 ```php
-return Converse::tools()
-    ->getMessages()
-    ->sendTemplateMessage(['order_update', 'appointment_reminder']);
+return [
+    ...ConverseTools::threadContext(),
+    new SendTemplateMessage(['order_update', 'appointment_reminder']),
+];
 ```
 
-`getMessages()` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
+`GetMessages` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
 
 These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
 

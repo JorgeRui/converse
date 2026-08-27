@@ -9,14 +9,13 @@ use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\ResolvesAgentContext;
 use RuntimeException;
 
 class SendEphemeralMessage implements Approvable, Tool
 {
     use InteractsWithApprovals;
-
-    public function __construct(protected AgentContext $context) {}
+    use ResolvesAgentContext;
 
     public function description(): string
     {
