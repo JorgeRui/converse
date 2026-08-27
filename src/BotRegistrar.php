@@ -18,6 +18,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -151,7 +152,11 @@ class BotRegistrar
         $driver = $this->driverFor($bot, $connection);
 
         if (! $driver instanceof SupportsDirectMessages) {
-            throw new RuntimeException("The [{$connection}] connection does not support direct messages.");
+            throw new RuntimeException(sprintf(
+                'The [%s] connection does not support %s.',
+                $connection,
+                Capability::CreateDirectMessage->label(),
+            ));
         }
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);

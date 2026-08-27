@@ -8,6 +8,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\User;
 
 class GetUser implements Tool
@@ -25,6 +26,10 @@ class GetUser implements Tool
         $id = (string) $request->string('user_id');
 
         if ($id !== '') {
+            if (! $thread->supports(Capability::GetUser)) {
+                return 'The active platform does not support looking up user profiles.';
+            }
+
             $user = $thread->userInfo($id);
 
             return $user instanceof User

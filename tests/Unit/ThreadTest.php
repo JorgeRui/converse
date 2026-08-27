@@ -12,7 +12,9 @@ use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
 use Laravel\Converse\Contracts\Drivers\SupportsReactions;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
@@ -103,6 +105,28 @@ it('rejects unavailable message mutations', function (): void {
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support templates.')
         ->and(fn () => $thread->markAsRead('M1'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support read receipts.');
+});
+
+it('reports the capabilities of the active driver', function (): void {
+    $threadId = new ThreadId('custom', 'C1');
+    $store = app(ConversationStore::class);
+    $bare = new Thread($threadId, new ThreadDriver(['name' => 'custom']), $store);
+    $mutable = new Thread($threadId, new MutableThreadDriver(['name' => 'custom']), $store);
+    $ephemeral = new Thread($threadId, new NativeEphemeralThreadDriver(['name' => 'slack']), $store);
+    $fake = new Thread($threadId, Converse::fake(), $store);
+
+    expect(array_filter(Capability::cases(), $bare->supports(...)))->toBeEmpty()
+        ->and($mutable->supports(Capability::DeleteMessage))->toBeTrue()
+        ->and($mutable->supports(Capability::CreateReaction))->toBeTrue()
+        ->and($mutable->supports(Capability::DeleteReaction))->toBeTrue()
+        ->and($mutable->supports(Capability::UpdateMessage))->toBeFalse()
+        ->and($ephemeral->supports(Capability::CreateEphemeralMessage))->toBeTrue()
+        ->and($ephemeral->supports(Capability::CreateDirectMessage))->toBeTrue()
+        ->and($fake->supports(Capability::UpdateMessage))->toBeTrue()
+        ->and($fake->supports(Capability::CreateTemplateMessage))->toBeTrue()
+        ->and($fake->supports(Capability::CreateReadReceipt))->toBeTrue()
+        ->and($fake->supports(Capability::GetUser))->toBeTrue()
+        ->and($fake->supports(Capability::ListMessages))->toBeFalse();
 });
 
 it('collects deduplicated human users from the thread history', function (): void {

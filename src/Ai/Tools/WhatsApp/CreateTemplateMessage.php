@@ -10,7 +10,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use RuntimeException;
+use Laravel\Converse\Enums\Capability;
 
 class CreateTemplateMessage implements Approvable, Tool
 {
@@ -41,19 +41,15 @@ class CreateTemplateMessage implements Approvable, Tool
 
         $thread = $this->context()->thread();
 
-        if (! $thread->supportsTemplates()) {
+        if (! $thread->supports(Capability::CreateTemplateMessage)) {
             return "The [{$thread->platform()}] platform does not support message templates.";
         }
 
-        try {
-            $message = $thread->sendTemplate(
-                $name,
-                (string) $request->string('language'),
-                $this->components($request->array('parameters')),
-            );
-        } catch (RuntimeException $runtimeException) {
-            return $runtimeException->getMessage();
-        }
+        $message = $thread->sendTemplate(
+            $name,
+            (string) $request->string('language'),
+            $this->components($request->array('parameters')),
+        );
 
         return "Template [{$name}] sent as message [{$message->id}].";
     }

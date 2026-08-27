@@ -10,6 +10,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\SentMessage;
 
 class CreateReaction implements Approvable, Tool
@@ -26,7 +27,7 @@ class CreateReaction implements Approvable, Tool
     {
         $thread = $this->context()->thread();
 
-        if (! $thread->supportsReactions()) {
+        if (! $thread->supports(Capability::CreateReaction)) {
             return 'The active platform does not support reactions.';
         }
 

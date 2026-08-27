@@ -23,6 +23,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
 use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
 use Laravel\Converse\Contracts\Drivers\SupportsTyping;
 use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
@@ -57,6 +58,35 @@ class Thread
     public function isDirectMessage(): bool
     {
         return $this->directMessage;
+    }
+
+    public function supports(Capability $capability): bool
+    {
+        return $capability->supportedBy($this->driver);
+    }
+
+    /**
+     * @template TDriver of Driver
+     *
+     * @param  class-string<TDriver>  $contract
+     * @return TDriver
+     */
+    protected function driverFor(string $contract, Capability ...$capabilities): Driver
+    {
+        if (! $this->driver instanceof $contract) {
+            throw $this->unsupported(...$capabilities);
+        }
+
+        return $this->driver;
+    }
+
+    protected function unsupported(Capability ...$capabilities): RuntimeException
+    {
+        return new RuntimeException(sprintf(
+            'The [%s] connection does not support %s.',
+            $this->threadId->connection,
+            implode(' or ', array_map(fn (Capability $capability): string => $capability->label(), $capabilities)),
+        ));
     }
 
     public function send(Card|Markdown|string $content): SentMessage
@@ -98,11 +128,9 @@ class Thread
             throw new RuntimeException('Unable to send an ephemeral message without a recipient.');
         }
 
-        if (! $this->driver instanceof SupportsDirectMessages) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support ephemeral messages or direct messages.");
-        }
-
-        $directMessage = $this->driver->openDirectMessage($this->user->id);
+        $directMessage = $this
+            ->driverFor(SupportsDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
+            ->openDirectMessage($this->user->id);
 
         return $this->record($this->driver->send(
             new ThreadId($this->threadId->connection, $directMessage->channel, $directMessage->thread),
@@ -110,36 +138,19 @@ class Thread
         ), $content);
     }
 
-    public function supportsEphemeralMessages(): bool
-    {
-        return $this->driver instanceof SupportsEphemeralMessages;
-    }
-
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        if (! $this->driver instanceof SupportsMessageEditing) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support editing messages.");
-        }
-
-        $edited = $this->driver->edit($message, $content);
+        $edited = $this->driverFor(SupportsMessageEditing::class, Capability::UpdateMessage)
+            ->edit($message, $content);
 
         $this->conversations->updateBotMessage($this->bot, $message, $this->textFor($content));
 
         return $edited;
     }
 
-    public function supportsEditing(): bool
-    {
-        return $this->driver instanceof SupportsMessageEditing;
-    }
-
     public function delete(SentMessage $message): void
     {
-        if (! $this->driver instanceof SupportsMessageDeletion) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support deleting messages.");
-        }
-
-        $this->driver->delete($message);
+        $this->driverFor(SupportsMessageDeletion::class, Capability::DeleteMessage)->delete($message);
 
         $this->conversations->deleteBotMessage($this->bot, $message);
     }
@@ -207,52 +218,27 @@ class Thread
      */
     public function sendTemplate(string $name, string $language, array $components = []): SentMessage
     {
-        if (! $this->driver instanceof SupportsTemplates) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support templates.");
-        }
-
-        $sent = $this->driver->sendTemplate($this->threadId, $name, $language, $components);
+        $sent = $this->driverFor(SupportsTemplates::class, Capability::CreateTemplateMessage)
+            ->sendTemplate($this->threadId, $name, $language, $components);
 
         return $this->record($sent, $name, [
             'template' => ['name' => $name, 'language' => $language, 'components' => $components],
         ]);
     }
 
-    public function supportsTemplates(): bool
-    {
-        return $this->driver instanceof SupportsTemplates;
-    }
-
     public function markAsRead(string $messageId): void
     {
-        if (! $this->driver instanceof SupportsReadReceipts) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support read receipts.");
-        }
-
-        $this->driver->markAsRead($messageId);
-    }
-
-    public function supportsReactions(): bool
-    {
-        return $this->driver instanceof SupportsReactions;
+        $this->driverFor(SupportsReadReceipts::class, Capability::CreateReadReceipt)->markAsRead($messageId);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
-        if (! $this->driver instanceof SupportsReactions) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support reactions.");
-        }
-
-        $this->driver->react($message, $emoji);
+        $this->driverFor(SupportsReactions::class, Capability::CreateReaction)->react($message, $emoji);
     }
 
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
-        if (! $this->driver instanceof SupportsReactions) {
-            throw new RuntimeException("The [{$this->threadId->connection}] connection does not support reactions.");
-        }
-
-        $this->driver->removeReaction($message, $emoji);
+        $this->driverFor(SupportsReactions::class, Capability::DeleteReaction)->removeReaction($message, $emoji);
     }
 
     /**

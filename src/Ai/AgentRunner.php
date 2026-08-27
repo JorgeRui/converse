@@ -26,6 +26,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -140,7 +141,7 @@ class AgentRunner
         $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
         $card = Card::make("{$decision} tool request");
 
-        $thread->supportsEditing()
+        $thread->supports(Capability::UpdateMessage)
             ? $thread->edit($continuation->card, $card)
             : $thread->send($card);
 

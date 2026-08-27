@@ -20,12 +20,12 @@ it('sends an ephemeral message to the active thread user', function (): void {
     });
 });
 
-it('reports unsupported platform capabilities instead of throwing', function (): void {
+it('reports a thread with no recipient instead of throwing', function (): void {
     Converse::fake();
     $context = app(AgentContext::class);
 
     $context->for(Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1')), function (): void {
         expect(new CreateEphemeralMessage()->handle(new Request(['text' => 'Only for you'])))
-            ->toBe('Unable to send an ephemeral message without a recipient.');
+            ->toBe('The active thread has no known sender to receive an ephemeral message.');
     });
 });

@@ -527,7 +527,7 @@ $thread->removeReaction($sent, Emoji::Eyes);
 $thread->delete($sent);
 ```
 
-The `edit`, `delete`, `react`, and `removeReaction` methods accept a `SentMessage`; they do not accept an inbound `Message` object. Unsupported deletion or reaction operations throw a `RuntimeException`.
+The `edit`, `delete`, `react`, and `removeReaction` methods accept a `SentMessage`; they do not accept an inbound `Message` object. Unsupported editing, deletion, or reaction operations throw a `RuntimeException`, so guard them with the checks described under [Platform Capabilities](#platform-capabilities).
 
 The `Emoji` enum translates common emoji into the format expected by each platform. Custom emoji strings are also accepted and are normalized by trimming whitespace, wrapping colons, and variation selectors.
 
@@ -618,6 +618,22 @@ $this->converse->sendDirectMessage('slack', new User('U123456'))
 
 Slack opens or resumes a conversation using its API. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot. WhatsApp treats the recipient ID as a phone number; free-form messages require an open 24-hour customer-service window.
 
+### Platform Capabilities
+
+Not every platform performs every operation. Threads and channels report what the active connection supports through the `Capability` enum, so a bot serving several platforms may branch instead of catching exceptions:
+
+```php
+use Laravel\Converse\Enums\Capability;
+
+if ($thread->supports(Capability::DeleteMessage)) {
+    $thread->delete($sent);
+}
+
+$channel->supports(Capability::GetChannel);
+```
+
+Cases are named for the agent tool performing the operation, so a tool and the capability it needs share a name. Each maps to a driver contract listed under [Custom Drivers](#custom-drivers), and the operation it guards throws a `RuntimeException` naming the connection and the capability when the platform cannot perform it.
+
 ## Thread Meta
 
 Threads and channels may store arbitrary database-backed meta. Values must be JSON-serializable:
@@ -641,7 +657,7 @@ $thread->isSubscribed();
 $thread->unsubscribe();
 ```
 
-The `typing()` method requests the platform's typing indicator when supported. `supportsReactions()` reports whether the current driver supports reaction mutations.
+The `typing()` method requests the platform's typing indicator when supported. Operations that vary by platform are reported by the checks described under [Platform Capabilities](#platform-capabilities).
 
 Agent bots expose platform profiles through their context tools: `GetUser` describes one user, defaulting to the sender driving the current turn, and `ListUsers` describes everyone seen in the thread in the same shape. Both complete available details through user lookup on supported connections.
 
@@ -890,7 +906,7 @@ return [
 ];
 ```
 
-`Slack\CreateEphemeralMessage` and `WhatsApp\CreateTemplateMessage` are platform specific and stay out of every set. Each checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so an agent serving several platforms may hold both. Restrict `CreateTemplateMessage` to templates you have approved with WhatsApp:
+Every tool checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so one agent may serve several platforms. `Slack\CreateEphemeralMessage` and `WhatsApp\CreateTemplateMessage` are platform specific and stay out of every set, and an agent serving several platforms may hold both. Restrict `CreateTemplateMessage` to templates you have approved with WhatsApp:
 
 ```php
 return [
@@ -901,7 +917,7 @@ return [
 
 `ListMessages` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
 
-`GetUser` describes the sender when the agent omits `user_id`, and any other user it has seen when the agent passes one. Lookup by ID needs a connection supporting user lookup, such as Slack; elsewhere the tool reports that no profile is available rather than throwing. `ListUsers` returns the non-bot users observed in the thread transcript, which is who has spoken there rather than the full channel roster.
+`GetUser` describes the sender when the agent omits `user_id`, and any other user it has seen when the agent passes one. Lookup by ID needs a connection supporting user lookup, such as Slack; elsewhere the tool reports that the platform performs no profile lookups rather than throwing. `ListUsers` returns the non-bot users observed in the thread transcript, which is who has spoken there rather than the full channel roster.
 
 These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
 
@@ -1119,21 +1135,22 @@ Converse::extend('matrix', fn ($app, array $config) => new MatrixDriver($config)
 
 Add a `matrix` connection to `converse.connections` and bind bots to it using `->connection('matrix')`.
 
-Optional platform capabilities are represented by contracts in `Laravel\Converse\Contracts\Drivers`:
+Optional platform capabilities are represented by contracts in `Laravel\Converse\Contracts\Drivers`. Each has a matching `Laravel\Converse\Enums\Capability` case, so implementing the contract is all a custom driver needs for `supports()` to report it:
 
-| Contract | Capability | Slack | Telegram | WhatsApp | Behavior When Unsupported |
+| Contract | `Capability` | Slack | Telegram | WhatsApp | Behavior When Unsupported |
 | --- | --- | :-: | :-: | :-: | --- |
-| `SupportsChannelInfo` | Channel metadata | ✅ | ✅ | ❌ | Returns `null` |
-| `SupportsDirectMessages` | Opening direct conversations | ✅ | ✅ | ✅ | Throws |
-| `SupportsEphemeralMessages` | Native ephemeral messages | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
-| `SupportsHistory` | Live history fallback for empty transcripts | ✅ | ❌ | ❌ | Falls back to the stored transcript |
-| `SupportsInlineResponses` | Platform-specific webhook acknowledgement | ✅ | ❌ | ✅ | Returns `204 No Content` |
-| `SupportsMessageDeletion` | Message deletion | ✅ | ✅ | ❌ | Throws |
-| `SupportsMessageEditing` | Message editing | ✅ | ✅ | ❌ | Throws |
-| `SupportsReadReceipts` | Marking messages as read | ❌ | ❌ | ✅ | Throws |
-| `SupportsReactions` | Adding and removing reactions | ✅ | ✅ | ✅ | Throws |
-| `SupportsTemplates` | Approved message templates | ❌ | ❌ | ✅ | Throws |
-| `SupportsTyping` | Typing indicators | ✅ | ✅ | ✅ | Does nothing |
+| `SupportsChannelInfo` | `GetChannel` | ✅ | ✅ | ❌ | Returns `null` |
+| `SupportsDirectMessages` | `CreateDirectMessage` | ✅ | ✅ | ✅ | Throws |
+| `SupportsEphemeralMessages` | `CreateEphemeralMessage` | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
+| `SupportsHistory` | `ListMessages` | ✅ | ❌ | ❌ | Falls back to the stored transcript |
+| `SupportsInlineResponses` | `CreateInlineResponse` | ✅ | ❌ | ✅ | Returns `204 No Content` |
+| `SupportsMessageDeletion` | `DeleteMessage` | ✅ | ✅ | ❌ | Throws |
+| `SupportsMessageEditing` | `UpdateMessage` | ✅ | ✅ | ❌ | Throws |
+| `SupportsReactions` | `CreateReaction`, `DeleteReaction` | ✅ | ✅ | ✅ | Throws |
+| `SupportsReadReceipts` | `CreateReadReceipt` | ❌ | ❌ | ✅ | Throws |
+| `SupportsTemplates` | `CreateTemplateMessage` | ❌ | ❌ | ✅ | Throws |
+| `SupportsTyping` | `UpdateStatus` | ✅ | ✅ | ✅ | Does nothing |
+| `SupportsUserLookup` | `GetUser` | ✅ | ❌ | ❌ | Returns `null` |
 
 Override `mention()` when the platform has special mention syntax. Override `stream()` when it offers native streaming; otherwise the base driver sends a placeholder and edits it as text arrives.
 

@@ -10,6 +10,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -42,6 +43,11 @@ class Channel
     public function isDirectMessage(): bool
     {
         return $this->directMessage;
+    }
+
+    public function supports(Capability $capability): bool
+    {
+        return $capability->supportedBy($this->driver);
     }
 
     public function thread(string $thread): Thread

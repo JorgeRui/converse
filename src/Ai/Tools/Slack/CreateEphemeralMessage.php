@@ -10,7 +10,8 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use RuntimeException;
+use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\ValueObjects\User;
 
 class CreateEphemeralMessage implements Approvable, Tool
 {
@@ -26,15 +27,15 @@ class CreateEphemeralMessage implements Approvable, Tool
     {
         $thread = $this->context()->thread();
 
-        if (! $thread->supportsEphemeralMessages()) {
+        if (! $thread->supports(Capability::CreateEphemeralMessage)) {
             return "The [{$thread->platform()}] platform does not support ephemeral messages.";
         }
 
-        try {
-            $message = $thread->sendEphemeral((string) $request->string('text'));
-        } catch (RuntimeException $runtimeException) {
-            return $runtimeException->getMessage();
+        if (! $thread->user instanceof User) {
+            return 'The active thread has no known sender to receive an ephemeral message.';
         }
+
+        $message = $thread->sendEphemeral((string) $request->string('text'));
 
         return "Ephemeral message [{$message->id}] sent.";
     }

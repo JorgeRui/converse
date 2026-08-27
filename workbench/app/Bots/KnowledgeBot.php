@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Workbench\App\Bots;
 
-use BadMethodCallException;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -26,12 +25,12 @@ use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\ThreadId;
-use RuntimeException;
 use Workbench\App\Ai\KnowledgeAgent;
 
 class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -208,21 +207,36 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function lifecycle(Thread $thread): void
     {
         $sent = $thread->send('Working on it...');
+        $steps = ['sent'];
 
-        if ($thread->supportsReactions()) {
+        if ($thread->supports(Capability::CreateReaction)) {
             $thread->react($sent, Emoji::Eyes);
+
+            $steps[] = 'reacted to';
         }
 
-        $thread->edit($sent, 'All done! Deleting this message next.');
+        if ($thread->supports(Capability::UpdateMessage)) {
+            $thread->edit($sent, 'All done! Deleting this message next.');
 
-        $thread->delete($sent);
+            $steps[] = 'edited';
+        }
 
-        $thread->send("That message was sent, reacted to, edited, and deleted. Its platform id was [{$sent->id}].");
+        if ($thread->supports(Capability::DeleteMessage)) {
+            $thread->delete($sent);
+
+            $steps[] = 'deleted';
+        }
+
+        $thread->send(sprintf(
+            'That message was %s on this platform. Its platform id was [%s].',
+            implode(', ', $steps),
+            $sent->id,
+        ));
     }
 
     protected function emoji(Thread $thread): void
     {
-        if (! $thread->supportsReactions()) {
+        if (! $thread->supports(Capability::CreateReaction)) {
             $thread->send('This platform does not accept reactions.');
 
             return;
@@ -316,28 +330,28 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     protected function history(Thread $thread): void
     {
-        try {
-            $recent = LazyCollection::make($thread->messages())->take(5)->map(
-                fn (Message $message): string => "- {$message->user->id}: {$message->text}",
-            )->implode("\n");
+        $recent = LazyCollection::make($thread->messages())->take(5)->map(
+            fn (Message $message): string => "- {$message->user->id}: {$message->text}",
+        )->implode("\n");
 
-            $users = collect($thread->users())->pluck('id')->implode(', ');
+        $users = collect($thread->users())->pluck('id')->implode(', ');
 
-            $thread->send("Five most recent messages:\n{$recent}\n\nUsers: {$users}");
-        } catch (BadMethodCallException $e) {
-            $thread->send("This platform exposes no history API: {$e->getMessage()}");
-        }
+        $thread->send("Five most recent messages:\n{$recent}\n\nUsers: {$users}");
     }
 
     protected function directMessage(Command $command): void
     {
-        try {
-            Converse::bot('knowledge')
-                ->sendDirectMessage($command->threadId->connection, $command->user)
-                ->send('This arrived as a direct message opened from your user record.');
-        } catch (RuntimeException $e) {
-            $command->thread()->send("Could not open a direct message: {$e->getMessage()}");
+        $thread = $command->thread();
+
+        if (! $thread->supports(Capability::CreateDirectMessage)) {
+            $thread->send('This platform does not support opening direct messages.');
+
+            return;
         }
+
+        Converse::bot('knowledge')
+            ->sendDirectMessage($command->threadId->connection, $command->user)
+            ->send('This arrived as a direct message opened from your user record.');
     }
 
     protected function event(Command $command): void
