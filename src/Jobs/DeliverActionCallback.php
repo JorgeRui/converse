@@ -11,6 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Support\Uri;
 use Laravel\Converse\BotEvents\Action;
 use RuntimeException;
 
@@ -65,10 +66,10 @@ class DeliverActionCallback implements ShouldQueue
 
     protected function validateDestination(): void
     {
-        $scheme = parse_url($this->url, PHP_URL_SCHEME);
-        $host = parse_url($this->url, PHP_URL_HOST);
+        $uri = Uri::of($this->url);
+        $host = (string) $uri->host();
 
-        if (! is_string($host) || ($scheme !== 'https' && ! config()->boolean('converse.callbacks.allow_http', App::environment(['local', 'testing'])))) {
+        if ($host === '' || ($uri->scheme() !== 'https' && ! config()->boolean('converse.callbacks.allow_http', App::environment(['local', 'testing'])))) {
             throw new RuntimeException("Action callback destination [{$this->url}] must use HTTPS.");
         }
 

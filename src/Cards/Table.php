@@ -56,9 +56,9 @@ class Table implements CardElement
 
     public function fallbackText(): string
     {
-        $rows = [$this->headers, ...$this->rows];
-
-        return implode("\n", array_map(fn (array $row): string => implode(' | ', $row), $rows));
+        return collect([$this->headers, ...$this->rows])
+            ->map(fn (array $row): string => implode(' | ', $row))
+            ->implode("\n");
     }
 
     public function validate(): void

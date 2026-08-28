@@ -84,7 +84,7 @@ class Thread
         return new RuntimeException(sprintf(
             'The [%s] connection does not support %s.',
             $this->threadId->connection,
-            implode(' or ', array_map(fn (Capability $capability): string => $capability->label(), $capabilities)),
+            collect($capabilities)->map->label()->implode(' or '),
         ));
     }
 
@@ -186,13 +186,15 @@ class Thread
 
     public function typing(?string $status = null): void
     {
-        if ($this->driver instanceof SupportsTyping) {
-            $driver = $this->driver;
-
-            rescue(function () use ($driver, $status): void {
-                $driver->typing($this->threadId, $this->messageId, $status);
-            });
+        if (! $this->driver instanceof SupportsTyping) {
+            return;
         }
+
+        $driver = $this->driver;
+
+        rescue(function () use ($driver, $status): void {
+            $driver->typing($this->threadId, $this->messageId, $status);
+        });
     }
 
     /**
@@ -256,15 +258,12 @@ class Thread
      */
     public function users(): array
     {
-        $users = [];
-
-        foreach ($this->messages() as $message) {
-            if (! $message->user->isBot && $message->user->id !== '') {
-                $users[$message->user->id] ??= $message->user;
-            }
-        }
-
-        return array_values($users);
+        return collect($this->messages())
+            ->reject(fn (Message $message): bool => $message->user->isBot || $message->user->id === '')
+            ->map(fn (Message $message): User => $message->user)
+            ->unique(fn (User $user): string => $user->id)
+            ->values()
+            ->all();
     }
 
     public function channel(): Channel

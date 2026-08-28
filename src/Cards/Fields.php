@@ -25,7 +25,7 @@ class Fields implements CardElement
 
     public function fallbackText(): string
     {
-        return implode("\n", array_map(fn (Field $field): string => $field->fallbackText(), $this->children));
+        return collect($this->children)->map->fallbackText()->implode("\n");
     }
 
     public function validate(): void

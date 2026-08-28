@@ -267,7 +267,7 @@ class AgentRunner
      */
     protected function delivery(string $bot, ThreadId $threadId, Collection $messages): ?string
     {
-        $delivery = $this->conversations->meta($threadId, $bot)['agent_delivery'] ?? null;
+        $delivery = data_get($this->conversations->meta($threadId, $bot), 'agent_delivery');
 
         if (! is_array($delivery)
             || ! is_array($delivery['messages'] ?? null)

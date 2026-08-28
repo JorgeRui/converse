@@ -134,7 +134,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     protected function callbackEvents(array $payload): iterable
     {
         $event = (array) ($payload['event'] ?? []);
-        $botUserId = (string) ($payload['authorizations'][0]['user_id'] ?? '');
+        $botUserId = (string) data_get($payload, 'authorizations.0.user_id', '');
         $eventId = isset($payload['event_id']) ? (string) $payload['event_id'] : null;
         $appId = (string) ($payload['api_app_id'] ?? '');
 
@@ -259,7 +259,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         $ts = (string) ($message['ts'] ?? '');
         $userId = (string) ($message['user'] ?? $message['bot_id'] ?? '');
         $botId = (string) ($message['bot_id'] ?? '');
-        $appId = (string) ($message['bot_profile']['app_id'] ?? $message['app_id'] ?? '');
+        $appId = (string) (data_get($message, 'bot_profile.app_id') ?? $message['app_id'] ?? '');
 
         return new Message(
             threadId: $threadId,
@@ -369,7 +369,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     public function openDirectMessage(string $recipient): ThreadId
     {
         $result = $this->api('conversations.open', ['users' => $recipient]);
-        $channel = (string) ($result['channel']['id'] ?? '');
+        $channel = (string) data_get($result, 'channel.id', '');
 
         if ($channel === '') {
             throw new RuntimeException('Unable to resolve a Slack direct message channel.');
@@ -479,7 +479,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
                 }
             }
 
-            $cursor = (string) ($result['response_metadata']['next_cursor'] ?? '');
+            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
 
             if ($cursor === '') {
                 return;
@@ -558,7 +558,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
      */
     protected function editedAt(array $message): ?CarbonImmutable
     {
-        $timestamp = (string) ($message['edited']['ts'] ?? '');
+        $timestamp = (string) data_get($message, 'edited.ts', '');
 
         return $timestamp === '' ? null : $this->timestamp($timestamp);
     }

@@ -28,11 +28,11 @@ class CallbackRegistry
 
     public function resolve(?string $value): ?ActionCallback
     {
-        if ($value === null || ! str_starts_with($value, self::PREFIX)) {
+        if ($value === null || ! Str::startsWith($value, self::PREFIX)) {
             return null;
         }
 
-        $callback = $this->cache()->get('laravel_converse:callback:'.substr($value, strlen(self::PREFIX)));
+        $callback = $this->cache()->get('laravel_converse:callback:'.Str::after($value, self::PREFIX));
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
@@ -57,7 +57,7 @@ class CallbackRegistry
             return;
         }
 
-        if ($action->value !== null && str_starts_with($action->value, self::PREFIX)) {
+        if ($action->value !== null && Str::startsWith($action->value, self::PREFIX)) {
             return;
         }
 

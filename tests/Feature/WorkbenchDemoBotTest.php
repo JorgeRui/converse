@@ -28,7 +28,7 @@ beforeEach(function (): void {
     Cache::flush();
 
     Http::fake(['boost.laravel.com/*' => function (Request $request) {
-        $payload = json_decode($request->body(), true);
+        $payload = $request->data();
         $id = $payload['id'] ?? null;
 
         if ($id === null) {
@@ -76,7 +76,7 @@ it('searches the documentation over MCP', function (): void {
     $this->fake->assertSent(fn (Markdown $content): bool => str_contains((string) $content, 'Laravel queues allow you to defer work.'));
 
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'boost.laravel.com/mcp')
-        && ($body = json_decode($request->body(), true))['method'] === 'tools/call'
+        && ($body = $request->data())['method'] === 'tools/call'
         && $body['params']['name'] === KnowledgeAgent::DOCS_TOOL
         && $body['params']['arguments']['queries'] === ['queue retries']);
 });
@@ -95,7 +95,7 @@ it('caches the discovered MCP tool list for an hour', function (): void {
     expect(collect($agent->tools())->pluck('name'))->toContain(KnowledgeAgent::DOCS_TOOL);
 
     $listCalls = fn (): int => collect(Http::recorded())
-        ->filter(fn (array $pair): bool => (json_decode($pair[0]->body(), true)['method'] ?? '') === 'tools/list')
+        ->filter(fn (array $pair): bool => ($pair[0]->data()['method'] ?? '') === 'tools/list')
         ->count();
 
     expect($listCalls())->toBe(1);

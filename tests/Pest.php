@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\TestCase;
@@ -15,7 +16,7 @@ pest()->extend(TestCase::class)->in('Feature', 'Unit');
  */
 function payload(string $name): array
 {
-    return json_decode((string) file_get_contents(__DIR__."/Fixtures/{$name}.json"), true);
+    return File::json(__DIR__."/Fixtures/{$name}.json");
 }
 
 function signedWhatsAppRequest(array $payload, string $secret = 'app-secret'): Request

@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\WhatsApp;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
@@ -62,37 +63,19 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
      */
     public function events(array $payload): iterable
     {
-        foreach ((array) ($payload['entry'] ?? []) as $entry) {
-            if (! is_array($entry)) {
-                continue;
-            }
+        $values = collect((array) data_get($payload, 'entry.*.changes.*', []))
+            ->where('field', 'messages')
+            ->pluck('value')
+            ->filter(fn (mixed $value): bool => (string) data_get($value, 'metadata.phone_number_id') === $this->token('phone_number_id'));
 
-            foreach ((array) ($entry['changes'] ?? []) as $change) {
-                if (! is_array($change)) {
+        foreach ($values as $value) {
+            foreach ((array) data_get($value, 'messages', []) as $message) {
+                if (! is_array($message)) {
                     continue;
                 }
 
-                if (($change['field'] ?? null) !== 'messages') {
-                    continue;
-                }
-
-                $value = (array) ($change['value'] ?? []);
-
-                if ((string) ($value['metadata']['phone_number_id'] ?? '') !== $this->token('phone_number_id')) {
-                    continue;
-                }
-
-                foreach ((array) ($value['messages'] ?? []) as $message) {
-                    if (! is_array($message)) {
-                        continue;
-                    }
-
-                    $contact = collect((array) ($value['contacts'] ?? []))->first(
-                        fn (mixed $contact): bool => is_array($contact) && ($contact['wa_id'] ?? null) === ($message['from'] ?? null),
-                    );
-
-                    yield from $this->messageEvents($message, is_array($contact) ? $contact : []);
-                }
+                yield from $this->messageEvents($message, (array) collect((array) data_get($value, 'contacts', []))
+                    ->firstWhere('wa_id', $message['from'] ?? null));
             }
         }
     }
@@ -234,14 +217,10 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             return $this->sendPayload($threadId, $payload);
         }
 
-        $body = (string) ($payload['text']['body'] ?? '');
-
-        do {
-            $chunk = mb_substr($body, 0, 4096);
-            $body = mb_substr($body, 4096);
+        foreach (mb_str_split((string) ($payload['text']['body'] ?? ''), 4096) ?: [''] as $chunk) {
             $payload['text']['body'] = $chunk;
             $sent = $this->sendPayload($threadId, $payload);
-        } while ($body !== '');
+        }
 
         return $sent;
     }
@@ -268,11 +247,11 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
 
     public function markAsRead(string $messageId): void
     {
-        $this->http()->post($this->token('phone_number_id').'/messages', [
+        $this->messages([
             'messaging_product' => 'whatsapp',
             'status' => 'read',
             'message_id' => $messageId,
-        ])->throw();
+        ]);
     }
 
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
@@ -281,12 +260,12 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             return;
         }
 
-        $this->http()->post($this->token('phone_number_id').'/messages', [
+        $this->messages([
             'messaging_product' => 'whatsapp',
             'status' => 'read',
             'message_id' => $messageId,
             'typing_indicator' => ['type' => 'text'],
-        ])->throw();
+        ]);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void
@@ -321,12 +300,12 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
      */
     protected function sendPayload(ThreadId $threadId, array $payload): SentMessage
     {
-        $result = (array) $this->http()->post($this->token('phone_number_id').'/messages', [
+        $result = (array) $this->messages([
             ...$payload,
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => $threadId->channel,
-        ])->throw()->json();
+        ])->json();
         $id = (string) ($result['messages'][0]['id'] ?? '');
 
         if ($id === '' && ($payload['type'] ?? null) !== 'reaction') {
@@ -334,6 +313,14 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
         }
 
         return new SentMessage($threadId, $id, $result);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function messages(array $payload): ClientResponse
+    {
+        return $this->http()->post($this->token('phone_number_id').'/messages', $payload)->throw();
     }
 
     protected function http(): PendingRequest

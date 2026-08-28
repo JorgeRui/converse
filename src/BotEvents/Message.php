@@ -62,10 +62,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'sent_at' => $this->sentAt->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
             'meta' => $this->meta,
-            'skipped' => array_map(
-                fn (self $message): array => $message->toArray(),
-                $this->skipped,
-            ),
+            'skipped' => collect($this->skipped)->map->toArray()->all(),
         ];
     }
 

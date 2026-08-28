@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\BotEvents\Action;
@@ -148,16 +149,15 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
      */
     protected function reactionEmojis(mixed $reactions): array
     {
-        $emojis = array_map(
-            fn (mixed $reaction): string => match (((array) $reaction)['type'] ?? null) {
-                'emoji' => (string) (((array) $reaction)['emoji'] ?? ''),
-                'custom_emoji' => 'custom_emoji:'.(((array) $reaction)['custom_emoji_id'] ?? ''),
+        return collect((array) $reactions)
+            ->map(fn (mixed $reaction): string => match (data_get($reaction, 'type')) {
+                'emoji' => (string) data_get($reaction, 'emoji', ''),
+                'custom_emoji' => 'custom_emoji:'.data_get($reaction, 'custom_emoji_id', ''),
                 default => '',
-            },
-            array_values((array) $reactions),
-        );
-
-        return array_values(array_filter($emojis, fn (string $emoji): bool => $emoji !== ''));
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**
@@ -183,43 +183,25 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             return $this->sendRichCard($threadId, $content);
         }
 
-        $params = $this->params($content);
-
-        $params['chat_id'] = $threadId->channel;
-
-        if ($threadId->thread !== null) {
-            $params['message_thread_id'] = (int) $threadId->thread;
-        }
-
-        $result = $this->apiWithMarkdown('sendMessage', $params, $content instanceof Markdown ? $content->content : null);
+        $result = $this->apiWithMarkdown(
+            'sendMessage',
+            [...$this->params($content), ...$this->target($threadId)],
+            $content instanceof Markdown ? $content->content : null,
+        );
 
         return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
 
     protected function sendRichCard(ThreadId $threadId, Card $card): SentMessage
     {
-        $params = KeyboardRenderer::renderRich($card);
-        $params['chat_id'] = $threadId->channel;
-
-        if ($threadId->thread !== null) {
-            $params['message_thread_id'] = (int) $threadId->thread;
-        }
-
         try {
-            $result = $this->api('sendRichMessage', $params);
+            $result = $this->api('sendRichMessage', [...KeyboardRenderer::renderRich($card), ...$this->target($threadId)]);
         } catch (RequestException $requestException) {
             if (! $this->unsupportedRichMessage($requestException)) {
                 throw $requestException;
             }
 
-            $fallback = KeyboardRenderer::render($card);
-            $fallback['chat_id'] = $threadId->channel;
-
-            if ($threadId->thread !== null) {
-                $fallback['message_thread_id'] = (int) $threadId->thread;
-            }
-
-            $result = $this->apiWithMarkdown('sendMessage', $fallback);
+            $result = $this->apiWithMarkdown('sendMessage', [...KeyboardRenderer::render($card), ...$this->target($threadId)]);
         }
 
         return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
@@ -240,24 +222,20 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
+        $target = ['chat_id' => $message->threadId->channel, 'message_id' => (int) $message->id];
+
         $params = $content instanceof Card && ! isset($content->raw['telegram'])
             ? KeyboardRenderer::renderRich($content)
             : $this->params($content);
 
-        $params['chat_id'] = $message->threadId->channel;
-        $params['message_id'] = (int) $message->id;
-
         try {
-            $result = $this->apiWithMarkdown('editMessageText', $params, $content instanceof Markdown ? $content->content : null);
+            $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content : null);
         } catch (RequestException $requestException) {
             if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($requestException)) {
                 throw $requestException;
             }
 
-            $params = KeyboardRenderer::render($content);
-            $params['chat_id'] = $message->threadId->channel;
-            $params['message_id'] = (int) $message->id;
-            $result = $this->apiWithMarkdown('editMessageText', $params);
+            $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
         }
 
         return new SentMessage($message->threadId, $message->id, $result);
@@ -291,13 +269,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
 
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
     {
-        $params = ['chat_id' => $threadId->channel, 'action' => 'typing'];
-
-        if ($threadId->thread !== null) {
-            $params['message_thread_id'] = (int) $threadId->thread;
-        }
-
-        $this->api('sendChatAction', $params);
+        $this->api('sendChatAction', [...$this->target($threadId), 'action' => 'typing']);
     }
 
     public function channelInfo(ChannelId $channelId): ChannelInfo
@@ -333,6 +305,17 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
         $label = $user instanceof User ? $user->name ?? $id : $id;
 
         return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function target(ThreadId $threadId): array
+    {
+        return Arr::whereNotNull([
+            'chat_id' => $threadId->channel,
+            'message_thread_id' => $threadId->thread === null ? null : (int) $threadId->thread,
+        ]);
     }
 
     /**
@@ -381,11 +364,16 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
      */
     protected function isSelf(array $user): bool
     {
-        $username = Str::lower(Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@'));
+        $username = Str::lower($this->botUsername());
 
         return $username !== ''
             && (bool) ($user['is_bot'] ?? false)
             && Str::lower(Str::ltrim((string) ($user['username'] ?? ''), '@')) === $username;
+    }
+
+    protected function botUsername(): string
+    {
+        return Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
     }
 
     protected function messageId(ThreadId $threadId, string $messageId): string
@@ -421,7 +409,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             return true;
         }
 
-        $username = Str::lower(Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@'));
+        $username = Str::lower($this->botUsername());
 
         return $username !== '' && Str::lower($target) === $username;
     }
@@ -438,7 +426,7 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
 
     protected function isMention(string $text): bool
     {
-        $username = Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
+        $username = $this->botUsername();
 
         return $username !== '' && preg_match('/@'.preg_quote($username, '/').'(?![a-z0-9_-])/iu', $text) === 1;
     }

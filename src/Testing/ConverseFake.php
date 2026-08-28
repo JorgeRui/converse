@@ -217,11 +217,11 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
     public function assertDirectMessageSent(string $connection, User|string $recipient, Closure|string|null $expected = null): void
     {
         $recipient = $recipient instanceof User ? $recipient->id : $recipient;
-        $records = array_values(array_filter(
+        $records = array_filter(
             $this->sent,
             fn (array $record): bool => $record['threadId']->connection === $connection
                 && ($this->directMessageRecipients[$record['threadId']->encode()] ?? null) === $recipient,
-        ));
+        );
 
         Assert::assertTrue(
             $this->matches($records, 'content', $expected),

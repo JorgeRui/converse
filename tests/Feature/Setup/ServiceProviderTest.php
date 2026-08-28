@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\ConverseServiceProvider;
@@ -51,7 +52,7 @@ it('registers the publishable config and routes stub', function (): void {
 it('loads bot definitions from routes/bot.php broadcasting-style', function (): void {
     $provider = new ConverseServiceProvider(app());
 
-    file_put_contents(base_path('routes/bot.php'), <<<'PHP'
+    File::put(base_path('routes/bot.php'), <<<'PHP'
     <?php
 
     Laravel\Converse\Facades\Converse::bot('from-routes-file')->connection('telegram');
@@ -62,6 +63,6 @@ it('loads bot definitions from routes/bot.php broadcasting-style', function (): 
 
         expect(Converse::has('from-routes-file'))->toBeTrue();
     } finally {
-        unlink(base_path('routes/bot.php'));
+        File::delete(base_path('routes/bot.php'));
     }
 });

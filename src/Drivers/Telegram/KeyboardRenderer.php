@@ -117,7 +117,7 @@ class KeyboardRenderer
         }
 
         if ($element instanceof Section) {
-            return implode($rich ? '' : "\n\n", array_filter(array_map(fn (CardElement $child): string => self::element($child, $rich), $element->children)));
+            return collect($element->children)->map(fn (CardElement $child): string => self::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
         }
 
         return '';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /** @phpstan-consistent-constructor */
@@ -30,7 +31,7 @@ class LinkButton implements ActionElement
             throw new InvalidArgumentException('A portable link button label must not be empty.');
         }
 
-        if (! str_starts_with($this->url, 'https://') && ! str_starts_with($this->url, 'http://')) {
+        if (! Str::startsWith($this->url, ['http://', 'https://'])) {
             throw new InvalidArgumentException('A portable link button URL must be an absolute HTTP URL.');
         }
     }

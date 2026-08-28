@@ -29,7 +29,7 @@ class Section implements CardElement
 
     public function fallbackText(): string
     {
-        return implode("\n", array_filter(array_map(fn (CardElement $child): string => $child->fallbackText(), $this->children)));
+        return collect($this->children)->map->fallbackText()->filter()->implode("\n");
     }
 
     public function validate(): void

@@ -57,9 +57,6 @@ class Converse
             return new Collection;
         }
 
-        return new Collection(array_map(
-            fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool,
-            $tools,
-        ));
+        return collect($tools)->map(fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool);
     }
 }

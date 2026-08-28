@@ -37,12 +37,10 @@ class CardRenderer
 
         $body = self::body($card);
         $actions = self::actions($card->children);
-        $selects = array_values(array_filter($actions, fn (Button|LinkButton|Select $action): bool => $action instanceof Select));
-        $buttons = array_values(array_filter($actions, fn (Button|LinkButton|Select $action): bool => $action instanceof Button && $action->url === null));
+        $select = collect($actions)->whereInstanceOf(Select::class)->first();
+        $buttons = collect($actions)->filter(fn (Button|LinkButton|Select $action): bool => $action instanceof Button && $action->url === null)->values();
 
-        if (count($selects) === 1 && count($actions) === 1 && count($selects[0]->options) <= 10 && mb_strlen($body) <= 1024) {
-            $select = $selects[0];
-
+        if ($select instanceof Select && count($actions) === 1 && count($select->options) <= 10 && mb_strlen($body) <= 1024) {
             return ['type' => 'interactive', 'interactive' => Arr::whereNotNull([
                 'type' => 'list',
                 'header' => $card->title === null ? null : ['type' => 'text', 'text' => $card->title],
@@ -54,12 +52,12 @@ class CardRenderer
             ])];
         }
 
-        if ($buttons !== [] && count($buttons) === count($actions) && count($buttons) <= 3 && mb_strlen($body) <= 1024 && array_all($buttons, fn (Button $button): bool => mb_strlen($button->label) <= 20 && strlen($button->id.($button->value === null ? '' : '|'.$button->value)) <= 256)) {
+        if ($buttons->isNotEmpty() && $buttons->count() === count($actions) && $buttons->count() <= 3 && mb_strlen($body) <= 1024 && $buttons->every(fn (Button $button): bool => mb_strlen($button->label) <= 20 && strlen($button->id.($button->value === null ? '' : '|'.$button->value)) <= 256)) {
             return ['type' => 'interactive', 'interactive' => Arr::whereNotNull([
                 'type' => 'button',
                 'header' => $card->title === null ? null : ['type' => 'text', 'text' => $card->title],
                 'body' => ['text' => $body === '' ? 'Choose an action' : $body],
-                'action' => ['buttons' => array_map(fn (Button $button): array => ['type' => 'reply', 'reply' => ['id' => $button->id.($button->value === null ? '' : '|'.$button->value), 'title' => $button->label]], $buttons)],
+                'action' => ['buttons' => $buttons->map(fn (Button $button): array => ['type' => 'reply', 'reply' => ['id' => $button->id.($button->value === null ? '' : '|'.$button->value), 'title' => $button->label]])->all()],
             ])];
         }
 
@@ -94,7 +92,7 @@ class CardRenderer
         }
 
         if ($element instanceof Section) {
-            return implode("\n", array_filter(array_map(self::element(...), $element->children)));
+            return collect($element->children)->map(self::element(...))->filter()->implode("\n");
         }
 
         return '';

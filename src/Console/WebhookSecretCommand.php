@@ -8,6 +8,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 #[Signature('converse:webhook-secret {connection : The chat platform connection name}
@@ -79,20 +80,20 @@ class WebhookSecretCommand extends Command
     {
         $path = $this->laravel->environmentFilePath();
 
-        if (! is_file($path)) {
+        if (! File::isFile($path)) {
             $this->components->error("No environment file was found at [{$path}].");
 
             return false;
         }
 
-        $contents = (string) file_get_contents($path);
+        $contents = File::get($path);
         $replaced = (string) preg_replace('/^'.preg_quote($variable, '/').'=.*$/m', $variable.'='.$secret, $contents, 1);
 
         if ($replaced === $contents) {
             $replaced = rtrim($contents, PHP_EOL).PHP_EOL.$variable.'='.$secret.PHP_EOL;
         }
 
-        if (file_put_contents($path, $replaced) !== strlen($replaced)) {
+        if (File::put($path, $replaced) !== strlen($replaced)) {
             $this->components->error("Unable to write the environment file at [{$path}].");
 
             return false;

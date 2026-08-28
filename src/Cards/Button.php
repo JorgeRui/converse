@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /** @phpstan-consistent-constructor */
@@ -89,11 +90,11 @@ class Button implements ActionElement
             throw new InvalidArgumentException('A portable card action label must not be empty.');
         }
 
-        if ($this->url !== null && ! str_starts_with($this->url, 'https://') && ! str_starts_with($this->url, 'http://')) {
+        if ($this->url !== null && ! Str::startsWith($this->url, ['http://', 'https://'])) {
             throw new InvalidArgumentException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
         }
 
-        if ($this->callbackUrl !== null && ! str_starts_with($this->callbackUrl, 'https://') && ! str_starts_with($this->callbackUrl, 'http://')) {
+        if ($this->callbackUrl !== null && ! Str::startsWith($this->callbackUrl, ['http://', 'https://'])) {
             throw new InvalidArgumentException('A portable card callback URL must be an absolute HTTP URL.');
         }
 
