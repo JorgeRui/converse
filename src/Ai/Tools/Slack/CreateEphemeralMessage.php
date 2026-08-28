@@ -7,12 +7,14 @@ namespace Laravel\Converse\Ai\Tools\Slack;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\User;
 
+#[Strict]
 class CreateEphemeralMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
@@ -35,7 +37,7 @@ class CreateEphemeralMessage implements Approvable, Tool
             return 'The active thread has no known sender to receive an ephemeral message.';
         }
 
-        $message = $thread->sendEphemeral((string) $request->string('text'));
+        $message = $thread->sendEphemeral($request->string('text')->value());
 
         return "Ephemeral message [{$message->id}] sent.";
     }

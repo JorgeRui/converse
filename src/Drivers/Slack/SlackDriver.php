@@ -514,17 +514,20 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             return;
         }
 
-        $this->botIdentityResolved = true;
         $this->botId = (string) ($this->config['bot_id'] ?? '');
 
         try {
             $result = $this->api('auth.test', []);
-            $this->botId = $this->botId !== '' ? $this->botId : (string) ($result['bot_id'] ?? '');
-            $this->botUserId = $this->botUserId !== '' ? $this->botUserId : (string) ($result['user_id'] ?? '');
-            $this->appId = $this->appId !== '' ? $this->appId : (string) ($result['app_id'] ?? '');
-        } catch (HttpClientException|RuntimeException) {
-            //
+        } catch (HttpClientException|RuntimeException $exception) {
+            report($exception);
+
+            return;
         }
+
+        $this->botIdentityResolved = true;
+        $this->botId = $this->botId !== '' ? $this->botId : (string) ($result['bot_id'] ?? '');
+        $this->botUserId = $this->botUserId !== '' ? $this->botUserId : (string) ($result['user_id'] ?? '');
+        $this->appId = $this->appId !== '' ? $this->appId : (string) ($result['app_id'] ?? '');
     }
 
     protected function timestamp(string $timestamp): CarbonImmutable

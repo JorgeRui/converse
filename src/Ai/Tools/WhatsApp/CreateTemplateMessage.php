@@ -7,11 +7,13 @@ namespace Laravel\Converse\Ai\Tools\WhatsApp;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 
+#[Strict]
 class CreateTemplateMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
@@ -33,7 +35,7 @@ class CreateTemplateMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $name = (string) $request->string('name');
+        $name = $request->string('name')->value();
 
         if ($this->templates !== [] && ! in_array($name, $this->templates, true)) {
             return 'That template is not allowed. Allowed templates: '.$this->allowed().'.';
@@ -47,7 +49,7 @@ class CreateTemplateMessage implements Approvable, Tool
 
         $message = $thread->sendTemplate(
             $name,
-            (string) $request->string('language'),
+            $request->string('language')->value(),
             $this->components($request->array('parameters')),
         );
 
@@ -59,7 +61,7 @@ class CreateTemplateMessage implements Approvable, Tool
         return [
             'name' => $schema->string()->description('The exact name of a template already approved on the platform. Never invent a template name.')->required(),
             'language' => $schema->string()->description('The template language code, such as en_US.')->required(),
-            'parameters' => $schema->array()->items($schema->string())->description('The body placeholder values, in the order the template declares them. Omit for a template with no placeholders.'),
+            'parameters' => $schema->array()->items($schema->string())->description('The body placeholder values, in the order the template declares them. Pass null for a template with no placeholders.')->nullable()->required(),
         ];
     }
 

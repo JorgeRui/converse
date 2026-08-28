@@ -7,12 +7,14 @@ namespace Laravel\Converse\Ai\Tools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\SentMessage;
 
+#[Strict]
 class DeleteMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
@@ -31,7 +33,7 @@ class DeleteMessage implements Approvable, Tool
             return 'The active platform does not support deleting messages.';
         }
 
-        $thread->delete(new SentMessage($thread->threadId, (string) $request->string('message_id')));
+        $thread->delete(new SentMessage($thread->threadId, $request->string('message_id')->value()));
 
         return 'Message deleted.';
     }

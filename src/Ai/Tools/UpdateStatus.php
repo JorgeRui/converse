@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 
+#[Strict]
 class UpdateStatus implements Tool
 {
     use InteractsWithAgentContext;
@@ -20,7 +22,9 @@ class UpdateStatus implements Tool
 
     public function handle(Request $request): string
     {
-        $this->context()->thread()->typing($request->has('status') ? (string) $request->string('status') : null);
+        $status = $request->string('status')->value();
+
+        $this->context()->thread()->typing(blank($status) ? null : $status);
 
         return 'Typing indicator updated.';
     }
@@ -28,7 +32,7 @@ class UpdateStatus implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'status' => $schema->string()->description('A short status describing the current step, a few words at most. Omit for a plain typing indicator.'),
+            'status' => $schema->string()->description('A short status describing the current step, a few words at most. Pass null for a plain typing indicator.')->nullable()->required(),
         ];
     }
 }

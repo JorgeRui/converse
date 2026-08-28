@@ -7,6 +7,7 @@ namespace Laravel\Converse\Storage;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -28,7 +29,6 @@ use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use Throwable;
 
 class DatabaseConversationStore implements ConversationStore
 {
@@ -197,8 +197,8 @@ class DatabaseConversationStore implements ConversationStore
             ]);
 
             $thread->touch();
-        } catch (Throwable $throwable) {
-            report($throwable);
+        } catch (QueryException $queryException) {
+            report($queryException);
         }
     }
 
@@ -211,8 +211,8 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => $text,
                 'external_edited_at' => Date::now(),
             ])->save();
-        } catch (Throwable $throwable) {
-            report($throwable);
+        } catch (QueryException $queryException) {
+            report($queryException);
         }
     }
 
@@ -224,8 +224,8 @@ class DatabaseConversationStore implements ConversationStore
             if ($row instanceof MessageModel && ! $row->trashed()) {
                 $row->delete();
             }
-        } catch (Throwable $throwable) {
-            report($throwable);
+        } catch (QueryException $queryException) {
+            report($queryException);
         }
     }
 

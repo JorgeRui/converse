@@ -7,10 +7,12 @@ namespace Laravel\Converse\Ai\Tools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 
+#[Strict]
 class CreateMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
@@ -23,7 +25,7 @@ class CreateMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $message = $this->context()->thread()->send((string) $request->string('text'));
+        $message = $this->context()->thread()->send($request->string('text')->value());
 
         return "Message [{$message->id}] sent.";
     }

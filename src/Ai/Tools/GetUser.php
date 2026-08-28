@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\User;
 
+#[Strict]
 class GetUser implements Tool
 {
     use InteractsWithAgentContext;
@@ -23,7 +25,7 @@ class GetUser implements Tool
     public function handle(Request $request): string
     {
         $thread = $this->context()->thread();
-        $id = (string) $request->string('user_id');
+        $id = $request->string('user_id')->value();
 
         if ($id !== '') {
             if (! $thread->supports(Capability::GetUser)) {
@@ -49,7 +51,7 @@ class GetUser implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'user_id' => $schema->string()->description('The ID of a user, taken from a [ListUsers] or [ListMessages] result. Never invent an ID. Omit it for the sender of the message driving this turn.'),
+            'user_id' => $schema->string()->description('The ID of a user, taken from a [ListUsers] or [ListMessages] result. Never invent an ID. Pass null for the sender of the message driving this turn.')->nullable()->required(),
         ];
     }
 

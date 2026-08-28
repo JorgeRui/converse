@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Number;
+use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Ai\Tools\Concerns\InteractsWithMessagePages;
+use Laravel\Converse\BotEvents\Message;
 
+#[Strict]
 class ListMessages implements Tool
 {
     use InteractsWithAgentContext;
-    use InteractsWithMessagePages;
+
+    protected const int PER_PAGE = 50;
+
+    protected const int MAX_PER_PAGE = 200;
 
     public function description(): string
     {
@@ -34,8 +40,48 @@ class ListMessages implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            ...$this->pageSchema($schema),
-            'scope' => $schema->string()->enum(['thread', 'channel'])->description('Where to read from: "thread" (default) for the active thread, "channel" for top-level channel messages.'),
+            'limit' => $schema->integer()->min(1)->max(self::MAX_PER_PAGE)->description('How many messages to return, newest first. Pass null for the default of ['.self::PER_PAGE.'], at most ['.self::MAX_PER_PAGE.'].')->nullable()->required(),
+            'before_message_id' => $schema->string()->description('Return only messages older than this one, using the next_before_message_id of a previous call. Pass null to start from the newest message.')->nullable()->required(),
+            'scope' => $schema->string()->enum(['thread', 'channel'])->description('Where to read from: "thread" for the active thread, "channel" for top-level channel messages.')->required(),
         ];
+    }
+
+    /**
+     * @param  iterable<int, Message>  $messages
+     */
+    protected function page(iterable $messages, Request $request): string
+    {
+        $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
+        $cursor = $request->string('before_message_id')->value();
+        $reached = $cursor === '';
+        $page = [];
+
+        foreach ($messages as $message) {
+            if (! $reached) {
+                $reached = $message->id === $cursor;
+
+                continue;
+            }
+
+            $page[] = $message;
+
+            if (count($page) > $limit) {
+                break;
+            }
+        }
+
+        if (! $reached) {
+            return 'No message with that before_message_id has been seen here. Omit it to read the newest messages.';
+        }
+
+        $next = count($page) > $limit ? $page[$limit - 1]->id : null;
+        $page = array_slice($page, 0, $limit);
+
+        return implode("\n", [
+            '<messages>',
+            ...array_map(fn (Message $message): string => $message->toContext(), $page),
+            '</messages>',
+            ...($next !== null ? ["next_before_message_id: {$next}"] : []),
+        ]);
     }
 }
