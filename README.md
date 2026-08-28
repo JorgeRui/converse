@@ -8,7 +8,7 @@
 
 ## Introduction
 
-Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, streams, or portable cards.
+Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, or portable cards.
 
 Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread meta all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
 
@@ -555,20 +555,6 @@ Use `mention()` to render a platform-specific user mention from an `User` or pla
 $thread->send("Thanks {$thread->mention($message->user)}!");
 ```
 
-### Streaming
-
-The `stream()` method accepts a string, an iterable of text deltas, or a Laravel AI streamed response:
-
-```php
-$thread->stream((function () {
-    yield 'Preparing';
-    yield ' your report';
-    yield '...';
-})());
-```
-
-Slack uses its native streaming API when available and falls back to message edits if native streaming cannot start. Telegram sends a placeholder and edits it at most once per second. The edit-based fallback repairs incomplete Markdown while the stream is in progress. WhatsApp buffers the complete stream and sends it as one or more messages because the Cloud API cannot edit messages.
-
 ### Sending Outside A Handler
 
 Inject `BotRegistrar` into jobs, commands, or controllers and resolve the conversation from the bot that owns it:
@@ -769,7 +755,7 @@ Converse::agent('support', SupportAgent::class)
     ->subscribeMentions();
 ```
 
-While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes. `Thread::stream()` remains available for manual streaming.
+While the agent works, Converse keeps the platform typing indicator alive — including the running tool's name on platforms that display status text — and posts the reply as one complete message when the run finishes.
 
 A message that arrives on the thread while a run is in flight cancels it, and the run restarts on the earlier and newer messages combined.
 
@@ -1104,7 +1090,7 @@ Converse::incoming('support', new Message(
 $fake->assertSent('Hello, Taylor!');
 ```
 
-The fake also provides `assertStreamed()`, `assertDirectMessageSent()`, `assertTemplateSent()`, and `assertMarkedAsRead()`:
+The fake also provides `assertDirectMessageSent()`, `assertTemplateSent()`, and `assertMarkedAsRead()`:
 
 ```php
 Converse::bot('support')->sendDirectMessage('slack', 'U1')
@@ -1124,7 +1110,7 @@ String assertions perform substring matching. Closures may inspect the sent cont
 
 ## Custom Drivers
 
-Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, and `send`. Message editing and edit-based streaming are available by implementing `SupportsMessageEditing`. The base driver provides the configured connection and platform names and plain user-ID mentions. Once your concrete driver is implemented, register it using the `extend` method:
+Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, and `send`. Message editing is available by implementing `SupportsMessageEditing`. The base driver provides the configured connection and platform names and plain user-ID mentions. Once your concrete driver is implemented, register it using the `extend` method:
 
 ```php
 use App\Converse\MatrixDriver;
@@ -1152,7 +1138,7 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 | `SupportsTyping` | `UpdateStatus` | ✅ | ✅ | ✅ | Does nothing |
 | `SupportsUserLookup` | `GetUser` | ✅ | ❌ | ❌ | Returns `null` |
 
-Override `mention()` when the platform has special mention syntax. Override `stream()` when it offers native streaming; otherwise the base driver sends a placeholder and edits it as text arrives.
+Override `mention()` when the platform has special mention syntax.
 
 ## Contributing
 

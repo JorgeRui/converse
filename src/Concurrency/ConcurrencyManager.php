@@ -79,20 +79,14 @@ class ConcurrencyManager
             return;
         }
 
-        try {
-            $job = new ProcessPendingMessages($bot->name, $message->threadId);
-            $debounce = $bot->debounceSeconds();
+        $job = new ProcessPendingMessages($bot->name, $message->threadId);
+        $debounce = $bot->debounceSeconds();
 
-            if ($debounce > 0) {
-                $job->delay($debounce);
-            }
-
-            $this->bus->dispatch($job);
-        } catch (Throwable $throwable) {
-            $this->release($bot->name, $message->threadId);
-
-            throw $throwable;
+        if ($debounce > 0) {
+            $job->delay($debounce);
         }
+
+        $this->queue($bot, $message->threadId, $job);
     }
 
     public function processPending(string $botName, ThreadId $threadId, int $settled): void
@@ -163,15 +157,20 @@ class ConcurrencyManager
             return false;
         }
 
+        $this->queue($bot, $threadId, new ProcessPendingMessages($bot->name, $threadId, $settled + 1)->delay(self::SETTLE_SECONDS));
+
+        return true;
+    }
+
+    protected function queue(Bot $bot, ThreadId $threadId, ProcessPendingMessages $job): void
+    {
         try {
-            $this->bus->dispatch(new ProcessPendingMessages($bot->name, $threadId, $settled + 1)->delay(self::SETTLE_SECONDS));
+            $this->bus->dispatch($job);
         } catch (Throwable $throwable) {
             $this->release($bot->name, $threadId);
 
             throw $throwable;
         }
-
-        return true;
     }
 
     protected function drain(Bot $bot, ThreadId $threadId): void

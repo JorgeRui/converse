@@ -57,7 +57,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'history' => $this->history($thread),
             'ephemeral' => $thread->sendEphemeral('Only you can see this. Telegram falls back to a direct message.'),
             'dm' => $this->directMessage($command),
-            'stream' => $thread->stream($this->deltas()),
             'event' => $this->event($command),
             default => $thread->send("Unknown command [/{$command->command}]. Try /help."),
         };
@@ -137,7 +136,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/history - Thread history and users',
             '/ephemeral - Ephemeral reply, or a direct message fallback',
             '/dm - Open a direct message with you',
-            '/stream - Stream a reply, edited in place',
             '/event - Dump the normalized event object',
         ]);
     }
@@ -364,16 +362,6 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             (string) $command->threadId,
             (string) ThreadId::decode((string) $command->threadId),
         ));
-    }
-
-    /**
-     * @return iterable<int, string>
-     */
-    protected function deltas(): iterable
-    {
-        foreach (['Streaming ', 'a reply ', 'one delta ', 'at a time. ', 'Converse edits ', 'the placeholder ', 'in place.'] as $delta) {
-            yield $delta;
-        }
     }
 
     protected function describeBatch(Message $message, string $route): string

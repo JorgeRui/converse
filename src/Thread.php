@@ -8,7 +8,6 @@ use Generator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Traits\Macroable;
-use Laravel\Converse\Ai\StreamAdapter;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -153,23 +152,6 @@ class Thread
         $this->driverFor(SupportsMessageDeletion::class, Capability::DeleteMessage)->delete($message);
 
         $this->conversations->deleteBotMessage($this->bot, $message);
-    }
-
-    public function stream(mixed $stream): SentMessage
-    {
-        $text = '';
-
-        $deltas = (function () use ($stream, &$text): Generator {
-            foreach (StreamAdapter::deltas($stream) as $delta) {
-                $text .= $delta;
-
-                yield $delta;
-            }
-        })();
-
-        $sent = $this->driver->stream($this->threadId, $deltas);
-
-        return $this->record($sent, $text);
     }
 
     public function subscribe(): void

@@ -125,8 +125,7 @@ it('accepts multiple drivers and answers direct messages with one complete messa
 
     $this->converse->assertSent('Hello!');
 
-    expect($this->converse->streamed)->toBeEmpty()
-        ->and(SupportAgent::$instances)->toBe(2);
+    expect(SupportAgent::$instances)->toBe(2);
 });
 
 it('runs the agent on mentions without subscribing the thread', function (): void {

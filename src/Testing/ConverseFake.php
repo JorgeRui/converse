@@ -39,11 +39,6 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
     public array $sent = [];
 
     /**
-     * @var array<int, array{threadId: ThreadId, text: string}>
-     */
-    public array $streamed = [];
-
-    /**
      * @var array<int, array{message: SentMessage, content: Card|Markdown|string}>
      */
     public array $edited = [];
@@ -153,16 +148,6 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         $this->deleted[] = $message;
     }
 
-    /**
-     * @param  iterable<int, string>  $deltas
-     */
-    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
-    {
-        $this->streamed[] = ['threadId' => $threadId, 'text' => collect($deltas)->implode('')];
-
-        return new SentMessage($threadId, 'fake-'.++$this->nextId);
-    }
-
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->reactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
@@ -241,17 +226,6 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         Assert::assertTrue(
             $this->matches($records, 'content', $expected),
             "An expected direct message was not sent to [{$recipient}] on [{$connection}].",
-        );
-    }
-
-    /**
-     * @param  Closure(string, ThreadId): bool|string|null  $expected
-     */
-    public function assertStreamed(Closure|string|null $expected = null): void
-    {
-        Assert::assertTrue(
-            $this->matches($this->streamed, 'text', $expected),
-            'An expected stream was not sent.',
         );
     }
 

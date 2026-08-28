@@ -21,7 +21,6 @@ it('merges the default driver, storage, cache, queue, and processing config', fu
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600)
         ->and(config('converse.callbacks'))->toBeNull()
-        ->and(config('converse.streaming'))->toBeNull()
         ->and(config('converse.agent'))->toBeNull();
 });
 

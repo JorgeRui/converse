@@ -193,17 +193,6 @@ it('isolates meta for bot-bound threads while preserving botless meta', function
         ->and($legacy->meta())->toBe(['shared' => true]);
 });
 
-it('buffers streams for drivers without message editing', function (): void {
-    $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
-
-    $message = $thread->stream(['Hello', ' ', 'world']);
-
-    expect($driver->sent)->toHaveCount(1)
-        ->and($driver->sent[0]['content'])->toEqual(Markdown::make('Hello world'))
-        ->and($message->id)->toBe('sent-1');
-});
-
 class ThreadDriver extends Driver
 {
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}> */

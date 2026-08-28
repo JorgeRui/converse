@@ -178,15 +178,6 @@ it('records a card send using its fallback text', function (): void {
     expect(MessageModel::query()->sole()->getAttribute('text'))->toBe('Approval required');
 });
 
-it('records only the final text for a stream', function (): void {
-    Converse::bot('demo')->thread('fake', 'C1', 'T1')->stream(['Hel', 'lo']);
-
-    $row = MessageModel::query()->sole();
-
-    expect($row->getAttribute('text'))->toBe('Hello')
-        ->and($row->getAttribute('role'))->toBe('bot');
-});
-
 it('records templates by name with their definition', function (): void {
     Converse::bot('demo')->thread('fake', 'C1', 'T1')->sendTemplate('welcome', 'en');
 

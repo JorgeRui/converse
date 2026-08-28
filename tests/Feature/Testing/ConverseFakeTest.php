@@ -31,20 +31,18 @@ beforeEach(function (): void {
 
         $thread->send('Hello '.$message->text);
         $thread->send(Card::make('A card')->fallback('card fallback'));
-        $thread->stream(['chunk one ', 'chunk two']);
     };
 
     Converse::bot('support', DirectMessageHandler::class)
         ->connection('telegram');
 });
 
-it('records sends and streams for assertions', function (): void {
+it('records sends for assertions', function (): void {
     Converse::incoming('support', directMessage('world'));
 
     $this->fake->assertSent('Hello world');
     $this->fake->assertSent('card fallback');
     $this->fake->assertSent(fn ($content, ThreadId $threadId): bool => $threadId->channel === 'C1');
-    $this->fake->assertStreamed('chunk one chunk two');
 });
 
 it('fails the assertion when nothing matches', function (): void {

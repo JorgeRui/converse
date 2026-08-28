@@ -6,11 +6,6 @@ namespace Laravel\Converse\Drivers;
 
 use GuzzleHttp\Handler\CurlHandler;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Streaming\StreamRelay;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
 abstract class Driver implements DriverContract
@@ -30,26 +25,6 @@ abstract class Driver implements DriverContract
     public function platform(): string
     {
         return (string) ($this->config['driver'] ?? $this->connection());
-    }
-
-    /**
-     * @param  iterable<int, string>  $deltas
-     */
-    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
-    {
-        if (! $this instanceof SupportsMessageEditing) {
-            $content = '';
-
-            foreach ($deltas as $delta) {
-                $content .= $delta;
-            }
-
-            return $content === ''
-                ? new SentMessage($threadId, '')
-                : $this->send($threadId, Markdown::make($content));
-        }
-
-        return new StreamRelay($this, $threadId, config()->integer('converse.streaming.interval', 1000))->relay($deltas);
     }
 
     public function mention(User|string $user): string

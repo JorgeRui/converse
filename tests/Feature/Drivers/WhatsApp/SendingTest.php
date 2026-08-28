@@ -47,26 +47,17 @@ it('sends text, markdown, cards, and reactions through the Graph API', function 
     Http::assertSent(fn ($request): bool => isset($request['reaction']) && $request['reaction']['emoji'] === '');
 });
 
-it('opens direct messages and buffers streams into one message', function (): void {
+it('opens direct messages', function (): void {
     Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.sent-2']]])]);
 
     $thread = Converse::sendDirectMessage('whatsapp', '15551234567');
-    $sent = $this->driver->stream($thread->threadId, ['Hello', ' world']);
+    $sent = $this->driver->send($thread->threadId, 'Hello world');
 
     expect($thread->threadId->channel)->toBe('15551234567')
         ->and($thread->isDirectMessage())->toBeTrue()
         ->and($sent->id)->toBe('wamid.sent-2');
     Http::assertSentCount(1);
     Http::assertSent(fn ($request): bool => $request['text']['body'] === 'Hello world');
-});
-
-it('does not send an empty buffered stream', function (): void {
-    Http::fake();
-
-    $sent = $this->driver->stream(new ThreadId('whatsapp', '15551234567'), []);
-
-    expect($sent->id)->toBeEmpty();
-    Http::assertNothingSent();
 });
 
 it('sends typing indicators with inbound message context', function (): void {

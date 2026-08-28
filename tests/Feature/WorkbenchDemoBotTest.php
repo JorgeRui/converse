@@ -61,15 +61,13 @@ beforeEach(function (): void {
 $commands = [
     'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'meta',
     'subscribe', 'unsubscribe', 'typing', 'whoami', 'channel', 'history',
-    'attach', 'ephemeral', 'dm', 'stream', 'event', 'nonsense',
+    'attach', 'ephemeral', 'dm', 'event', 'nonsense',
 ];
 
 it('handles every demo command', function (string $name): void {
     Converse::incoming('knowledge', new Command($this->threadId, $name, $this->user));
 
-    $name === 'stream'
-        ? $this->fake->assertStreamed(fn (string $content): bool => str_contains($content, 'in place.'))
-        : $this->fake->assertSent();
+    $this->fake->assertSent();
 })->with($commands);
 
 it('searches the documentation over MCP', function (): void {

@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
@@ -38,7 +39,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping, SupportsUserLookup
 {
@@ -416,69 +416,6 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         ]);
     }
 
-    /**
-     * @param  iterable<int, string>  $deltas
-     */
-    public function stream(ThreadId $threadId, iterable $deltas): SentMessage
-    {
-        if ($threadId->thread === null || ! str_starts_with($threadId->channel, 'D')) {
-            return parent::stream($threadId, $deltas);
-        }
-
-        try {
-            $stream = $this->api('chat.startStream', [
-                'channel' => $threadId->channel,
-                'thread_ts' => $threadId->thread,
-            ]);
-        } catch (Throwable) {
-            return parent::stream($threadId, $deltas);
-        }
-
-        $ts = (string) ($stream['ts'] ?? '');
-
-        if ($ts === '') {
-            return parent::stream($threadId, $deltas);
-        }
-
-        $intervalMs = config()->integer('converse.streaming.interval', 1000);
-        $buffer = '';
-        $lastAppend = microtime(true);
-
-        try {
-            foreach ($deltas as $delta) {
-                $buffer .= $delta;
-
-                if ($buffer === '') {
-                    continue;
-                }
-
-                if ((microtime(true) - $lastAppend) * 1000 < $intervalMs) {
-                    continue;
-                }
-
-                $this->api('chat.appendStream', ['channel' => $threadId->channel, 'ts' => $ts, 'markdown_text' => $buffer]);
-
-                $buffer = '';
-                $lastAppend = microtime(true);
-            }
-        } catch (Throwable $throwable) {
-            try {
-                $this->api('chat.stopStream', ['channel' => $threadId->channel, 'ts' => $ts]);
-            } catch (Throwable) {
-            }
-
-            throw $throwable;
-        }
-
-        $result = $this->api('chat.stopStream', array_filter([
-            'channel' => $threadId->channel,
-            'ts' => $ts,
-            'markdown_text' => $buffer,
-        ], fn (mixed $value): bool => $value !== ''));
-
-        return new SentMessage($threadId, $ts, $result);
-    }
-
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
@@ -585,7 +522,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             $this->botId = $this->botId !== '' ? $this->botId : (string) ($result['bot_id'] ?? '');
             $this->botUserId = $this->botUserId !== '' ? $this->botUserId : (string) ($result['user_id'] ?? '');
             $this->appId = $this->appId !== '' ? $this->appId : (string) ($result['app_id'] ?? '');
-        } catch (Throwable) {
+        } catch (HttpClientException|RuntimeException) {
             //
         }
     }
