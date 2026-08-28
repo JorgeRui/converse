@@ -34,8 +34,6 @@ class Section implements CardElement
 
     public function validate(): void
     {
-        foreach ($this->children as $child) {
-            $child->validate();
-        }
+        collect($this->children)->each->validate();
     }
 }

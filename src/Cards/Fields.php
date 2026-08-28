@@ -34,8 +34,6 @@ class Fields implements CardElement
             throw new InvalidArgumentException('Portable card field groups require between 1 and 25 fields.');
         }
 
-        foreach ($this->children as $field) {
-            $field->validate();
-        }
+        collect($this->children)->each->validate();
     }
 }

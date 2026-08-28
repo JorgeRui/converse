@@ -57,13 +57,7 @@ class KeyboardRenderer
             $parts[] = $rich ? '<footer>'.self::escape($card->subtitle).'</footer>' : '<i>'.self::escape($card->subtitle).'</i>';
         }
 
-        foreach ($card->children as $child) {
-            $html = self::element($child, $rich);
-
-            if ($html !== '') {
-                $parts[] = $html;
-            }
-        }
+        $parts = [...$parts, ...collect($card->children)->map(fn (CardElement $child): string => self::element($child, $rich))->filter()];
 
         $html = implode($rich ? '' : "\n\n", $parts);
 

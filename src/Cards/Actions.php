@@ -34,8 +34,6 @@ class Actions implements CardElement
             throw new InvalidArgumentException('Portable card action groups require between 1 and 25 controls.');
         }
 
-        foreach ($this->children as $child) {
-            $child->validate();
-        }
+        collect($this->children)->each->validate();
     }
 }

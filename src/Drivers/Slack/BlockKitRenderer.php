@@ -52,9 +52,7 @@ class BlockKitRenderer
             $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle)]]];
         }
 
-        foreach ($card->children as $child) {
-            array_push($blocks, ...self::element($child));
-        }
+        $blocks = [...$blocks, ...collect($card->children)->flatMap(self::element(...))];
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new RuntimeException('A Slack card must contain visible content or actions.');
@@ -94,13 +92,7 @@ class BlockKitRenderer
         }
 
         if ($element instanceof Section) {
-            $blocks = [];
-
-            foreach ($element->children as $child) {
-                array_push($blocks, ...self::element($child));
-            }
-
-            return $blocks;
+            return collect($element->children)->flatMap(self::element(...))->all();
         }
 
         if ($element instanceof Actions) {

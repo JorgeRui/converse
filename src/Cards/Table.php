@@ -69,10 +69,8 @@ class Table implements CardElement
             throw new InvalidArgumentException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
         }
 
-        foreach ($this->rows as $row) {
-            if (count($row) !== $columns) {
-                throw new InvalidArgumentException('Every portable table row must match the header column count.');
-            }
+        if (collect($this->rows)->contains(fn (array $row): bool => count($row) !== $columns)) {
+            throw new InvalidArgumentException('Every portable table row must match the header column count.');
         }
 
         if ($this->caption === '' || ($this->pageSize !== null && $this->pageSize < 1)) {

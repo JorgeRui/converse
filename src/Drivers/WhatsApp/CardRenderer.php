@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\WhatsApp;
 
 use Illuminate\Support\Arr;
+use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
@@ -105,21 +106,11 @@ class CardRenderer
      */
     protected static function actions(array $elements): array
     {
-        $actions = [];
-
-        foreach ($elements as $element) {
-            if ($element instanceof Actions) {
-                foreach ($element->children as $action) {
-                    if ($action instanceof Button || $action instanceof LinkButton || $action instanceof Select) {
-                        $actions[] = $action;
-                    }
-                }
-            } elseif ($element instanceof Section) {
-                array_push($actions, ...self::actions($element->children));
-            }
-        }
-
-        return $actions;
+        return collect($elements)->flatMap(fn (CardElement $element): array => match (true) {
+            $element instanceof Actions => array_filter($element->children, fn (ActionElement $action): bool => $action instanceof Button || $action instanceof LinkButton || $action instanceof Select),
+            $element instanceof Section => self::actions($element->children),
+            default => [],
+        })->all();
     }
 
     /** @param array<int, Button|LinkButton|Select> $actions */

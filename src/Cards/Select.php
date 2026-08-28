@@ -60,9 +60,7 @@ class Select implements ActionElement
             throw new InvalidArgumentException('Portable selects require between 1 and 100 options and non-empty presentation text.');
         }
 
-        foreach ($this->options as $option) {
-            $option->validate();
-        }
+        collect($this->options)->each->validate();
     }
 
     protected function validateId(): void

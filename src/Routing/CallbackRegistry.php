@@ -46,9 +46,7 @@ class CallbackRegistry
             }
 
             if ($element instanceof Actions) {
-                foreach ($element->children as $action) {
-                    $this->registerAction($action);
-                }
+                collect($element->children)->each($this->registerAction(...));
             }
         }
     }
