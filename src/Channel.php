@@ -69,9 +69,9 @@ class Channel
     /**
      * @return iterable<int, Message>
      */
-    public function messages(?int $limit = null, ?string $before = null): iterable
+    public function messages(?int $limit = null, ?string $cursor = null): iterable
     {
-        return $this->threadFor()->messages($limit, $before);
+        return $this->threadFor()->messages($limit, $cursor);
     }
 
     public function info(): ?ChannelInfo

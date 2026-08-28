@@ -226,27 +226,27 @@ class Thread
     /**
      * @return iterable<int, Message>
      */
-    public function messages(?int $limit = null, ?string $before = null): iterable
+    public function messages(?int $limit = null, ?string $cursor = null): iterable
     {
         $limit = $limit === null ? SupportsHistory::MAX_MESSAGES : max(1, min($limit, SupportsHistory::MAX_MESSAGES));
 
         if (! $this->driver instanceof SupportsHistory) {
-            return $this->conversations->messages($this->threadId, $this->bot, $limit, $before);
+            return $this->conversations->messages($this->threadId, $this->bot, $limit, $cursor);
         }
 
         $driver = $this->driver;
 
-        return LazyCollection::make(function () use ($driver, $limit, $before): Generator {
+        return LazyCollection::make(function () use ($driver, $limit, $cursor): Generator {
             $delivered = false;
 
-            foreach ($driver->messages($this->threadId, $limit, $before) as $message) {
+            foreach ($driver->messages($this->threadId, $limit, $cursor) as $message) {
                 $delivered = true;
 
                 yield $message;
             }
 
             if (! $delivered) {
-                yield from $this->conversations->messages($this->threadId, $this->bot, $limit, $before);
+                yield from $this->conversations->messages($this->threadId, $this->bot, $limit, $cursor);
             }
         })->remember()->take($limit);
     }

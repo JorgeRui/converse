@@ -439,16 +439,16 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $cursor = null): iterable
     {
         $limit = $limit === null ? self::MAX_MESSAGES : max(1, min($limit, self::MAX_MESSAGES));
 
         if ($threadId->thread === null) {
-            return LazyCollection::make(fn (): Generator => $this->historyPages($threadId, $before, $limit));
+            return LazyCollection::make(fn (): Generator => $this->historyPages($threadId, $cursor, $limit));
         }
 
         return LazyCollection::make(fn (): Generator => $this->reversedTail(
-            $this->historyPages($threadId, $before, self::MAX_MESSAGES),
+            $this->historyPages($threadId, $cursor, self::MAX_MESSAGES),
             $limit,
         ));
     }
@@ -456,19 +456,19 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return Generator<int, Message>
      */
-    protected function historyPages(ThreadId $threadId, ?string $before, int $limit): Generator
+    protected function historyPages(ThreadId $threadId, ?string $latest, int $limit): Generator
     {
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
         $remaining = $limit;
-        $page = null;
+        $cursor = null;
 
         while ($remaining > 0) {
             $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $threadId->channel,
                 'ts' => $threadId->thread,
-                'latest' => $before,
+                'latest' => $latest,
                 'limit' => min($remaining, self::PER_PAGE),
-                'cursor' => $page,
+                'cursor' => $cursor,
             ]), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
@@ -479,9 +479,9 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
                 }
             }
 
-            $page = (string) ($result['response_metadata']['next_cursor'] ?? '');
+            $cursor = (string) ($result['response_metadata']['next_cursor'] ?? '');
 
-            if ($page === '') {
+            if ($cursor === '') {
                 return;
             }
         }
