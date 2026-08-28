@@ -45,7 +45,6 @@ return new class extends Migration
             $table->unique(['thread_id', 'external_message_id']);
             $table->index(['thread_id', 'status', 'external_sent_at']);
         });
-
     }
 
     /**
