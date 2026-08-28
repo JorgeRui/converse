@@ -20,13 +20,19 @@ class AgentContext
      */
     public function for(Thread $thread, Closure $callback): mixed
     {
+        $previous = $this->thread;
         $this->thread = $thread;
 
         try {
             return $callback();
         } finally {
-            $this->thread = null;
+            $this->thread = $previous;
         }
+    }
+
+    public function active(): bool
+    {
+        return $this->thread instanceof Thread;
     }
 
     public function thread(): Thread

@@ -18,6 +18,7 @@ use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\QueuedAgentResponse;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Converse\Ai\Tools\Converse;
 
 class MemoryAgent implements Agent, RemembersConversationsContract
 {
@@ -37,22 +38,12 @@ class MemoryAgent implements Agent, RemembersConversationsContract
     /** @var array<int, string> */
     public static array $prompts = [];
 
-    /** @var array<int, array<int, object>> */
+    /** @var array<int, array<int, string>> */
     public static array $tools = [];
 
     public function instructions(): string
     {
         return 'Remember the conversation.';
-    }
-
-    /**
-     * @param  iterable<int, object>  \$tools
-     */
-    public function withTools(iterable $tools): static
-    {
-        self::$tools[] = collect($tools)->all();
-
-        return $this;
     }
 
     public function forParticipant(object $participant): static
@@ -76,6 +67,10 @@ class MemoryAgent implements Agent, RemembersConversationsContract
         if (is_string($prompt)) {
             self::$prompts[] = $prompt;
         }
+
+        self::$tools[] = Converse::threadContext()
+            ->map(fn (object $tool): string => class_basename($tool))
+            ->all();
 
         return new StreamableAgentResponse('test', function () {
             yield new TextDelta('delta', 'message', 'Remembered', time());

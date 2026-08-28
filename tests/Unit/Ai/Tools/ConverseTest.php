@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Converse;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Ai\Tools\CreateReaction;
@@ -20,9 +21,41 @@ use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
+use Laravel\Converse\Facades\Converse as ConverseFacade;
+use Laravel\Converse\ValueObjects\ThreadId;
+
+beforeEach(function (): void {
+    ConverseFacade::fake();
+
+    $context = app(AgentContext::class);
+    $thread = ConverseFacade::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+
+    $this->withinConverse = fn (Closure $callback): mixed => $context->for($thread, $callback);
+});
+
+it('registers no tools outside a converse agent run', function (): void {
+    expect(Converse::threadContext())->toBeEmpty()
+        ->and(Converse::messaging())->toBeEmpty()
+        ->and(Converse::all())->toBeEmpty();
+});
+
+it('keeps the outer context active after a nested run', function (): void {
+    $context = app(AgentContext::class);
+    $thread = ConverseFacade::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+
+    $context->for($thread, function () use ($context, $thread): void {
+        $context->for($thread, fn (): true => true);
+
+        expect(Converse::threadContext())->not->toBeEmpty();
+    });
+
+    expect(Converse::threadContext())->toBeEmpty();
+});
 
 it('collects the read-only thread context tools', function (): void {
-    expect(Converse::threadContext()->map(fn (object $tool): string => $tool::class)->all())->toBe([
+    $tools = ($this->withinConverse)(fn (): object => Converse::threadContext());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         ListMessages::class,
         ListUsers::class,
         GetUser::class,
@@ -31,7 +64,9 @@ it('collects the read-only thread context tools', function (): void {
 });
 
 it('collects the messaging tools', function (): void {
-    expect(Converse::messaging()->map(fn (object $tool): string => $tool::class)->all())->toBe([
+    $tools = ($this->withinConverse)(fn (): object => Converse::messaging());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         CreateMessage::class,
         UpdateMessage::class,
         DeleteMessage::class,
@@ -42,7 +77,7 @@ it('collects the messaging tools', function (): void {
 });
 
 it('collects every platform agnostic tool and runs them without approval', function (): void {
-    $tools = Converse::all();
+    $tools = ($this->withinConverse)(fn (): object => Converse::all());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         ListMessages::class,
@@ -80,7 +115,7 @@ it('may require approval on any write tool', function (): void {
 
 it('describes every tool and exposes its parameters', function (): void {
     $tools = [
-        ...Converse::all(),
+        ...($this->withinConverse)(fn (): object => Converse::all()),
         new CreateEphemeralMessage,
         new CreateTemplateMessage(['order_update']),
     ];

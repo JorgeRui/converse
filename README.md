@@ -821,7 +821,7 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
 
 Converse sends the message text as the prompt — combining a queued turn's messages into one — posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
-For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, every agent receives the thread context tools described below, so it reads the messages, users, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in. Call `withContext(false)` on the bot to leave those tools out.
+For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, give the agent the thread context tools described below, so it reads the messages, users, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in.
 
 After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque user when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
@@ -880,7 +880,7 @@ return [
 | `Converse::messaging()` | `CreateMessage`, `UpdateMessage`, `DeleteMessage`, `CreateReaction`, `DeleteReaction`, `UpdateStatus` |
 | `Converse::all()` | Both of the above, plus `CreateSubscription` and `DeleteSubscription` |
 
-`threadContext()` is the set a bot injects on its own unless `withContext(false)` is called, and an agent that already holds one of those tools keeps its own.
+The sets resolve their tools only while Converse is running the agent for a thread. Outside that scope — the same agent prompted directly, queued elsewhere, or exposed over another surface — each set is empty, so the tools never register where they have no thread to act on.
 
 Tools taken from a `Converse` set run without approval. A tool you construct yourself follows the Laravel AI default, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
 

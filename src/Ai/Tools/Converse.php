@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai\Tools;
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Ai\AgentContext;
 
 class Converse
 {
@@ -51,6 +53,10 @@ class Converse
      */
     protected static function unattended(array $tools): Collection
     {
+        if (! Container::getInstance()->make(AgentContext::class)->active()) {
+            return new Collection;
+        }
+
         return new Collection(array_map(
             fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool,
             $tools,

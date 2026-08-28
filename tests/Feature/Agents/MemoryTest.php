@@ -3,9 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
-use Laravel\Ai\Contracts\HasTools;
 use Laravel\Converse\Ai\AgentParticipant;
-use Laravel\Converse\Ai\Tools\ListMessages;
+use Laravel\Converse\Ai\Tools\Converse as ConverseTools;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -167,7 +166,9 @@ it('retains every user in the first queued memory turn', function (): void {
     TEXT);
 });
 
-it('injects context tools into agents by default', function (): void {
+it('resolves converse tools only while converse runs the agent', function (): void {
+    expect(ConverseTools::threadContext())->toBeEmpty();
+
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
@@ -178,13 +179,18 @@ it('injects context tools into agents by default', function (): void {
         isDirectMessage: true,
     ));
 
-    expect(MemoryAgent::$tools)->toHaveCount(1)
-        ->and(collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool))->all())
-        ->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']);
+    expect(MemoryAgent::$tools)->toBe([['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']])
+        ->and(ConverseTools::threadContext())->toBeEmpty();
 });
 
-it('does not inject context tools when context is disabled', function (): void {
-    Converse::agent('support', MemoryAgent::class)->connection('telegram')->withContext(false);
+it('resolves converse tools while constructing the agent', function (): void {
+    $resolved = null;
+
+    Converse::agent('support', function () use (&$resolved): MemoryAgent {
+        $resolved = ConverseTools::threadContext()->isNotEmpty();
+
+        return new MemoryAgent;
+    })->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),
@@ -194,33 +200,7 @@ it('does not inject context tools when context is disabled', function (): void {
         isDirectMessage: true,
     ));
 
-    expect(MemoryAgent::$tools)->toBeEmpty();
-});
-
-it('merges context tools with the agent tools without duplicates', function (): void {
-    $agent = new class extends MemoryAgent implements HasTools
-    {
-        public function tools(): iterable
-        {
-            return [new ListMessages];
-        }
-    };
-
-    Converse::agent('support', fn (): MemoryAgent => $agent)->connection('telegram');
-
-    Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
-        'hello',
-        new User('U1'),
-        new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
-
-    $injected = collect(MemoryAgent::$tools[0])->map(fn (object $tool): string => class_basename($tool));
-    $merged = collect($agent->tools())->map(fn (object $tool): string => class_basename($tool))->merge($injected);
-
-    expect($injected->all())->toBe(['ListUsers', 'GetUser', 'GetChannel'])
-        ->and($merged->all())->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']);
+    expect($resolved)->toBeTrue();
 });
 
 it('replays a remembered delivery instead of running the agent twice', function (): void {
