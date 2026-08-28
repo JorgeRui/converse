@@ -1,0 +1,62 @@
+---
+name: converse-development
+description: Laravel Converse bot development and debugging for Slack, Telegram, or WhatsApp. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises. For standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
+license: MIT
+metadata:
+  author: laravel
+---
+
+# Laravel Converse Development
+
+## Workflow
+
+### 1. Confirm the installed API
+
+Locate `vendor/laravel/converse/README.md`, or this package's `README.md` when working in its repository. Read every section the change touches before writing code:
+
+- Registration or routing: **Defining Bots**, **Writing Handlers**, and **Events**.
+- Sending or state: **Channels And Threads**, **Sending Messages**, **Thread Meta**, **Message Concurrency**, and **Message History**.
+- Agents: **Integrating Laravel AI**. Confirm `laravel/ai` is installed.
+- Credentials or delivery: **Configuration** and the relevant section under **Configuring Platforms**.
+- Tests or extensions: **Testing** or **Custom Drivers**.
+
+The README is the primary application API. Package archives exclude tests and the workbench, so consumer guidance must be self-contained or point to the README and shipped source. For package changes, or when observed behavior disagrees with the README, verify the contract in source and tests. Begin implementation when every class, method, config key, and event property you plan to use is confirmed in the installed version.
+
+### 2. Assign one routing owner
+
+Choose the entry point before editing:
+
+- Application logic owns replies through `Converse::bot()` and handler contracts. A classic bot may split distinct routing slots across several handler classes.
+- An LLM owns replies through `Converse::agent()`. Attach one handler with `withHandler()` for commands, actions, reactions, updates, deletions, or message cases that need deterministic handling.
+- Code outside an inbound event injects `BotRegistrar` and resolves a bot, channel, thread, or direct-message target.
+- A new platform extends Laravel\Converse\Drivers\Driver, implements verify, events, and send, and adds only the capability contracts it supports. Register it with Converse::extend(), configure its connection, and bind the bot to that connection.
+
+Message handlers match from narrowest to broadest: direct message, subscribed message, mention, then catch-all message. On agent bots, a matching specialized handler wins; `HandlesMessages` claims every otherwise unmatched message, while generic event and fallback handlers run only if neither a specialized handler nor the agent claims it.
+
+This step is complete when each affected event category has one unambiguous owner and every bot is bound to every connection named by its events or outbound calls.
+
+### 3. Preserve thread and platform semantics
+
+A connection is a named credential set using a driver; there is no default connection. Treat bot, connection, channel, and thread as the durable conversation boundary. Botless package integrations use shared state, and bot-scoped meta or subscription reads may inherit that state, so mix the two access patterns only deliberately.
+
+Use portable content first: plain text, `Markdown`, then `Card`. In interactive cards, use the action ID for routing intent and the value for the domain payload; give every card a meaningful fallback and every local action ID a `HandlesActions` branch. Hold the `SentMessage` returned by `send()` when later editing, deleting, or reacting to it. Check `supports(Capability::...)` before optional operations because unsupported behavior varies by capability.
+
+This step is complete when identifiers preserve the intended conversation boundary and every bound platform either supports each operation or follows an explicit capability branch.
+
+### 4. Account for asynchronous turns
+
+Webhook work belongs on an asynchronous queue. Keep `processing.timeout` below `processing.lock_ttl`, and both below the queue connection's `retry_after`.
+
+Only `Message` events are collected into turns. The newest message drives the turn and earlier messages are available in `$message->skipped`; consume them or deliberately tell the user only the latest message was handled. For burst behavior, inspect the effective global `processing.debounce` or bot `->debounce()` value and test a representative burst. Actions, reactions, commands, updates, and deletions serialize under the same thread lock but are not batched. Agent response text is buffered during steering, but tool side effects that already ran are not rolled back.
+
+The default database conversation store requires the published `converse-migrations`. Coordination requires an atomic-lock cache; multiple workers or nodes require a shared cache. Action callbacks additionally need persistent cache entries. Queued retries may repeat handler, tool, and callback side effects, so make externally visible effects idempotent where they can be re-executed.
+
+This step is complete when a representative burst produces the intended turns, retries preserve idempotent externally visible effects, and the selected storage and cache topology retain required context.
+
+### 5. Verify at the correct boundary
+
+Use `Converse::fake()`, register the bot and connection, dispatch a normalized event with `Converse::incoming()`, and assert outbound behavior. For an interactive card, assert its fallback or controls, then dispatch an `Action` for each routing branch and assert the result. String assertions are substring matches; use closures for exact content or thread checks.
+
+The fake bypasses webhook verification and platform normalization, and it advertises capabilities a real platform may lack. Test route responses, signatures, payload parsing, and custom driver behavior through the HTTP or driver boundary. Test unsupported operations with the real driver or a minimal test driver that omits the capability contract. Run the focused test first, then `composer test` in this package or the consuming application's full test suite.
+
+Verification is complete when every changed routing branch and platform fallback has an observable test at the boundary that owns the behavior.
