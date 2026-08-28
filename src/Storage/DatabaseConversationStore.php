@@ -32,6 +32,8 @@ use Laravel\Converse\ValueObjects\User;
 
 class DatabaseConversationStore implements ConversationStore
 {
+    protected const int MAX_PENDING = 50;
+
     public function __construct(
         protected ThreadCoordinator $coordinator,
     ) {}
@@ -158,7 +160,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $thread->messages()->create([
                 'role' => 'user',
-                'external_message_id' => $command->id,
+                'external_id' => $command->id,
                 'user' => $command->user->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
@@ -187,7 +189,7 @@ class DatabaseConversationStore implements ConversationStore
 
             $thread->messages()->create([
                 'role' => 'bot',
-                'external_message_id' => $sent->id === '' ? null : $sent->id,
+                'external_id' => $sent->id === '' ? null : $sent->id,
                 'user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
@@ -285,6 +287,7 @@ class DatabaseConversationStore implements ConversationStore
         return $this->pendingQuery($thread)
             ->orderBy('external_sent_at')
             ->orderBy('id')
+            ->limit(self::MAX_PENDING)
             ->get()
             ->map(fn (MessageModel $row): Message => $row->toMessage($thread))
             ->all();
@@ -318,7 +321,7 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return LazyCollection<int, Message>
      */
-    public function messages(ThreadId $threadId, ?string $bot = null, bool $oldestFirst = false): LazyCollection
+    public function messages(ThreadId $threadId, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection
     {
         $threads = $this->threadRows($threadId, $bot)->all();
 
@@ -328,8 +331,20 @@ class DatabaseConversationStore implements ConversationStore
 
         $query = $this->messageModel()->newQuery()->whereIn('thread_id', array_keys($threads));
 
-        return ($oldestFirst ? $query->lazyById() : $query->lazyByIdDesc())
+        if ($cursor !== null && $cursor !== '') {
+            $seek = (clone $query)->where('external_id', $cursor)->value('id');
+
+            if ($seek === null) {
+                return LazyCollection::empty();
+            }
+
+            $query->where('id', '<', $seek);
+        }
+
+        $messages = $query->lazyByIdDesc()
             ->map(fn (MessageModel $row): Message => $row->toMessage($threads[$row->thread_id]));
+
+        return $limit === null ? $messages : $messages->take($limit);
     }
 
     /**
@@ -388,15 +403,15 @@ class DatabaseConversationStore implements ConversationStore
             ->keyBy(fn (ThreadModel $thread): int => (int) $thread->getKey());
     }
 
-    protected function messageRow(?ThreadModel $thread, ?string $externalMessageId): ?MessageModel
+    protected function messageRow(?ThreadModel $thread, ?string $externalId): ?MessageModel
     {
-        if (! $thread instanceof ThreadModel || $externalMessageId === null || $externalMessageId === '') {
+        if (! $thread instanceof ThreadModel || $externalId === null || $externalId === '') {
             return null;
         }
 
         return $thread->messages()
             ->withTrashed()
-            ->where('external_message_id', $externalMessageId)
+            ->where('external_id', $externalId)
             ->first();
     }
 
@@ -415,7 +430,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         return [
             'role' => 'user',
-            'external_message_id' => $message->id,
+            'external_id' => $message->id,
             'user' => $message->user->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),

@@ -16,14 +16,17 @@ class ListUsers implements Tool
 {
     use InteractsWithAgentContext;
 
+    protected const int MAX_PROFILES = 25;
+
     public function description(): string
     {
-        return 'List the non-bot users observed in the active thread, completing available details from their platform profiles. This is who has spoken here, not the full channel roster. Use [GetUser] for one user in more detail. Always scoped to the active thread.';
+        return 'List the non-bot users observed in the active thread, completing available details from their platform profiles. This is who has spoken here, most recent speaker first, not the full channel roster, and it is capped at the most recent speakers. Use [GetUser] for one user in more detail. Always scoped to the active thread.';
     }
 
     public function handle(Request $request): string
     {
         $thread = $this->context()->thread();
+        $users = array_slice($thread->users(), 0, self::MAX_PROFILES);
 
         return json_encode(array_map(function (User $user) use ($thread): array {
             $user = $thread->userInfo($user) ?? $user;
@@ -34,7 +37,7 @@ class ListUsers implements Tool
                 'username' => $user->username,
                 'is_bot' => $user->isBot,
             ];
-        }, $thread->users()), JSON_THROW_ON_ERROR);
+        }, $users), JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array

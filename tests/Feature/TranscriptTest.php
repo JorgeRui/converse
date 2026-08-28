@@ -59,7 +59,7 @@ it('persists inbound messages with their raw payload in meta', function (): void
 
     expect($this->handled)->toBe(['Hello'])
         ->and($row->getAttribute('role'))->toBe('user')
-        ->and($row->getAttribute('external_message_id'))->toBe('10')
+        ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('user')['id'])->toBe('U1')
         ->and($row->getAttribute('meta')['raw'])->toBe(['update' => 1])
@@ -222,11 +222,26 @@ it('reads thread history from the database on any platform', function (): void {
     $thread->send('Answer');
 
     $newest = collect($thread->messages());
-    $oldest = collect($thread->allMessages());
 
     expect($newest->pluck('text')->all())->toBe(['Answer', 'Question'])
-        ->and($oldest->pluck('text')->all())->toBe(['Question', 'Answer'])
-        ->and($oldest->first()->user->id)->toBe('U1');
+        ->and($newest->last()->user->id)->toBe('U1');
+});
+
+it('seeks the database transcript with a cursor instead of scanning it', function (): void {
+    $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
+
+    foreach (range(1, 5) as $index) {
+        Converse::incoming('demo', new Message($this->threadId, "Message {$index}", $this->user, new DateTimeImmutable, isDirectMessage: true, id: (string) $index));
+    }
+
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    expect(collect($thread->messages(2, '3'))->pluck('text')->all())->toBe(['Message 2', 'Message 1'])
+        ->and(collect($thread->messages(2, 'unknown'))->all())->toBeEmpty()
+        ->and($queries)->toBeLessThan(12);
 });
 
 it('reads channel history across every thread in the channel', function (): void {
@@ -237,7 +252,7 @@ it('reads channel history across every thread in the channel', function (): void
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
 
-    expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['One', 'Two']);
+    expect(collect($channel->messages())->pluck('text')->all())->toBe(['Two', 'One']);
 });
 
 it('scopes channel history when the channel id holds like wildcards', function (): void {
@@ -246,7 +261,7 @@ it('scopes channel history when the channel id holds like wildcards', function (
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C_1'), bot: 'demo');
 
-    expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Underscore']);
+    expect(collect($channel->messages())->pluck('text')->all())->toBe(['Underscore']);
 });
 
 it('stores a bare channel id for channel-level threads', function (): void {
@@ -263,7 +278,7 @@ it('reads channel history across both threaded and channel-level rows', function
 
     $channel = Converse::channelFor(new ChannelId('fake', 'C1'), bot: 'demo');
 
-    expect(collect($channel->allMessages())->pluck('text')->all())->toBe(['Threaded', 'Root']);
+    expect(collect($channel->messages())->pluck('text')->all())->toBe(['Root', 'Threaded']);
 });
 
 it('handles a redelivered plain message once', function (): void {
@@ -298,7 +313,7 @@ it('restores direct message mentions from the transcript without losing either f
         ->and(ThreadModel::query()->sole()->isDirectMessage())->toBeTrue();
 });
 
-it('lists first-seen users excluding bots', function (): void {
+it('lists the most recent profile of each human user', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
     Converse::incoming('demo', new Message($this->threadId, 'Hi', new User('U1', name: 'First Name'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
@@ -308,8 +323,8 @@ it('lists first-seen users excluding bots', function (): void {
 
     $users = $thread->users();
 
-    expect(collect($users)->pluck('id')->all())->toBe(['U1', 'U2'])
-        ->and($users[0]->name)->toBe('First Name');
+    expect(collect($users)->pluck('id')->all())->toBe(['U2', 'U1'])
+        ->and($users[1]->name)->toBe('Renamed');
 });
 
 it('rejects expired approvals at consumption time', function (): void {

@@ -62,5 +62,5 @@ interface ConversationStore
     /**
      * @return LazyCollection<int, Message>
      */
-    public function messages(ThreadId $threadId, ?string $bot = null, bool $oldestFirst = false): LazyCollection;
+    public function messages(ThreadId $threadId, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection;
 }

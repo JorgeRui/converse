@@ -133,7 +133,7 @@ it('collects deduplicated human users from the thread history', function (): voi
     $driver = new HistoryThreadDriver(['name' => 'custom']);
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
 
-    expect(array_column($thread->users(), 'id'))->toBe(['U1', 'U2']);
+    expect(array_column($thread->users(), 'id'))->toBe(['U2', 'U1']);
 });
 
 it('falls back to the stored transcript when the driver has no history', function (): void {
@@ -143,8 +143,7 @@ it('falls back to the stored transcript when the driver has no history', functio
 
     $thread = new Thread($threadId, new EmptyHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
 
-    expect(collect($thread->messages())->pluck('text')->all())->toBe(['Stored'])
-        ->and(collect($thread->allMessages())->pluck('text')->all())->toBe(['Stored']);
+    expect(collect($thread->messages())->pluck('text')->all())->toBe(['Stored']);
 });
 
 it('surfaces a history failure instead of falling back to a partial transcript', function (): void {
@@ -162,10 +161,10 @@ it('reads driver history once when the messages are iterated more than once', fu
     $driver = new HistoryThreadDriver(['name' => 'custom']);
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
 
-    $messages = $thread->allMessages();
+    $messages = $thread->messages();
 
-    expect(collect($messages)->pluck('text')->all())->toBe(['hi', 'hello', 'again', 'me too', 'anonymous'])
-        ->and(collect($messages)->pluck('text')->all())->toBe(['hi', 'hello', 'again', 'me too', 'anonymous'])
+    expect(collect($messages)->pluck('text')->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
+        ->and(collect($messages)->pluck('text')->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
         ->and($driver->reads)->toBe(1);
 });
 
@@ -248,21 +247,15 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     public int $reads = 0;
 
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId): iterable
-    {
-        return array_reverse(iterator_to_array($this->allMessages($threadId), false));
-    }
-
-    /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
     {
         $this->reads++;
 
-        yield new Message($threadId, 'hi', new User('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
-        yield new Message($threadId, 'again', new User('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'me too', new User('U2'), new DateTimeImmutable);
         yield new Message($threadId, 'anonymous', new User(''), new DateTimeImmutable);
+        yield new Message($threadId, 'me too', new User('U2'), new DateTimeImmutable);
+        yield new Message($threadId, 'again', new User('U1'), new DateTimeImmutable);
+        yield new Message($threadId, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
+        yield new Message($threadId, 'hi', new User('U1'), new DateTimeImmutable);
     }
 }
 
@@ -290,13 +283,7 @@ class MutableThreadDriver extends ThreadDriver implements SupportsMessageDeletio
 class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
 {
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId): iterable
-    {
-        return [];
-    }
-
-    /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
     {
         return [];
     }
@@ -305,13 +292,7 @@ class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
 class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
 {
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId): iterable
-    {
-        return $this->allMessages($threadId);
-    }
-
-    /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
     {
         yield new Message($threadId, 'partial', new User('U1'), new DateTimeImmutable);
 

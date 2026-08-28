@@ -9,13 +9,10 @@ use Laravel\Converse\ValueObjects\ThreadId;
 
 interface SupportsHistory extends Driver
 {
-    /**
-     * @return iterable<int, Message>
-     */
-    public function messages(ThreadId $threadId): iterable;
+    public const int MAX_MESSAGES = 500;
 
     /**
      * @return iterable<int, Message>
      */
-    public function allMessages(ThreadId $threadId): iterable;
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable;
 }

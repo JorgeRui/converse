@@ -60,7 +60,6 @@ it('exposes channel history, metadata, typing, mentions, and isolated meta', fun
     $channel->typing();
 
     expect(array_column(iterator_to_array($channel->messages()), 'text'))->toBe(['newest', 'oldest'])
-        ->and(array_column(iterator_to_array($channel->allMessages()), 'text'))->toBe(['oldest', 'newest'])
         ->and($channel->info()?->toArray())->toBe([
             'id' => 'C1',
             'name' => 'general',
@@ -157,16 +156,10 @@ class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelI
     }
 
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
     {
-        return array_reverse(iterator_to_array($this->allMessages($threadId), false));
-    }
-
-    /** @return iterable<int, Message> */
-    public function allMessages(ThreadId $threadId): iterable
-    {
-        yield new Message($threadId, 'oldest', new User('U1'), new DateTimeImmutable);
         yield new Message($threadId, 'newest', new User('U2'), new DateTimeImmutable);
+        yield new Message($threadId, 'oldest', new User('U1'), new DateTimeImmutable);
     }
 
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void

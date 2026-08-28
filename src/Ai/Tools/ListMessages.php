@@ -29,12 +29,14 @@ class ListMessages implements Tool
     public function handle(Request $request): string
     {
         $thread = $this->context()->thread();
+        $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
+        $cursor = $request->string('before_message_id')->value() ?: null;
 
         $messages = $request->string('scope')->value() === 'channel'
-            ? $thread->channel()->messages()
-            : $thread->messages();
+            ? $thread->channel()->messages($limit + 1, $cursor)
+            : $thread->messages($limit + 1, $cursor);
 
-        return $this->page($messages, $request);
+        return $this->page($messages, $limit, $cursor);
     }
 
     public function schema(JsonSchema $schema): array
@@ -49,20 +51,11 @@ class ListMessages implements Tool
     /**
      * @param  iterable<int, Message>  $messages
      */
-    protected function page(iterable $messages, Request $request): string
+    protected function page(iterable $messages, int $limit, ?string $cursor): string
     {
-        $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
-        $cursor = $request->string('before_message_id')->value();
-        $reached = $cursor === '';
         $page = [];
 
         foreach ($messages as $message) {
-            if (! $reached) {
-                $reached = $message->id === $cursor;
-
-                continue;
-            }
-
             $page[] = $message;
 
             if (count($page) > $limit) {
@@ -70,8 +63,8 @@ class ListMessages implements Tool
             }
         }
 
-        if (! $reached) {
-            return 'No message with that before_message_id has been seen here. Omit it to read the newest messages.';
+        if ($page === [] && $cursor !== null) {
+            return 'No messages are older than that before_message_id. Either the history has no more messages, or that id did not come from a previous result.';
         }
 
         $next = count($page) > $limit ? $page[$limit - 1]->id : null;

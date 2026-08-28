@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Contracts\Drivers\SupportsHistory;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -50,11 +51,11 @@ it('recognizes current bot history before callbacks with one identity lookup', f
         ]),
     ]);
 
-    $messages = iterator_to_array($this->driver->allMessages(new ThreadId('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
 
-    expect($messages[0]->user->isSelf)->toBeTrue()
+    expect($messages[2]->user->isSelf)->toBeTrue()
         ->and($messages[1]->user->isSelf)->toBeTrue()
-        ->and($messages[2]->user->isSelf)->toBeFalse();
+        ->and($messages[0]->user->isSelf)->toBeFalse();
 
     Http::assertSentCount(2);
 });
@@ -81,7 +82,7 @@ it('keeps callback authorization authoritative after history identity resolution
     Http::assertSentCount(2);
 });
 
-it('paginates Slack history from oldest to newest', function (): void {
+it('paginates Slack channel history with the response cursor', function (): void {
     Http::fake(function ($request) {
         if (($request->data()['cursor'] ?? null) === 'next-page') {
             return Http::response(['ok' => true, 'messages' => [
@@ -96,14 +97,11 @@ it('paginates Slack history from oldest to newest', function (): void {
         ]);
     });
 
-    $threadId = new ThreadId('slack', 'C123');
-    $messages = iterator_to_array($this->driver->messages($threadId));
-    $allMessages = iterator_to_array($this->driver->allMessages($threadId));
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123')));
 
-    expect(array_column($messages, 'text'))->toBe(['newest', 'oldest'])
-        ->and(array_column($allMessages, 'text'))->toBe(['oldest', 'newest']);
+    expect(array_column($messages, 'text'))->toBe(['newest', 'oldest']);
 
-    Http::assertSentCount(5);
+    Http::assertSentCount(3);
 });
 
 it('stops paginating Slack channel history once the reader has enough messages', function (): void {
@@ -128,4 +126,92 @@ it('stops paginating Slack channel history once the reader has enough messages',
 
     expect($read)->toBe(['page 1'])
         ->and($page)->toBe(1);
+});
+
+it('stops paginating Slack thread history at the message ceiling', function (): void {
+    $page = 0;
+
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']),
+        'slack.com/api/conversations.replies' => function ($request) use (&$page) {
+            $page++;
+            $limit = (int) $request->data()['limit'];
+
+            return Http::response([
+                'ok' => true,
+                'messages' => array_map(
+                    fn (int $index): array => ['ts' => "170{$page}.{$index}", 'user' => 'U1', 'text' => "message {$index}"],
+                    range(1, $limit),
+                ),
+                'response_metadata' => ['next_cursor' => "cursor-{$page}"],
+            ]);
+        },
+    ]);
+
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+
+    expect($messages)->toHaveCount(SupportsHistory::MAX_MESSAGES)
+        ->and($page)->toBe(3);
+
+    Http::assertSent(fn ($request): bool => ($request->data()['limit'] ?? null) === 100);
+});
+
+it('remembers a Slack profile lookup that resolved nothing', function (): void {
+    Http::fake(['slack.com/api/users.info' => Http::response(['ok' => false, 'error' => 'user_not_found'], 200)]);
+
+    expect($this->driver->userInfo('U404'))->toBeNull()
+        ->and($this->driver->userInfo('U404'))->toBeNull();
+
+    Http::assertSentCount(1);
+});
+
+it('asks Slack for channel messages older than a cursor in one request', function (): void {
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']),
+        'slack.com/api/conversations.history' => Http::response(['ok' => true, 'messages' => [
+            ['ts' => '1700.4', 'user' => 'U1', 'text' => 'fourth'],
+            ['ts' => '1700.3', 'user' => 'U1', 'text' => 'third'],
+        ]]),
+    ]);
+
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123'), 2, '1700.5'));
+
+    expect(array_column($messages, 'text'))->toBe(['fourth', 'third']);
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($request): bool => $request->data() === [
+        'channel' => 'C123',
+        'latest' => '1700.5',
+        'limit' => 2,
+    ]);
+});
+
+it('bounds a thread read to the newest messages when Slack pages against the grain', function (): void {
+    $page = 0;
+
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']),
+        'slack.com/api/conversations.replies' => function ($request) use (&$page) {
+            $page++;
+
+            return Http::response([
+                'ok' => true,
+                'messages' => array_map(
+                    fn (int $index): array => ['ts' => "1700.{$page}{$index}", 'user' => 'U1', 'text' => "page {$page} message {$index}"],
+                    range(1, (int) $request->data()['limit']),
+                ),
+                'response_metadata' => ['next_cursor' => "cursor-{$page}"],
+            ]);
+        },
+    ]);
+
+    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0'), 3, '1700.999'));
+
+    expect(array_column($messages, 'text'))->toBe([
+        'page 3 message 100',
+        'page 3 message 99',
+        'page 3 message 98',
+    ])->and($page)->toBe(3);
+
+    Http::assertSent(fn ($request): bool => ($request->data()['latest'] ?? null) === '1700.999');
 });

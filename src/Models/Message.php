@@ -20,7 +20,7 @@ use Laravel\Converse\ValueObjects\User;
  * @property int $thread_id
  * @property string $role
  * @property MessageType $type
- * @property string|null $external_message_id
+ * @property string|null $external_id
  * @property array<string, mixed>|null $user
  * @property string $text
  * @property array<string, mixed>|null $meta
@@ -75,7 +75,7 @@ class Message extends Model
             sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),
-            id: $this->external_message_id,
+            id: $this->external_id,
             meta: $this->meta ?? [],
             editedAt: $this->external_edited_at,
         );

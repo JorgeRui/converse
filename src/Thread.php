@@ -226,43 +226,29 @@ class Thread
     /**
      * @return iterable<int, Message>
      */
-    public function messages(): iterable
+    public function messages(?int $limit = null, ?string $before = null): iterable
     {
-        return $this->history();
-    }
+        $limit = $limit === null ? SupportsHistory::MAX_MESSAGES : max(1, min($limit, SupportsHistory::MAX_MESSAGES));
 
-    /**
-     * @return iterable<int, Message>
-     */
-    public function allMessages(): iterable
-    {
-        return $this->history(oldestFirst: true);
-    }
-
-    /**
-     * @return iterable<int, Message>
-     */
-    protected function history(bool $oldestFirst = false): iterable
-    {
         if (! $this->driver instanceof SupportsHistory) {
-            return $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+            return $this->conversations->messages($this->threadId, $this->bot, $limit, $before);
         }
 
         $driver = $this->driver;
 
-        return LazyCollection::make(function () use ($driver, $oldestFirst): Generator {
+        return LazyCollection::make(function () use ($driver, $limit, $before): Generator {
             $delivered = false;
 
-            foreach ($oldestFirst ? $driver->allMessages($this->threadId) : $driver->messages($this->threadId) as $message) {
+            foreach ($driver->messages($this->threadId, $limit, $before) as $message) {
                 $delivered = true;
 
                 yield $message;
             }
 
             if (! $delivered) {
-                yield from $this->conversations->messages($this->threadId, $this->bot, $oldestFirst);
+                yield from $this->conversations->messages($this->threadId, $this->bot, $limit, $before);
             }
-        })->remember();
+        })->remember()->take($limit);
     }
 
     /**
@@ -272,7 +258,7 @@ class Thread
     {
         $users = [];
 
-        foreach ($this->allMessages() as $message) {
+        foreach ($this->messages() as $message) {
             if (! $message->user->isBot && $message->user->id !== '') {
                 $users[$message->user->id] ??= $message->user;
             }

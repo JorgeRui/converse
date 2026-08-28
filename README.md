@@ -697,12 +697,18 @@ foreach ($thread->messages() as $message) {
     // Newest to oldest...
 }
 
-foreach ($thread->allMessages() as $message) {
-    // Oldest to newest...
+foreach ($thread->messages(20) as $message) {
+    // The twenty newest...
+}
+
+foreach ($thread->messages(20, $oldestSeenMessageId) as $message) {
+    // The twenty before that one...
 }
 ```
 
 History reads from the stored transcript, so Telegram and WhatsApp threads have durable history from the moment Converse starts receiving their messages. Channel iterators span every thread in the channel, while thread iterators stay within their thread.
+
+Reads are always newest first and always bounded: a call with no limit stops at `SupportsHistory::MAX_MESSAGES`, and a larger limit is clamped to it. Page further back by passing the id of the oldest message you have seen. Use `array_reverse` on a page you want to render in reading order.
 
 When a thread has no stored transcript yet, drivers implementing `SupportsHistory` fall back to a live platform fetch:
 

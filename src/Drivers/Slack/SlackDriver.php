@@ -63,6 +63,8 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         'group_unarchive',
     ];
 
+    protected const int PER_PAGE = 200;
+
     protected string $botId = '';
 
     protected string $botUserId = '';
@@ -437,58 +439,71 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ThreadId $threadId): iterable
+    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
     {
-        return $this->history($threadId, newestFirst: true);
-    }
+        $limit = $limit === null ? self::MAX_MESSAGES : max(1, min($limit, self::MAX_MESSAGES));
 
-    /**
-     * @return iterable<int, Message>
-     */
-    public function allMessages(ThreadId $threadId): iterable
-    {
-        return $this->history($threadId, newestFirst: false);
-    }
+        if ($threadId->thread === null) {
+            return LazyCollection::make(fn (): Generator => $this->historyPages($threadId, $before, $limit));
+        }
 
-    /**
-     * @return iterable<int, Message>
-     */
-    protected function history(ThreadId $threadId, bool $newestFirst): iterable
-    {
-        $pagesNewestFirst = $threadId->thread === null;
-
-        $messages = LazyCollection::make(fn (): Generator => $this->historyPages($threadId));
-
-        return $pagesNewestFirst === $newestFirst
-            ? $messages->values()
-            : $messages->reverse()->values();
+        return LazyCollection::make(fn (): Generator => $this->reversedTail(
+            $this->historyPages($threadId, $before, self::MAX_MESSAGES),
+            $limit,
+        ));
     }
 
     /**
      * @return Generator<int, Message>
      */
-    protected function historyPages(ThreadId $threadId): Generator
+    protected function historyPages(ThreadId $threadId, ?string $before, int $limit): Generator
     {
         $method = $threadId->thread !== null ? 'conversations.replies' : 'conversations.history';
-        $cursor = null;
+        $remaining = $limit;
+        $page = null;
 
-        do {
+        while ($remaining > 0) {
             $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $threadId->channel,
                 'ts' => $threadId->thread,
-                'limit' => 200,
-                'cursor' => $cursor,
+                'latest' => $before,
+                'limit' => min($remaining, self::PER_PAGE),
+                'cursor' => $page,
             ]), asForm: true);
 
             foreach ((array) ($result['messages'] ?? []) as $message) {
                 if (is_array($message)) {
+                    $remaining--;
+
                     yield $this->normalizeMessage($message, $threadId);
                 }
             }
 
-            $metadata = (array) ($result['response_metadata'] ?? []);
-            $cursor = (string) ($metadata['next_cursor'] ?? '');
-        } while ($cursor !== '');
+            $page = (string) ($result['response_metadata']['next_cursor'] ?? '');
+
+            if ($page === '') {
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param  Generator<int, Message>  $messages
+     * @return Generator<int, Message>
+     */
+    protected function reversedTail(Generator $messages, int $limit): Generator
+    {
+        $tail = [];
+
+        foreach ($messages as $message) {
+            $tail[] = $message;
+
+            if (count($tail) > $limit) {
+                array_shift($tail);
+            }
+        }
+
+        yield from array_reverse($tail);
     }
 
     protected function isSelf(string $userId, string $botId, string $appId, string $authorizedUserId): bool
@@ -576,14 +591,16 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         $key = "converse:user-info:{$this->connection()}:{$id}";
         $cached = $store->get($key);
 
-        if (is_array($cached)) {
-            return User::fromStoredArray($cached);
+        if ($cached !== null) {
+            return is_array($cached) ? User::fromStoredArray($cached) : null;
         }
 
         $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
         $user = (array) ($result['user'] ?? []);
 
         if ($user === []) {
+            $store->put($key, false, 300);
+
             return null;
         }
 

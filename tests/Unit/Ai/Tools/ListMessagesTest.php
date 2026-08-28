@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ListMessages;
@@ -48,7 +49,7 @@ it('pages thread messages newest first with a cursor', function (): void {
         expect($last)->toContain("<content>\nMessage 1\n</content>")
             ->and(nextCursor($last))->toBeNull()
             ->and($tool->handle(new Request(['before_message_id' => 'nope'])))
-            ->toStartWith('No message with that before_message_id');
+            ->toStartWith('No messages are older than that before_message_id');
     });
 });
 
@@ -79,5 +80,44 @@ it('pages the active channel transcript newest first', function (): void {
 
         expect($second)->toContain("<content>\nChannel one\n</content>")
             ->and(nextCursor($second))->toBeNull();
+    });
+});
+
+it('reads a later page without refetching the pages before it', function (): void {
+    config()->set('converse.connections.slack.bot_token', 'xoxb-test');
+
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'UBOT', 'bot_id' => 'BSELF']),
+        'slack.com/api/conversations.history' => function ($request) {
+            $latest = (int) ($request->data()['latest'] ?? 1_000);
+
+            return Http::response([
+                'ok' => true,
+                'messages' => array_map(
+                    fn (int $ts): array => ['ts' => (string) $ts, 'user' => 'U1', 'text' => "Message {$ts}"],
+                    range($latest - 1, $latest - (int) $request->data()['limit']),
+                ),
+            ]);
+        },
+    ]);
+
+    Converse::bot('demo')->connection('slack');
+    $thread = Converse::bot('demo')->thread('slack', 'C1', 'T1');
+
+    app(AgentContext::class)->for($thread, function (): void {
+        $tool = new ListMessages;
+
+        $first = $tool->handle(new Request(['limit' => 2, 'scope' => 'channel']));
+        expect(nextCursor($first))->toBe('998');
+
+        Http::assertSentCount(2);
+
+        $second = $tool->handle(new Request(['limit' => 2, 'scope' => 'channel', 'before_message_id' => nextCursor($first)]));
+
+        expect($second)->toContain("<content>\nMessage 997\n</content>")
+            ->toContain("<content>\nMessage 996\n</content>")
+            ->not->toContain('Message 999');
+
+        Http::assertSentCount(3);
     });
 });

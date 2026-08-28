@@ -465,7 +465,7 @@ it('absorbs a message another worker inserted at the same moment', function (): 
     $raced = false;
 
     MessageModel::creating(function (MessageModel $message) use (&$raced): void {
-        if ($raced || $message->external_message_id !== '1') {
+        if ($raced || $message->external_id !== '1') {
             return;
         }
 
@@ -480,7 +480,7 @@ it('absorbs a message another worker inserted at the same moment', function (): 
 
     expect($raced)->toBeTrue()
         ->and($this->handled)->toBe(['First'])
-        ->and(MessageModel::query()->where('external_message_id', '1')->count())->toBe(1)
+        ->and(MessageModel::query()->where('external_id', '1')->count())->toBe(1)
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
@@ -584,4 +584,19 @@ it('delivers an edit that landed before the turn with the new text', function ()
 
     expect($this->handled)->toBe(['First edited'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+});
+
+it('drains a backlog in bounded turns instead of one oversized batch', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    foreach (range(1, 52) as $index) {
+        $this->manager->enqueue($this->bot, queued($this->threadId, "Message {$index}", (string) $index));
+    }
+
+    turn('demo', $this->threadId);
+
+    expect($this->handled)->toBe(['Message 50', 'Message 52'])
+        ->and($this->skipped[0])->toHaveCount(49)
+        ->and($this->skipped[1])->toBe(['Message 51'])
+        ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(52);
 });
