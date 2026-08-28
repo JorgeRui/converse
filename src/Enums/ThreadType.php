@@ -12,9 +12,6 @@ enum ThreadType: string
 
     public static function fromDirectMessage(bool $directMessage): self
     {
-        return match ($directMessage) {
-            true => self::DirectMessage,
-            false => self::Channel,
-        };
+        return $directMessage ? self::DirectMessage : self::Channel;
     }
 }
