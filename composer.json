@@ -34,7 +34,7 @@
         "illuminate/queue": "^13.26.1",
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",
-        "ramsey/uuid": "^4.7"
+        "ramsey/uuid": "^4.9.3"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",
