@@ -313,7 +313,7 @@ it('does not lose a user message batched behind an echo of the bot own message',
     $this->manager->enqueue($this->bot, new Message(
         $this->threadId,
         'Still thinking...',
-        new User('B1', isBot: true, isCurrentBot: true),
+        new User('B1', isBot: true, isSelf: true),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
         isDirectMessage: true,
         id: '1700000000.000200',
@@ -339,7 +339,7 @@ it('never stores an echo of the bot own message as a user message', function ():
     $this->manager->enqueue($this->bot, new Message(
         $this->threadId,
         'Still thinking...',
-        new User('B1', isBot: true, isCurrentBot: true),
+        new User('B1', isBot: true, isSelf: true),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
         isDirectMessage: true,
         id: '1700000000.000200',
@@ -361,7 +361,7 @@ it('does not steer an agent run with an echo of the bot own message', function (
     $this->manager->enqueue($bot, new Message(
         $this->threadId,
         'Still thinking...',
-        new User('B1', isBot: true, isCurrentBot: true),
+        new User('B1', isBot: true, isSelf: true),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: '2',
@@ -510,7 +510,7 @@ it('never opens a turn for an echo of the bot own message', function (): void {
     $this->manager->enqueue($this->bot, new Message(
         $this->threadId,
         'Still thinking...',
-        new User('B1', isBot: true, isCurrentBot: true),
+        new User('B1', isBot: true, isSelf: true),
         new DateTimeImmutable,
         isDirectMessage: true,
         id: '1',

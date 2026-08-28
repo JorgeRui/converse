@@ -221,7 +221,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         return new MessageDeleted(
             threadId: $threadId,
             messageId: $messageId,
-            user: new User($userId, isCurrentBot: $userId !== '' && $userId === $botUserId),
+            user: new User($userId, isSelf: $userId !== '' && $userId === $botUserId),
             previous: $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
             id: $eventId,
@@ -266,7 +266,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
                 id: $userId,
                 name: $message['username'] ?? null,
                 isBot: $botId !== '',
-                isCurrentBot: $this->isCurrentBot($userId, $botId, $appId, $authorizedUserId),
+                isSelf: $this->isSelf($userId, $botId, $appId, $authorizedUserId),
             ),
             sentAt: $this->timestamp($ts),
             isMention: $isMention,
@@ -491,7 +491,7 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         } while ($cursor !== '');
     }
 
-    protected function isCurrentBot(string $userId, string $botId, string $appId, string $authorizedUserId): bool
+    protected function isSelf(string $userId, string $botId, string $appId, string $authorizedUserId): bool
     {
         if ($authorizedUserId !== '') {
             return $userId === $authorizedUserId;

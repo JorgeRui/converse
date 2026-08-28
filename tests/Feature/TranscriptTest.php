@@ -161,7 +161,7 @@ it('records outbound messages', function (): void {
 
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
-        ->and($row->getAttribute('user')['is_current_bot'])->toBeTrue()
+        ->and($row->getAttribute('user')['is_self'])->toBeTrue()
         ->and($row->status)->toBe(MessageStatus::Processed)
         ->and($row->thread->type)->toBe(ThreadType::Channel);
 });

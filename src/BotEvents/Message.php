@@ -91,7 +91,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     {
         return implode("\n", [
             '<message>',
-            $this->user->toContext(),
             ...($this->id !== null ? ["message_id: {$this->id}"] : []),
             '<content>',
             (string) preg_replace('~<(?=\s*/?\s*(?:message|content))~i', '<\\\\', $this->text),

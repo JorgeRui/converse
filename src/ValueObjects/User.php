@@ -16,7 +16,7 @@ class User implements Arrayable, JsonSerializable
         public ?string $name = null,
         public ?string $username = null,
         public bool $isBot = false,
-        public bool $isCurrentBot = false,
+        public bool $isSelf = false,
     ) {}
 
     /**
@@ -29,7 +29,7 @@ class User implements Arrayable, JsonSerializable
             'name' => $this->name,
             'username' => $this->username,
             'is_bot' => $this->isBot,
-            'is_current_bot' => $this->isCurrentBot,
+            'is_self' => $this->isSelf,
         ];
     }
 
@@ -43,7 +43,7 @@ class User implements Arrayable, JsonSerializable
             name: Arr::get($data, 'name'),
             username: Arr::get($data, 'username'),
             isBot: (bool) Arr::get($data, 'is_bot', false),
-            isCurrentBot: (bool) Arr::get($data, 'is_current_bot', false),
+            isSelf: (bool) Arr::get($data, 'is_self', false),
         );
     }
 
@@ -53,34 +53,5 @@ class User implements Arrayable, JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
-    }
-
-    public function toContext(): string
-    {
-        return implode("\n", [
-            'sender_type: '.$this->userType(),
-            ...($this->id !== '' ? ['sender_id: '.$this->singleLine($this->id)] : []),
-            ...($this->name !== null ? ['sender_name: '.$this->singleLine($this->name)] : []),
-            ...($this->username !== null ? ['sender_username: '.$this->singleLine($this->username)] : []),
-        ]);
-    }
-
-    protected function singleLine(string $value): string
-    {
-        return (string) preg_replace(
-            ['~\R~', '~<(?=\s*/?\s*(?:message|content))~i'],
-            [' ', '<\\\\'],
-            $value,
-        );
-    }
-
-    protected function userType(): string
-    {
-        return match (true) {
-            $this->isCurrentBot => 'agent',
-            $this->isBot => 'bot',
-            $this->id === '' => 'unknown',
-            default => 'user',
-        };
     }
 }

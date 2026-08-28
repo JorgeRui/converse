@@ -47,7 +47,7 @@ class ConcurrencyManager
 
     public function enqueue(Bot $bot, Message $message): void
     {
-        if ($message->user->isCurrentBot) {
+        if ($message->user->isSelf) {
             return;
         }
 

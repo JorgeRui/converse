@@ -233,7 +233,7 @@ it('prefers category handlers over the fallback handler', function (): void {
 it('never dispatches the bot own messages', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,
-        'user' => new User('B1', isBot: true, isCurrentBot: true),
+        'user' => new User('B1', isBot: true, isSelf: true),
     ]));
 
     expect(RoutingHandler::$handled)->toBeEmpty();
@@ -281,7 +281,7 @@ it('prefers the global handler over the final fallback', function (): void {
 it('does not globally or specially dispatch current bot message updates', function (): void {
     Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
     $updated = new MessageUpdated(message([
-        'user' => new User('B1', isBot: true, isCurrentBot: true),
+        'user' => new User('B1', isBot: true, isSelf: true),
     ]));
 
     Converse::incoming('global', $updated);

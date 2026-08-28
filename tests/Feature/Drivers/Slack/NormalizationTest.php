@@ -43,8 +43,8 @@ it('distinguishes the current Slack bot from other bots', function (): void {
     [$self] = iterator_to_array($this->driver->events($payload));
 
     expect($external->user->isBot)->toBeTrue()
-        ->and($external->user->isCurrentBot)->toBeFalse()
-        ->and($self->user->isCurrentBot)->toBeTrue();
+        ->and($external->user->isSelf)->toBeFalse()
+        ->and($self->user->isSelf)->toBeTrue();
 
     Http::assertSentCount(1);
 });

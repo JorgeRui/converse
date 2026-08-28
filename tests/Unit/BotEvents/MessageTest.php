@@ -60,7 +60,7 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         'connection' => 'telegram',
         'channel' => '12345',
         'thread' => '9',
-    ])->and($array['user']['is_current_bot'])->toBeFalse()
+    ])->and($array['user']['is_self'])->toBeFalse()
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['meta']['raw'])->toBe(['message_id' => 55])
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')

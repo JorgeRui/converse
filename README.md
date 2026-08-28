@@ -199,7 +199,7 @@ Converse routes a message to the first matching handler in the following order:
 3. `HandlesMentions` for mentions.
 4. `HandlesMessages` for every other message.
 
-Messages sent by the current bot are ignored. Messages from other bots remain available; use `User::$isBot` to identify any bot and `User::$isCurrentBot` to identify the configured bot itself.
+Messages sent by the current bot are ignored. Messages from other bots remain available; use `User::$isBot` to identify any bot and `User::$isSelf` to identify the configured bot itself.
 
 `HandlesMessages` is a catch-all contract. If a handler should only respond to specific text, branch inside the handler:
 
@@ -231,7 +231,7 @@ Every event provides `thread()` to access its active `Thread`. Its `user` proper
 
 Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram and WhatsApp do not provide general inbound message deletion events.
 
-The event's `User` contains `id`, `name`, `username`, `isBot`, and `isCurrentBot`.
+The event's `User` contains `id`, `name`, `username`, `isBot`, and `isSelf`.
 
 `Message::$id` identifies a platform message. Redelivered messages are deduplicated against the stored transcript, so a message delivered as more than one event is only handled once, while an edit that changes the message is processed again. `Message::$eventId` identifies a webhook delivery when the platform supplies one and deduplicates updates, reactions, actions, and commands. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
 

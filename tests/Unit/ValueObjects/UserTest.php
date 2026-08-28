@@ -12,7 +12,7 @@ it('serializes to an array and to JSON', function (): void {
         'name' => 'Taylor',
         'username' => 'taylor',
         'is_bot' => false,
-        'is_current_bot' => false,
+        'is_self' => false,
     ])
         ->and(json_decode(json_encode($user, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR))
         ->toBe($user->toArray());

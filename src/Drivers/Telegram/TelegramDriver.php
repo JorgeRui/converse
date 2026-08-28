@@ -372,14 +372,14 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             name: Str::trim(($data['first_name'] ?? '').' '.($data['last_name'] ?? '')) ?: ($data['title'] ?? null),
             username: $data['username'] ?? null,
             isBot: (bool) ($data['is_bot'] ?? false),
-            isCurrentBot: $this->isCurrentBot($data),
+            isSelf: $this->isSelf($data),
         );
     }
 
     /**
      * @param  array<string, mixed>  $user
      */
-    protected function isCurrentBot(array $user): bool
+    protected function isSelf(array $user): bool
     {
         $username = Str::lower(Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@'));
 

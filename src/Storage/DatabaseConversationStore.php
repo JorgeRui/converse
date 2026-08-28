@@ -188,7 +188,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'bot',
                 'external_message_id' => $sent->id === '' ? null : $sent->id,
-                'user' => new User(id: '', name: $bot, isBot: true, isCurrentBot: true)->toArray(),
+                'user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
                 'meta' => [...$meta, 'raw' => $sent->raw],
@@ -248,7 +248,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        if ($event->message->user->isCurrentBot) {
+        if ($event->message->user->isSelf) {
             return;
         }
 

@@ -152,9 +152,6 @@ it('retains every user in the first queued memory turn', function (): void {
 
     expect(MemoryAgent::$prompts[0])->toBe(<<<'TEXT'
     <message>
-    sender_type: user
-    sender_id: U1
-    sender_name: Alex
     message_id: M1
     <content>
     First report
@@ -162,9 +159,6 @@ it('retains every user in the first queued memory turn', function (): void {
     </message>
 
     <message>
-    sender_type: user
-    sender_id: U2
-    sender_name: Taylor
     message_id: M2
     <content>
     Second report
