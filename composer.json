@@ -94,7 +94,7 @@
         ],
         "test:types": "phpstan analyse",
         "test:type-coverage": "pest --type-coverage --min=100",
-        "test:unit": "pest --parallel --coverage --min=96.5",
+        "test:unit": "pest --parallel --coverage --min=97.4",
         "test": [
             "@test:lint",
             "@test:types",
