@@ -299,7 +299,20 @@ class DatabaseConversationStore implements ConversationStore
 
     public function completeUserMessage(string $bot, Message $message): void
     {
-        $this->settle($message, MessageStatus::Processed);
+        if ($message->storageId === null) {
+            return;
+        }
+
+        $this->messageModel()->newQuery()
+            ->withTrashed()
+            ->whereKey($message->storageId)
+            ->where('status', MessageStatus::Pending)
+            ->when(
+                $message->editedAt,
+                fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', UtcMicrosecondTimestamp::format($editedAt)),
+                fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
+            )
+            ->update(['status' => MessageStatus::Processed]);
     }
 
     /**
@@ -393,24 +406,6 @@ class DatabaseConversationStore implements ConversationStore
     protected function pendingQuery(ThreadModel $thread): HasMany
     {
         return $thread->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
-    }
-
-    protected function settle(Message $message, MessageStatus $status): void
-    {
-        if ($message->storageId === null) {
-            return;
-        }
-
-        $this->messageModel()->newQuery()
-            ->withTrashed()
-            ->whereKey($message->storageId)
-            ->where('status', MessageStatus::Pending)
-            ->when(
-                $message->editedAt,
-                fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', UtcMicrosecondTimestamp::format($editedAt)),
-                fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
-            )
-            ->update(['status' => $status]);
     }
 
     /**
