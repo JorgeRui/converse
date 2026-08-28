@@ -190,6 +190,11 @@ class Bot
         return $this->subscribeToMentions;
     }
 
+    public function hasConnection(string $name): bool
+    {
+        return in_array($name, $this->connections, true);
+    }
+
     /**
      * @return array<int, string>
      */

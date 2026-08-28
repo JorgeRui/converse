@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -105,7 +106,8 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
     {
         try {
             $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
-        } catch (RequestException) {
+        } catch (HttpClientException) {
+            //
         }
 
         $data = (string) ($query['data'] ?? '');
