@@ -60,7 +60,7 @@ class GetAttachment implements Tool
         }
 
         if (($attachment->size ?? 0) > self::MAX_BYTES) {
-            return $this->unavailable('the file is larger than '.self::MAX_BYTES.' bytes.');
+            return $this->tooLarge();
         }
 
         $contents = rescue(fn (): string => $attachment->contents(), null, false);
@@ -69,11 +69,23 @@ class GetAttachment implements Tool
             return $this->unavailable('the stored copy is no longer on the disk.');
         }
 
+        if (strlen($contents) > self::MAX_BYTES) {
+            return $this->tooLarge();
+        }
+
         if (! mb_check_encoding($contents, 'UTF-8')) {
             return $this->unavailable('the file is not UTF-8 text.');
         }
 
         return ['contents' => $contents, 'unavailable' => null];
+    }
+
+    /**
+     * @return array{contents: null, unavailable: string}
+     */
+    protected function tooLarge(): array
+    {
+        return $this->unavailable('the file is larger than '.self::MAX_BYTES.' bytes.');
     }
 
     /**
