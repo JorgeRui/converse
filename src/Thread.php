@@ -12,18 +12,21 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -100,12 +103,21 @@ class Thread
 
     /**
      * @param  array<string, mixed>  $meta
+     * @param  array<int, Attachment>  $attachments
      */
-    protected function record(SentMessage $sent, Card|Markdown|string $content, array $meta = []): SentMessage
+    protected function record(SentMessage $sent, Card|Markdown|string $content, array $meta = [], array $attachments = []): SentMessage
     {
-        $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta);
+        $this->conversations->storeBotMessage($this->bot, $sent, $this->textFor($content), $meta, $attachments);
 
         return $sent;
+    }
+
+    public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    {
+        $sent = $this->driverFor(SupportsCreateAttachments::class, Capability::CreateAttachment)
+            ->sendAttachment($this->threadId, $attachment, $caption);
+
+        return $this->record($sent, $caption ?? $attachment->label(), [], [$attachment]);
     }
 
     protected function textFor(Card|Markdown|string $content): string
@@ -115,7 +127,7 @@ class Thread
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
-        if ($this->user instanceof User && $this->driver instanceof SupportsEphemeralMessages) {
+        if ($this->user instanceof User && $this->driver instanceof SupportsCreateEphemeralMessages) {
             return $this->driver->sendEphemeral($this->threadId, $content, $this->user);
         }
 
@@ -128,7 +140,7 @@ class Thread
         }
 
         $directMessage = $this
-            ->driverFor(SupportsDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
+            ->driverFor(SupportsCreateDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
             ->openDirectMessage($this->user->id);
 
         return $this->record($this->driver->send(
@@ -139,7 +151,7 @@ class Thread
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        $edited = $this->driverFor(SupportsMessageEditing::class, Capability::UpdateMessage)
+        $edited = $this->driverFor(SupportsUpdateMessages::class, Capability::UpdateMessage)
             ->edit($message, $content);
 
         $this->conversations->updateBotMessage($this->bot, $message, $this->textFor($content));
@@ -149,7 +161,7 @@ class Thread
 
     public function delete(SentMessage $message): void
     {
-        $this->driverFor(SupportsMessageDeletion::class, Capability::DeleteMessage)->delete($message);
+        $this->driverFor(SupportsDeleteMessages::class, Capability::DeleteMessage)->delete($message);
 
         $this->conversations->deleteBotMessage($this->bot, $message);
     }
@@ -186,7 +198,7 @@ class Thread
 
     public function typing(?string $status = null): void
     {
-        if (! $this->driver instanceof SupportsTyping) {
+        if (! $this->driver instanceof SupportsUpdateStatuses) {
             return;
         }
 
@@ -202,7 +214,7 @@ class Thread
      */
     public function sendTemplate(string $name, string $language, array $components = []): SentMessage
     {
-        $sent = $this->driverFor(SupportsTemplates::class, Capability::CreateTemplateMessage)
+        $sent = $this->driverFor(SupportsCreateTemplateMessages::class, Capability::CreateTemplateMessage)
             ->sendTemplate($this->threadId, $name, $language, $components);
 
         return $this->record($sent, $name, [
@@ -212,17 +224,17 @@ class Thread
 
     public function markAsRead(string $messageId): void
     {
-        $this->driverFor(SupportsReadReceipts::class, Capability::CreateReadReceipt)->markAsRead($messageId);
+        $this->driverFor(SupportsCreateReadReceipts::class, Capability::CreateReadReceipt)->markAsRead($messageId);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
-        $this->driverFor(SupportsReactions::class, Capability::CreateReaction)->react($message, $emoji);
+        $this->driverFor(SupportsCreateReactions::class, Capability::CreateReaction)->react($message, $emoji);
     }
 
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
-        $this->driverFor(SupportsReactions::class, Capability::DeleteReaction)->removeReaction($message, $emoji);
+        $this->driverFor(SupportsDeleteReactions::class, Capability::DeleteReaction)->removeReaction($message, $emoji);
     }
 
     /**
@@ -230,9 +242,9 @@ class Thread
      */
     public function messages(?int $limit = null, ?string $cursor = null): iterable
     {
-        $limit = $limit === null ? SupportsHistory::MAX_MESSAGES : max(1, min($limit, SupportsHistory::MAX_MESSAGES));
+        $limit = $limit === null ? SupportsListMessages::MAX_MESSAGES : max(1, min($limit, SupportsListMessages::MAX_MESSAGES));
 
-        if (! $this->driver instanceof SupportsHistory) {
+        if (! $this->driver instanceof SupportsListMessages) {
             return $this->conversations->messages($this->threadId, $this->bot, $limit, $cursor);
         }
 
@@ -251,6 +263,19 @@ class Thread
                 yield from $this->conversations->messages($this->threadId, $this->bot, $limit, $cursor);
             }
         })->remember()->take($limit);
+    }
+
+    /**
+     * @return array<int, Attachment>
+     */
+    public function attachments(?int $limit = null): array
+    {
+        return collect($this->conversations->messages($this->threadId, $this->bot, $limit ?? SupportsListMessages::MAX_MESSAGES))
+            ->flatMap(fn (Message $message): array => $message->attachments)
+            ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
+            ->unique(fn (Attachment $attachment): string => (string) $attachment->path)
+            ->values()
+            ->all();
     }
 
     /**
@@ -287,7 +312,7 @@ class Thread
     {
         $id = $user instanceof User ? $user->id : $user;
 
-        if ($id === '' || ! $this->driver instanceof SupportsUserLookup) {
+        if ($id === '' || ! $this->driver instanceof SupportsGetUsers) {
             return null;
         }
 

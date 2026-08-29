@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Exception\TransferException;
+use GuzzleHttp\Psr7\Request;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Cards\Actions;
@@ -195,3 +198,25 @@ it('sends typing activity to the active forum topic', function (): void {
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'sendChatAction')
         && $request['message_thread_id'] === 42);
 });
+
+it('never repeats the bot token back when the transport fails', function (Throwable $failure): void {
+    Http::fake(fn (): never => throw $failure);
+
+    try {
+        Converse::connection('telegram')->send(new ThreadId('telegram', '999'), 'hi');
+    } catch (Throwable $throwable) {
+        expect($throwable->getMessage())->not->toContain('test-token')
+            ->and($throwable->getMessage())->toContain('[redacted]')
+            ->and($throwable->getPrevious())->toBeNull();
+
+        return;
+    }
+
+    $this->fail('The send should have failed.');
+})->with([
+    'connection' => [fn (): ConnectionException => new ConnectionException('cURL error 28: Operation timed out for https://api.telegram.org/bottest-token/sendMessage')],
+    'transfer' => [fn (): TransferException => new TransferException(
+        'cURL error 55: Send failure for https://api.telegram.org/bottest-token/sendMessage',
+        new Request('POST', 'https://api.telegram.org/bottest-token/sendMessage'),
+    )],
+]);

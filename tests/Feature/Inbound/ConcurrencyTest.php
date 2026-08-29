@@ -25,7 +25,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
 beforeEach(function (): void {
-    Converse::fake();
+    $this->fake = Converse::fake();
 
     $this->threadId = new ThreadId('telegram', '12345');
     $this->handled = [];
@@ -408,6 +408,55 @@ it('redelivers a whole batch after a failed turn', function (): void {
     expect($this->handled)->toBe(['Third'])
         ->and($this->skipped[0])->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+});
+
+it('drops a batch that keeps failing and tells the thread', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+
+    $handling = DirectMessageHandler::$callback;
+    DirectMessageHandler::$callback = function (): void {
+        throw new RuntimeException('handler failed');
+    };
+
+    expect(fn () => Converse::incoming('demo', queued($this->threadId, 'First', '1')))
+        ->toThrow(RuntimeException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(1)
+        ->and(fn () => Converse::incoming('demo', queued($this->threadId, 'Second', '2')))->toThrow(RuntimeException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+
+    $this->fake->assertSent('Something went wrong while handling that message.');
+
+    DirectMessageHandler::$callback = $handling;
+
+    Converse::incoming('demo', queued($this->threadId, 'Third', '3'));
+
+    expect($this->handled)->toBe(['Third'])
+        ->and($this->skipped[0])->toBe([]);
+});
+
+it('forgets earlier failures once a turn succeeds', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+
+    $handling = DirectMessageHandler::$callback;
+    DirectMessageHandler::$callback = function (): void {
+        throw new RuntimeException('handler failed');
+    };
+
+    expect(fn () => Converse::incoming('demo', queued($this->threadId, 'First', '1')))->toThrow(RuntimeException::class);
+
+    DirectMessageHandler::$callback = $handling;
+
+    Converse::incoming('demo', queued($this->threadId, 'Second', '2'));
+
+    expect(app(ThreadCoordinator::class)->failures('demo', $this->threadId))->toBe(0);
+
+    DirectMessageHandler::$callback = function (): void {
+        throw new RuntimeException('handler failed');
+    };
+
+    expect(fn () => Converse::incoming('demo', queued($this->threadId, 'Third', '3')))
+        ->toThrow(RuntimeException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(1);
 });
 
 it('releases the schedule when a turn fails so a later arrival opens a new one', function (): void {

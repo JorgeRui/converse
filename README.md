@@ -94,6 +94,7 @@ The remaining configuration options control package infrastructure and processin
 | `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
 | `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
 | `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
+| `processing.max_attempts` | `CONVERSE_PROCESSING_MAX_ATTEMPTS` | `3` attempts |
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
 
@@ -686,7 +687,87 @@ Agent bots also steer. When a message arrives while a run is in flight, the acti
 
 Actions, reactions, commands, and message edits are never collected into a turn. They wait for the thread's lock up to `processing.lock_wait`, then run under the same lock, so a button click never lands in the middle of a handler.
 
-A handler that throws leaves its messages unhandled, and the queued job may retry them. Each queued turn is bounded by `processing.timeout`. Agent turns that make several tool calls may need a larger value, and it should be raised together with `processing.lock_ttl`, which must stay above it so a thread's lock never expires while the turn is still running, and with the queue connection's `retry_after`, which must stay above both so the job is not retried while it is still running.
+A handler that throws leaves its messages pending, and the queued job may retry them, so a transient failure is redelivered rather than lost. That redelivery is bounded by `processing.max_attempts`: once a thread's turn has failed that many times in a row, the batch it kept failing on is marked handled, the thread is told the message could not be handled, and the exception still reaches your queue's failed jobs. Without that bound a message the handler can never process would be replayed by every message that followed it. Each queued turn is bounded by `processing.timeout`. Agent turns that make several tool calls may need a larger value, and it should be raised together with `processing.lock_ttl`, which must stay above it so a thread's lock never expires while the turn is still running, and with the queue connection's `retry_after`, which must stay above both so the job is not retried while it is still running.
+
+## Attachments
+
+Files that arrive on a message are downloaded once, before any handler runs, and staged on a private disk. Handlers receive them on `$message->attachments` as `Attachment` value objects that already point at their staged copy, so nothing depends on a platform URL that may have expired:
+
+```php
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Enums\AttachmentType;
+
+public function handle(Message $message): void
+{
+    foreach ($message->attachments as $attachment) {
+        $attachment->name;       // "quarter.pdf"
+        $attachment->type;       // AttachmentType::Document
+        $attachment->mimeType;   // "application/pdf", verified against the bytes
+        $attachment->size;       // 20418
+
+        if ($attachment->type === AttachmentType::Image) {
+            $attachment->store("receipts/{$attachment->name}", 's3');
+        }
+    }
+}
+```
+
+`contents()` returns the raw bytes and `store()` copies them onto any disk you choose. Both read from the staged copy: an `Attachment` never performs a network request of its own.
+
+### Attachment Safety
+
+Attachments are the one part of a bot where a stranger hands your application a file. The defaults are deliberately narrow, and you should widen them knowingly:
+
+```php
+'attachments' => [
+    'disk' => env('CONVERSE_ATTACHMENTS_DISK'),
+    'path' => env('CONVERSE_ATTACHMENTS_PATH', 'converse/attachments'),
+    'max_bytes' => env('CONVERSE_ATTACHMENTS_MAX_BYTES', 10485760),
+    'max_files' => env('CONVERSE_ATTACHMENTS_MAX_FILES', 5),
+    'timeout' => env('CONVERSE_ATTACHMENTS_TIMEOUT', 30),
+
+    'mime_types' => [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'application/pdf',
+        'text/plain', 'text/csv',
+    ],
+],
+```
+
+`mime_types` is an allow-list rather than a block-list, and entries may use a subtype wildcard such as `image/*`. `image/svg+xml` and `text/html` are absent on purpose: both execute script in a browser, so allowing them turns a public disk into stored XSS on your own domain.
+
+When `disk` is null your default filesystem disk is used. **Keep whichever disk you land on private.** These are files your users uploaded, so Converse writes them with private visibility and refuses to stage onto a disk it can tell the web reaches: one declared `'visibility' => 'public'`, or a local disk published through a `url`. Those attachments are dropped and reported rather than written somewhere a stranger could read them back.
+
+Staging runs on the queue while handlers run later, so on more than one server the disk must be one every worker can read. That is the same disk your application already uses for uploads, which is why this follows `filesystems.default` rather than pinning `local`.
+
+Every inbound file is checked twice. The media type the platform declares is matched against the allow-list before anything is downloaded, and the media type detected from the actual bytes is matched again before anything is written, so a `.png` that is really an HTML page is discarded. Size is enforced during the transfer rather than trusted from the platform's declaration: the download is aborted the moment it crosses the limit, so an endless or mis-declared body never reaches your disk. A file already staged for that message is re-checked against the current policy before it is reused. Downloads run only against each platform's own hosts over HTTPS, with redirects disabled, and each download is given whatever is left of the turn's time budget so one slow file cannot starve the handler that follows it.
+
+An attachment that fails any check is dropped; the message it arrived with is still delivered. A single oversized video never costs the user the sentence they typed beside it.
+
+Whether that drop is worth your attention depends on whose problem it is. A file the sender simply got wrong — an unsupported type, one too large, too many on one message — is not an error and is reported nowhere. A drop the sender could not have prevented — a download that failed or timed out, a disk Converse refuses to write to — reaches your exception handler, because it means the bot is broken rather than the file. Converse writes no log lines of its own for either.
+
+A dropped file never reaches `$message->attachments`, so a handler only ever sees files it can actually read. It is not hidden, though: it moves to `$message->unavailable` carrying a short reason, and agents see it in the prompt as a tag they cannot fetch.
+
+```
+<attachment name="voice.ogg" type="audio" media_type="audio/ogg" unavailable="this bot cannot read audio files" />
+```
+
+Without that tag an agent sees a message whose file silently vanished, and the likeliest reply is that nothing arrived and the user should send it again — which fails the same way every time. The tag lets it say why instead.
+
+### Sending Attachments
+
+Threads send attachments on every platform, with an optional caption:
+
+```php
+use Laravel\Converse\ValueObjects\Attachment;
+
+$thread->sendAttachment(Attachment::fromStorage('reports/quarter.pdf', 's3'), 'Latest numbers');
+$thread->sendAttachment(Attachment::fromPath(storage_path('app/chart.png')));
+$thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv'));
+$thread->sendAttachment(Attachment::fromUrl('https://example.com/logo.png'));
+```
+
+`fromUrl` hands the URL to Telegram and WhatsApp directly so neither your application nor Converse fetches it; Slack has no equivalent, so give it an attachment that carries bytes. Sending is guarded by `Capability::CreateAttachment`, and each one is recorded in the transcript alongside the message it accompanied.
 
 ## Message History
 
@@ -708,14 +789,14 @@ foreach ($thread->messages(20, $oldestSeenMessageId) as $message) {
 
 History reads from the stored transcript, so Telegram and WhatsApp threads have durable history from the moment Converse starts receiving their messages. Channel iterators span every thread in the channel, while thread iterators stay within their thread.
 
-Reads are always newest first and always bounded: a call with no limit stops at `SupportsHistory::MAX_MESSAGES`, and a larger limit is clamped to it. Page further back by passing the id of the oldest message you have seen. Use `array_reverse` on a page you want to render in reading order.
+Reads are always newest first and always bounded: a call with no limit stops at `SupportsListMessages::MAX_MESSAGES`, and a larger limit is clamped to it. Page further back by passing the id of the oldest message you have seen. Use `array_reverse` on a page you want to render in reading order.
 
-When a thread has no stored transcript yet, drivers implementing `SupportsHistory` fall back to a live platform fetch:
+When a thread has no stored transcript yet, drivers implementing `SupportsListMessages` fall back to a live platform fetch:
 
 | Platform | Live History Fallback | Notes |
 | --- | :-: | --- |
 | Slack | ✅ | `conversations.history` and `conversations.replies` |
-| Telegram | ❌ | No bot history API, so the driver does not implement `SupportsHistory` |
+| Telegram | ❌ | No bot history API, so the driver does not implement `SupportsListMessages` |
 | WhatsApp | ❌ | The Cloud API does not provide message history |
 
 A thread with any stored messages reads only from the transcript; pre-installation Slack history is not merged into it.
@@ -800,9 +881,8 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
-use Laravel\Converse\Ai\Tools\Converse;
-use Laravel\Converse\Ai\Tools\CreateReaction;
-use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Facades\Converse;
 
 final class SupportAgent implements Agent, HasTools, RemembersConversations
 {
@@ -817,9 +897,8 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
     public function tools(): iterable
     {
         return [
-            ...Converse::threadContext(),
-            new CreateMessage()->withoutApproval(),
-            new CreateReaction()->withoutApproval(),
+            ...Converse::tools()->threadContext(),
+            ...Converse::tools()->messaging()->without(DeleteMessage::class),
         ];
     }
 }
@@ -845,19 +924,26 @@ Converse::agent(
 )->connection('slack');
 ```
 
+### Attachments And Agents
+
+Staged attachments are passed to the agent as Laravel AI `Image`, `Video`, `Audio`, and `Document` files pointing at their disk, so they reach the model on the turn they arrived and are stored in Laravel AI's conversation history as a compact reference rather than an inlined copy. The prompt describes each file by name and media type only; the disk and path are never shown to the model.
+
+The default `mime_types` allow-list covers images and documents, which every Laravel AI provider accepts. Audio and video are absent because most do not: Gemini takes them, while OpenAI and Anthropic reject an audio or video attachment outright. Add `audio/*` or `video/*` to the allow-list when your agent runs on a provider that can read them. Until you do, a voice note is [marked unavailable](#attachment-safety) rather than staged, and the agent is told it arrived and why it cannot read it.
+
+> [!IMPORTANT]
+> The contents of an attachment are untrusted input written by whoever sent it. A document can contain text addressed to your agent, and an agent with Converse tools can delete messages and manage subscriptions. Treat attachments the way you treat any user input reaching a tool: keep destructive tools behind [tool approvals](#writing-an-agent) on any bot that accepts files.
+
 ### Agent Tools
 
-Converse provides fourteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `Converse`:
+Converse provides fifteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `Converse::tools()`:
 
 ```php
-use Laravel\Converse\Ai\Tools\Converse;
-use Laravel\Converse\Ai\Tools\CreateReaction;
-use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Facades\Converse;
 
 return [
-    ...Converse::threadContext(),
-    new CreateMessage()->withoutApproval(),
-    new CreateReaction()->withoutApproval(),
+    ...Converse::tools()->threadContext(),
+    ...Converse::tools()->messaging()->without(DeleteMessage::class),
 ];
 ```
 
@@ -867,6 +953,7 @@ return [
 | `ListUsers` | Platform profiles of the non-bot users seen in the active thread | Any |
 | `GetUser` | Platform profile of one user, defaulting to the current sender | Any |
 | `GetChannel` | Active channel metadata | Any |
+| `GetAttachment` | One file staged from a message in the active thread | Any |
 | `UpdateStatus` | Typing indicator and status | Any |
 | `CreateMessage` | Posts an additional message | Any |
 | `Slack\CreateEphemeralMessage` | Posts a message only the requester sees | Slack |
@@ -878,21 +965,32 @@ return [
 | `CreateSubscription` | Subscribes to the active thread | Any |
 | `DeleteSubscription` | Unsubscribes from the active thread | Any |
 
-`Converse` collects the platform-agnostic tools into three sets:
+`Converse::tools()` returns a `Toolset`, a collection of every platform-agnostic tool. Narrow it to the set an agent needs:
 
 | Set | Tools |
 | --- | --- |
-| `Converse::threadContext()` | `ListMessages`, `ListUsers`, `GetUser`, `GetChannel` |
-| `Converse::messaging()` | `CreateMessage`, `UpdateMessage`, `DeleteMessage`, `CreateReaction`, `DeleteReaction`, `UpdateStatus` |
-| `Converse::all()` | Both of the above, plus `CreateSubscription` and `DeleteSubscription` |
+| `Converse::tools()` | Every set below |
+| `Converse::tools()->threadContext()` | `ListMessages`, `ListUsers`, `GetUser`, `GetChannel`, `GetAttachment` |
+| `Converse::tools()->messaging()` | `CreateMessage`, `UpdateMessage`, `DeleteMessage`, `CreateReaction`, `DeleteReaction`, `UpdateStatus` |
+| `Converse::tools()->subscriptions()` | `CreateSubscription`, `DeleteSubscription` |
 
-The sets resolve their tools only while Converse is running the agent for a thread. Outside that scope — the same agent prompted directly, queued elsewhere, or exposed over another surface — each set is empty, so the tools never register where they have no thread to act on.
+A toolset resolves its tools only while Converse is running the agent for a thread. Outside that scope — the same agent prompted directly, queued elsewhere, or exposed over another surface — it is empty, so the tools never register where they have no thread to act on.
 
-Tools taken from a `Converse` set run without approval. A tool you construct yourself follows the Laravel AI default, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
+Tools taken from a toolset run without approval. Drop the ones an agent should not hold with `without()`, and put the rest behind an approval with `requireApproval()`, which takes the tools to gate or gates the whole set when given none:
 
 ```php
 return [
-    ...Converse::threadContext(),
+    ...Converse::tools()->threadContext(),
+    ...Converse::tools()->messaging()->without(DeleteMessage::class),
+    ...Converse::tools()->subscriptions()->requireApproval(),
+];
+```
+
+A tool you construct yourself follows the Laravel AI default instead, so call `withoutApproval()` on a write tool that should run unattended, and `requireApproval()` on one that should not:
+
+```php
+return [
+    ...Converse::tools()->threadContext(),
     new CreateMessage()->withoutApproval(),
     new DeleteMessage()->requireApproval(),
 ];
@@ -902,10 +1000,14 @@ Every tool checks the active platform for the capability it needs and reports th
 
 ```php
 return [
-    ...Converse::threadContext(),
+    ...Converse::tools()->threadContext(),
     new CreateTemplateMessage(['order_update', 'appointment_reminder']),
 ];
 ```
+
+`GetAttachment` reads one file that arrived earlier in the thread. Every `<attachment>` tag in a prompt or `ListMessages` result carries an `attachment_id`, and the agent passes that back to fetch the file. Text documents come back with their contents, up to 256 KB. Images, audio and video come back as details only, because a tool result is text and cannot carry bytes a model can look at — for those, the file has to arrive on the turn itself.
+
+That distinction matters in practice. A file only reaches the model as something it can see when it arrives on a message that runs a turn, which means the agent must already be in the thread: mentioned, subscribed, or in a direct message. A file posted before the agent joined the thread is still downloaded, staged and recorded, and `GetAttachment` can read it if it is text, but its pixels were never in front of the model.
 
 `ListMessages` reads the active thread by default and its top-level channel messages when the agent passes a `channel` scope. It returns the newest messages first, 50 at a time and at most 200, along with a `next_before_message_id` the agent passes back to read the page before it.
 
@@ -1116,7 +1218,7 @@ String assertions perform substring matching. Closures may inspect the sent cont
 
 ## Custom Drivers
 
-Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, and `send`. Message editing is available by implementing `SupportsMessageEditing`. The base driver provides the configured connection and platform names and plain user-ID mentions. Once your concrete driver is implemented, register it using the `extend` method:
+Custom drivers should extend `Laravel\Converse\Drivers\Driver` and implement `verify`, `events`, and `send`. Message editing is available by implementing `SupportsUpdateMessages`. The base driver provides the configured connection and platform names and plain user-ID mentions. Once your concrete driver is implemented, register it using the `extend` method:
 
 ```php
 use App\Converse\MatrixDriver;
@@ -1131,18 +1233,20 @@ Optional platform capabilities are represented by contracts in `Laravel\Converse
 
 | Contract | `Capability` | Slack | Telegram | WhatsApp | Behavior When Unsupported |
 | --- | --- | :-: | :-: | :-: | --- |
-| `SupportsChannelInfo` | `GetChannel` | ✅ | ✅ | ❌ | Returns `null` |
-| `SupportsDirectMessages` | `CreateDirectMessage` | ✅ | ✅ | ✅ | Throws |
-| `SupportsEphemeralMessages` | `CreateEphemeralMessage` | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
-| `SupportsHistory` | `ListMessages` | ✅ | ❌ | ❌ | Falls back to the stored transcript |
-| `SupportsInlineResponses` | `CreateInlineResponse` | ✅ | ❌ | ✅ | Returns `204 No Content` |
-| `SupportsMessageDeletion` | `DeleteMessage` | ✅ | ✅ | ❌ | Throws |
-| `SupportsMessageEditing` | `UpdateMessage` | ✅ | ✅ | ❌ | Throws |
-| `SupportsReactions` | `CreateReaction`, `DeleteReaction` | ✅ | ✅ | ✅ | Throws |
-| `SupportsReadReceipts` | `CreateReadReceipt` | ❌ | ❌ | ✅ | Throws |
-| `SupportsTemplates` | `CreateTemplateMessage` | ❌ | ❌ | ✅ | Throws |
-| `SupportsTyping` | `UpdateStatus` | ✅ | ✅ | ✅ | Does nothing |
-| `SupportsUserLookup` | `GetUser` | ✅ | ❌ | ❌ | Returns `null` |
+| `SupportsGetAttachments` | `GetAttachment` | ✅ | ✅ | ✅ | Inbound attachments are discarded |
+| `SupportsGetChannels` | `GetChannel` | ✅ | ✅ | ❌ | Returns `null` |
+| `SupportsCreateDirectMessages` | `CreateDirectMessage` | ✅ | ✅ | ✅ | Throws |
+| `SupportsCreateEphemeralMessages` | `CreateEphemeralMessage` | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
+| `SupportsCreateAttachments` | `CreateAttachment` | ✅ | ✅ | ✅ | Throws |
+| `SupportsListMessages` | `ListMessages` | ✅ | ❌ | ❌ | Falls back to the stored transcript |
+| `SupportsCreateInlineResponses` | `CreateInlineResponse` | ✅ | ❌ | ✅ | Returns `204 No Content` |
+| `SupportsDeleteMessages` | `DeleteMessage` | ✅ | ✅ | ❌ | Throws |
+| `SupportsUpdateMessages` | `UpdateMessage` | ✅ | ✅ | ❌ | Throws |
+| `SupportsCreateReactions, SupportsDeleteReactions` | `CreateReaction`, `DeleteReaction` | ✅ | ✅ | ✅ | Throws |
+| `SupportsCreateReadReceipts` | `CreateReadReceipt` | ❌ | ❌ | ✅ | Throws |
+| `SupportsCreateTemplateMessages` | `CreateTemplateMessage` | ❌ | ❌ | ✅ | Throws |
+| `SupportsUpdateStatuses` | `UpdateStatus` | ✅ | ✅ | ✅ | Does nothing |
+| `SupportsGetUsers` | `GetUser` | ✅ | ❌ | ❌ | Returns `null` |
 
 Override `mention()` when the platform has special mention syntax.
 

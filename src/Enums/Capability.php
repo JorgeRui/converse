@@ -5,21 +5,26 @@ declare(strict_types=1);
 namespace Laravel\Converse\Enums;
 
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 
 enum Capability: string
 {
+    case CreateAttachment = 'create-attachment';
+
     case CreateDirectMessage = 'create-direct-message';
 
     case CreateEphemeralMessage = 'create-ephemeral-message';
@@ -36,6 +41,8 @@ enum Capability: string
 
     case DeleteReaction = 'delete-reaction';
 
+    case GetAttachment = 'get-attachment';
+
     case GetChannel = 'get-channel';
 
     case GetUser = 'get-user';
@@ -49,31 +56,37 @@ enum Capability: string
     public function supportedBy(Driver $driver): bool
     {
         return match ($this) {
-            self::CreateDirectMessage => $driver instanceof SupportsDirectMessages,
-            self::CreateEphemeralMessage => $driver instanceof SupportsEphemeralMessages,
-            self::CreateInlineResponse => $driver instanceof SupportsInlineResponses,
-            self::CreateReaction, self::DeleteReaction => $driver instanceof SupportsReactions,
-            self::CreateReadReceipt => $driver instanceof SupportsReadReceipts,
-            self::CreateTemplateMessage => $driver instanceof SupportsTemplates,
-            self::DeleteMessage => $driver instanceof SupportsMessageDeletion,
-            self::GetChannel => $driver instanceof SupportsChannelInfo,
-            self::GetUser => $driver instanceof SupportsUserLookup,
-            self::ListMessages => $driver instanceof SupportsHistory,
-            self::UpdateMessage => $driver instanceof SupportsMessageEditing,
-            self::UpdateStatus => $driver instanceof SupportsTyping,
+            self::CreateAttachment => $driver instanceof SupportsCreateAttachments,
+            self::CreateDirectMessage => $driver instanceof SupportsCreateDirectMessages,
+            self::CreateEphemeralMessage => $driver instanceof SupportsCreateEphemeralMessages,
+            self::CreateInlineResponse => $driver instanceof SupportsCreateInlineResponses,
+            self::CreateReaction => $driver instanceof SupportsCreateReactions,
+            self::CreateReadReceipt => $driver instanceof SupportsCreateReadReceipts,
+            self::CreateTemplateMessage => $driver instanceof SupportsCreateTemplateMessages,
+            self::DeleteMessage => $driver instanceof SupportsDeleteMessages,
+            self::DeleteReaction => $driver instanceof SupportsDeleteReactions,
+            self::GetAttachment => $driver instanceof SupportsGetAttachments,
+            self::GetChannel => $driver instanceof SupportsGetChannels,
+            self::GetUser => $driver instanceof SupportsGetUsers,
+            self::ListMessages => $driver instanceof SupportsListMessages,
+            self::UpdateMessage => $driver instanceof SupportsUpdateMessages,
+            self::UpdateStatus => $driver instanceof SupportsUpdateStatuses,
         };
     }
 
     public function label(): string
     {
         return match ($this) {
+            self::CreateAttachment => 'sending attachments',
             self::CreateDirectMessage => 'direct messages',
             self::CreateEphemeralMessage => 'ephemeral messages',
             self::CreateInlineResponse => 'inline responses',
-            self::CreateReaction, self::DeleteReaction => 'reactions',
+            self::CreateReaction => 'adding reactions',
             self::CreateReadReceipt => 'read receipts',
             self::CreateTemplateMessage => 'templates',
             self::DeleteMessage => 'deleting messages',
+            self::DeleteReaction => 'removing reactions',
+            self::GetAttachment => 'receiving attachments',
             self::GetChannel => 'channel metadata',
             self::GetUser => 'user lookups',
             self::ListMessages => 'message history',

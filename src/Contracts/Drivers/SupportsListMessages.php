@@ -7,7 +7,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\ValueObjects\ThreadId;
 
-interface SupportsHistory extends Driver
+interface SupportsListMessages extends Driver
 {
     public const int MAX_MESSAGES = 500;
 

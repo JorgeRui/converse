@@ -76,6 +76,25 @@ class ThreadCoordinator
         $this->cache()->forget($this->threadKey('scheduled', $bot, $threadId));
     }
 
+    public function failures(string $bot, ThreadId $threadId): int
+    {
+        return $this->counter($this->threadKey('failure', $bot, $threadId)) ?? 0;
+    }
+
+    public function markFailure(string $bot, ThreadId $threadId): int
+    {
+        $failures = $this->failures($bot, $threadId) + 1;
+
+        $this->cache()->put($this->threadKey('failure', $bot, $threadId), $failures, $this->coordinationSeconds());
+
+        return $failures;
+    }
+
+    public function clearFailures(string $bot, ThreadId $threadId): void
+    {
+        $this->cache()->forget($this->threadKey('failure', $bot, $threadId));
+    }
+
     public function steered(string $bot, ThreadId $threadId): bool
     {
         return $this->cache()->has($this->threadKey('steer', $bot, $threadId));

@@ -17,6 +17,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
@@ -25,6 +26,8 @@ class ConcurrencyManager
     public const int SETTLE_SECONDS = 1;
 
     public const int SETTLE_LIMIT = 10;
+
+    protected const string FAILURE_MESSAGE = 'Something went wrong while handling that message.';
 
     public function __construct(
         protected BotRegistrar $registrar,
@@ -187,11 +190,46 @@ class ConcurrencyManager
                 $this->route($bot, $message, $skipped);
             } catch (SteeredException) {
                 continue;
+            } catch (Throwable $throwable) {
+                $this->giveUp($bot, $message, $skipped);
+
+                throw $throwable;
             }
 
-            foreach ([...$skipped, $message] as $handled) {
-                $this->conversations->completeUserMessage($bot->name, $handled);
-            }
+            $this->coordinator->clearFailures($bot->name, $threadId);
+            $this->complete($bot, [...$skipped, $message]);
+        }
+    }
+
+    /**
+     * @param  array<int, Message>  $skipped
+     */
+    protected function giveUp(Bot $bot, Message $message, array $skipped): void
+    {
+        if ($this->coordinator->markFailure($bot->name, $message->threadId) < $this->attempts()) {
+            return;
+        }
+
+        $this->coordinator->clearFailures($bot->name, $message->threadId);
+        $this->complete($bot, [...$skipped, $message]);
+
+        rescue(function () use ($bot, $message): void {
+            $this->threadFor($bot, $message)->send(self::FAILURE_MESSAGE);
+        }, report: false);
+    }
+
+    protected function attempts(): int
+    {
+        return max(1, (int) config('converse.processing.max_attempts'));
+    }
+
+    /**
+     * @param  array<int, Message>  $messages
+     */
+    protected function complete(Bot $bot, array $messages): void
+    {
+        foreach ($messages as $message) {
+            $this->conversations->completeUserMessage($bot->name, $message);
         }
     }
 
@@ -200,13 +238,18 @@ class ConcurrencyManager
      */
     protected function route(Bot $bot, Message $message, array $skipped): void
     {
-        $this->router->route($bot, $message, $this->registrar->threadFor(
+        $this->router->route($bot, $message, $this->threadFor($bot, $message), $skipped);
+    }
+
+    protected function threadFor(Bot $bot, Message $message): Thread
+    {
+        return $this->registrar->threadFor(
             $message->threadId,
             $message->user,
             $message->isDirectMessage,
             $bot->name,
             $message->id,
-        ), $skipped);
+        );
     }
 
     /**

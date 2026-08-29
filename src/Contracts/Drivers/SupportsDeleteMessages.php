@@ -6,7 +6,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\ValueObjects\SentMessage;
 
-interface SupportsMessageDeletion extends Driver
+interface SupportsDeleteMessages extends Driver
 {
     public function delete(SentMessage $message): void;
 }

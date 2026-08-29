@@ -9,7 +9,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -76,7 +76,7 @@ class Channel
 
     public function info(): ?ChannelInfo
     {
-        return $this->driver instanceof SupportsChannelInfo
+        return $this->driver instanceof SupportsGetChannels
             ? $this->driver->channelInfo($this->channelId)
             : null;
     }

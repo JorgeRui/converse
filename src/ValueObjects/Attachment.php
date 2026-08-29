@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\ValueObjects;
+
+use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use JsonSerializable;
+use Laravel\Converse\Enums\AttachmentType;
+use RuntimeException;
+
+/** @implements Arrayable<string, mixed> */
+class Attachment implements Arrayable, JsonSerializable
+{
+    public const string DEFAULT_MIME_TYPE = 'application/octet-stream';
+
+    public function __construct(
+        public AttachmentType $type,
+        public string $mimeType = self::DEFAULT_MIME_TYPE,
+        public ?string $name = null,
+        public ?int $size = null,
+        public ?string $id = null,
+        public ?string $url = null,
+        public ?string $disk = null,
+        public ?string $path = null,
+        public ?string $contents = null,
+        public ?string $unavailable = null,
+    ) {}
+
+    public static function disk(): string
+    {
+        return (string) (config('converse.attachments.disk') ?? config('filesystems.default'));
+    }
+
+    public static function fromStorage(string $path, ?string $disk = null, ?string $name = null): self
+    {
+        $disk ??= self::disk();
+        $mimeType = rescue(fn (): string => Storage::disk($disk)->mimeType($path) ?: self::DEFAULT_MIME_TYPE, self::DEFAULT_MIME_TYPE, false);
+
+        return new self(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name ?? basename($path),
+            size: rescue(fn (): int => Storage::disk($disk)->size($path), null, false),
+            disk: $disk,
+            path: $path,
+        );
+    }
+
+    public static function fromPath(string $path, ?string $name = null): self
+    {
+        return self::fromContents(File::get($path), $name ?? basename($path), File::mimeType($path) ?: null);
+    }
+
+    public static function fromContents(string $contents, string $name, ?string $mimeType = null): self
+    {
+        $mimeType ??= self::DEFAULT_MIME_TYPE;
+
+        return new self(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name,
+            size: strlen($contents),
+            contents: $contents,
+        );
+    }
+
+    public static function fromUrl(string $url, ?string $name = null, ?string $mimeType = null): self
+    {
+        $mimeType ??= self::DEFAULT_MIME_TYPE;
+
+        return new self(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name,
+            url: $url,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromStoredArray(array $data): self
+    {
+        $disk = Arr::get($data, 'disk');
+        $stored = is_string($disk) && $disk === self::disk();
+
+        return new self(
+            type: AttachmentType::tryFrom((string) Arr::get($data, 'type', '')) ?? AttachmentType::Document,
+            mimeType: (string) (Arr::get($data, 'mime_type') ?: self::DEFAULT_MIME_TYPE),
+            name: Arr::get($data, 'name'),
+            size: Arr::has($data, 'size') ? (int) Arr::get($data, 'size') : null,
+            id: Arr::get($data, 'id'),
+            url: Arr::get($data, 'url'),
+            disk: $stored ? $disk : null,
+            path: $stored ? Arr::get($data, 'path') : null,
+            unavailable: Arr::get($data, 'unavailable'),
+        );
+    }
+
+    /**
+     * @phpstan-assert-if-true string $this->disk
+     * @phpstan-assert-if-true string $this->path
+     */
+    public function isStored(): bool
+    {
+        return $this->disk !== null && $this->path !== null;
+    }
+
+    public function contents(): string
+    {
+        if ($this->contents !== null) {
+            return $this->contents;
+        }
+
+        if ($this->isStored()) {
+            return Storage::disk($this->disk)->get($this->path)
+                ?? throw new RuntimeException("The attachment [{$this->path}] is missing from the [{$this->disk}] disk.");
+        }
+
+        throw new RuntimeException('This attachment has no locally stored contents.');
+    }
+
+    public function store(string $path, ?string $disk = null): void
+    {
+        Storage::disk($disk)->put($path, $this->contents());
+    }
+
+    public function label(): string
+    {
+        $name = trim(Str::limit((string) preg_replace('/[^\\p{L}\\p{N} ._-]+/u', '', (string) $this->name), 100, ''));
+
+        return $name === '' ? $this->type->value : $name;
+    }
+
+    public function reference(): ?string
+    {
+        $reference = (string) preg_replace('/[^A-Za-z0-9._-]+/', '', (string) $this->id);
+
+        return $reference === '' ? null : $reference;
+    }
+
+    public function mediaType(): string
+    {
+        return (string) preg_replace('/[^a-z0-9.+\\/-]+/i', '', Str::before($this->mimeType, ';'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'type' => $this->type->value,
+            'id' => $this->id,
+            'name' => $this->name,
+            'mime_type' => $this->mimeType,
+            'size' => $this->size,
+            'url' => $this->url,
+            'disk' => $this->disk,
+            'path' => $this->path,
+            'unavailable' => $this->unavailable,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
+    }
+}

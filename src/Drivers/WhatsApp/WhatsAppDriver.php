@@ -10,19 +10,25 @@ use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -30,8 +36,20 @@ use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsInlineResponses, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping
+class WhatsAppDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsCreateReadReceipts, SupportsCreateTemplateMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsUpdateStatuses
 {
+    /** @var array<string, AttachmentType> */
+    protected const array MEDIA = [
+        'image' => AttachmentType::Image,
+        'sticker' => AttachmentType::Image,
+        'document' => AttachmentType::Document,
+        'audio' => AttachmentType::Audio,
+        'video' => AttachmentType::Video,
+    ];
+
+    /** @var array<int, string> */
+    protected const array MEDIA_HOSTS = ['graph.facebook.com', 'lookaside.fbsbx.com', '*.fbcdn.net', '*.whatsapp.net'];
+
     public function verify(Request $request): bool
     {
         if ($request->isMethod('GET')) {
@@ -160,7 +178,88 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
             id: $id,
             meta: ['raw' => $message],
             eventId: $id,
+            attachments: $this->attachments($message),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $message): array
+    {
+        $type = (string) ($message['type'] ?? '');
+        $media = is_array($message[$type] ?? null) ? $message[$type] : [];
+
+        if (! array_key_exists($type, self::MEDIA) || ($media['id'] ?? '') === '') {
+            return [];
+        }
+
+        return [new Attachment(
+            type: self::MEDIA[$type],
+            mimeType: isset($media['mime_type']) ? Str::before((string) $media['mime_type'], ';') : Attachment::DEFAULT_MIME_TYPE,
+            name: $media['filename'] ?? null,
+            size: isset($media['file_size']) ? (int) $media['file_size'] : null,
+            id: (string) $media['id'],
+        )];
+    }
+
+    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    {
+        $id = (string) $attachment->id;
+
+        if (preg_match('/^[A-Za-z0-9_-]{1,256}$/', $id) !== 1) {
+            throw new RuntimeException('Refusing to resolve a WhatsApp attachment with a malformed media ID.');
+        }
+
+        $media = (array) $this->http()->timeout(max(1, $timeout))->get($id)->throw()->json();
+        $url = (string) ($media['url'] ?? '');
+
+        if (! $this->trusted($url, self::MEDIA_HOSTS)) {
+            throw new RuntimeException('Refusing to download a WhatsApp attachment from an untrusted host.');
+        }
+
+        return $this->fetch($url, ['Authorization' => 'Bearer '.$this->token('access_token')], $maxBytes, $timeout);
+    }
+
+    public function sendAttachment(ThreadId $threadId, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    {
+        $type = $attachment->type->value;
+
+        $media = $this->isRemote($attachment)
+            ? ['link' => (string) $attachment->url]
+            : ['id' => $this->uploadMedia($attachment)];
+
+        return $this->sendPayload($threadId, ['type' => $type, $type => [...$media, ...Arr::whereNotNull([
+            'caption' => $caption === null || $type === 'audio' ? null : $this->caption($caption),
+            'filename' => $type === 'document' ? $attachment->label() : null,
+        ])]]);
+    }
+
+    protected function isRemote(Attachment $attachment): bool
+    {
+        return $attachment->contents === null
+            && ! $attachment->isStored()
+            && Str::startsWith((string) $attachment->url, 'https://');
+    }
+
+    protected function caption(Card|Markdown|string $caption): string
+    {
+        return $caption instanceof Card ? $caption->fallbackText() : (string) $caption;
+    }
+
+    protected function uploadMedia(Attachment $attachment): string
+    {
+        $result = (array) $this->http()
+            ->attach('file', $attachment->contents(), $attachment->label(), ['Content-Type' => $attachment->mimeType])
+            ->post($this->token('phone_number_id').'/media', [
+                'messaging_product' => 'whatsapp',
+                'type' => $attachment->mimeType,
+            ])
+            ->throw()
+            ->json();
+
+        return (string) ($result['id'] ?? throw new RuntimeException('Unable to resolve an uploaded WhatsApp media ID.'));
     }
 
     /** @param  array<string, mixed>  $message */
@@ -185,11 +284,11 @@ class WhatsAppDriver extends Driver implements SupportsDirectMessages, SupportsI
     {
         return match ((string) ($message['type'] ?? '')) {
             'text' => (string) ($message['text']['body'] ?? ''),
-            'image' => (string) ($message['image']['caption'] ?? '[Image]'),
-            'document' => (string) ($message['document']['caption'] ?? '[Document: '.($message['document']['filename'] ?? 'file').']'),
-            'audio' => ($message['audio']['voice'] ?? false) === true ? '[Voice message]' : '[Audio message]',
-            'video' => (string) ($message['video']['caption'] ?? '[Video]'),
-            'sticker' => '[Sticker]',
+            'image' => (string) ($message['image']['caption'] ?? ''),
+            'document' => (string) ($message['document']['caption'] ?? ''),
+            'audio' => '',
+            'video' => (string) ($message['video']['caption'] ?? ''),
+            'sticker' => '',
             'location' => $this->location($message),
             default => null,
         };

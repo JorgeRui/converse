@@ -6,11 +6,12 @@ use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
@@ -100,7 +101,7 @@ it('rejects unavailable message mutations', function (): void {
         ->and(fn (): SentMessage => $thread->edit($message, 'Updated'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support reactions.')
+        ->toThrow(RuntimeException::class, 'The [custom] connection does not support removing reactions.')
         ->and(fn (): SentMessage => $thread->sendTemplate('reminder', 'en'))
         ->toThrow(RuntimeException::class, 'The [custom] connection does not support templates.')
         ->and(fn () => $thread->markAsRead('M1'))
@@ -216,7 +217,7 @@ class ThreadDriver extends Driver
     }
 }
 
-class DirectMessageThreadDriver extends ThreadDriver implements SupportsDirectMessages
+class DirectMessageThreadDriver extends ThreadDriver implements SupportsCreateDirectMessages
 {
     /** @var array<int, string> */
     public array $opened = [];
@@ -229,7 +230,7 @@ class DirectMessageThreadDriver extends ThreadDriver implements SupportsDirectMe
     }
 }
 
-class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsEphemeralMessages
+class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsCreateEphemeralMessages
 {
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
@@ -242,7 +243,7 @@ class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements S
     }
 }
 
-class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
+class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     public int $reads = 0;
 
@@ -259,7 +260,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 }
 
-class MutableThreadDriver extends ThreadDriver implements SupportsMessageDeletion, SupportsReactions
+class MutableThreadDriver extends ThreadDriver implements SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions
 {
     /** @var array<int, SentMessage> */
     public array $deleted = [];
@@ -280,7 +281,7 @@ class MutableThreadDriver extends ThreadDriver implements SupportsMessageDeletio
     }
 }
 
-class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
+class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
     public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
@@ -289,7 +290,7 @@ class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsHistory
     }
 }
 
-class FailingHistoryThreadDriver extends ThreadDriver implements SupportsHistory
+class FailingHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
     public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable

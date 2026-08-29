@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 
@@ -103,7 +104,7 @@ it('normalizes media captions into message text', function (): void {
     expect($event->text)->toBe('Receipt');
 });
 
-it('recognizes voice notes within audio messages', function (): void {
+it('normalizes voice notes into an audio attachment', function (): void {
     $payload = payload('whatsapp/message');
     $payload['entry'][0]['changes'][0]['value']['messages'][0] = [
         'from' => '15551234567',
@@ -115,7 +116,11 @@ it('recognizes voice notes within audio messages', function (): void {
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->text)->toBe('[Voice message]');
+    expect($event->text)->toBeEmpty()
+        ->and($event->attachments)->toHaveCount(1)
+        ->and($event->attachments[0]->type)->toBe(AttachmentType::Audio)
+        ->and($event->attachments[0]->id)->toBe('VOICE1')
+        ->and($event->attachments[0]->mimeType)->toBe('audio/ogg');
 });
 
 it('normalizes interactive replies and reactions', function (): void {

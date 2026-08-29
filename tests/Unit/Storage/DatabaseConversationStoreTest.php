@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Storage\DatabaseConversationStore;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 it('tracks thread subscriptions', function (): void {
     $store = app(ConversationStore::class);
@@ -116,4 +120,26 @@ it('serializes thread meta mutations with a bot-scoped lock', function (): void 
     $store->forgetMeta($threadId, 'step', 'support');
 
     expect($store->meta($threadId, 'support'))->toBeEmpty();
+});
+
+it('keeps an unavailable attachment apart from the staged ones across a redelivery', function (): void {
+    $store = app(ConversationStore::class);
+    $threadId = new ThreadId('telegram', 'C1', 'T1');
+
+    $message = new Message($threadId, 'did you saw the audio?', new User('U1'), new DateTimeImmutable, id: 'M1');
+
+    $message->withAttachments(
+        [new Attachment(AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', disk: Attachment::disk(), path: 'converse/attachments/notes.txt')],
+        [new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')],
+    );
+
+    $store->appendUserMessage('demo', $message);
+
+    [$pending] = $store->pendingMessages('demo', $threadId);
+
+    expect($pending->attachments)->toHaveCount(1)
+        ->and($pending->attachments[0]->name)->toBe('notes.txt')
+        ->and($pending->unavailable)->toHaveCount(1)
+        ->and($pending->unavailable[0]->unavailable)->toBe('this bot cannot read audio files')
+        ->and($pending->toContext())->toContain('unavailable="this bot cannot read audio files"');
 });

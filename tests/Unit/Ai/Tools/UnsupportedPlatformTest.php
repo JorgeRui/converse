@@ -8,6 +8,7 @@ use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\DeleteReaction;
+use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
@@ -32,6 +33,7 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [CreateReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
     [DeleteReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
     [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],
+    [GetAttachment::class, ['attachment_id' => 'F1'], 'The active platform does not support attachments.'],
     [CreateEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
 ]);
 

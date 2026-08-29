@@ -7,11 +7,11 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ChannelId;
@@ -130,7 +130,7 @@ class BasicChannelDriver extends Driver
     }
 }
 
-class ActiveChannelDriver extends BasicChannelDriver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsTyping
+class ActiveChannelDriver extends BasicChannelDriver implements SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsGetChannels, SupportsListMessages, SupportsUpdateStatuses
 {
     /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];

@@ -13,6 +13,7 @@ use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\User;
 
 /**
@@ -24,6 +25,7 @@ use Laravel\Converse\ValueObjects\User;
  * @property array<string, mixed>|null $user
  * @property string $text
  * @property array<string, mixed>|null $meta
+ * @property array<int, array<string, mixed>>|null $attachments
  * @property CarbonImmutable $external_sent_at
  * @property CarbonImmutable|null $external_edited_at
  * @property MessageStatus $status
@@ -51,6 +53,7 @@ class Message extends Model
         return [
             'user' => 'array',
             'meta' => 'array',
+            'attachments' => 'array',
             'type' => MessageType::class,
             'external_sent_at' => UtcMicrosecondTimestamp::class,
             'external_edited_at' => UtcMicrosecondTimestamp::class,
@@ -78,6 +81,13 @@ class Message extends Model
             id: $this->external_id,
             meta: $this->meta ?? [],
             editedAt: $this->external_edited_at,
+        );
+
+        $attachments = collect($this->attachments ?? [])->map(Attachment::fromStoredArray(...));
+
+        $message->withAttachments(
+            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable === null)->values()->all(),
+            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable !== null)->values()->all(),
         );
 
         $message->storageId = (int) $this->getKey();

@@ -6,13 +6,13 @@ use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\AgentContext;
-use Laravel\Converse\Ai\Tools\Converse;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\CreateSubscription;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\DeleteReaction;
 use Laravel\Converse\Ai\Tools\DeleteSubscription;
+use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
@@ -21,50 +21,51 @@ use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
-use Laravel\Converse\Facades\Converse as ConverseFacade;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
-    ConverseFacade::fake();
+    Converse::fake();
 
     $context = app(AgentContext::class);
-    $thread = ConverseFacade::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     $this->withinConverse = fn (Closure $callback): mixed => $context->for($thread, $callback);
 });
 
 it('registers no tools outside a converse agent run', function (): void {
-    expect(Converse::threadContext())->toBeEmpty()
-        ->and(Converse::messaging())->toBeEmpty()
-        ->and(Converse::all())->toBeEmpty();
+    expect(Converse::tools()->threadContext())->toBeEmpty()
+        ->and(Converse::tools()->messaging())->toBeEmpty()
+        ->and(Converse::tools())->toBeEmpty();
 });
 
 it('keeps the outer context active after a nested run', function (): void {
     $context = app(AgentContext::class);
-    $thread = ConverseFacade::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     $context->for($thread, function () use ($context, $thread): void {
         $context->for($thread, fn (): true => true);
 
-        expect(Converse::threadContext())->not->toBeEmpty();
+        expect(Converse::tools()->threadContext())->not->toBeEmpty();
     });
 
-    expect(Converse::threadContext())->toBeEmpty();
+    expect(Converse::tools()->threadContext())->toBeEmpty();
 });
 
 it('collects the read-only thread context tools', function (): void {
-    $tools = ($this->withinConverse)(fn (): object => Converse::threadContext());
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->threadContext());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         ListMessages::class,
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
+        GetAttachment::class,
     ]);
 });
 
 it('collects the messaging tools', function (): void {
-    $tools = ($this->withinConverse)(fn (): object => Converse::messaging());
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         CreateMessage::class,
@@ -77,13 +78,14 @@ it('collects the messaging tools', function (): void {
 });
 
 it('collects every platform agnostic tool and runs them without approval', function (): void {
-    $tools = ($this->withinConverse)(fn (): object => Converse::all());
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         ListMessages::class,
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
+        GetAttachment::class,
         CreateMessage::class,
         UpdateMessage::class,
         DeleteMessage::class,
@@ -115,7 +117,7 @@ it('may require approval on any write tool', function (): void {
 
 it('describes every tool and exposes its parameters', function (): void {
     $tools = [
-        ...($this->withinConverse)(fn (): object => Converse::all()),
+        ...($this->withinConverse)(fn (): object => Converse::tools()),
         new CreateEphemeralMessage,
         new CreateTemplateMessage(['order_update']),
     ];
@@ -133,6 +135,7 @@ it('describes every tool and exposes its parameters', function (): void {
         'ListUsers' => [],
         'GetUser' => ['user_id'],
         'GetChannel' => [],
+        'GetAttachment' => ['attachment_id'],
         'CreateMessage' => ['text'],
         'UpdateMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
@@ -144,4 +147,50 @@ it('describes every tool and exposes its parameters', function (): void {
         'CreateEphemeralMessage' => ['text'],
         'CreateTemplateMessage' => ['name', 'language', 'parameters'],
     ]);
+});
+
+it('collects the subscription tools', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->subscriptions());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
+        CreateSubscription::class,
+        DeleteSubscription::class,
+    ]);
+});
+
+it('drops the tools an agent excludes from a set', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->without(DeleteMessage::class, UpdateMessage::class));
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
+        CreateMessage::class,
+        CreateReaction::class,
+        DeleteReaction::class,
+        UpdateStatus::class,
+    ]);
+});
+
+it('requires approval on the named tools of a set', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->requireApproval(DeleteMessage::class));
+
+    $approvals = $tools->whereInstanceOf(Approvable::class)->mapWithKeys(fn (object $tool): array => [
+        class_basename($tool) => $tool->shouldRequestApproval(new Request) !== null,
+    ])->all();
+
+    expect($approvals)->toBe([
+        'CreateMessage' => false,
+        'UpdateMessage' => false,
+        'DeleteMessage' => true,
+        'CreateReaction' => false,
+        'DeleteReaction' => false,
+    ]);
+});
+
+it('requires approval on every approvable tool of a set when none are named', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->requireApproval());
+
+    expect($tools)->toHaveCount(6);
+
+    foreach ($tools->whereInstanceOf(Approvable::class) as $tool) {
+        expect($tool->shouldRequestApproval(new Request))->not->toBeNull();
+    }
 });

@@ -37,6 +37,7 @@ return new class extends Migration
             $table->text('text');
             $table->string('type');
             $table->json('meta')->nullable();
+            $table->json('attachments')->nullable();
             $table->timestamp('external_sent_at', 6);
             $table->timestamp('external_edited_at', 6)->nullable();
             $table->timestamps();

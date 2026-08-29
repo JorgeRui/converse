@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Laravel\Converse\Ai\AgentParticipant;
-use Laravel\Converse\Ai\Tools\Converse as ConverseTools;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -167,7 +166,7 @@ it('retains every user in the first queued memory turn', function (): void {
 });
 
 it('resolves converse tools only while converse runs the agent', function (): void {
-    expect(ConverseTools::threadContext())->toBeEmpty();
+    expect(Converse::tools()->threadContext())->toBeEmpty();
 
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
@@ -179,15 +178,15 @@ it('resolves converse tools only while converse runs the agent', function (): vo
         isDirectMessage: true,
     ));
 
-    expect(MemoryAgent::$tools)->toBe([['ListMessages', 'ListUsers', 'GetUser', 'GetChannel']])
-        ->and(ConverseTools::threadContext())->toBeEmpty();
+    expect(MemoryAgent::$tools)->toBe([['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment']])
+        ->and(Converse::tools()->threadContext())->toBeEmpty();
 });
 
 it('resolves converse tools while constructing the agent', function (): void {
     $resolved = null;
 
     Converse::agent('support', function () use (&$resolved): MemoryAgent {
-        $resolved = ConverseTools::threadContext()->isNotEmpty();
+        $resolved = Converse::tools()->threadContext()->isNotEmpty();
 
         return new MemoryAgent;
     })->connection('telegram');

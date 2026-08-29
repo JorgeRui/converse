@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
+use Laravel\Converse\ValueObjects\Attachment;
+
 arch()->preset()->php();
 
 arch()->preset()->security();
@@ -17,3 +20,7 @@ arch('the package source declares strict types')
 arch('the package does not call env() outside of the config files')
     ->expect('Laravel\Converse')
     ->not->toUse('env');
+
+arch('attachments never perform their own network requests')
+    ->expect(Attachment::class)
+    ->not->toUse([Http::class, 'file_get_contents', 'fopen', 'curl_init', 'curl_exec']);

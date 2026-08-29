@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Ai;
+
+use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
+use Laravel\Ai\Contracts\Approvable;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\CreateSubscription;
+use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\DeleteReaction;
+use Laravel\Converse\Ai\Tools\DeleteSubscription;
+use Laravel\Converse\Ai\Tools\GetAttachment;
+use Laravel\Converse\Ai\Tools\GetChannel;
+use Laravel\Converse\Ai\Tools\GetUser;
+use Laravel\Converse\Ai\Tools\ListMessages;
+use Laravel\Converse\Ai\Tools\ListUsers;
+use Laravel\Converse\Ai\Tools\UpdateMessage;
+use Laravel\Converse\Ai\Tools\UpdateStatus;
+
+/**
+ * @extends Collection<int, Tool>
+ */
+class Toolset extends Collection
+{
+    /** @var array<int, class-string<Tool>> */
+    protected const array THREAD_CONTEXT = [
+        ListMessages::class,
+        ListUsers::class,
+        GetUser::class,
+        GetChannel::class,
+        GetAttachment::class,
+    ];
+
+    /** @var array<int, class-string<Tool>> */
+    protected const array MESSAGING = [
+        CreateMessage::class,
+        UpdateMessage::class,
+        DeleteMessage::class,
+        CreateReaction::class,
+        DeleteReaction::class,
+        UpdateStatus::class,
+    ];
+
+    /** @var array<int, class-string<Tool>> */
+    protected const array SUBSCRIPTIONS = [
+        CreateSubscription::class,
+        DeleteSubscription::class,
+    ];
+
+    public static function default(): self
+    {
+        if (! Container::getInstance()->make(AgentContext::class)->active()) {
+            return new self;
+        }
+
+        return new self(array_map(static function (string $tool): Tool {
+            $tool = new $tool;
+
+            return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
+        }, [...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::SUBSCRIPTIONS]));
+    }
+
+    public function threadContext(): static
+    {
+        return $this->restrictTo(static::THREAD_CONTEXT);
+    }
+
+    public function messaging(): static
+    {
+        return $this->restrictTo(static::MESSAGING);
+    }
+
+    public function subscriptions(): static
+    {
+        return $this->restrictTo(static::SUBSCRIPTIONS);
+    }
+
+    /**
+     * @param  class-string<Tool>  ...$tools
+     */
+    public function without(string ...$tools): static
+    {
+        return $this->reject(fn (Tool $tool): bool => in_array($tool::class, $tools, true))->values();
+    }
+
+    /**
+     * @param  class-string<Tool>  ...$tools
+     */
+    public function requireApproval(string ...$tools): static
+    {
+        return $this->map(fn (Tool $tool): Tool => $tool instanceof Approvable && ($tools === [] || in_array($tool::class, $tools, true))
+            ? $tool->requireApproval()
+            : $tool);
+    }
+
+    /**
+     * @param  array<int, class-string<Tool>>  $tools
+     */
+    protected function restrictTo(array $tools): static
+    {
+        return $this->filter(fn (Tool $tool): bool => in_array($tool::class, $tools, true))->values();
+    }
+}

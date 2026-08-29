@@ -6,7 +6,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\ValueObjects\User;
 
-interface SupportsUserLookup extends Driver
+interface SupportsGetUsers extends Driver
 {
     public function userInfo(string $id): ?User;
 }

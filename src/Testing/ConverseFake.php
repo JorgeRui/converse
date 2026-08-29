@@ -10,23 +10,28 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsTemplates;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\AttachmentTooLargeException;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsReadReceipts, SupportsTemplates, SupportsTyping, SupportsUserLookup
+class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsCreateReadReceipts, SupportsCreateTemplateMessages, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     use Macroable;
 
@@ -45,6 +50,14 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
 
     /** @var array<int, SentMessage> */
     public array $deleted = [];
+
+    /**
+     * @var array<int, array{threadId: ThreadId, attachment: Attachment, content: Card|Markdown|string}>
+     */
+    public array $attachments = [];
+
+    /** @var array<string, string> */
+    protected array $downloads = [];
 
     /**
      * @var array<int, array{message: SentMessage, emoji: string}>
@@ -121,6 +134,35 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         return new SentMessage($threadId, 'fake-'.++$this->nextId);
     }
 
+    public function withAttachmentContents(string $id, string $contents): static
+    {
+        $this->downloads[$id] = $contents;
+
+        return $this;
+    }
+
+    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    {
+        $contents = $this->downloads[(string) $attachment->id] ?? 'fake-attachment-contents';
+
+        if (strlen($contents) > $maxBytes) {
+            throw new AttachmentTooLargeException;
+        }
+
+        return $contents;
+    }
+
+    public function sendAttachment(ThreadId $threadId, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    {
+        $this->attachments[] = [
+            'threadId' => $threadId,
+            'attachment' => $attachment,
+            'content' => $caption ?? $attachment->label(),
+        ];
+
+        return new SentMessage($threadId, 'fake-'.++$this->nextId);
+    }
+
     public function openDirectMessage(string $recipient): ThreadId
     {
         return new ThreadId($this->connection(), 'direct-'.hash('sha256', $recipient));
@@ -189,6 +231,17 @@ class ConverseFake implements Driver, SupportsDirectMessages, SupportsEphemeralM
         Assert::assertTrue(
             $this->matches($this->sent, 'content', $expected),
             'An expected message was not sent.',
+        );
+    }
+
+    /**
+     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
+     */
+    public function assertAttachmentSent(Closure|string|null $expected = null): void
+    {
+        Assert::assertTrue(
+            $this->matches($this->attachments, 'content', $expected),
+            'An expected attachment was not sent.',
         );
     }
 

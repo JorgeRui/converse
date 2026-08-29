@@ -6,7 +6,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\ValueObjects\ThreadId;
 
-interface SupportsDirectMessages extends Driver
+interface SupportsCreateDirectMessages extends Driver
 {
     public function openDirectMessage(string $recipient): ThreadId;
 }

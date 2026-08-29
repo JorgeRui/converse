@@ -19,18 +19,23 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
-use Laravel\Converse\Contracts\Drivers\SupportsInlineResponses;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
-use Laravel\Converse\Contracts\Drivers\SupportsUserLookup;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -40,7 +45,7 @@ use Laravel\Converse\ValueObjects\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsEphemeralMessages, SupportsHistory, SupportsInlineResponses, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping, SupportsUserLookup
+class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -62,6 +67,15 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
         'group_archive',
         'group_unarchive',
     ];
+
+    /** @var array<int, string> */
+    protected const array FILE_HOSTS = ['files.slack.com', 'enterprise.slack.com', '*.enterprise.slack.com'];
+
+    /** @var array<int, string> */
+    protected const array UPLOAD_HOSTS = ['files.slack.com', '*.slack.com'];
+
+    /** @var array<int, string> */
+    protected const array IGNORED_FILE_MODES = ['tombstone', 'hidden_by_limit'];
 
     protected const int PER_PAGE = 200;
 
@@ -277,7 +291,98 @@ class SlackDriver extends Driver implements SupportsChannelInfo, SupportsDirectM
             meta: ['raw' => $message],
             eventId: $eventId,
             editedAt: $this->editedAt($message),
+            attachments: $this->attachments($message),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $message): array
+    {
+        return collect((array) ($message['files'] ?? []))
+            ->filter(fn (mixed $file): bool => is_array($file)
+                && ($file['url_private'] ?? '') !== ''
+                && ! in_array($file['mode'] ?? null, self::IGNORED_FILE_MODES, true))
+            ->map(fn (array $file): Attachment => new Attachment(
+                type: AttachmentType::fromMimeType($mimeType = (string) ($file['mimetype'] ?? Attachment::DEFAULT_MIME_TYPE)),
+                mimeType: $mimeType,
+                name: $file['name'] ?? null,
+                size: isset($file['size']) ? (int) $file['size'] : null,
+                id: (string) ($file['id'] ?? '') ?: null,
+                url: (string) $file['url_private'],
+            ))
+            ->values()
+            ->all();
+    }
+
+    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    {
+        $url = (string) $attachment->url;
+
+        if (! $this->trusted($url, self::FILE_HOSTS)) {
+            throw new RuntimeException('Refusing to download a Slack attachment from an untrusted host.');
+        }
+
+        $response = $this->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
+
+        if (Str::contains(Str::lower((string) $response->header('Content-Type')), 'text/html')) {
+            throw new RuntimeException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
+        }
+
+        return $this->read($response, $maxBytes);
+    }
+
+    public function sendAttachment(ThreadId $threadId, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    {
+        $contents = $attachment->contents();
+        $name = $attachment->label();
+
+        $upload = $this->api('files.getUploadURLExternal', [
+            'filename' => $name,
+            'length' => strlen($contents),
+        ], asForm: true);
+
+        $uploadUrl = (string) ($upload['upload_url'] ?? '');
+
+        if (! $this->trusted($uploadUrl, self::UPLOAD_HOSTS)) {
+            throw new RuntimeException('Slack returned an untrusted attachment upload URL.');
+        }
+
+        Http::setHandler($this->handler())
+            ->timeout((int) config('converse.attachments.timeout'))
+            ->attach('file', $contents, $name)
+            ->post($uploadUrl)
+            ->throw();
+
+        $result = $this->api('files.completeUploadExternal', Arr::whereNotNull([
+            'files' => [['id' => (string) ($upload['file_id'] ?? ''), 'title' => $name]],
+            'channel_id' => $threadId->channel,
+            'thread_ts' => $threadId->thread,
+            'initial_comment' => $caption === null ? null : $this->caption($caption),
+        ]));
+
+        return new SentMessage($threadId, $this->sharedTimestamp($result, $threadId), $result);
+    }
+
+    protected function caption(Card|Markdown|string $caption): string
+    {
+        return $caption instanceof Card ? $caption->fallbackText() : (string) $caption;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    protected function sharedTimestamp(array $result, ThreadId $threadId): string
+    {
+        $shares = (array) data_get($result, 'files.0.shares', []);
+
+        $timestamp = (string) (data_get($shares, "public.{$threadId->channel}.0.ts")
+            ?? data_get($shares, "private.{$threadId->channel}.0.ts")
+            ?? '');
+
+        return $timestamp !== '' ? $timestamp : (string) data_get($result, 'files.0.id', '');
     }
 
     /**

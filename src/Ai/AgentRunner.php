@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
+use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Bot;
@@ -75,6 +76,7 @@ class AgentRunner
         $completed = $this->run(
             $agent,
             $prompt,
+            AgentAttachments::for($messages),
             $thread,
             interrupted: fn (): bool => $this->coordinator->steered($bot->name, $message->threadId),
             onCompleted: $this->rememberDelivery($bot->name, $message->threadId, $messages),
@@ -124,6 +126,7 @@ class AgentRunner
             $completed = $this->run(
                 $agent,
                 Decisions::from($ids),
+                [],
                 $thread,
                 interrupted: fn (): bool => false,
                 onCompleted: $this->rememberConversation($bot->name, $action->threadId),
@@ -145,16 +148,17 @@ class AgentRunner
     }
 
     /**
+     * @param  array<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function run(Agent $agent, mixed $prompt, Thread $thread, Closure $interrupted, Closure $onCompleted): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, array $attachments, Thread $thread, Closure $interrupted, Closure $onCompleted): ?StreamedAgentResponse
     {
-        return $this->context->for($thread, function () use ($agent, $prompt, $thread, $interrupted, $onCompleted): ?StreamedAgentResponse {
+        return $this->context->for($thread, function () use ($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted): ?StreamedAgentResponse {
             $completed = null;
 
             $text = $this->consume(
-                $agent->stream($prompt)->then(
+                $agent->stream($prompt, $attachments)->then(
                     function (StreamedAgentResponse $response) use (&$completed): void {
                         $completed = $response;
                     },

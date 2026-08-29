@@ -7,7 +7,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 
-interface SupportsChannelInfo extends Driver
+interface SupportsGetChannels extends Driver
 {
     public function channelInfo(ChannelId $channelId): ChannelInfo;
 }

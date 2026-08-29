@@ -26,6 +26,7 @@ use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
@@ -177,8 +178,9 @@ class DatabaseConversationStore implements ConversationStore
 
     /**
      * @param  array<string, mixed>  $meta
+     * @param  array<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = []): void
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = [], array $attachments = []): void
     {
         try {
             $thread = $this->threadRow($sent->threadId, $bot, create: true);
@@ -194,6 +196,7 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => $text,
                 'type' => MessageType::Message,
                 'meta' => [...$meta, 'raw' => $sent->raw],
+                'attachments' => collect($attachments)->map->toArray()->all(),
                 'external_sent_at' => Date::now(),
                 'status' => MessageStatus::Processed,
             ]);
@@ -245,6 +248,7 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => $event->message->text,
                 'external_edited_at' => $event->message->editedAt ?? Date::now(),
                 'meta' => $event->message->meta,
+                'attachments' => $this->storedAttachments($event->message),
             ])->save();
 
             return;
@@ -424,6 +428,14 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function storedAttachments(Message $message): array
+    {
+        return collect([...$message->attachments, ...$message->unavailable])->map->toArray()->all();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function userMessageAttributes(Message $message): array
@@ -435,6 +447,7 @@ class DatabaseConversationStore implements ConversationStore
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
             'meta' => $message->meta,
+            'attachments' => $this->storedAttachments($message),
             'external_sent_at' => $message->sentAt,
             'external_edited_at' => $message->editedAt,
             'status' => MessageStatus::Pending,

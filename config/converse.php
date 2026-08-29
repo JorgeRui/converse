@@ -86,6 +86,38 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Inbound Attachments
+    |--------------------------------------------------------------------------
+    |
+    | Files that arrive on a message are downloaded once and staged on the disk
+    | configured below before any handler runs. It follows your application's
+    | own filesystem disk unless you point it somewhere else.
+    |
+    | Keep that disk private: these are files your users uploaded. Media types
+    | outside the allow-list below are discarded rather than staged.
+    |
+    */
+
+    'attachments' => [
+        'disk' => env('CONVERSE_ATTACHMENTS_DISK', env('FILESYSTEM_DISK')),
+        'path' => env('CONVERSE_ATTACHMENTS_PATH', 'converse/attachments'),
+        'max_bytes' => env('CONVERSE_ATTACHMENTS_MAX_BYTES', 10485760),
+        'max_files' => env('CONVERSE_ATTACHMENTS_MAX_FILES', 5),
+        'timeout' => env('CONVERSE_ATTACHMENTS_TIMEOUT', 30),
+
+        'mime_types' => [
+            'image/jpeg',
+            'image/png',
+            'image/gif',
+            'image/webp',
+            'application/pdf',
+            'text/plain',
+            'text/csv',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Thread Processing
     |--------------------------------------------------------------------------
     |
@@ -101,6 +133,7 @@ return [
         'lock_ttl' => env('CONVERSE_PROCESSING_LOCK_TTL', 90),
         'lock_wait' => env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
         'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
+        'max_attempts' => env('CONVERSE_PROCESSING_MAX_ATTEMPTS', 3),
     ],
 
 ];

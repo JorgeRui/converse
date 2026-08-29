@@ -6,7 +6,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\ValueObjects\ThreadId;
 
-interface SupportsTyping extends Driver
+interface SupportsUpdateStatuses extends Driver
 {
     public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void;
 }

@@ -7,7 +7,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 
-interface SupportsTemplates extends Driver
+interface SupportsCreateTemplateMessages extends Driver
 {
     /**
      * @param  array<int, array<string, mixed>>  $components

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -17,7 +18,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\ValueObjects\ChannelId;
@@ -89,6 +90,11 @@ class BotRegistrar
         return $this->bots;
     }
 
+    public function tools(): Toolset
+    {
+        return Toolset::default();
+    }
+
     public function connection(string $name): Driver
     {
         return $this->fake ?? $this->manager->instance($name);
@@ -151,7 +157,7 @@ class BotRegistrar
     {
         $driver = $this->driverFor($bot, $connection);
 
-        if (! $driver instanceof SupportsDirectMessages) {
+        if (! $driver instanceof SupportsCreateDirectMessages) {
             throw new RuntimeException(sprintf(
                 'The [%s] connection does not support %s.',
                 $connection,

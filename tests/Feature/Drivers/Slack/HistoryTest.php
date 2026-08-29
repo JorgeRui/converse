@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -150,7 +150,7 @@ it('stops paginating Slack thread history at the message ceiling', function (): 
 
     $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
 
-    expect($messages)->toHaveCount(SupportsHistory::MAX_MESSAGES)
+    expect($messages)->toHaveCount(SupportsListMessages::MAX_MESSAGES)
         ->and($page)->toBe(3);
 
     Http::assertSent(fn ($request): bool => ($request->data()['limit'] ?? null) === 100);

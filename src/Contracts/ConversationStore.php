@@ -9,6 +9,7 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 
@@ -39,8 +40,9 @@ interface ConversationStore
 
     /**
      * @param  array<string, mixed>  $meta
+     * @param  array<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = []): void;
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $meta = [], array $attachments = []): void;
 
     public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
 

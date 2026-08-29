@@ -8,7 +8,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 
-interface SupportsMessageEditing extends Driver
+interface SupportsUpdateMessages extends Driver
 {
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
 }

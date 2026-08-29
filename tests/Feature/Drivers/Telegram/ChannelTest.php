@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Contracts\Drivers\SupportsHistory;
+use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -43,7 +43,7 @@ it('renders Telegram mentions from usernames and falls back to inline links', fu
 });
 
 it('does not support reading message history', function (): void {
-    expect($this->driver)->not->toBeInstanceOf(SupportsHistory::class);
+    expect($this->driver)->not->toBeInstanceOf(SupportsListMessages::class);
 
     $thread = Converse::threadFor(new ThreadId('telegram', '12345'));
 

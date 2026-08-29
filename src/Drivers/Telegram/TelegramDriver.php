@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
@@ -16,25 +18,44 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\Drivers\SupportsChannelInfo;
-use Laravel\Converse\Contracts\Drivers\SupportsDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageDeletion;
-use Laravel\Converse\Contracts\Drivers\SupportsMessageEditing;
-use Laravel\Converse\Contracts\Drivers\SupportsReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsTyping;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
+use RuntimeException;
+use Throwable;
 
-class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDirectMessages, SupportsMessageDeletion, SupportsMessageEditing, SupportsReactions, SupportsTyping
+class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
+
+    /** @var array<string, string> */
+    protected const array MEDIA = [
+        'photo' => 'image/jpeg',
+        'sticker' => 'image/webp',
+        'document' => Attachment::DEFAULT_MIME_TYPE,
+        'audio' => Attachment::DEFAULT_MIME_TYPE,
+        'voice' => 'audio/ogg',
+        'video' => Attachment::DEFAULT_MIME_TYPE,
+        'video_note' => 'video/mp4',
+        'animation' => Attachment::DEFAULT_MIME_TYPE,
+    ];
 
     public function verify(Request $request): bool
     {
@@ -97,7 +118,120 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
             meta: ['raw' => $message],
             eventId: $eventId,
             editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
+            attachments: $this->attachments($message),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<int, Attachment>
+     */
+    protected function attachments(array $message): array
+    {
+        foreach (self::MEDIA as $key => $fallback) {
+            $media = $message[$key] ?? null;
+
+            if ($key === 'photo') {
+                $media = is_array($media) ? end($media) : null;
+            }
+
+            if (! is_array($media) || ($media['file_id'] ?? '') === '') {
+                continue;
+            }
+
+            $mimeType = (string) ($media['mime_type'] ?? $fallback);
+
+            return [new Attachment(
+                type: AttachmentType::fromMimeType($mimeType),
+                mimeType: $mimeType,
+                name: $media['file_name'] ?? null,
+                size: isset($media['file_size']) ? (int) $media['file_size'] : null,
+                id: (string) $media['file_id'],
+            )];
+        }
+
+        return [];
+    }
+
+    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    {
+        $fileId = (string) $attachment->id;
+
+        try {
+            $path = (string) ($this->api('getFile', ['file_id' => $fileId])['file_path'] ?? '');
+
+            if ($path === '' || Str::startsWith($path, '/') || Str::contains($path, ['..', '\\'])) {
+                throw new RuntimeException("Telegram returned an unusable path for the attachment [{$fileId}].");
+            }
+
+            return $this->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
+        } catch (RuntimeException $runtimeException) {
+            throw $this->scrubbed($runtimeException);
+        } catch (Throwable) {
+            throw new RuntimeException("Unable to download the Telegram attachment [{$fileId}].");
+        }
+    }
+
+    public function sendAttachment(ThreadId $threadId, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    {
+        $field = match ($attachment->type) {
+            AttachmentType::Image => 'photo',
+            AttachmentType::Audio => 'audio',
+            AttachmentType::Video => 'video',
+            AttachmentType::Document => 'document',
+        };
+
+        $params = [
+            ...$this->target($threadId),
+            ...Arr::whereNotNull(['caption' => $caption === null ? null : $this->caption($caption)]),
+        ];
+
+        $result = $this->isRemote($attachment)
+            ? $this->api('send'.Str::studly($field), [...$params, $field => (string) $attachment->url])
+            : $this->apiWithFile('send'.Str::studly($field), $params, $field, $attachment);
+
+        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
+    }
+
+    protected function isRemote(Attachment $attachment): bool
+    {
+        return $attachment->contents === null
+            && ! $attachment->isStored()
+            && Str::startsWith((string) $attachment->url, ['http://', 'https://']);
+    }
+
+    protected function caption(Card|Markdown|string $caption): string
+    {
+        return $caption instanceof Card ? $caption->fallbackText() : (string) $caption;
+    }
+
+    protected function fileUrl(string $path): string
+    {
+        $token = $this->token('bot_token');
+        $encoded = collect(explode('/', $path))->map(rawurlencode(...))->implode('/');
+
+        return "https://api.telegram.org/file/bot{$token}/{$encoded}";
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    protected function apiWithFile(string $method, array $params, string $field, Attachment $attachment): array
+    {
+        $token = $this->token('bot_token');
+
+        try {
+            $response = Http::timeout((int) config('converse.attachments.timeout'))
+                ->setHandler($this->handler())
+                ->attach($field, $attachment->contents(), $attachment->label())
+                ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
+                ->throw();
+        } catch (ConnectionException|TransferException $exception) {
+            throw $this->scrubbed($exception);
+        }
+
+        return (array) $response->json('result', []);
     }
 
     /**
@@ -464,12 +598,28 @@ class TelegramDriver extends Driver implements SupportsChannelInfo, SupportsDire
     {
         $token = $this->token('bot_token');
 
-        $response = Http::timeout(30)
-            ->setHandler($this->handler())
-            ->asJson()
-            ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
-            ->throw();
+        try {
+            $response = Http::timeout(30)
+                ->setHandler($this->handler())
+                ->asJson()
+                ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
+                ->throw();
+        } catch (ConnectionException|TransferException $exception) {
+            throw $this->scrubbed($exception);
+        }
 
         return (array) $response->json('result', []);
+    }
+
+    protected function scrubbed(Throwable $throwable): Throwable
+    {
+        $token = $this->token('bot_token');
+        $message = $token === '' ? $throwable->getMessage() : str_replace($token, '[redacted]', $throwable->getMessage());
+
+        return match (true) {
+            $message === $throwable->getMessage() => $throwable,
+            $throwable instanceof ConnectionException => new ConnectionException($message),
+            default => new RuntimeException($message),
+        };
     }
 }
