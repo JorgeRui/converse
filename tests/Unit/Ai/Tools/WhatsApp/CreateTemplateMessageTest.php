@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -18,7 +18,7 @@ use Laravel\Converse\ValueObjects\User;
 
 it('sends an allowed template with its body parameters', function (): void {
     $fake = Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
 
     $context->for($thread, function (): void {
@@ -41,7 +41,7 @@ it('sends an allowed template with its body parameters', function (): void {
 
 it('refuses templates outside the allowed list', function (): void {
     Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
 
     $context->for($thread, function (): void {
@@ -54,7 +54,7 @@ it('refuses templates outside the allowed list', function (): void {
 
 it('describes an unrestricted template list and sends without parameters', function (): void {
     $fake = Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
     $tool = new CreateTemplateMessage([]);
 
@@ -68,7 +68,7 @@ it('describes an unrestricted template list and sends without parameters', funct
 });
 
 it('reports platforms without template support', function (): void {
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = new Thread(new ThreadId('bare', 'C1', 'T1'), new BareTemplateDriver(['name' => 'bare']), app(ConversationStore::class));
 
     $context->for($thread, function (): void {

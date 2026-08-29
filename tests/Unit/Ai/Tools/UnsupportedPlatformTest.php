@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\DeleteReaction;
@@ -16,12 +15,13 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 it('reports unsupported platform capabilities instead of throwing', function (string $tool, array $arguments, string $expected): void {
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = new Thread(new ThreadId('bare', 'C1', 'T1'), new BareToolDriver(['name' => 'bare']), app(ConversationStore::class));
 
     $context->for($thread, function () use ($tool, $arguments, $expected): void {

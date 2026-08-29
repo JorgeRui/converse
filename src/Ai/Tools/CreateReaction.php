@@ -27,7 +27,7 @@ class CreateReaction implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::CreateReaction)) {
             return 'The active platform does not support reactions.';

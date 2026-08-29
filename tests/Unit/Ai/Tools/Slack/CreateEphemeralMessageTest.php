@@ -3,15 +3,15 @@
 declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
 it('sends an ephemeral message to the active thread user', function (): void {
     Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'), new User('user-1', 'Taylor'));
 
     $context->for($thread, function (): void {
@@ -22,7 +22,7 @@ it('sends an ephemeral message to the active thread user', function (): void {
 
 it('reports a thread with no recipient instead of throwing', function (): void {
     Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
 
     $context->for(Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1')), function (): void {
         expect(new CreateEphemeralMessage()->handle(new Request(['text' => 'Only for you'])))

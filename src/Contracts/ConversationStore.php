@@ -48,6 +48,8 @@ interface ConversationStore
 
     public function deleteBotMessage(?string $bot, SentMessage $sent): void;
 
+    public function isBotMessage(ThreadId $threadId, string $messageId, ?string $bot = null): bool;
+
     public function updateUserMessage(string $bot, MessageUpdated $event): void;
 
     public function deleteUserMessage(string $bot, MessageDeleted $event): void;

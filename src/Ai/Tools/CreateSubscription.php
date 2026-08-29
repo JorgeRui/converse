@@ -25,7 +25,7 @@ class CreateSubscription implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $this->context()->thread()->subscribe();
+        $this->thread()->subscribe();
 
         return 'Subscribed to the active thread.';
     }

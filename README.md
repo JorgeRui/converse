@@ -501,7 +501,7 @@ The callback receives JSON in this form:
 
 Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using the application key. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
 
-Production defaults require HTTPS and reject destinations resolving to private or reserved IP addresses. Local and testing environments permit HTTP and private networks by default. Set `callbacks.allow_http` or `callbacks.allow_private_networks` in the published configuration only when the destination is trusted. A button cannot combine `url()` and `callbackUrl()`.
+Callback destinations must use HTTPS and resolve to a public IP address; requests are pinned to the validated address and never follow redirects. A button cannot combine `url()` and `callbackUrl()`.
 
 When a platform needs a specialized payload, provide raw presentation data for that driver:
 

@@ -27,7 +27,7 @@ class GetAttachment implements Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::GetAttachment)) {
             return 'The active platform does not support attachments.';

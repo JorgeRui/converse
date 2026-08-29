@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers;
 
+use Closure;
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +12,8 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
+use Laravel\Converse\ThreadContext;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use Throwable;
 
@@ -38,6 +41,17 @@ abstract class Driver implements DriverContract
     public function mention(User|string $user): string
     {
         return $this->userId($user);
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    protected function forThread(ThreadId $threadId, Closure $callback): mixed
+    {
+        return app(ThreadContext::class)->for($threadId, $callback);
     }
 
     protected function handler(): CurlHandler

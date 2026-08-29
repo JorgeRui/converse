@@ -8,7 +8,6 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Support\Uri;
@@ -36,7 +35,7 @@ class DeliverActionCallback implements ShouldQueue
 
     public function handle(): void
     {
-        $this->validateDestination();
+        $resolution = $this->validateDestination();
 
         $payload = [
             'type' => 'action',
@@ -59,28 +58,28 @@ class DeliverActionCallback implements ShouldQueue
                 'Converse-Nonce' => $nonce,
                 'Converse-Signature' => 'v1='.$signature,
             ])
+            ->withoutRedirecting()
+            ->withOptions(['curl' => [CURLOPT_RESOLVE => [$resolution]]])
             ->timeout(config()->integer('converse.callbacks.timeout', 10))
             ->throw()
             ->post($this->url);
     }
 
-    protected function validateDestination(): void
+    protected function validateDestination(): string
     {
         $uri = Uri::of($this->url);
         $host = (string) $uri->host();
 
-        if ($host === '' || ($uri->scheme() !== 'https' && ! config()->boolean('converse.callbacks.allow_http', App::environment(['local', 'testing'])))) {
+        if ($host === '' || $uri->scheme() !== 'https') {
             throw new InvalidActionCallbackException("Action callback destination [{$this->url}] must use HTTPS.");
         }
 
-        if (config()->boolean('converse.callbacks.allow_private_networks', App::environment(['local', 'testing']))) {
-            return;
-        }
-
-        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : gethostbynamel($host);
+        $addresses = gethostbynamel($host);
 
         if ($addresses === false || array_any($addresses, fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
             throw new InvalidActionCallbackException("Action callback destination [{$host}] must resolve to a public IP address.");
         }
+
+        return $host.':'.($uri->port() ?? 443).':'.implode(',', $addresses);
     }
 }

@@ -27,14 +27,20 @@ class UpdateMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::UpdateMessage)) {
             return 'The active platform does not support editing messages.';
         }
 
+        $messageId = $request->string('message_id')->value();
+
+        if (! $thread->hasSent($messageId)) {
+            return 'That message was not posted by this bot, so it cannot be edited.';
+        }
+
         $message = $thread->edit(
-            new SentMessage($thread->threadId, $request->string('message_id')->value()),
+            new SentMessage($thread->threadId, $messageId),
             $request->string('text')->value(),
         );
 

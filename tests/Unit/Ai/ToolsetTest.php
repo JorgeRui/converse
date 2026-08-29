@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\CreateSubscription;
@@ -22,12 +21,13 @@ use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     Converse::fake();
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     $this->withinConverse = fn (Closure $callback): mixed => $context->for($thread, $callback);
@@ -40,7 +40,7 @@ it('registers no tools outside a converse agent run', function (): void {
 });
 
 it('keeps the outer context active after a nested run', function (): void {
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     $context->for($thread, function () use ($context, $thread): void {

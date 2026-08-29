@@ -30,9 +30,17 @@ class WebhookController
         }
 
         if ($request->isMethod('POST')) {
-            HandleInboundEvent::dispatch($bot, $driver->connection(), $request->all());
+            HandleInboundEvent::dispatch($bot, $driver->connection(), $this->payload($request));
         }
 
         return response()->noContent();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function payload(Request $request): array
+    {
+        return $request->isJson() ? $request->json()->all() : (array) $request->post();
     }
 }

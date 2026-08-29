@@ -24,7 +24,7 @@ class UpdateStatus implements Tool
     {
         $status = $request->string('status')->value();
 
-        $this->context()->thread()->typing(blank($status) ? null : $status);
+        $this->thread()->typing(blank($status) ? null : $status);
 
         return 'Typing indicator updated.';
     }

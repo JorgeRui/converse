@@ -28,6 +28,7 @@ use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
@@ -45,7 +46,7 @@ class AgentRunner
         protected Container $container,
         protected ThreadCoordinator $coordinator,
         protected ConversationStore $conversations,
-        protected AgentContext $context,
+        protected ThreadContext $context,
     ) {}
 
     public function handle(Bot $bot, Message $message, Thread $thread): void

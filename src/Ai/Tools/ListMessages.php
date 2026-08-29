@@ -28,7 +28,7 @@ class ListMessages implements Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
         $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
         $cursor = $request->string('before_message_id')->value() ?: null;
 

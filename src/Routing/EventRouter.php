@@ -33,7 +33,7 @@ class EventRouter
             return;
         }
 
-        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event->value)) instanceof ActionCallback) {
+        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event)) instanceof ActionCallback) {
             $event->value = $callback->value;
             DeliverActionCallback::dispatch($callback->url, $event, $this->deliveryId($event));
         }

@@ -466,7 +466,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('chat.postMessage', array_replace($this->payload($threadId->channel, $content), Arr::whereNotNull([
+        $result = $this->api('chat.postMessage', array_replace($this->payload($threadId, $content), Arr::whereNotNull([
             'thread_ts' => $threadId->thread,
         ])));
 
@@ -487,7 +487,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
     {
-        $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId->channel, $content), Arr::whereNotNull([
+        $result = $this->api('chat.postEphemeral', array_replace($this->payload($threadId, $content), Arr::whereNotNull([
             'thread_ts' => $threadId->thread,
             'user' => $to->id,
         ])));
@@ -497,7 +497,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('chat.update', array_replace($this->payload($message->threadId->channel, $content), [
+        $result = $this->api('chat.update', array_replace($this->payload($message->threadId, $content), [
             'ts' => $message->id,
         ]));
 
@@ -728,16 +728,16 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     /**
      * @return array<string, mixed>
      */
-    protected function payload(string $channel, Card|Markdown|string $content): array
+    protected function payload(ThreadId $threadId, Card|Markdown|string $content): array
     {
         $payload = match (true) {
-            $content instanceof Card => BlockKitRenderer::render($content),
+            $content instanceof Card => $this->forThread($threadId, fn (): array => BlockKitRenderer::render($content)),
             $content instanceof Markdown => ['markdown_text' => $content->content],
             default => ['text' => $content],
         };
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);
 
-        return array_replace($payload, ['channel' => $channel]);
+        return array_replace($payload, ['channel' => $threadId->channel]);
     }
 
     /**

@@ -27,7 +27,7 @@ class CreateEphemeralMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::CreateEphemeralMessage)) {
             return "The [{$thread->platform()}] platform does not support ephemeral messages.";

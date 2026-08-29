@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
@@ -18,7 +18,7 @@ function nextCursor(string $page): ?string
 
 it('pages thread messages newest first with a cursor', function (): void {
     Converse::fake();
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
 
     foreach (range(1, 5) as $number) {
@@ -61,7 +61,7 @@ it('pages the active channel transcript newest first', function (): void {
     Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel two', new User('U1'), new DateTimeImmutable, id: '2'));
     Converse::incoming('demo', new Message(new ThreadId('fake', 'C1'), 'Channel three', new User('U1'), new DateTimeImmutable, id: '3'));
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
     $context->for($thread, function (): void {
@@ -104,7 +104,7 @@ it('reads a later page without refetching the pages before it', function (): voi
     Converse::bot('demo')->connection('slack');
     $thread = Converse::bot('demo')->thread('slack', 'C1', 'T1');
 
-    app(AgentContext::class)->for($thread, function (): void {
+    app(ThreadContext::class)->for($thread, function (): void {
         $tool = new ListMessages;
 
         $first = $tool->handle(new Request(['limit' => 2, 'scope' => 'channel']));

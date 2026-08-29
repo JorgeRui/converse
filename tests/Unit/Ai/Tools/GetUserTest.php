@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
 it('describes the sender driving the current turn by default', function (): void {
     Converse::fake();
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(
         new ThreadId('fake', 'C1', 'T1'),
         new User('U1', 'Jane', 'janedoe'),
@@ -31,7 +31,7 @@ it('describes the sender driving the current turn by default', function (): void
 it('completes the sender from the platform profile', function (): void {
     Converse::fake()->withUserInfo(new User('U9', 'Sam Smith', 'samsmith'));
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U9'));
 
     $context->for($thread, function (): void {
@@ -47,7 +47,7 @@ it('completes the sender from the platform profile', function (): void {
 it('reports when the active thread has no known sender', function (): void {
     Converse::fake();
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'));
 
     $context->for($thread, function (): void {
@@ -59,7 +59,7 @@ it('reports when the active thread has no known sender', function (): void {
 it('describes another user by id', function (): void {
     Converse::fake()->withUserInfo(new User('U7', 'Ada Lovelace', 'ada'));
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane'));
 
     $context->for($thread, function (): void {
@@ -75,7 +75,7 @@ it('describes another user by id', function (): void {
 it('reports when a user id has no profile on the active platform', function (): void {
     Converse::fake();
 
-    $context = app(AgentContext::class);
+    $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane'));
 
     $context->for($thread, function (): void {

@@ -25,7 +25,7 @@ class CreateMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $message = $this->context()->thread()->send($request->string('text')->value());
+        $message = $this->thread()->send($request->string('text')->value());
 
         return "Message [{$message->id}] sent.";
     }

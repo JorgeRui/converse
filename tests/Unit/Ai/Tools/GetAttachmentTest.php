@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
@@ -57,7 +57,7 @@ function readAttachment(string $id): array
 {
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1'), false, 'demo');
 
-    return app(AgentContext::class)->for($thread, fn (): array => json_decode(
+    return app(ThreadContext::class)->for($thread, fn (): array => json_decode(
         new GetAttachment()->handle(new Request(['attachment_id' => $id])),
         true,
     ));
@@ -127,7 +127,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1'), false, 'demo');
 
-    $result = app(AgentContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'F9'])));
+    $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'F9'])));
 
     expect($result)->toContain('No stored attachment [F9]');
 });
@@ -135,7 +135,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 it('tells the model when the id is unknown', function (): void {
     $thread = Converse::threadFor($this->threadId, new User('U1'), false, 'demo');
 
-    $result = app(AgentContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
+    $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
 
     expect($result)->toContain('No stored attachment [NOPE]')
         ->and($result)->toContain('ListMessages');

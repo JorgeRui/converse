@@ -25,7 +25,7 @@ class ListUsers implements Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         return collect($thread->users())
             ->take(self::MAX_PROFILES)

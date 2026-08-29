@@ -166,6 +166,11 @@ class Thread
         $this->conversations->deleteBotMessage($this->bot, $message);
     }
 
+    public function hasSent(string $messageId): bool
+    {
+        return $this->conversations->isBotMessage($this->threadId, $messageId, $this->bot);
+    }
+
     public function subscribe(): void
     {
         $this->conversations->subscribe($this->threadId, $this->bot);

@@ -188,3 +188,43 @@ it('dispatches the job onto the configured connection and queue', function (): v
     expect($job->connection)->toBe('redis')
         ->and($job->queue)->toBe('bots');
 });
+
+it('queues only the signed request body, ignoring query string keys', function (): void {
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
+
+    Converse::bot('demo')->connection('slack');
+
+    $content = (string) json_encode(payload('slack/app_mention'));
+    $timestamp = (string) time();
+
+    $this->call('POST', '/converse/demo/slack?command=/deploy&text=production', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_SLACK_REQUEST_TIMESTAMP' => $timestamp,
+        'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$timestamp}:{$content}", 'secret'),
+    ], $content)->assertNoContent();
+
+    Bus::assertDispatched(
+        HandleInboundEvent::class,
+        fn (HandleInboundEvent $job): bool => ! isset($job->payload['command'], $job->payload['text']),
+    );
+});
+
+it('queues Slack slash commands posted as form data', function (): void {
+    config()->set('converse.connections.slack.webhook_secret', 'secret');
+
+    Converse::bot('demo')->connection('slack');
+
+    $content = http_build_query($fields = ['command' => '/status', 'text' => 'now', 'channel_id' => 'C1', 'user_id' => 'U1']);
+    $timestamp = (string) time();
+
+    $this->call('POST', '/converse/demo/slack', $fields, [], [], [
+        'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+        'HTTP_X_SLACK_REQUEST_TIMESTAMP' => $timestamp,
+        'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$timestamp}:{$content}", 'secret'),
+    ], $content)->assertNoContent();
+
+    Bus::assertDispatched(
+        HandleInboundEvent::class,
+        fn (HandleInboundEvent $job): bool => $job->payload['command'] === '/status',
+    );
+});

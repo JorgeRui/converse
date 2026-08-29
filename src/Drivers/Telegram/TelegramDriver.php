@@ -315,17 +315,19 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        if ($content instanceof Card && ! isset($content->raw['telegram'])) {
-            return $this->sendRichCard($threadId, $content);
-        }
+        return $this->forThread($threadId, function () use ($threadId, $content): SentMessage {
+            if ($content instanceof Card && ! isset($content->raw['telegram'])) {
+                return $this->sendRichCard($threadId, $content);
+            }
 
-        $result = $this->apiWithMarkdown(
-            'sendMessage',
-            [...$this->params($content), ...$this->target($threadId)],
-            $content instanceof Markdown ? $content->content : null,
-        );
+            $result = $this->apiWithMarkdown(
+                'sendMessage',
+                [...$this->params($content), ...$this->target($threadId)],
+                $content instanceof Markdown ? $content->content : null,
+            );
 
-        return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
+            return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
+        });
     }
 
     protected function sendRichCard(ThreadId $threadId, Card $card): SentMessage
@@ -358,23 +360,25 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        $target = ['chat_id' => $message->threadId->channel, 'message_id' => (int) $message->id];
+        return $this->forThread($message->threadId, function () use ($message, $content): SentMessage {
+            $target = ['chat_id' => $message->threadId->channel, 'message_id' => (int) $message->id];
 
-        $params = $content instanceof Card && ! isset($content->raw['telegram'])
-            ? KeyboardRenderer::renderRich($content)
-            : $this->params($content);
+            $params = $content instanceof Card && ! isset($content->raw['telegram'])
+                ? KeyboardRenderer::renderRich($content)
+                : $this->params($content);
 
-        try {
-            $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content : null);
-        } catch (RequestException $requestException) {
-            if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($requestException)) {
-                throw $requestException;
+            try {
+                $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content : null);
+            } catch (RequestException $requestException) {
+                if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($requestException)) {
+                    throw $requestException;
+                }
+
+                $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
             }
 
-            $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
-        }
-
-        return new SentMessage($message->threadId, $message->id, $result);
+            return new SentMessage($message->threadId, $message->id, $result);
+        });
     }
 
     public function delete(SentMessage $message): void

@@ -21,6 +21,7 @@ use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\ThreadContext;
 
 /**
  * @extends Collection<int, Tool>
@@ -54,7 +55,7 @@ class Toolset extends Collection
 
     public static function default(): self
     {
-        if (! Container::getInstance()->make(AgentContext::class)->active()) {
+        if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
             return new self;
         }
 

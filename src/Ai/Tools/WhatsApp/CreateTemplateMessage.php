@@ -41,7 +41,7 @@ class CreateTemplateMessage implements Approvable, Tool
             return 'That template is not allowed. Allowed templates: '.$this->allowed().'.';
         }
 
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::CreateTemplateMessage)) {
             return "The [{$thread->platform()}] platform does not support message templates.";

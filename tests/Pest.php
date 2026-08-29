@@ -8,8 +8,14 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\TestCase;
+use Laravel\Converse\ValueObjects\ThreadId;
 
 pest()->extend(TestCase::class)->in('Feature', 'Unit');
+
+function threadId(string $connection = 'slack', string $channel = 'C1', ?string $thread = null): ThreadId
+{
+    return new ThreadId($connection, $channel, $thread);
+}
 
 /**
  * @return array<string, mixed>

@@ -7,7 +7,6 @@ namespace Laravel\Converse;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Converse\Ai\AgentContext;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -26,7 +25,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(ConverseManager::class, fn (Application $app): ConverseManager => new ConverseManager($app));
 
         $this->app->singleton(BotRegistrar::class);
-        $this->app->singleton(AgentContext::class);
+        $this->app->singleton(ThreadContext::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
     }

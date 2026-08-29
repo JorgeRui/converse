@@ -311,7 +311,7 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        $payload = $this->payload($content);
+        $payload = $this->payload($content, $threadId);
 
         if (($payload['type'] ?? null) !== 'text') {
             return $this->sendPayload($threadId, $payload);
@@ -385,10 +385,10 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
     }
 
     /** @return array<string, mixed> */
-    protected function payload(Card|Markdown|string $content): array
+    protected function payload(Card|Markdown|string $content, ThreadId $threadId): array
     {
         return $content instanceof Card
-            ? CardRenderer::render($content)
+            ? $this->forThread($threadId, fn (): array => CardRenderer::render($content))
             : ['type' => 'text', 'text' => [
                 'preview_url' => false,
                 'body' => $content instanceof Markdown ? MarkdownRenderer::render($content->content) : $content,

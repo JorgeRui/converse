@@ -234,6 +234,22 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
+    public function isBotMessage(ThreadId $threadId, string $messageId, ?string $bot = null): bool
+    {
+        $threads = $this->threadRows($threadId->channelId()->toThreadId(), $bot);
+
+        if ($threads->isEmpty()) {
+            return false;
+        }
+
+        return $this->messageModel()->newQuery()
+            ->withTrashed()
+            ->whereIn('thread_id', $threads->keys()->all())
+            ->where('external_id', $messageId)
+            ->where('role', 'bot')
+            ->exists();
+    }
+
     public function updateUserMessage(string $bot, MessageUpdated $event): void
     {
         if ($event->message->id === null) {

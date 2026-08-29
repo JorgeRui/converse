@@ -25,7 +25,7 @@ class DeleteSubscription implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $this->context()->thread()->unsubscribe();
+        $this->thread()->unsubscribe();
 
         return 'Unsubscribed from the active thread.';
     }

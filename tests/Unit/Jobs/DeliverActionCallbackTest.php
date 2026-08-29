@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
@@ -13,13 +14,13 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 
 it('signs queued action callback requests with replay and idempotency metadata', function (): void {
     config()->set('converse.callbacks.signing_secret', 'callback-secret');
-    config()->set('converse.callbacks.allow_private_networks', true);
-    Http::fake(['hooks.example.com/*' => Http::response(status: 204)]);
+    Http::fake(['203.0.113.10/*' => Http::response(status: 204)]);
     $action = new Action(
         new ThreadId('slack', 'C1', 'T1'),
         'approve',
@@ -28,7 +29,7 @@ it('signs queued action callback requests with replay and idempotency metadata',
         '1700.1',
     );
 
-    new DeliverActionCallback('https://hooks.example.com/approval', $action, 'delivery-123')->handle();
+    new DeliverActionCallback('https://203.0.113.10/approval', $action, 'delivery-123')->handle();
 
     Http::assertSent(function ($request): bool {
         $timestamp = $request->header('Converse-Timestamp')[0];
@@ -45,8 +46,6 @@ it('signs queued action callback requests with replay and idempotency metadata',
 });
 
 it('rejects insecure production callback destinations', function (): void {
-    config()->set('converse.callbacks.allow_http', false);
-    config()->set('converse.callbacks.allow_private_networks', false);
     $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
 
     new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery')->handle();
@@ -83,7 +82,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
         Actions::make(Button::make('go')->callbackUrl('https://hooks.example.com/deploy')),
     );
 
-    app(CallbackRegistry::class)->register($card);
+    app(ThreadContext::class)->for($threadId, fn () => app(CallbackRegistry::class)->register($card));
 
     $value = $card->children[0]->children[0]->value;
     $click = fn (string $id): Action => new Action(
@@ -113,4 +112,19 @@ it('reuses one delivery id when a failed action is routed again', function (): v
     expect($delivered)->toHaveCount(3)
         ->and($delivered[0])->toBe($delivered[1])
         ->and($delivered[2])->not->toBe($delivered[0]);
+});
+
+it('does not follow callback redirects into private networks', function (): void {
+    Http::fake([
+        '203.0.113.10/*' => Http::response(status: 302, headers: ['Location' => 'http://169.254.169.254/latest/meta-data/']),
+        '169.254.169.254/*' => Http::response(status: 200),
+    ]);
+    $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
+
+    try {
+        new DeliverActionCallback('https://203.0.113.10/approval', $action, 'delivery')->handle();
+    } catch (RequestException) {
+    }
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '169.254.169.254'));
 });

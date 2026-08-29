@@ -27,13 +27,19 @@ class DeleteMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
 
         if (! $thread->supports(Capability::DeleteMessage)) {
             return 'The active platform does not support deleting messages.';
         }
 
-        $thread->delete(new SentMessage($thread->threadId, $request->string('message_id')->value()));
+        $messageId = $request->string('message_id')->value();
+
+        if (! $thread->hasSent($messageId)) {
+            return 'That message was not posted by this bot, so it cannot be deleted.';
+        }
+
+        $thread->delete(new SentMessage($thread->threadId, $messageId));
 
         return 'Message deleted.';
     }

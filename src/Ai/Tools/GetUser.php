@@ -24,7 +24,7 @@ class GetUser implements Tool
 
     public function handle(Request $request): string
     {
-        $thread = $this->context()->thread();
+        $thread = $this->thread();
         $id = $request->string('user_id')->value();
 
         if ($id !== '') {
