@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\GetUser;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -56,13 +57,15 @@ it('reports when the active thread has no known sender', function (): void {
     });
 });
 
-it('describes another user by id', function (): void {
+it('describes another user seen in the active thread by id', function (): void {
     Converse::fake()->withUserInfo(new User('U7', 'Ada Lovelace', 'ada'));
+    Converse::bot('demo')->connection('fake');
+    $threadId = new ThreadId('fake', 'C1', 'T1');
+    $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane'));
+    Converse::incoming('demo', new Message($threadId, 'Hi', new User('U7'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
-    $context->for($thread, function (): void {
+    app(ThreadContext::class)->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U7'])), true))->toBe([
             'id' => 'U7',
             'name' => 'Ada Lovelace',
@@ -72,14 +75,30 @@ it('describes another user by id', function (): void {
     });
 });
 
-it('reports when a user id has no profile on the active platform', function (): void {
+it('describes the sender by id even before they have spoken in the thread', function (): void {
     Converse::fake();
+
+    $context = app(ThreadContext::class);
+    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane', 'janedoe'));
+
+    $context->for($thread, function (): void {
+        expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U1'])), true))->toBe([
+            'id' => 'U1',
+            'name' => 'Jane',
+            'username' => 'janedoe',
+            'is_bot' => false,
+        ]);
+    });
+});
+
+it('refuses to look up a user that has not been seen in the active thread', function (): void {
+    Converse::fake()->withUserInfo(new User('U7', 'Ada Lovelace', 'ada'));
 
     $context = app(ThreadContext::class);
     $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane'));
 
     $context->for($thread, function (): void {
-        expect(new GetUser()->handle(new Request(['user_id' => 'U404'])))
-            ->toBe('No profile is available for user [U404] on the [fake] platform.');
+        expect(new GetUser()->handle(new Request(['user_id' => 'U7'])))
+            ->toBe('User [U7] has not been seen in the active thread. Use [ListUsers] to see who is here.');
     });
 });

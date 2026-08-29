@@ -177,20 +177,42 @@ it('escapes card links nested inside a section', function (): void {
     expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])->toBe('<https://x.test/a%7Cb|Totals &gt; Tax>');
 });
 
-it('leaves mrkdwn control sequences outside link syntax untouched', function (string $text): void {
-    expect(BlockKitRenderer::render(Card::make()->children(Text::make($text)))['blocks'][0]['text']['text'])->toBe($text);
+it('escapes mrkdwn control sequences in card text', function (string $text, string $expected): void {
+    expect(BlockKitRenderer::render(Card::make()->children(Text::make($text)))['blocks'][0]['text']['text'])->toBe($expected);
 })->with([
-    'user mention' => ['Ping <@U0001> about this'],
-    'channel reference' => ['See <#C0001|general>'],
-    'user group' => ['Ask <!subteam^S0001>'],
-    'explicit link' => ['Read <https://x.test|the docs>'],
-    'ampersand' => ['Sales & Marketing'],
-    'comparison' => ['a > b'],
+    'user mention' => ['Ping <@U0001> about this', 'Ping &lt;@U0001&gt; about this'],
+    'channel broadcast' => ['Ping <!channel> now', 'Ping &lt;!channel&gt; now'],
+    'channel reference' => ['See <#C0001|general>', 'See &lt;#C0001|general&gt;'],
+    'user group' => ['Ask <!subteam^S0001>', 'Ask &lt;!subteam^S0001&gt;'],
+    'explicit link' => ['Read <https://x.test|the docs>', 'Read &lt;https://x.test|the docs&gt;'],
+    'ampersand' => ['Sales & Marketing', 'Sales &amp; Marketing'],
+    'comparison' => ['a > b', 'a &gt; b'],
 ]);
 
-it('leaves link labels unescaped in the plain-text fallback', function (): void {
+it('escapes mrkdwn control sequences in card subtitles and fields', function (): void {
+    $blocks = BlockKitRenderer::render(Card::make('Invoice')
+        ->subtitle('<!channel> totals')
+        ->children(Fields::make(Field::make('A & B', '<@U0001>'))))['blocks'];
+
+    expect($blocks[1]['elements'][0]['text'])->toBe('&lt;!channel&gt; totals')
+        ->and($blocks[2]['fields'][0]['text'])->toBe("*A &amp; B*\n&lt;@U0001&gt;");
+});
+
+it('renders card text verbatim once it opts into raw mrkdwn', function (): void {
+    $text = BlockKitRenderer::render(Card::make()->children(Text::make('Ping <@U0001> about **this**')->raw()))['blocks'][0]['text']['text'];
+
+    expect($text)->toBe('Ping <@U0001> about *this*');
+});
+
+it('escapes link labels in the plain-text fallback', function (): void {
     expect(BlockKitRenderer::render(Card::make()->children(CardLink::make('Totals > Tax', 'https://x.test')))['text'])
-        ->toBe('Totals > Tax: https://x.test');
+        ->toBe('Totals &gt; Tax: https://x.test');
+});
+
+it('escapes the plain-text fallback of a raw slack card', function (): void {
+    $card = Card::make()->fallback('Ping <!channel>')->raw('slack', ['blocks' => []]);
+
+    expect(BlockKitRenderer::render($card)['text'])->toBe('Ping &lt;!channel&gt;');
 });
 
 it('leaves plain-text button labels unescaped', function (): void {
@@ -235,7 +257,7 @@ it('preserves the source of fenced and inline code spans', function (string $mar
     'nested backticks inside a fence' => ["```\n`**a**`\n```", "```\n`**a**`\n```"],
     'asterisks that are not emphasis' => ["```\n2 * 3 * 4\n```", "```\n2 * 3 * 4\n```"],
     'tildes that are not strikethrough' => ["```\n~/home ~ ~\n```", "```\n~/home ~ ~\n```"],
-    'slack control sequences inside a fence' => ["```\n<@U0001> <!here>\n```", "```\n<@U0001> <!here>\n```"],
+    'slack control sequences inside a fence' => ["```\n<@U0001> <!here>\n```", "```\n&lt;@U0001&gt; &lt;!here&gt;\n```"],
     'no code at all' => ['**a** and ~~b~~', '*a* and ~b~'],
 ]);
 

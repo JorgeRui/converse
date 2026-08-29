@@ -34,11 +34,13 @@ class BlockKitRenderer
 
         app(CallbackRegistry::class)->register($card);
 
+        $fallback = self::escape($card->fallbackText());
+
         if (isset($card->raw['slack'])) {
-            return $card->raw['slack'] + ['text' => $card->fallbackText()];
+            return $card->raw['slack'] + ['text' => $fallback];
         }
 
-        if (Str::length($card->title ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000 || Str::length($card->fallbackText()) > 4000) {
+        if (Str::length($card->title ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000 || Str::length($fallback) > 4000) {
             throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
         }
 
@@ -58,18 +60,20 @@ class BlockKitRenderer
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
         }
 
-        return ['blocks' => $blocks, 'text' => $card->fallbackText()];
+        return ['blocks' => $blocks, 'text' => $fallback];
     }
 
     /** @return array<int, array<string, mixed>> */
     protected static function element(CardElement $element): array
     {
         if ($element instanceof Text) {
-            if (Str::length(self::mrkdwn($element->text)) > 3000) {
+            $text = self::mrkdwn($element->text, $element->raw);
+
+            if (Str::length($text) > 3000) {
                 throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
             }
 
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($element->text)]]];
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $text]]];
         }
 
         if ($element instanceof Image) {
@@ -153,11 +157,17 @@ class BlockKitRenderer
 
     protected static function link(string $url, string $label): string
     {
-        return '<'.strtr($url, ['<' => '%3C', '>' => '%3E', '|' => '%7C']).'|'.strtr($label, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']).'>';
+        return '<'.strtr($url, ['<' => '%3C', '>' => '%3E', '|' => '%7C']).'|'.$label.'>';
     }
 
-    protected static function mrkdwn(string $text): string
+    public static function escape(string $text): string
     {
+        return strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']);
+    }
+
+    protected static function mrkdwn(string $text, bool $raw = false): string
+    {
+        $text = $raw ? $text : self::escape($text);
         $code = [];
         $token = function (array $match) use (&$code): string {
             $key = "\x1D".count($code)."\x1D";

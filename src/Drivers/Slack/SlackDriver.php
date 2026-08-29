@@ -370,7 +370,11 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     protected function caption(Card|Markdown|string $caption): string
     {
-        return $caption instanceof Card ? $caption->fallbackText() : (string) $caption;
+        return match (true) {
+            $caption instanceof Card => BlockKitRenderer::escape($caption->fallbackText()),
+            $caption instanceof Markdown => $caption->content,
+            default => BlockKitRenderer::escape($caption),
+        };
     }
 
     /**
@@ -733,7 +737,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $payload = match (true) {
             $content instanceof Card => $this->forThread($threadId, fn (): array => BlockKitRenderer::render($content)),
             $content instanceof Markdown => ['markdown_text' => $content->content],
-            default => ['text' => $content],
+            default => ['text' => BlockKitRenderer::escape($content)],
         };
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);
 

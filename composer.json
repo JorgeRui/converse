@@ -36,7 +36,7 @@
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",
         "ramsey/uuid": "^4.9.3",
-        "symfony/mime": "^7.4.0 || ^8.0.0"
+        "symfony/mime": "^7.4.0 || ^8.1.5"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",
