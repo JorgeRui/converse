@@ -21,7 +21,7 @@ class WebhookController
 
         $driver = $this->registrar->connection($connection);
 
-        abort_unless($driver->verify($request), 401);
+        abort_unless($driver->verify($request), 404);
 
         $response = $driver instanceof SupportsCreateInlineResponses ? $driver->respond($request) : null;
 

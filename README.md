@@ -93,6 +93,7 @@ The remaining configuration options control package infrastructure and processin
 | `processing.timeout` | `CONVERSE_PROCESSING_TIMEOUT` | `60` seconds |
 | `processing.lock_ttl` | `CONVERSE_PROCESSING_LOCK_TTL` | `90` seconds |
 | `processing.lock_wait` | `CONVERSE_PROCESSING_LOCK_WAIT` | `60` seconds |
+| `processing.dedupe_ttl` | `CONVERSE_PROCESSING_DEDUPE_TTL` | `86400` seconds |
 | `processing.approval_ttl` | `CONVERSE_PROCESSING_APPROVAL_TTL` | `3600` seconds |
 | `processing.max_attempts` | `CONVERSE_PROCESSING_MAX_ATTEMPTS` | `3` attempts |
 

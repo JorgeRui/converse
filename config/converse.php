@@ -132,6 +132,7 @@ return [
         'timeout' => env('CONVERSE_PROCESSING_TIMEOUT', 60),
         'lock_ttl' => env('CONVERSE_PROCESSING_LOCK_TTL', 90),
         'lock_wait' => env('CONVERSE_PROCESSING_LOCK_WAIT', 60),
+        'dedupe_ttl' => env('CONVERSE_PROCESSING_DEDUPE_TTL', 86400),
         'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
         'max_attempts' => env('CONVERSE_PROCESSING_MAX_ATTEMPTS', 3),
     ],

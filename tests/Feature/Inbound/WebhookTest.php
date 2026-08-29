@@ -26,7 +26,7 @@ it('rejects webhooks that fail verification', function (): void {
 
     Converse::bot('demo')->connection('telegram');
 
-    $this->postJson('/converse/demo/telegram', payload('telegram/message'))->assertUnauthorized();
+    $this->postJson('/converse/demo/telegram', payload('telegram/message'))->assertNotFound();
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });

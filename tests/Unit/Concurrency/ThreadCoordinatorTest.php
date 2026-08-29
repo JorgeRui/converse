@@ -18,6 +18,21 @@ it('records processed events per driver and event id', function (): void {
         ->and($coordination->wasProcessed('slack', 'e1', 'support'))->toBeFalse();
 });
 
+it('keeps processed events for the configured dedupe window', function (): void {
+    config()->set('converse.processing.dedupe_ttl', 3600);
+
+    $coordination = app(ThreadCoordinator::class);
+    $coordination->markProcessed('telegram', 'e1', 'support');
+
+    $this->travel(1200)->seconds();
+
+    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue();
+
+    $this->travel(3600)->seconds();
+
+    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeFalse();
+});
+
 it('isolates processed events between bots', function (): void {
     $coordination = app(ThreadCoordinator::class);
 

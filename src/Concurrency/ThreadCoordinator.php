@@ -15,8 +15,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 
 class ThreadCoordinator
 {
-    public const int DEDUPE_TTL = 600;
-
     public function __construct(protected Factory $cache) {}
 
     public function wasProcessed(string $connection, string $eventId, string $bot): bool
@@ -26,7 +24,7 @@ class ThreadCoordinator
 
     public function markProcessed(string $connection, string $eventId, string $bot): void
     {
-        $this->cache()->put($this->key('dedupe', $bot, $connection, $eventId), true, self::DEDUPE_TTL);
+        $this->cache()->put($this->key('dedupe', $bot, $connection, $eventId), true, $this->dedupeSeconds());
     }
 
     public function lock(string $bot, ThreadId $threadId): Lock
@@ -164,12 +162,17 @@ class ThreadCoordinator
 
     protected function tokenKey(string $prefix, string $token): string
     {
-        return "laravel_converse:{$prefix}:{$token}";
+        return $this->key($prefix, null, $token);
     }
 
     protected function coordinationSeconds(int $debounce = 0): int
     {
         return $debounce + (int) config('converse.processing.timeout') + $this->lockSeconds();
+    }
+
+    protected function dedupeSeconds(): int
+    {
+        return max(1, (int) config('converse.processing.dedupe_ttl'));
     }
 
     protected function waitSeconds(): int
