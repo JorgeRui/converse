@@ -52,9 +52,9 @@ it('sends a file through the thread and records it in the transcript', function 
 
     expect($row->text)->toBe('Here it is')
         ->and($row->attachments)->toHaveCount(1)
-        ->and($row->attachments[0]['name'])->toBe('report.pdf')
-        ->and($row->attachments[0]['mime_type'])->toBe('application/pdf')
-        ->and($row->attachments)->not->toContain('%PDF-1.4');
+        ->and($row->attachments[0]->name)->toBe('report.pdf')
+        ->and($row->attachments[0]->mimeType)->toBe('application/pdf')
+        ->and($row->attachments[0]->contents)->toBeNull();
 });
 
 it('falls back to the file name when no caption is given', function (): void {

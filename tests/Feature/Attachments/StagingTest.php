@@ -197,7 +197,20 @@ it('reuses an already staged file instead of downloading it twice', function ():
 
     expect($second->attachments[0]->path)->toBe($first->attachments[0]->path)
         ->and($second->attachments[0]->contents())->toBe('hello world')
-        ->and(Storage::disk('attachments')->allFiles())->toHaveCount(1);
+        ->and(Storage::disk('attachments')->allFiles())->toBe([$first->attachments[0]->path, dirname((string) $first->attachments[0]->path).'/mime']);
+});
+
+it('reuses the sniffed media type instead of the one the platform declared', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    $first = stagedMessage(inbound('F1', 'text/plain'));
+    $this->stager->stage($this->fake, $first);
+
+    $second = stagedMessage(inbound('F1', 'image/png'));
+    $this->stager->stage($this->fake, $second);
+
+    expect($second->attachments[0]->mimeType)->toBe('text/plain')
+        ->and($second->attachments[0]->type)->toBe(AttachmentType::Document);
 });
 
 it('discards attachments a driver cannot download', function (): void {

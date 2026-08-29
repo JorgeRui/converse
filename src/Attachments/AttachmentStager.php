@@ -21,6 +21,8 @@ class AttachmentStager
 {
     protected const int MAX_NAME_LENGTH = 255;
 
+    protected const string MIME_FILE = 'mime';
+
     public function stage(Driver $driver, Message $message, ?float $deadline = null): void
     {
         if (! $message->hasAttachments()) {
@@ -86,9 +88,10 @@ class AttachmentStager
         }
 
         $directory = $this->directory($driver, $attachment);
+        $existing = $this->existing($disk, $directory);
 
-        if (($existing = collect(Storage::disk($disk)->files($directory))->first()) !== null) {
-            return $this->reused($attachment, $disk, $existing, $policy);
+        if ($existing !== null) {
+            return $this->reused($attachment, $disk, $existing['path'], $existing['mimeType'], $policy);
         }
 
         $contents = $driver->download($attachment, $policy->maxBytes, $timeout);
@@ -106,13 +109,28 @@ class AttachmentStager
         $path = $directory.'/file.'.$this->extension($mimeType);
 
         Storage::disk($disk)->put($path, $contents, 'private');
+        Storage::disk($disk)->put($directory.'/'.self::MIME_FILE, $mimeType, 'private');
 
         return $this->staged($attachment, $disk, $path, $mimeType, strlen($contents));
     }
 
-    protected function reused(Attachment $attachment, string $disk, string $path, UploadPolicy $policy): Attachment
+    /** @return array{path: string, mimeType: string}|null */
+    protected function existing(string $disk, string $directory): ?array
     {
-        $mimeType = $this->mimeTypeFor($path, $attachment->mimeType);
+        $path = collect(Storage::disk($disk)->files($directory))
+            ->first(fn (string $file): bool => basename($file) !== self::MIME_FILE);
+
+        if ($path === null) {
+            return null;
+        }
+
+        $mimeType = trim((string) rescue(fn (): ?string => Storage::disk($disk)->get($directory.'/'.self::MIME_FILE), null, false));
+
+        return $mimeType === '' ? null : ['path' => $path, 'mimeType' => $mimeType];
+    }
+
+    protected function reused(Attachment $attachment, string $disk, string $path, string $mimeType, UploadPolicy $policy): Attachment
+    {
         $size = rescue(fn (): int => Storage::disk($disk)->size($path), null, false);
 
         if (! $policy->allows($mimeType) || ($size !== null && ! $policy->permits($size))) {
@@ -177,15 +195,6 @@ class AttachmentStager
     {
         return MimeTypes::getDefault()->getExtensions($mimeType)[0]
             ?? ((string) preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::after($mimeType, '/'))) ?: 'bin');
-    }
-
-    protected function mimeTypeFor(string $path, string $fallback): string
-    {
-        $extension = Str::afterLast($path, '.');
-
-        return $this->extension($fallback) === $extension
-            ? $fallback
-            : MimeTypes::getDefault()->getMimeTypes($extension)[0] ?? $fallback;
     }
 
     protected function rejected(Attachment $attachment, string $summary): Attachment
