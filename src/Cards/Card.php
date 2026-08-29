@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Traits\Macroable;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Card
@@ -84,7 +84,7 @@ class Card
     {
         foreach (['title', 'subtitle', 'fallback'] as $property) {
             if ($this->{$property} === '') {
-                throw new InvalidArgumentException("Card [{$property}] must not be empty.");
+                throw new InvalidCardException("Card [{$property}] must not be empty.");
             }
         }
 

@@ -24,10 +24,11 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Exceptions\AgentException;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ThreadId;
-use RuntimeException;
 use Throwable;
 
 class AgentRunner
@@ -225,10 +226,10 @@ class AgentRunner
 
         $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
             ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver ?? throw new RuntimeException("Bot [{$bot->name}] has no agent.")));
+            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name}] has no agent.")));
 
         if (! $agent instanceof Agent) {
-            throw new RuntimeException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
+            throw new AgentException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
         }
 
         return $agent;

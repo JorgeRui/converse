@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Support\MultipleInstanceManager;
-use InvalidArgumentException;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
+use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
 use Laravel\Converse\Models\Thread;
 
@@ -22,7 +22,7 @@ class ConverseManager extends MultipleInstanceManager
 
     public function getDefaultInstance(): never
     {
-        throw new InvalidArgumentException('Converse does not support a default connection. Request one by name.');
+        throw new InvalidConnectionException('Converse does not support a default connection. Request one by name.');
     }
 
     /**
@@ -30,7 +30,7 @@ class ConverseManager extends MultipleInstanceManager
      */
     public function setDefaultInstance($name): never
     {
-        throw new InvalidArgumentException('Converse does not support a default connection.');
+        throw new InvalidConnectionException('Converse does not support a default connection.');
     }
 
     /**
@@ -42,7 +42,7 @@ class ConverseManager extends MultipleInstanceManager
         $config = $this->config->get("converse.connections.{$name}");
 
         if (! is_array($config)) {
-            throw new InvalidArgumentException("Converse connection [{$name}] is not defined.");
+            throw new InvalidConnectionException("Converse connection [{$name}] is not defined.");
         }
 
         return ['name' => $name] + $config;

@@ -528,7 +528,7 @@ $thread->removeReaction($sent, Emoji::Eyes);
 $thread->delete($sent);
 ```
 
-The `edit`, `delete`, `react`, and `removeReaction` methods accept a `SentMessage`; they do not accept an inbound `Message` object. Unsupported editing, deletion, or reaction operations throw a `RuntimeException`, so guard them with the checks described under [Platform Capabilities](#platform-capabilities).
+The `edit`, `delete`, `react`, and `removeReaction` methods accept a `SentMessage`; they do not accept an inbound `Message` object. Unsupported editing, deletion, or reaction operations throw an `UnsupportedCapabilityException`, so guard them with the checks described under [Platform Capabilities](#platform-capabilities).
 
 The `Emoji` enum translates common emoji into the format expected by each platform. Custom emoji strings are also accepted and are normalized by trimming whitespace, wrapping colons, and variation selectors.
 
@@ -619,7 +619,7 @@ if ($thread->supports(Capability::DeleteMessage)) {
 $channel->supports(Capability::GetChannel);
 ```
 
-Cases are named for the agent tool performing the operation, so a tool and the capability it needs share a name. Each maps to a driver contract listed under [Custom Drivers](#custom-drivers), and the operation it guards throws a `RuntimeException` naming the connection and the capability when the platform cannot perform it.
+Cases are named for the agent tool performing the operation, so a tool and the capability it needs share a name. Each maps to a driver contract listed under [Custom Drivers](#custom-drivers), and the operation it guards throws an `UnsupportedCapabilityException` naming the connection and the capability when the platform cannot perform it.
 
 ## Thread Meta
 
@@ -1162,6 +1162,24 @@ $thread->markAsRead('wamid.inbound-message-id');
 ```
 
 Create and approve templates in [WhatsApp Manager](https://business.facebook.com/wa/manage/message-templates/) before sending them. The template name, language, component order, and parameter types must match the approved template.
+
+## Exceptions
+
+Every exception Converse throws extends `Laravel\Converse\Exceptions\ConverseException`, so a single catch covers the package:
+
+| Exception | Thrown when |
+| --- | --- |
+| `InvalidBotException` | A bot is defined or used incorrectly: two handlers for one slot, an agent registered through `bot()`, a bot with no connection, or a connection the bot is not bound to. |
+| `BotNotRegisteredException` | An event or thread names a bot that was never registered. |
+| `InvalidConnectionException` | A connection is missing from `config('converse.connections')`, or a default connection was requested. |
+| `UnsupportedCapabilityException` | The connection cannot perform the operation, as described under [Platform Capabilities](#platform-capabilities). |
+| `InvalidCardException` | A portable card is invalid, or exceeds a platform limit while rendering. |
+| `InvalidIdentifierException` | A thread or channel identifier cannot be decoded. |
+| `AttachmentException` | An attachment cannot be downloaded, read, or staged safely. `AttachmentTooLargeException` extends it. |
+| `DriverException` | A platform API answered with an error or an unusable response. |
+| `AgentException` | An agent bot cannot resolve an agent, or an agent tool ran outside a Converse event. |
+| `InvalidActionCallbackException` | An action callback URL is not HTTPS or does not resolve to a public address. |
+| `UnsupportedCacheStoreException` | The configured cache store does not support the locks message concurrency needs. |
 
 ## Testing
 

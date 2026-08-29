@@ -15,6 +15,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -65,7 +66,7 @@ it('requires an user when an ephemeral message must open a direct message', func
     $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ConversationStore::class));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
-        ->toThrow(RuntimeException::class, 'Unable to send an ephemeral message without a recipient.')
+        ->toThrow(UnsupportedCapabilityException::class, 'Unable to send an ephemeral message without a recipient.')
         ->and($driver->opened)->toBeEmpty()
         ->and($driver->sent)->toBeEmpty();
 });
@@ -75,7 +76,7 @@ it('throws rather than posting publicly when direct messages are unsupported', f
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class), new User('U1'));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support ephemeral messages or direct messages.')
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support ephemeral messages or direct messages.')
         ->and($driver->sent)->toBeEmpty();
 });
 
@@ -97,15 +98,15 @@ it('rejects unavailable message mutations', function (): void {
     $message = new SentMessage($thread->threadId, 'M1');
 
     expect(fn () => $thread->delete($message))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support deleting messages.')
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support deleting messages.')
         ->and(fn (): SentMessage => $thread->edit($message, 'Updated'))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support editing messages.')
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support removing reactions.')
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.')
         ->and(fn (): SentMessage => $thread->sendTemplate('reminder', 'en'))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support templates.')
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support templates.')
         ->and(fn () => $thread->markAsRead('M1'))
-        ->toThrow(RuntimeException::class, 'The [custom] connection does not support read receipts.');
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support read receipts.');
 });
 
 it('reports the capabilities of the active driver', function (): void {

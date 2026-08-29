@@ -10,8 +10,8 @@ use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
 use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Exceptions\UnsupportedCacheStoreException;
 use Laravel\Converse\ValueObjects\ThreadId;
-use RuntimeException;
 
 class ThreadCoordinator
 {
@@ -189,7 +189,7 @@ class ThreadCoordinator
 
         return $store instanceof LockProvider
             ? $store
-            : throw new RuntimeException("The [{$name}] cache store does not support locks.");
+            : throw new UnsupportedCacheStoreException("The [{$name}] cache store does not support locks.");
     }
 
     protected function cache(): Repository

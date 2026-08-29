@@ -9,6 +9,7 @@ use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
+use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
@@ -32,7 +33,7 @@ it('supports multiple connections for the same driver', function (): void {
 
 it('throws for undefined connections', function (): void {
     Converse::connection('nope');
-})->throws(InvalidArgumentException::class, 'not defined');
+})->throws(InvalidConnectionException::class, 'not defined');
 
 it('supports Socialite-style custom drivers', function (): void {
     config()->set('converse.connections.whatsapp', ['driver' => 'whatsapp']);
@@ -55,11 +56,11 @@ it('reports the platform behind each connection', function (): void {
 
 it('has no default connection to get or set', function (): void {
     app(ConverseManager::class)->getDefaultInstance();
-})->throws(InvalidArgumentException::class, 'Converse does not support a default connection. Request one by name.');
+})->throws(InvalidConnectionException::class, 'Converse does not support a default connection. Request one by name.');
 
 it('refuses to set a default connection', function (): void {
     app(ConverseManager::class)->setDefaultInstance('slack');
-})->throws(InvalidArgumentException::class, 'Converse does not support a default connection.');
+})->throws(InvalidConnectionException::class, 'Converse does not support a default connection.');
 
 class FakeWhatsAppDriver extends BaseDriver
 {

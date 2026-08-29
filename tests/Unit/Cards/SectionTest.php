@@ -6,6 +6,7 @@ use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('joins the fallback text of its visible children', function (): void {
     $section = Section::make(Text::make('Please review this order.'), Divider::make())
@@ -16,4 +17,4 @@ it('joins the fallback text of its visible children', function (): void {
 
 it('validates the children added after construction', function (): void {
     Section::make()->add(Text::make('Fine'))->add(new Text(''))->validate();
-})->throws(InvalidArgumentException::class, 'card text must not be empty');
+})->throws(InvalidCardException::class, 'card text must not be empty');

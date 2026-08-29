@@ -7,6 +7,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
@@ -112,4 +113,4 @@ it('reports that WhatsApp messages cannot be edited', function (): void {
     $threadId = new ThreadId('whatsapp', '15551234567');
 
     Converse::threadFor($threadId)->edit(new SentMessage($threadId, 'wamid.1'), 'Updated');
-})->throws(RuntimeException::class, 'does not support editing');
+})->throws(UnsupportedCapabilityException::class, 'does not support editing');

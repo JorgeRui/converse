@@ -12,6 +12,7 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -258,7 +259,7 @@ it('reports a failure that is not the sender fault', function (): void {
 
     expect($message->unavailable[0]->unavailable)->toBe('it could not be read');
 
-    Exceptions::assertReported(RuntimeException::class);
+    Exceptions::assertReported(AttachmentException::class);
 });
 
 it('leaves a message without attachments untouched', function (): void {

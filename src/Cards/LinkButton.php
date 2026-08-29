@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Str;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class LinkButton implements ActionElement
@@ -28,11 +28,11 @@ class LinkButton implements ActionElement
     public function validate(): void
     {
         if ($this->label === '') {
-            throw new InvalidArgumentException('A portable link button label must not be empty.');
+            throw new InvalidCardException('A portable link button label must not be empty.');
         }
 
         if (! Str::startsWith($this->url, ['http://', 'https://'])) {
-            throw new InvalidArgumentException('A portable link button URL must be an absolute HTTP URL.');
+            throw new InvalidCardException('A portable link button URL must be an absolute HTTP URL.');
         }
     }
 }

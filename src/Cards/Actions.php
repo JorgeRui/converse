@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Actions implements CardElement
@@ -31,7 +31,7 @@ class Actions implements CardElement
     public function validate(): void
     {
         if ($this->children === [] || count($this->children) > 25) {
-            throw new InvalidArgumentException('Portable card action groups require between 1 and 25 controls.');
+            throw new InvalidCardException('Portable card action groups require between 1 and 25 controls.');
         }
 
         collect($this->children)->each->validate();

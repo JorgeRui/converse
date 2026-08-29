@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Select implements ActionElement
@@ -57,7 +57,7 @@ class Select implements ActionElement
         $this->validateId();
 
         if ($this->label === '' || $this->placeholder === '' || $this->options === [] || count($this->options) > 100) {
-            throw new InvalidArgumentException('Portable selects require between 1 and 100 options and non-empty presentation text.');
+            throw new InvalidCardException('Portable selects require between 1 and 100 options and non-empty presentation text.');
         }
 
         collect($this->options)->each->validate();
@@ -66,7 +66,7 @@ class Select implements ActionElement
     protected function validateId(): void
     {
         if ($this->id === '' || str_contains($this->id, '|')) {
-            throw new InvalidArgumentException('A portable select ID must not be empty and may not contain [|].');
+            throw new InvalidCardException('A portable select ID must not be empty and may not contain [|].');
         }
     }
 }

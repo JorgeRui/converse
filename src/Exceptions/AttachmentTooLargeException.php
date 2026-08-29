@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Exceptions;
 
-use RuntimeException;
-
-class AttachmentTooLargeException extends RuntimeException
+class AttachmentTooLargeException extends AttachmentException
 {
     public function __construct(string $message = 'The attachment exceeds the configured maximum size.')
     {

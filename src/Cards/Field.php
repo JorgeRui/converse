@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Field implements CardElement
@@ -27,7 +27,7 @@ class Field implements CardElement
     public function validate(): void
     {
         if ($this->label === '' || $this->value === '') {
-            throw new InvalidArgumentException('Portable card field labels and values must not be empty.');
+            throw new InvalidCardException('Portable card field labels and values must not be empty.');
         }
     }
 }

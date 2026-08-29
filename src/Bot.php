@@ -7,7 +7,6 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
-use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -27,11 +26,11 @@ use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Enums\RoutingSlot;
+use Laravel\Converse\Exceptions\AgentException;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use LogicException;
-use RuntimeException;
 
 class Bot
 {
@@ -64,7 +63,7 @@ class Bot
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
-                throw new LogicException("Bot [{$name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
+                throw new InvalidBotException("Bot [{$name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
             }
 
             $this->registerHandler($handler);
@@ -95,11 +94,11 @@ class Bot
         }
 
         if (is_subclass_of($handler, Agent::class)) {
-            throw new LogicException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
+            throw new InvalidBotException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
         }
 
         if (count($this->registered) > ($this->agentFirst ? 1 : 0)) {
-            throw new LogicException("Bot [{$this->name}] already has a handler.");
+            throw new InvalidBotException("Bot [{$this->name}] already has a handler.");
         }
 
         $this->registered[] = $handler;
@@ -120,7 +119,7 @@ class Bot
     protected function registerAgent(string|Closure $agent): void
     {
         if (! interface_exists(Agent::class)) {
-            throw new RuntimeException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
+            throw new AgentException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
         }
 
         $this->agent = $agent;
@@ -150,7 +149,7 @@ class Bot
     public function debounce(int $seconds): static
     {
         if ($seconds < 0) {
-            throw new InvalidArgumentException("Debounce [{$seconds}] must be a non-negative integer.");
+            throw new InvalidBotException("Debounce [{$seconds}] must be a non-negative integer.");
         }
 
         $this->debounce = $seconds;
@@ -188,7 +187,7 @@ class Bot
     {
         return $this->connections !== []
             ? $this->connections
-            : throw new RuntimeException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
+            : throw new InvalidBotException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
     }
 
     public function channel(string $connection, string $channel): Channel
@@ -241,7 +240,7 @@ class Bot
         foreach ($contracts as $contract => [$slot, $method]) {
             if (is_subclass_of($handler, $contract)) {
                 if (isset($this->handlers[$slot])) {
-                    throw new LogicException("Bot [{$this->name}] has multiple handlers for routing slot [{$slot}].");
+                    throw new InvalidBotException("Bot [{$this->name}] has multiple handlers for routing slot [{$slot}].");
                 }
 
                 $this->handlers[$slot] = [$handler, $method];

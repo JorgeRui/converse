@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\ValueObjects\Attachment;
 
 beforeEach(function (): void {
@@ -45,11 +46,11 @@ it('reads contents from the disk it was staged on', function (): void {
 
 it('throws when an attachment has no local contents', function (): void {
     Attachment::fromUrl('https://example.com/file.pdf')->contents();
-})->throws(RuntimeException::class, 'no locally stored contents');
+})->throws(AttachmentException::class, 'no locally stored contents');
 
 it('throws when the staged file is missing from its disk', function (): void {
     new Attachment(AttachmentType::Document, disk: 'attachments', path: 'gone.txt')->contents();
-})->throws(RuntimeException::class, 'is missing from the [attachments] disk');
+})->throws(AttachmentException::class, 'is missing from the [attachments] disk');
 
 it('never serializes raw bytes', function (): void {
     expect(Attachment::fromContents('secret bytes', 'note.txt', 'text/plain')->toArray())

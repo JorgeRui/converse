@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Closure;
+use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Thread;
-use RuntimeException;
 
 class AgentContext
 {
@@ -38,6 +38,6 @@ class AgentContext
     public function thread(): Thread
     {
         return $this->thread
-            ?? throw new RuntimeException('Converse tools may only be used while handling a Converse agent event.');
+            ?? throw new AgentException('Converse tools may only be used while handling a Converse agent event.');
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Exceptions\BotNotRegisteredException;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -12,13 +14,13 @@ use Laravel\Converse\ValueObjects\User;
 
 it('requires bots to declare a connection', function (): void {
     Converse::bot('lost')->connectionNames();
-})->throws(RuntimeException::class, 'has no connection');
+})->throws(InvalidBotException::class, 'has no connection');
 
 it('strictly looks up registered bots without declaring missing bots', function (): void {
     $registrar = app(BotRegistrar::class);
 
     expect(fn () => $registrar->registered('missing'))
-        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });
 
@@ -40,7 +42,7 @@ it('coerces a configured debounce that arrives from the environment as a string'
 
 it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);
-})->throws(InvalidArgumentException::class, 'Debounce [-1] must be a non-negative integer');
+})->throws(InvalidBotException::class, 'Debounce [-1] must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'whatsapp'])->connection('slack');
@@ -53,13 +55,13 @@ it('rejects connections the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
     Converse::connectionFor('slack-only', 'telegram');
-})->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+})->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('does not declare unknown bots while resolving their connections', function (): void {
     $registrar = app(BotRegistrar::class);
 
     expect(fn () => $registrar->connectionFor('missing', 'telegram'))
-        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });
 
@@ -72,7 +74,7 @@ it('requires incoming events to use a connection bound to a registered bot', fun
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
     ));
-})->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+})->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('does not declare unknown bots receiving incoming events', function (): void {
     $registrar = app(BotRegistrar::class);
@@ -82,7 +84,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
         text: 'hi',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-    )))->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+    )))->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });
 
@@ -99,13 +101,13 @@ it('opens channels and threads from a bot bound to the connection', function ():
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
-})->throws(RuntimeException::class, 'not bound to the [telegram] connection');
+})->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('validates bot bindings in registrar conversation factories', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
     expect(fn () => Converse::threadFor(new ThreadId('telegram', 'C123'), bot: 'slack-only'))
-        ->toThrow(RuntimeException::class, 'not bound to the [telegram] connection')
+        ->toThrow(InvalidBotException::class, 'not bound to the [telegram] connection')
         ->and(fn () => Converse::channelFor(new ChannelId('telegram', 'C123'), bot: 'missing'))
-        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered');
+        ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered');
 });

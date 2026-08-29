@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use JsonSerializable;
 use Laravel\Converse\Enums\AttachmentType;
-use RuntimeException;
+use Laravel\Converse\Exceptions\AttachmentException;
 
 /** @implements Arrayable<string, mixed> */
 class Attachment implements Arrayable, JsonSerializable
@@ -119,10 +119,10 @@ class Attachment implements Arrayable, JsonSerializable
 
         if ($this->isStored()) {
             return Storage::disk($this->disk)->get($this->path)
-                ?? throw new RuntimeException("The attachment [{$this->path}] is missing from the [{$this->disk}] disk.");
+                ?? throw new AttachmentException("The attachment [{$this->path}] is missing from the [{$this->disk}] disk.");
         }
 
-        throw new RuntimeException('This attachment has no locally stored contents.');
+        throw new AttachmentException('This attachment has no locally stored contents.');
     }
 
     public function store(string $path, ?string $disk = null): void

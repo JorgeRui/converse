@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Str;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Image implements CardElement
@@ -28,11 +28,11 @@ class Image implements CardElement
     public function validate(): void
     {
         if (! Str::startsWith($this->url, ['http://', 'https://'])) {
-            throw new InvalidArgumentException('A portable card image URL must be an absolute HTTP URL.');
+            throw new InvalidCardException('A portable card image URL must be an absolute HTTP URL.');
         }
 
         if ($this->alt === '') {
-            throw new InvalidArgumentException('Portable card image alt text must not be empty.');
+            throw new InvalidCardException('Portable card image alt text must not be empty.');
         }
     }
 }

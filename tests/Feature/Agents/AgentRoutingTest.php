@@ -6,6 +6,7 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
@@ -27,11 +28,11 @@ beforeEach(function (): void {
 
 it('rejects an agent class on a classic bot', function (): void {
     Converse::bot('support', SupportAgent::class);
-})->throws(LogicException::class, 'may not register an agent');
+})->throws(InvalidBotException::class, 'may not register an agent');
 
 it('rejects an agent closure on a classic bot', function (): void {
     Converse::bot('support', fn (): SupportAgent => new SupportAgent);
-})->throws(LogicException::class, 'may not register an agent');
+})->throws(InvalidBotException::class, 'may not register an agent');
 
 it('prefers a catch-all message handler over the agent', function (): void {
     $handled = false;

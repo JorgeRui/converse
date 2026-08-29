@@ -26,12 +26,12 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use RuntimeException;
 
 class Thread
 {
@@ -82,9 +82,9 @@ class Thread
         return $this->driver;
     }
 
-    protected function unsupported(Capability ...$capabilities): RuntimeException
+    protected function unsupported(Capability ...$capabilities): UnsupportedCapabilityException
     {
-        return new RuntimeException(sprintf(
+        return new UnsupportedCapabilityException(sprintf(
             'The [%s] connection does not support %s.',
             $this->threadId->connection,
             collect($capabilities)->map->label()->implode(' or '),
@@ -136,7 +136,7 @@ class Thread
         }
 
         if (! $this->user instanceof User) {
-            throw new RuntimeException('Unable to send an ephemeral message without a recipient.');
+            throw new UnsupportedCapabilityException('Unable to send an ephemeral message without a recipient.');
         }
 
         $directMessage = $this

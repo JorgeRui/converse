@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Str;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Button implements ActionElement
@@ -83,27 +83,27 @@ class Button implements ActionElement
     public function validate(): void
     {
         if ($this->id === '' || str_contains($this->id, '|')) {
-            throw new InvalidArgumentException('A portable card action ID must not be empty and may not contain [|].');
+            throw new InvalidCardException('A portable card action ID must not be empty and may not contain [|].');
         }
 
         if ($this->label === '') {
-            throw new InvalidArgumentException('A portable card action label must not be empty.');
+            throw new InvalidCardException('A portable card action label must not be empty.');
         }
 
         if ($this->url !== null && ! Str::startsWith($this->url, ['http://', 'https://'])) {
-            throw new InvalidArgumentException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
+            throw new InvalidCardException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
         }
 
         if ($this->callbackUrl !== null && ! Str::startsWith($this->callbackUrl, ['http://', 'https://'])) {
-            throw new InvalidArgumentException('A portable card callback URL must be an absolute HTTP URL.');
+            throw new InvalidCardException('A portable card callback URL must be an absolute HTTP URL.');
         }
 
         if ($this->url !== null && $this->callbackUrl !== null) {
-            throw new InvalidArgumentException('A portable card button cannot open a URL and deliver an action callback.');
+            throw new InvalidCardException('A portable card button cannot open a URL and deliver an action callback.');
         }
 
         if (! in_array($this->style, ['default', 'primary', 'danger'], true)) {
-            throw new InvalidArgumentException("Unsupported portable card action style [{$this->style}].");
+            throw new InvalidCardException("Unsupported portable card action style [{$this->style}].");
         }
     }
 }

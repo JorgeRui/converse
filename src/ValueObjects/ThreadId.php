@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\ValueObjects;
 
 use Illuminate\Contracts\Support\Arrayable;
-use InvalidArgumentException;
 use JsonSerializable;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
 
 /** @implements Arrayable<string, string|null> */
@@ -42,7 +42,7 @@ readonly class ThreadId implements Arrayable, JsonSerializable, Stringable
         $segments = explode(':', $encoded, 3);
 
         if (count($segments) !== 3) {
-            throw new InvalidArgumentException("Invalid thread ID [{$encoded}].");
+            throw new InvalidIdentifierException("Invalid thread ID [{$encoded}].");
         }
 
         $thread = rawurldecode($segments[2]);

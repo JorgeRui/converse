@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\ValueObjects\ChannelId;
 
 it('round-trips through encode and decode', function (): void {
@@ -20,4 +21,4 @@ it('round-trips through encode and decode', function (): void {
 
 it('rejects malformed channel keys', function (): void {
     ChannelId::decode('not-a-key');
-})->throws(InvalidArgumentException::class);
+})->throws(InvalidIdentifierException::class);

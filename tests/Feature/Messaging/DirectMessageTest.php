@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -62,14 +64,14 @@ it('rejects direct messages on unsupported connections', function (): void {
     Converse::extend('unsupported', fn ($app, array $config): UnsupportedDirectMessageDriver => new UnsupportedDirectMessageDriver($config));
 
     Converse::sendDirectMessage('unsupported', 'user-1');
-})->throws(RuntimeException::class, 'The [unsupported] connection does not support direct messages.');
+})->throws(UnsupportedCapabilityException::class, 'The [unsupported] connection does not support direct messages.');
 
 it('rejects direct messages on connections not bound to the bot', function (): void {
     Converse::fake();
     Converse::bot('support')->connection('slack');
 
     Converse::sendDirectMessage('telegram', '12345', 'support');
-})->throws(RuntimeException::class, 'Bot [support] is not bound to the [telegram] connection.');
+})->throws(InvalidBotException::class, 'Bot [support] is not bound to the [telegram] connection.');
 
 class UnsupportedDirectMessageDriver extends Driver
 {

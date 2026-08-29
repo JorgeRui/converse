@@ -11,9 +11,9 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\ValueObjects\Attachment;
-use RuntimeException;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
@@ -46,7 +46,7 @@ class AttachmentStager
             }
 
             if (microtime(true) >= $deadline) {
-                $unavailable[] = $this->failed($attachment, new RuntimeException('The staging time budget was exhausted.'));
+                $unavailable[] = $this->failed($attachment, new AttachmentException('The staging time budget was exhausted.'));
 
                 continue;
             }
@@ -82,7 +82,7 @@ class AttachmentStager
         $disk = Attachment::disk();
 
         if (! $this->privateDisk($disk)) {
-            return $this->failed($attachment, new RuntimeException("The [{$disk}] attachment disk is publicly reachable."));
+            return $this->failed($attachment, new AttachmentException("The [{$disk}] attachment disk is publicly reachable."));
         }
 
         $directory = $this->directory($driver, $attachment);

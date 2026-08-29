@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\Attachments\AttachmentStager;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Exceptions\BotNotRegisteredException;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 
@@ -82,7 +84,7 @@ it('does not declare an unknown bot when an inbound job runs', function (): void
     $job = new HandleInboundEvent('missing', 'telegram', payload('telegram/message'));
 
     expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(AttachmentStager::class)))
-        ->toThrow(RuntimeException::class, 'Bot [missing] is not registered.')
+        ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and(Converse::has('missing'))->toBeFalse();
 });
 
@@ -92,7 +94,7 @@ it('rejects an inbound job for a connection the bot is not bound to', function (
     $job = new HandleInboundEvent('demo', 'telegram', payload('telegram/message'));
 
     expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(AttachmentStager::class)))
-        ->toThrow(RuntimeException::class, 'not bound to the [telegram] connection');
+        ->toThrow(InvalidBotException::class, 'not bound to the [telegram] connection');
 });
 
 it('queues verified platform retries for durable deduplication', function (): void {

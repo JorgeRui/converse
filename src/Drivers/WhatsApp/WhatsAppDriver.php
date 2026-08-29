@@ -28,12 +28,13 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\AttachmentException;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 class WhatsAppDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsCreateReadReceipts, SupportsCreateTemplateMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsUpdateStatuses
@@ -209,14 +210,14 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
         $id = (string) $attachment->id;
 
         if (preg_match('/^[A-Za-z0-9_-]{1,256}$/', $id) !== 1) {
-            throw new RuntimeException('Refusing to resolve a WhatsApp attachment with a malformed media ID.');
+            throw new AttachmentException('Refusing to resolve a WhatsApp attachment with a malformed media ID.');
         }
 
         $media = (array) $this->http()->timeout(max(1, $timeout))->get($id)->throw()->json();
         $url = (string) ($media['url'] ?? '');
 
         if (! $this->trusted($url, self::MEDIA_HOSTS)) {
-            throw new RuntimeException('Refusing to download a WhatsApp attachment from an untrusted host.');
+            throw new AttachmentException('Refusing to download a WhatsApp attachment from an untrusted host.');
         }
 
         return $this->fetch($url, ['Authorization' => 'Bearer '.$this->token('access_token')], $maxBytes, $timeout);
@@ -259,7 +260,7 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
             ->throw()
             ->json();
 
-        return (string) ($result['id'] ?? throw new RuntimeException('Unable to resolve an uploaded WhatsApp media ID.'));
+        return (string) ($result['id'] ?? throw new DriverException('Unable to resolve an uploaded WhatsApp media ID.'));
     }
 
     /** @param  array<string, mixed>  $message */
@@ -408,7 +409,7 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
         $id = (string) ($result['messages'][0]['id'] ?? '');
 
         if ($id === '' && ($payload['type'] ?? null) !== 'reaction') {
-            throw new RuntimeException('Unable to resolve a WhatsApp message ID.');
+            throw new DriverException('Unable to resolve a WhatsApp message ID.');
         }
 
         return new SentMessage($threadId, $id, $result);

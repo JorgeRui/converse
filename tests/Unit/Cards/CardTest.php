@@ -7,6 +7,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('prefers an explicit fallback over the title', function (): void {
     expect(Card::make('Order #1234')->fallback('Order needs review')->fallbackText())
@@ -40,4 +41,4 @@ it('appends children one at a time', function (): void {
 
 it('rejects an empty title, subtitle, or fallback', function (): void {
     Card::make('Order')->subtitle('')->validate();
-})->throws(InvalidArgumentException::class, 'Card [subtitle] must not be empty');
+})->throws(InvalidCardException::class, 'Card [subtitle] must not be empty');

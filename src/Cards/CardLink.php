@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Str;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class CardLink implements CardElement
@@ -28,7 +28,7 @@ class CardLink implements CardElement
     public function validate(): void
     {
         if ($this->label === '' || ! Str::startsWith($this->url, ['http://', 'https://'])) {
-            throw new InvalidArgumentException('A portable card link requires a label and an absolute HTTP URL.');
+            throw new InvalidCardException('A portable card link requires a label and an absolute HTTP URL.');
         }
     }
 }

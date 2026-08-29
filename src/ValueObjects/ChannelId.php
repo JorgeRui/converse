@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\ValueObjects;
 
 use Illuminate\Contracts\Support\Arrayable;
-use InvalidArgumentException;
 use JsonSerializable;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
 
 /** @implements Arrayable<string, string> */
@@ -27,7 +27,7 @@ readonly class ChannelId implements Arrayable, JsonSerializable, Stringable
         $segments = explode(':', $encoded, 2);
 
         if (count($segments) !== 2) {
-            throw new InvalidArgumentException("Invalid channel ID [{$encoded}].");
+            throw new InvalidIdentifierException("Invalid channel ID [{$encoded}].");
         }
 
         return new self($segments[0], rawurldecode($segments[1]));

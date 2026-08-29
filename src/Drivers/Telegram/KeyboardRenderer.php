@@ -19,8 +19,8 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
-use RuntimeException;
 
 class KeyboardRenderer
 {
@@ -74,7 +74,7 @@ class KeyboardRenderer
         $visible = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         if ($visible === '' || Str::length($visible) > 4096) {
-            throw new RuntimeException('Telegram card text must contain between 1 and 4096 characters.');
+            throw new InvalidCardException('Telegram card text must contain between 1 and 4096 characters.');
         }
 
         return ['text' => $html, 'parse_mode' => 'HTML', ...($keyboard === null ? [] : ['reply_markup' => $keyboard])];
@@ -162,7 +162,7 @@ class KeyboardRenderer
         $callback = $id.($value === null ? '' : '|'.$value);
 
         if (strlen($callback) > 64) {
-            throw new RuntimeException("Telegram card action [{$id}] exceeds the 64 byte callback data limit.");
+            throw new InvalidCardException("Telegram card action [{$id}] exceeds the 64 byte callback data limit.");
         }
 
         return $callback;

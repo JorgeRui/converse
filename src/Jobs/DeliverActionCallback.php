@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Support\Uri;
 use Laravel\Converse\BotEvents\Action;
-use RuntimeException;
+use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 
 class DeliverActionCallback implements ShouldQueue
 {
@@ -70,7 +70,7 @@ class DeliverActionCallback implements ShouldQueue
         $host = (string) $uri->host();
 
         if ($host === '' || ($uri->scheme() !== 'https' && ! config()->boolean('converse.callbacks.allow_http', App::environment(['local', 'testing'])))) {
-            throw new RuntimeException("Action callback destination [{$this->url}] must use HTTPS.");
+            throw new InvalidActionCallbackException("Action callback destination [{$this->url}] must use HTTPS.");
         }
 
         if (config()->boolean('converse.callbacks.allow_private_networks', App::environment(['local', 'testing']))) {
@@ -80,7 +80,7 @@ class DeliverActionCallback implements ShouldQueue
         $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : gethostbynamel($host);
 
         if ($addresses === false || array_any($addresses, fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
-            throw new RuntimeException("Action callback destination [{$host}] must resolve to a public IP address.");
+            throw new InvalidActionCallbackException("Action callback destination [{$host}] must resolve to a public IP address.");
         }
     }
 }

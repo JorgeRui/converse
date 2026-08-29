@@ -17,6 +17,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('renders ordered portable elements as Slack blocks', function (): void {
     $card = Card::make('Order #1234')
@@ -105,15 +106,15 @@ it('renders images and inline code', function (): void {
 
 it('rejects a card that exceeds a Block Kit limit', function (): void {
     BlockKitRenderer::render(Card::make(str_repeat('a', 151)));
-})->throws(RuntimeException::class, 'exceeds a Block Kit limit');
+})->throws(InvalidCardException::class, 'exceeds a Block Kit limit');
 
 it('rejects card text beyond the Slack section limit', function (): void {
     BlockKitRenderer::render(Card::make()->fallback('Long')->children(Text::make(str_repeat('a', 3001))));
-})->throws(RuntimeException::class, 'exceeds the 3000 character limit');
+})->throws(InvalidCardException::class, 'exceeds the 3000 character limit');
 
 it('rejects a card without visible content or actions', function (): void {
     BlockKitRenderer::render(Card::make());
-})->throws(RuntimeException::class, 'must contain visible content or actions');
+})->throws(InvalidCardException::class, 'must contain visible content or actions');
 
 it('keeps a card link parseable when the label carries link delimiters', function (): void {
     $text = BlockKitRenderer::render(Card::make()->children(CardLink::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];

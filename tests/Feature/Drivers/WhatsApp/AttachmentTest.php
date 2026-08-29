@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -91,7 +92,7 @@ it('refuses a media URL pointing somewhere other than Meta', function (): void {
     ]);
 
     $this->driver->download(new Attachment(AttachmentType::Audio, id: 'A1'), 1024, 10);
-})->throws(RuntimeException::class, 'untrusted host');
+})->throws(AttachmentException::class, 'untrusted host');
 
 it('uploads media before sending it', function (): void {
     Http::fake([
@@ -140,4 +141,4 @@ it('refuses a media ID that is not an opaque identifier', function (string $id):
     '../../me',
     'A1/../../oauth/access_token',
     '',
-])->throws(RuntimeException::class, 'malformed media ID');
+])->throws(AttachmentException::class, 'malformed media ID');

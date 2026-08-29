@@ -22,8 +22,8 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
-use RuntimeException;
 
 class BlockKitRenderer
 {
@@ -39,7 +39,7 @@ class BlockKitRenderer
         }
 
         if (Str::length($card->title ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000 || Str::length($card->fallbackText()) > 4000) {
-            throw new RuntimeException('Slack card content exceeds a Block Kit limit.');
+            throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
         }
 
         $blocks = [];
@@ -55,7 +55,7 @@ class BlockKitRenderer
         $blocks = [...$blocks, ...collect($card->children)->flatMap(self::element(...))];
 
         if ($blocks === [] && $card->fallbackText() === '') {
-            throw new RuntimeException('A Slack card must contain visible content or actions.');
+            throw new InvalidCardException('A Slack card must contain visible content or actions.');
         }
 
         return ['blocks' => $blocks, 'text' => $card->fallbackText()];
@@ -66,7 +66,7 @@ class BlockKitRenderer
     {
         if ($element instanceof Text) {
             if (Str::length(self::mrkdwn($element->text)) > 3000) {
-                throw new RuntimeException('Slack card text exceeds the 3000 character limit.');
+                throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
             }
 
             return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::mrkdwn($element->text)]]];

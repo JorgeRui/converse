@@ -8,6 +8,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Routing\CallbackRegistry;
@@ -49,7 +50,7 @@ it('rejects insecure production callback destinations', function (): void {
     $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
 
     new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery')->handle();
-})->throws(RuntimeException::class, 'HTTPS');
+})->throws(InvalidActionCallbackException::class, 'HTTPS');
 
 it('configures callback jobs for retries and a dedicated queue', function (): void {
     config()->set('converse.callbacks.tries', 4);

@@ -35,6 +35,9 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\AttachmentException;
+use Laravel\Converse\Exceptions\ConverseException;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -42,7 +45,6 @@ use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
@@ -322,13 +324,13 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $url = (string) $attachment->url;
 
         if (! $this->trusted($url, self::FILE_HOSTS)) {
-            throw new RuntimeException('Refusing to download a Slack attachment from an untrusted host.');
+            throw new AttachmentException('Refusing to download a Slack attachment from an untrusted host.');
         }
 
         $response = $this->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
 
         if (Str::contains(Str::lower((string) $response->header('Content-Type')), 'text/html')) {
-            throw new RuntimeException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
+            throw new AttachmentException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
         }
 
         return $this->read($response, $maxBytes);
@@ -347,7 +349,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $uploadUrl = (string) ($upload['upload_url'] ?? '');
 
         if (! $this->trusted($uploadUrl, self::UPLOAD_HOSTS)) {
-            throw new RuntimeException('Slack returned an untrusted attachment upload URL.');
+            throw new AttachmentException('Slack returned an untrusted attachment upload URL.');
         }
 
         Http::setHandler($this->handler())
@@ -477,7 +479,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $channel = (string) data_get($result, 'channel.id', '');
 
         if ($channel === '') {
-            throw new RuntimeException('Unable to resolve a Slack direct message channel.');
+            throw new DriverException('Unable to resolve a Slack direct message channel.');
         }
 
         return new ThreadId($this->connection(), $channel);
@@ -638,7 +640,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         try {
             $result = $this->api('auth.test', []);
-        } catch (HttpClientException|RuntimeException $exception) {
+        } catch (HttpClientException|ConverseException $exception) {
             report($exception);
 
             return;
@@ -753,7 +755,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             ->json();
 
         if (! is_array($response) || ($response['ok'] ?? false) !== true) {
-            throw new RuntimeException(sprintf(
+            throw new DriverException(sprintf(
                 'Slack API call [%s] failed with error [%s].',
                 $method,
                 is_array($response) ? ($response['error'] ?? 'unknown error') : 'invalid response',

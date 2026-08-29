@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
@@ -50,9 +51,9 @@ it('rejects a second handler on an agent bot', function (): void {
     Converse::agent('support', SupportAgent::class)
         ->withHandler(MessageHandler::class)
         ->withHandler(ReactionHandler::class);
-})->throws(LogicException::class, 'already has a handler');
+})->throws(InvalidBotException::class, 'already has a handler');
 
 it('rejects a different agent for an existing bot', function (): void {
     Converse::agent('support', SupportAgent::class);
     Converse::agent('support', MemoryAgent::class);
-})->throws(LogicException::class, 'already been registered with a different handler');
+})->throws(InvalidBotException::class, 'already been registered with a different handler');

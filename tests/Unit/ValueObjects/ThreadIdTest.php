@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 it('round-trips through encode and decode', function (): void {
@@ -38,7 +39,7 @@ it('casts to its encoded string form', function (): void {
 
 it('rejects malformed keys', function (): void {
     ThreadId::decode('not-a-key');
-})->throws(InvalidArgumentException::class);
+})->throws(InvalidIdentifierException::class);
 
 it('serializes to an array and to JSON', function (): void {
     $threadId = new ThreadId('slack', 'C123', '1700000000.000100');

@@ -20,12 +20,13 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Exceptions\BotNotRegisteredException;
+use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use LogicException;
-use RuntimeException;
 
 class BotRegistrar
 {
@@ -47,7 +48,7 @@ class BotRegistrar
     {
         if (isset($this->bots[$name])) {
             if ($handlers !== [] && array_values($handlers) !== $this->bots[$name]->registered) {
-                throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
+                throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
             }
 
             return $this->bots[$name];
@@ -63,7 +64,7 @@ class BotRegistrar
     {
         if (isset($this->bots[$name])) {
             if ($agent !== ($this->bots[$name]->registered[0] ?? null)) {
-                throw new LogicException("Bot [{$name}] has already been registered with a different handler.");
+                throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
             }
 
             return $this->bots[$name];
@@ -79,7 +80,7 @@ class BotRegistrar
 
     public function registered(string $name): Bot
     {
-        return $this->bots[$name] ?? throw new RuntimeException("Bot [{$name}] is not registered.");
+        return $this->bots[$name] ?? throw new BotNotRegisteredException("Bot [{$name}] is not registered.");
     }
 
     /**
@@ -105,7 +106,7 @@ class BotRegistrar
         $connections = $this->registered($bot)->connectionNames();
 
         if (! in_array($name, $connections, true)) {
-            throw new RuntimeException("Bot [{$bot}] is not bound to the [{$name}] connection.");
+            throw new InvalidBotException("Bot [{$bot}] is not bound to the [{$name}] connection.");
         }
 
         return $this->connection($name);
@@ -158,7 +159,7 @@ class BotRegistrar
         $driver = $this->driverFor($bot, $connection);
 
         if (! $driver instanceof SupportsCreateDirectMessages) {
-            throw new RuntimeException(sprintf(
+            throw new UnsupportedCapabilityException(sprintf(
                 'The [%s] connection does not support %s.',
                 $connection,
                 Capability::CreateDirectMessage->label(),

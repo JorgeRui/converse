@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Text implements CardElement
@@ -27,7 +27,7 @@ class Text implements CardElement
     public function validate(): void
     {
         if ($this->text === '') {
-            throw new InvalidArgumentException('Portable card text must not be empty.');
+            throw new InvalidCardException('Portable card text must not be empty.');
         }
     }
 }

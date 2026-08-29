@@ -6,7 +6,7 @@ namespace Laravel\Converse\Casts;
 
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 /** @implements CastsAttributes<ThreadId, ThreadId|string> */
@@ -22,7 +22,7 @@ class AsThreadId implements CastsAttributes
         }
 
         if (! array_key_exists('connection', $attributes)) {
-            throw new InvalidArgumentException("The [connection] attribute must be selected to cast [{$key}].");
+            throw new InvalidIdentifierException("The [connection] attribute must be selected to cast [{$key}].");
         }
 
         return ThreadId::fromExternalId((string) $attributes['connection'], (string) $value);
@@ -39,7 +39,7 @@ class AsThreadId implements CastsAttributes
         }
 
         if (! $value instanceof ThreadId) {
-            throw new InvalidArgumentException(sprintf('The [%s] attribute must be a [%s] instance.', $key, ThreadId::class));
+            throw new InvalidIdentifierException(sprintf('The [%s] attribute must be a [%s] instance.', $key, ThreadId::class));
         }
 
         return [

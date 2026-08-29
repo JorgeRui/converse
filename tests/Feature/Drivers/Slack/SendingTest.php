@@ -7,6 +7,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -123,4 +124,4 @@ it('throws when Slack reports an API error', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
 
     $this->driver->send(new ThreadId('slack', 'nope'), 'Hello');
-})->throws(RuntimeException::class, 'channel_not_found');
+})->throws(DriverException::class, 'channel_not_found');

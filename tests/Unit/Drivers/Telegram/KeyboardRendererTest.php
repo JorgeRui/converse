@@ -16,6 +16,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Telegram\KeyboardRenderer;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('falls selects back to normalized callbacks', function (): void {
     $card = Card::make('Priority')->children(Actions::make(
@@ -85,13 +86,13 @@ it('falls back to the card fallback text when only actions render', function ():
 
 it('rejects card text beyond the Telegram length limit', function (): void {
     KeyboardRenderer::render(Card::make()->children(Text::make(str_repeat('a', 4097))));
-})->throws(RuntimeException::class, 'between 1 and 4096 characters');
+})->throws(InvalidCardException::class, 'between 1 and 4096 characters');
 
 it('rejects callback data beyond the Telegram byte limit', function (): void {
     KeyboardRenderer::render(Card::make('Priority')->children(Actions::make(
         Select::make(str_repeat('p', 60))->option('High', 'high'),
     )));
-})->throws(RuntimeException::class, 'exceeds the 64 byte callback data limit');
+})->throws(InvalidCardException::class, 'exceeds the 64 byte callback data limit');
 
 it('protects code spans from inline emphasis', function (string $text, string $expected): void {
     expect(KeyboardRenderer::render(Card::make()->children(Text::make($text)))['text'])->toBe($expected);

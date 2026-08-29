@@ -9,9 +9,9 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\ValueObjects\User;
-use RuntimeException;
 use Throwable;
 
 abstract class Driver implements DriverContract
@@ -105,7 +105,7 @@ abstract class Driver implements DriverContract
         $response->throw();
 
         if (! $response->successful()) {
-            throw new RuntimeException("The attachment host answered with status [{$response->status()}] instead of file bytes.");
+            throw new AttachmentException("The attachment host answered with status [{$response->status()}] instead of file bytes.");
         }
 
         if ((int) $response->header('Content-Length') > $maxBytes) {

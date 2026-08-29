@@ -30,6 +30,9 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\AttachmentException;
+use Laravel\Converse\Exceptions\ConverseException;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -37,7 +40,6 @@ use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
-use RuntimeException;
 use Throwable;
 
 class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
@@ -161,14 +163,14 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             $path = (string) ($this->api('getFile', ['file_id' => $fileId])['file_path'] ?? '');
 
             if ($path === '' || Str::startsWith($path, '/') || Str::contains($path, ['..', '\\'])) {
-                throw new RuntimeException("Telegram returned an unusable path for the attachment [{$fileId}].");
+                throw new AttachmentException("Telegram returned an unusable path for the attachment [{$fileId}].");
             }
 
             return $this->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
-        } catch (RuntimeException $runtimeException) {
-            throw $this->scrubbed($runtimeException);
+        } catch (ConverseException $converseException) {
+            throw $this->scrubbed($converseException);
         } catch (Throwable) {
-            throw new RuntimeException("Unable to download the Telegram attachment [{$fileId}].");
+            throw new AttachmentException("Unable to download the Telegram attachment [{$fileId}].");
         }
     }
 
@@ -619,7 +621,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         return match (true) {
             $message === $throwable->getMessage() => $throwable,
             $throwable instanceof ConnectionException => new ConnectionException($message),
-            default => new RuntimeException($message),
+            default => new DriverException($message),
         };
     }
 }

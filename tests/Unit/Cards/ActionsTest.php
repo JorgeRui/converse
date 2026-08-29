@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('describes an action group in fallback text', function (): void {
     expect(Actions::make(Button::make('approve')->label('Approve'))->fallbackText())
@@ -12,8 +13,8 @@ it('describes an action group in fallback text', function (): void {
 
 it('rejects an action group without controls', function (): void {
     Actions::make();
-})->throws(InvalidArgumentException::class, 'between 1 and 25 controls');
+})->throws(InvalidCardException::class, 'between 1 and 25 controls');
 
 it('rejects an action group beyond the control limit', function (): void {
     Actions::make(...array_map(fn (int $index): Button => Button::make("action-{$index}")->label('Go'), range(1, 26)));
-})->throws(InvalidArgumentException::class, 'between 1 and 25 controls');
+})->throws(InvalidCardException::class, 'between 1 and 25 controls');

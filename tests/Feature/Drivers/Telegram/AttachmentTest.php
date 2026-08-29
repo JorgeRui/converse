@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -69,7 +70,7 @@ it('rejects a traversing file path', function (string $path): void {
     '/etc/passwd',
     'photos/../../secrets.env',
     '',
-])->throws(RuntimeException::class, 'unusable path');
+])->throws(AttachmentException::class, 'unusable path');
 
 it('never leaks the bot token when a download fails', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response('nope', 500)]);

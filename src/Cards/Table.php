@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use InvalidArgumentException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Table implements CardElement
@@ -66,15 +66,15 @@ class Table implements CardElement
         $columns = count($this->headers);
 
         if ($columns === 0 || $columns > 20 || count($this->rows) > 100 || in_array('', $this->headers, true)) {
-            throw new InvalidArgumentException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
+            throw new InvalidCardException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
         }
 
         if (collect($this->rows)->contains(fn (array $row): bool => count($row) !== $columns)) {
-            throw new InvalidArgumentException('Every portable table row must match the header column count.');
+            throw new InvalidCardException('Every portable table row must match the header column count.');
         }
 
         if ($this->caption === '' || ($this->pageSize !== null && $this->pageSize < 1)) {
-            throw new InvalidArgumentException('Portable table captions must not be empty and page size must be positive.');
+            throw new InvalidCardException('Portable table captions must not be empty and page size must be positive.');
         }
     }
 }
