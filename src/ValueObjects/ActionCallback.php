@@ -13,11 +13,14 @@ readonly class ActionCallback
         public ?string $value,
         public ChannelId $channelId,
         public string $actionId,
+        public ?string $bot = null,
+        public bool $once = false,
     ) {}
 
-    public function matches(Action $action): bool
+    public function matches(Action $action, ?string $bot = null): bool
     {
         return $this->channelId->encode() === $action->threadId->channelId()->encode()
-            && $this->actionId === $action->actionId;
+            && $this->actionId === $action->actionId
+            && ($this->bot === null || $this->bot === $bot);
     }
 }

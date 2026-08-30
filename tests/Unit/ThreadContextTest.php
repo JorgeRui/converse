@@ -2,15 +2,18 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
 
 function deployCard(): Card
 {
@@ -90,12 +93,26 @@ it('releases the thread after answering back to it', function (): void {
     expect(app(ThreadContext::class)->threadId())->toBeNull();
 });
 
+it('binds a card callback to the bot that answered back', function (): void {
+    config()->set('converse.connections.slack.bot_token', 'xoxb-test');
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    Converse::bot('support')->connection('slack');
+    Converse::threadFor(threadId(), bot: 'support')->send(deployCard());
+
+    $action = new Action(threadId(), 'go', new User('U1'), value: slackApprovalCardToken());
+    $registry = app(CallbackRegistry::class);
+
+    expect($registry->resolve($action, 'sales'))->toBeNull()
+        ->and($registry->resolve($action, 'support')?->url)->toBe('https://hooks.example.com/deploy');
+});
+
 it('releases the thread when answering back fails', function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
     config()->set('converse.connections.telegram.bot_username', 'converse_bot');
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'chat not found'], 400)]);
 
     expect(fn (): SentMessage => Converse::connection('telegram')->send(threadId('telegram'), deployCard()))
-        ->toThrow(RequestException::class)
+        ->toThrow(DriverRequestException::class)
         ->and(app(ThreadContext::class)->threadId())->toBeNull();
 });

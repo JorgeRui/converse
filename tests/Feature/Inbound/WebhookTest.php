@@ -55,7 +55,8 @@ it('answers WhatsApp verification challenges without dispatching a job', functio
 
     $this->get('/converse/demo/whatsapp?hub.mode=subscribe&hub.verify_token=expected&hub.challenge=challenge-1')
         ->assertOk()
-        ->assertContent('challenge-1');
+        ->assertContent('challenge-1')
+        ->assertHeader('Content-Type', 'text/plain; charset=UTF-8');
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });

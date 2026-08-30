@@ -20,6 +20,8 @@ class Button implements ActionElement
 
     public string $style = 'default';
 
+    public bool $once = false;
+
     public function __construct(public string $id)
     {
         $this->label = $id;
@@ -57,6 +59,13 @@ class Button implements ActionElement
     {
         $this->callbackUrl = $url;
         $this->validate();
+
+        return $this;
+    }
+
+    public function once(bool $once = true): static
+    {
+        $this->once = $once;
 
         return $this;
     }

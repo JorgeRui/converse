@@ -19,6 +19,7 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
@@ -698,8 +699,9 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function userInfo(string $id): ?User
     {
-        $store = cache()->store(config('converse.cache.store'));
-        $key = "converse:user-info:{$this->connection()}:{$id}";
+        $coordinator = app(ThreadCoordinator::class);
+        $store = $coordinator->store();
+        $key = $coordinator->cacheKey('user-info', $this->connection(), $id);
         $cached = $store->get($key);
 
         if ($cached !== null) {

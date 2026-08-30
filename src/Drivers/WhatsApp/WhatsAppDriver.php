@@ -72,7 +72,7 @@ class WhatsAppDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function respond(Request $request): ?Response
     {
         return $request->isMethod('GET')
-            ? response($this->query($request, 'hub.challenge'))
+            ? response($this->query($request, 'hub.challenge'), headers: ['Content-Type' => 'text/plain; charset=UTF-8'])
             : null;
     }
 

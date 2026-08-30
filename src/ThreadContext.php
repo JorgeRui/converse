@@ -11,6 +11,8 @@ class ThreadContext
 {
     protected Thread|ThreadId|null $current = null;
 
+    protected ?string $bot = null;
+
     /**
      * @template TReturn
      *
@@ -20,12 +22,16 @@ class ThreadContext
     public function for(Thread|ThreadId $target, Closure $callback): mixed
     {
         $previous = $this->current;
+        $previousBot = $this->bot;
+
         $this->current = $target;
+        $this->bot = $target instanceof Thread ? $target->bot() : $this->bot;
 
         try {
             return $callback();
         } finally {
             $this->current = $previous;
+            $this->bot = $previousBot;
         }
     }
 
@@ -37,5 +43,10 @@ class ThreadContext
     public function threadId(): ?ThreadId
     {
         return $this->current instanceof Thread ? $this->current->threadId : $this->current;
+    }
+
+    public function bot(): ?string
+    {
+        return $this->bot;
     }
 }

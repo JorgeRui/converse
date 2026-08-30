@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Closure;
 use Generator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\LazyCollection;
@@ -52,6 +53,11 @@ class Thread
         return $this->threadId->connection;
     }
 
+    public function bot(): ?string
+    {
+        return $this->bot;
+    }
+
     public function platform(): string
     {
         return $this->driver->platform();
@@ -98,7 +104,18 @@ class Thread
 
     protected function deliver(ThreadId $threadId, Card|Markdown|string $content): SentMessage
     {
-        return $this->record($this->driver->send($threadId, $content), $content);
+        return $this->record($this->scoped(fn (): SentMessage => $this->driver->send($threadId, $content)), $content);
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    protected function scoped(Closure $callback): mixed
+    {
+        return app(ThreadContext::class)->for($this, $callback);
     }
 
     /**
@@ -114,8 +131,8 @@ class Thread
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
-        $sent = $this->driverFor(SupportsCreateAttachments::class, Capability::CreateAttachment)
-            ->sendAttachment($this->threadId, $attachment, $caption);
+        $sent = $this->scoped(fn (): SentMessage => $this->driverFor(SupportsCreateAttachments::class, Capability::CreateAttachment)
+            ->sendAttachment($this->threadId, $attachment, $caption));
 
         return $this->record($sent, $caption ?? $attachment->label(), [], [$attachment]);
     }
@@ -128,7 +145,10 @@ class Thread
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
         if ($this->user instanceof User && $this->driver instanceof SupportsCreateEphemeralMessages) {
-            return $this->driver->sendEphemeral($this->threadId, $content, $this->user);
+            $driver = $this->driver;
+            $user = $this->user;
+
+            return $this->scoped(fn (): SentMessage => $driver->sendEphemeral($this->threadId, $content, $user));
         }
 
         if ($this->directMessage) {
@@ -143,16 +163,16 @@ class Thread
             ->driverFor(SupportsCreateDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
             ->openDirectMessage($this->user->id);
 
-        return $this->record($this->driver->send(
+        return $this->record($this->scoped(fn (): SentMessage => $this->driver->send(
             new ThreadId($this->threadId->connection, $directMessage->channel, $directMessage->thread),
             $content,
-        ), $content);
+        )), $content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        $edited = $this->driverFor(SupportsUpdateMessages::class, Capability::UpdateMessage)
-            ->edit($message, $content);
+        $edited = $this->scoped(fn (): SentMessage => $this->driverFor(SupportsUpdateMessages::class, Capability::UpdateMessage)
+            ->edit($message, $content));
 
         $this->conversations->updateBotMessage($this->bot, $message, $this->textFor($content));
 

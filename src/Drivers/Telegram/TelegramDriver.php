@@ -31,8 +31,8 @@ use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\AttachmentException;
-use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -167,8 +167,8 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             }
 
             return $this->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
-        } catch (ConverseException $converseException) {
-            throw $this->scrubbed($converseException);
+        } catch (AttachmentException $attachmentException) {
+            throw $this->scrubbed($attachmentException);
         } catch (Throwable) {
             throw new AttachmentException("Unable to download the Telegram attachment [{$fileId}].");
         }
@@ -229,6 +229,8 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
                 ->attach($field, $attachment->contents(), $attachment->label())
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
                 ->throw();
+        } catch (RequestException $requestException) {
+            throw $this->rejected($method, $requestException);
         } catch (ConnectionException|TransferException $exception) {
             throw $this->scrubbed($exception);
         }
@@ -243,7 +245,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         try {
             $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
-        } catch (HttpClientException) {
+        } catch (DriverException|HttpClientException) {
             //
         }
 
@@ -334,9 +336,9 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         try {
             $result = $this->api('sendRichMessage', [...KeyboardRenderer::renderRich($card), ...$this->target($threadId)]);
-        } catch (RequestException $requestException) {
-            if (! $this->unsupportedRichMessage($requestException)) {
-                throw $requestException;
+        } catch (DriverRequestException $driverRequestException) {
+            if (! $this->unsupportedRichMessage($driverRequestException)) {
+                throw $driverRequestException;
             }
 
             $result = $this->apiWithMarkdown('sendMessage', [...KeyboardRenderer::render($card), ...$this->target($threadId)]);
@@ -345,7 +347,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         return new SentMessage($threadId, (string) ($result['message_id'] ?? ''), $result);
     }
 
-    protected function unsupportedRichMessage(RequestException $requestException): bool
+    protected function unsupportedRichMessage(DriverRequestException $requestException): bool
     {
         return Str::contains(
             Str::lower((string) $requestException->response->json('description')),
@@ -369,9 +371,9 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
             try {
                 $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content : null);
-            } catch (RequestException $requestException) {
-                if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($requestException)) {
-                    throw $requestException;
+            } catch (DriverRequestException $driverRequestException) {
+                if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($driverRequestException)) {
+                    throw $driverRequestException;
                 }
 
                 $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
@@ -579,9 +581,9 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         try {
             return $this->api($method, $params);
-        } catch (RequestException $requestException) {
-            if (! isset($params['parse_mode']) || ! Str::contains(Str::lower((string) $requestException->response->json('description')), ['parse entities', "can't find end"])) {
-                throw $requestException;
+        } catch (DriverRequestException $driverRequestException) {
+            if (! isset($params['parse_mode']) || ! Str::contains(Str::lower((string) $driverRequestException->response->json('description')), ['parse entities', "can't find end"])) {
+                throw $driverRequestException;
             }
 
             if ($params['parse_mode'] === 'HTML') {
@@ -610,6 +612,8 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
                 ->asJson()
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
                 ->throw();
+        } catch (RequestException $requestException) {
+            throw $this->rejected($method, $requestException);
         } catch (ConnectionException|TransferException $exception) {
             throw $this->scrubbed($exception);
         }
@@ -617,15 +621,31 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         return (array) $response->json('result', []);
     }
 
+    protected function rejected(string $method, RequestException $requestException): DriverRequestException
+    {
+        return new DriverRequestException($this->scrub(sprintf(
+            'Telegram API call [%s] failed with status [%d] and error [%s].',
+            $method,
+            $requestException->response->status(),
+            (string) $requestException->response->json('description', 'unknown error'),
+        )), $requestException->response);
+    }
+
     protected function scrubbed(Throwable $throwable): Throwable
     {
-        $token = $this->token('bot_token');
-        $message = $token === '' ? $throwable->getMessage() : str_replace($token, '[redacted]', $throwable->getMessage());
+        $message = $this->scrub($throwable->getMessage());
 
         return match (true) {
             $message === $throwable->getMessage() => $throwable,
             $throwable instanceof ConnectionException => new ConnectionException($message),
             default => new DriverException($message),
         };
+    }
+
+    protected function scrub(string $message): string
+    {
+        $token = $this->token('bot_token');
+
+        return $token === '' ? $message : str_replace($token, '[redacted]', $message);
     }
 }

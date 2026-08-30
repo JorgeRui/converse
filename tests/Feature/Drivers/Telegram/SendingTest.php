@@ -5,7 +5,6 @@ declare(strict_types=1);
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Psr7\Request;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -14,6 +13,7 @@ use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
@@ -60,7 +60,7 @@ it('does not retry unrelated Telegram API errors as plain text', function (): vo
     ], 429)]);
 
     expect(fn () => $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Busy')))
-        ->toThrow(RequestException::class);
+        ->toThrow(DriverRequestException::class);
 
     Http::assertSentCount(1);
 });

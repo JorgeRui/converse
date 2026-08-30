@@ -8,6 +8,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -33,6 +34,20 @@ function renderApproval(?Card $card = null, ?ThreadId $threadId = null): string
 function click(string $token, string $actionId = 'approve', ?ThreadId $threadId = null): Action
 {
     return new Action($threadId ?? threadId(), $actionId, new User('U1'), value: $token);
+}
+
+function renderApprovalForBot(string $bot, ?Card $card = null): string
+{
+    config()->set('converse.connections.slack.bot_token', 'xoxb-test');
+
+    Converse::bot($bot)->connection('slack');
+
+    $payload = app(ThreadContext::class)->for(
+        Converse::threadFor(threadId(), bot: $bot),
+        fn (): array => BlockKitRenderer::render($card ?? approvalCard()),
+    );
+
+    return (string) $payload['blocks'][1]['elements'][0]['value'];
 }
 
 it('stores callback destinations outside platform action payloads', function (): void {
@@ -99,6 +114,42 @@ it('issues a fresh token when the same card is rendered into another channel', f
 
     expect($registry->resolve(click($second, threadId: threadId(channel: 'C2')))?->value)->toBe('order-123')
         ->and($registry->resolve(click($first))?->value)->toBe('order-123');
+});
+
+it('does not resolve a token registered by another bot', function (): void {
+    $token = renderApprovalForBot('support');
+
+    $registry = app(CallbackRegistry::class);
+
+    expect($registry->resolve(click($token), 'sales'))->toBeNull()
+        ->and($registry->resolve(click($token), 'support')?->value)->toBe('order-123');
+});
+
+it('issues a fresh token when another bot renders the same card', function (): void {
+    $card = approvalCard();
+
+    $first = renderApprovalForBot('support', $card);
+    $second = renderApprovalForBot('sales', $card);
+
+    expect($second)->not->toBe($first);
+});
+
+it('resolves a token registered outside of a bot for any bot', function (): void {
+    $token = renderApproval();
+
+    expect(app(CallbackRegistry::class)->resolve(click($token), 'support')?->value)->toBe('order-123');
+});
+
+it('consumes a single use token once it has been resolved', function (): void {
+    $card = Card::make('Approval')->children(Actions::make(
+        Button::make('approve')->value('order-123')->callbackUrl('https://hooks.example.com/approval')->once(),
+    ));
+
+    $token = renderApproval($card);
+    $registry = app(CallbackRegistry::class);
+
+    expect($registry->resolve(click($token))?->value)->toBe('order-123')
+        ->and($registry->resolve(click($token)))->toBeNull();
 });
 
 it('refuses to render a callback button outside of a thread', function (): void {

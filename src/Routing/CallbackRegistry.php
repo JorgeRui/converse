@@ -27,42 +27,64 @@ class CallbackRegistry
 
     public function register(Card $card): void
     {
-        $this->registerElements($card->children, $this->context->threadId()?->channelId());
+        $this->registerElements($card->children, $this->context->threadId()?->channelId(), $this->context->bot());
     }
 
-    public function resolve(Action $action): ?ActionCallback
+    public function resolve(Action $action, ?string $bot = null): ?ActionCallback
     {
-        $callback = $this->find($action->value);
+        $token = $this->token($action->value);
 
-        return $callback instanceof ActionCallback && $callback->matches($action) ? $callback : null;
+        if ($token === null) {
+            return null;
+        }
+
+        $callback = $this->get($token);
+
+        if (! $callback instanceof ActionCallback || ! $callback->matches($action, $bot)) {
+            return null;
+        }
+
+        if ($callback->once) {
+            $this->cache()->forget($this->key($token));
+        }
+
+        return $callback;
+    }
+
+    protected function token(?string $value): ?string
+    {
+        return $value !== null && Str::startsWith($value, self::PREFIX) ? Str::after($value, self::PREFIX) : null;
     }
 
     protected function find(?string $value): ?ActionCallback
     {
-        if ($value === null || ! Str::startsWith($value, self::PREFIX)) {
-            return null;
-        }
+        $token = $this->token($value);
 
-        $callback = $this->cache()->get($this->key(Str::after($value, self::PREFIX)));
+        return $token === null ? null : $this->get($token);
+    }
+
+    protected function get(string $token): ?ActionCallback
+    {
+        $callback = $this->cache()->get($this->key($token));
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
 
     /** @param  array<int, CardElement>  $elements */
-    protected function registerElements(array $elements, ?ChannelId $channelId): void
+    protected function registerElements(array $elements, ?ChannelId $channelId, ?string $bot): void
     {
         foreach ($elements as $element) {
             if ($element instanceof Section) {
-                $this->registerElements($element->children, $channelId);
+                $this->registerElements($element->children, $channelId, $bot);
             }
 
             if ($element instanceof Actions) {
-                collect($element->children)->each(fn (ActionElement $action) => $this->registerAction($action, $channelId));
+                collect($element->children)->each(fn (ActionElement $action) => $this->registerAction($action, $channelId, $bot));
             }
         }
     }
 
-    protected function registerAction(ActionElement $action, ?ChannelId $channelId): void
+    protected function registerAction(ActionElement $action, ?ChannelId $channelId, ?string $bot): void
     {
         if (! $action instanceof Button || $action->callbackUrl === null) {
             return;
@@ -74,7 +96,7 @@ class CallbackRegistry
 
         $registered = $this->find($action->value);
 
-        if ($registered instanceof ActionCallback && $registered->channelId->encode() === $channelId->encode()) {
+        if ($registered instanceof ActionCallback && $registered->channelId->encode() === $channelId->encode() && $registered->bot === $bot) {
             return;
         }
 
@@ -82,7 +104,7 @@ class CallbackRegistry
 
         $this->cache()->put(
             $this->key($token),
-            new ActionCallback($action->callbackUrl, $this->value($action, $registered), $channelId, $action->id),
+            new ActionCallback($action->callbackUrl, $this->value($action, $registered), $channelId, $action->id, $bot, $action->once),
             config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
         );
 
@@ -100,7 +122,7 @@ class CallbackRegistry
 
     protected function key(string $token): string
     {
-        return 'laravel_converse:callback:'.$token;
+        return 'laravel_converse:callback:'.hash('sha256', $token);
     }
 
     protected function cache(): Repository

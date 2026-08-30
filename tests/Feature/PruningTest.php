@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Converse\Attachments\AttachmentStager;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\User;
+
+beforeEach(function (): void {
+    Storage::fake('attachments');
+
+    config()->set('converse.attachments.disk', 'attachments');
+    config()->set('converse.attachments.mime_types', ['text/plain']);
+    config()->set('converse.storage.retention', 30);
+
+    $this->fake = Converse::fake();
+    $this->threadId = new ThreadId('fake', 'C1', 'T1');
+
+    DirectMessageHandler::$callback = null;
+
+    Converse::bot('demo', DirectMessageHandler::class)->connection('fake');
+});
+
+function inboundText(): Message
+{
+    return new Message(test()->threadId, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10');
+}
+
+function inboundFile(string $id = 'F1'): Message
+{
+    $message = new Message(
+        threadId: new ThreadId('fake', 'C1', 'T1'),
+        text: 'Here you go',
+        user: new User('U1'),
+        sentAt: new DateTimeImmutable,
+        isDirectMessage: true,
+        id: $id,
+        attachments: [new Attachment(
+            type: AttachmentType::Document,
+            mimeType: 'text/plain',
+            id: $id,
+            url: 'https://files.example.com/'.$id,
+        )],
+    );
+
+    app(AttachmentStager::class)->stage(test()->fake, $message);
+
+    return $message;
+}
+
+function age(int $days): void
+{
+    $moment = Date::now()->subDays($days);
+
+    ThreadModel::query()->update(['created_at' => $moment, 'updated_at' => $moment]);
+    MessageModel::query()->withTrashed()->update(['created_at' => $moment]);
+}
+
+function prune(): void
+{
+    test()->artisan('model:prune', ['--model' => [ThreadModel::class]]);
+}
+
+it('prunes an idle thread with its transcript and its staged files', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    Converse::incoming('demo', inboundFile());
+
+    $path = (string) MessageModel::query()->sole()->attachments[0]->path;
+
+    expect(Storage::disk('attachments')->exists($path))->toBeTrue();
+
+    age(60);
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(0)
+        ->and(MessageModel::query()->withTrashed()->count())->toBe(0)
+        ->and(Storage::disk('attachments')->exists($path))->toBeFalse()
+        ->and(Storage::disk('attachments')->allFiles(dirname($path)))->toBeEmpty();
+});
+
+it('keeps a thread that was active within the retention period', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    Converse::incoming('demo', inboundFile());
+
+    $path = (string) MessageModel::query()->sole()->attachments[0]->path;
+
+    age(10);
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(1)
+        ->and(MessageModel::query()->count())->toBe(1)
+        ->and(Storage::disk('attachments')->exists($path))->toBeTrue();
+});
+
+it('keeps the threads of today when the configured retention is blank', function (): void {
+    config()->set('converse.storage.retention', '');
+
+    Converse::incoming('demo', inboundText());
+
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(1)
+        ->and(MessageModel::query()->count())->toBe(1);
+});
+
+it('prunes the soft deleted messages of an idle thread', function (): void {
+    Converse::incoming('demo', inboundText());
+
+    MessageModel::query()->sole()->delete();
+
+    age(60);
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(0)
+        ->and(MessageModel::query()->withTrashed()->count())->toBe(0);
+});
+
+it('prunes a thread whose attachments were never staged', function (): void {
+    config()->set('converse.attachments.mime_types', ['image/png']);
+
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    Converse::incoming('demo', inboundFile());
+
+    expect(MessageModel::query()->sole()->attachments[0]->unavailable)->not->toBeNull();
+
+    age(60);
+    prune();
+
+    expect(MessageModel::query()->withTrashed()->count())->toBe(0);
+});
+
+it('never deletes files stored outside the staged attachments path', function (): void {
+    Storage::disk('attachments')->put('reports/invoice.pdf', '%PDF-1.4');
+
+    Converse::bot('demo')->thread('fake', 'C1', 'T1')
+        ->sendAttachment(Attachment::fromStorage('reports/invoice.pdf', 'attachments'));
+
+    age(60);
+    prune();
+
+    expect(MessageModel::query()->withTrashed()->count())->toBe(0)
+        ->and(Storage::disk('attachments')->exists('reports/invoice.pdf'))->toBeTrue();
+});
+
+it('keeps an old thread whose last message is recent', function (): void {
+    Converse::incoming('demo', inboundText());
+
+    age(400);
+
+    Converse::incoming('demo', new Message($this->threadId, 'Still here', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '11'));
+
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(1)
+        ->and(MessageModel::query()->count())->toBe(2);
+});
+
+it('keeps subscribed threads however idle they are', function (): void {
+    Converse::bot('demo')->thread('fake', 'C2')->subscribe();
+
+    age(400);
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(1);
+});

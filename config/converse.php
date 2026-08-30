@@ -55,7 +55,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Database Connection
+    | Database Storage
     |--------------------------------------------------------------------------
     |
     | Converse stores durable threads and their full message transcripts using
@@ -66,6 +66,7 @@ return [
 
     'storage' => [
         'connection' => env('CONVERSE_DB_CONNECTION'),
+        'retention' => env('CONVERSE_STORAGE_RETENTION', 60),
     ],
 
     /*

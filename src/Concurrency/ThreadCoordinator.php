@@ -17,14 +17,19 @@ class ThreadCoordinator
 {
     public function __construct(protected Factory $cache) {}
 
+    public function cacheKey(string $prefix, string ...$parts): string
+    {
+        return $this->key($prefix, null, ...$parts);
+    }
+
     public function wasProcessed(string $connection, string $eventId, string $bot): bool
     {
-        return $this->cache()->has($this->key('dedupe', $bot, $connection, $eventId));
+        return $this->store()->has($this->key('dedupe', $bot, $connection, $eventId));
     }
 
     public function markProcessed(string $connection, string $eventId, string $bot): void
     {
-        $this->cache()->put($this->key('dedupe', $bot, $connection, $eventId), true, $this->dedupeSeconds());
+        $this->store()->put($this->key('dedupe', $bot, $connection, $eventId), true, $this->dedupeSeconds());
     }
 
     public function lock(string $bot, ThreadId $threadId): Lock
@@ -46,12 +51,12 @@ class ThreadCoordinator
 
     public function scheduled(string $bot, ThreadId $threadId): bool
     {
-        return $this->cache()->has($this->threadKey('scheduled', $bot, $threadId));
+        return $this->store()->has($this->threadKey('scheduled', $bot, $threadId));
     }
 
     public function markScheduled(string $bot, ThreadId $threadId, int $debounce): void
     {
-        $this->cache()->put($this->threadKey('scheduled', $bot, $threadId), $this->arrivals($bot, $threadId), $this->coordinationSeconds($debounce));
+        $this->store()->put($this->threadKey('scheduled', $bot, $threadId), $this->arrivals($bot, $threadId), $this->coordinationSeconds($debounce));
     }
 
     public function scheduledArrivals(string $bot, ThreadId $threadId): ?int
@@ -61,7 +66,7 @@ class ThreadCoordinator
 
     public function markArrival(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->put($this->threadKey('arrival', $bot, $threadId), $this->arrivals($bot, $threadId) + 1, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('arrival', $bot, $threadId), $this->arrivals($bot, $threadId) + 1, $this->coordinationSeconds());
     }
 
     public function arrivals(string $bot, ThreadId $threadId): int
@@ -71,7 +76,7 @@ class ThreadCoordinator
 
     public function clearScheduled(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->forget($this->threadKey('scheduled', $bot, $threadId));
+        $this->store()->forget($this->threadKey('scheduled', $bot, $threadId));
     }
 
     public function failures(string $bot, ThreadId $threadId): int
@@ -83,29 +88,29 @@ class ThreadCoordinator
     {
         $failures = $this->failures($bot, $threadId) + 1;
 
-        $this->cache()->put($this->threadKey('failure', $bot, $threadId), $failures, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('failure', $bot, $threadId), $failures, $this->coordinationSeconds());
 
         return $failures;
     }
 
     public function clearFailures(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->forget($this->threadKey('failure', $bot, $threadId));
+        $this->store()->forget($this->threadKey('failure', $bot, $threadId));
     }
 
     public function steered(string $bot, ThreadId $threadId): bool
     {
-        return $this->cache()->has($this->threadKey('steer', $bot, $threadId));
+        return $this->store()->has($this->threadKey('steer', $bot, $threadId));
     }
 
     public function markSteered(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->put($this->threadKey('steer', $bot, $threadId), true, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('steer', $bot, $threadId), true, $this->coordinationSeconds());
     }
 
     public function clearSteered(string $bot, ThreadId $threadId): void
     {
-        $this->cache()->forget($this->threadKey('steer', $bot, $threadId));
+        $this->store()->forget($this->threadKey('steer', $bot, $threadId));
     }
 
     public function withMetaLock(ThreadId $threadId, ?string $bot, Closure $callback): mixed
@@ -117,7 +122,7 @@ class ThreadCoordinator
 
     public function putApproval(string $token, ApprovalContinuation $continuation): void
     {
-        $this->cache()->put(
+        $this->store()->put(
             $this->tokenKey('approval', $token),
             $continuation,
             (int) config('converse.processing.approval_ttl'),
@@ -128,7 +133,7 @@ class ThreadCoordinator
     {
         return $this->lockProvider()->lock($this->tokenKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $threadId, $user): ?ApprovalContinuation {
             $cacheKey = $this->tokenKey('approval', $token);
-            $continuation = $this->cache()->get($cacheKey);
+            $continuation = $this->store()->get($cacheKey);
 
             if (! $continuation instanceof ApprovalContinuation
                 || $continuation->bot !== $bot
@@ -137,7 +142,7 @@ class ThreadCoordinator
                 return null;
             }
 
-            $this->cache()->forget($cacheKey);
+            $this->store()->forget($cacheKey);
 
             return $continuation;
         });
@@ -145,7 +150,7 @@ class ThreadCoordinator
 
     protected function counter(string $key): ?int
     {
-        $count = $this->cache()->get($key);
+        $count = $this->store()->get($key);
 
         return is_numeric($count) ? (int) $count : null;
     }
@@ -187,7 +192,7 @@ class ThreadCoordinator
 
     protected function lockProvider(): LockProvider
     {
-        $store = $this->cache()->getStore();
+        $store = $this->store()->getStore();
         $name = config('converse.cache.store') ?? config()->string('cache.default');
 
         return $store instanceof LockProvider
@@ -195,7 +200,7 @@ class ThreadCoordinator
             : throw new UnsupportedCacheStoreException("The [{$name}] cache store does not support locks.");
     }
 
-    protected function cache(): Repository
+    public function store(): Repository
     {
         return $this->cache->store(config('converse.cache.store'));
     }

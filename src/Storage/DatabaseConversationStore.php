@@ -165,7 +165,6 @@ class DatabaseConversationStore implements ConversationStore
                 'user' => $command->user->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
-                'meta' => ['raw' => $command->raw],
                 'external_sent_at' => Date::now(),
                 'status' => MessageStatus::Processed,
             ]);
@@ -195,8 +194,8 @@ class DatabaseConversationStore implements ConversationStore
                 'user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
-                'meta' => [...$meta, 'raw' => $sent->raw],
-                'attachments' => collect($attachments)->map->toArray()->all(),
+                'meta' => $meta,
+                'attachments' => $attachments,
                 'external_sent_at' => Date::now(),
                 'status' => MessageStatus::Processed,
             ]);
@@ -263,7 +262,7 @@ class DatabaseConversationStore implements ConversationStore
             $row->forceFill([
                 'text' => $event->message->text,
                 'external_edited_at' => $event->message->editedAt ?? Date::now(),
-                'meta' => $event->message->meta,
+                'meta' => Arr::except($event->message->meta, 'raw'),
                 'attachments' => $this->storedAttachments($event->message),
             ])->save();
 
@@ -277,7 +276,6 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $thread->messages()->create([
                 ...$this->userMessageAttributes($event->message),
-                'meta' => $event->message->meta,
                 'status' => MessageStatus::Processed,
             ]);
         } catch (UniqueConstraintViolationException) {
@@ -444,11 +442,11 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array<int, Attachment>
      */
     protected function storedAttachments(Message $message): array
     {
-        return collect([...$message->attachments, ...$message->unavailable])->map->toArray()->all();
+        return [...$message->attachments, ...$message->unavailable];
     }
 
     /**
@@ -462,7 +460,7 @@ class DatabaseConversationStore implements ConversationStore
             'user' => $message->user->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
-            'meta' => $message->meta,
+            'meta' => Arr::except($message->meta, 'raw'),
             'attachments' => $this->storedAttachments($message),
             'external_sent_at' => $message->sentAt,
             'external_edited_at' => $message->editedAt,

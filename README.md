@@ -87,6 +87,7 @@ The remaining configuration options control package infrastructure and processin
 | --- | --- | --- |
 | `cache.store` | `CONVERSE_CACHE_STORE` | Application cache store |
 | `storage.connection` | `CONVERSE_DB_CONNECTION` | Application database connection |
+| `storage.retention` | `CONVERSE_STORAGE_RETENTION` | `60` days |
 | `queue.connection` | `CONVERSE_QUEUE_CONNECTION` | Application queue connection |
 | `queue.name` | `CONVERSE_QUEUE_NAME` | Application queue |
 | `processing.debounce` | `CONVERSE_PROCESSING_DEBOUNCE` | `0` seconds |
@@ -99,7 +100,7 @@ The remaining configuration options control package infrastructure and processin
 
 The selected cache store must support atomic locks. Production applications with multiple queue workers or application nodes should use a shared cache store.
 
-Every message stores its raw platform payload under `meta.raw`.
+Inbound events carry their raw platform payload, but the transcript never stores it: `meta.raw` is stripped from every stored message.
 
 Converse dispatches webhook work to the configured queue before returning the platform response. Use an asynchronous queue connection and run a queue worker in production; the `sync` queue processes handlers inside the webhook request and delays acknowledgement.
 
@@ -502,6 +503,16 @@ The callback receives JSON in this form:
 
 Each delivery includes `Converse-Delivery`, `Converse-Timestamp`, `Converse-Nonce`, and `Converse-Signature` headers. The signature is `v1=` followed by the hexadecimal HMAC-SHA256 of `{timestamp}.{nonce}.{raw request body}`, using the application key. Receivers should reject stale timestamps, record delivery IDs or nonces to prevent replay, and make processing idempotent because failed requests are retried. The default retry backoff is 10, 60, and 300 seconds.
 
+A token is bound to the bot and channel it was rendered for, so it resolves for no one else. Buttons that must only be pressed once are marked with `once()`, which consumes the token the first time it resolves:
+
+```php
+Button::make('approve')
+    ->label('Approve')
+    ->value($order->id)
+    ->callbackUrl('https://example.com/webhooks/approval')
+    ->once();
+```
+
 Callback destinations must use HTTPS and resolve to a public IP address; requests are pinned to the validated address and never follow redirects. A button cannot combine `url()` and `callbackUrl()`.
 
 When a platform needs a specialized payload, provide raw presentation data for that driver:
@@ -814,6 +825,19 @@ use Laravel\Converse\Contracts\ConversationStore;
 
 $this->app->singleton(ConversationStore::class, MongoConversationStore::class);
 ```
+
+### Pruning Transcripts
+
+Nothing is ever pruned until you schedule Laravel's own `model:prune` command. Once you do, it drops every thread whose last message is older than `storage.retention` days:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use Laravel\Converse\Models\Thread;
+
+Schedule::command('model:prune', ['--model' => [Thread::class]])->daily();
+```
+
+A pruned thread takes its whole transcript with it, including its soft deleted messages, the files those messages staged, its meta, and its agent conversation pointer. Files kept outside the staging path are never touched, so an attachment your application sent from its own storage survives. Subscribed threads are never pruned, however old their last message is.
 
 ## Integrating Laravel AI
 
@@ -1177,7 +1201,7 @@ Every exception Converse throws extends `Laravel\Converse\Exceptions\ConverseExc
 | `InvalidCardException` | A portable card is invalid, or exceeds a platform limit while rendering. |
 | `InvalidIdentifierException` | A thread or channel identifier cannot be decoded. |
 | `AttachmentException` | An attachment cannot be downloaded, read, or staged safely. `AttachmentTooLargeException` extends it. |
-| `DriverException` | A platform API answered with an error or an unusable response. |
+| `DriverException` | A platform API answered with an error or an unusable response. `DriverRequestException` extends it and carries the rejected response with the credentials scrubbed from its message. |
 | `AgentException` | An agent bot cannot resolve an agent, or an agent tool ran outside a Converse event. |
 | `InvalidActionCallbackException` | An action callback URL is not HTTPS or does not resolve to a public address. |
 | `UnsupportedCacheStoreException` | The configured cache store does not support the locks message concurrency needs. |

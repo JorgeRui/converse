@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
@@ -22,12 +23,13 @@ it('fetches a user profile and caches it', function (): void {
     ]])]);
 
     $user = $this->driver->userInfo('U123');
+    $coordinator = app(ThreadCoordinator::class);
 
     expect($user->id)->toBe('U123')
         ->and($user->name)->toBe('Jane')
         ->and($user->username)->toBe('janedoe')
         ->and($user->isBot)->toBeFalse()
-        ->and(cache()->get('converse:user-info:slack:U123'))->not->toContain('jane@example.com')
+        ->and($coordinator->store()->get($coordinator->cacheKey('user-info', 'slack', 'U123')))->not->toContain('jane@example.com')
         ->and($this->driver->userInfo('U123')->name)->toBe('Jane');
 
     Http::assertSentCount(1);
