@@ -61,7 +61,7 @@ it('persists inbound messages without their raw payload', function (): void {
         ->and($row->getAttribute('role'))->toBe('user')
         ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
-        ->and($row->getAttribute('user')['id'])->toBe('U1')
+        ->and($row->getAttribute('external_user')['id'])->toBe('U1')
         ->and($row->getAttribute('meta'))->toBe(['locale' => 'en'])
         ->and($store->messages($this->threadId, 'demo')->first()?->meta)->toBe(['locale' => 'en'])
         ->and($row->status)->toBe(MessageStatus::Processed)
@@ -161,7 +161,7 @@ it('records outbound messages', function (): void {
 
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
-        ->and($row->getAttribute('user')['is_self'])->toBeTrue()
+        ->and($row->getAttribute('external_user')['is_self'])->toBeTrue()
         ->and($row->status)->toBe(MessageStatus::Processed)
         ->and($row->thread->type)->toBe(ThreadType::Channel);
 });

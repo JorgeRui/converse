@@ -24,7 +24,7 @@ use Laravel\Converse\ValueObjects\User;
  * @property string $role
  * @property MessageType $type
  * @property string|null $external_id
- * @property array<string, mixed>|null $user
+ * @property array<string, mixed>|null $external_user
  * @property string $text
  * @property array<string, mixed>|null $meta
  * @property array<int, Attachment> $attachments
@@ -53,7 +53,7 @@ class Message extends Model
     protected function casts(): array
     {
         return [
-            'user' => 'array',
+            'external_user' => 'array',
             'meta' => 'array',
             'attachments' => AsAttachment::class,
             'type' => MessageType::class,
@@ -98,7 +98,7 @@ class Message extends Model
         $message = new MessageEvent(
             threadId: $thread->threadId(),
             text: $this->text,
-            user: is_array($this->user) ? User::fromStoredArray($this->user) : new User(''),
+            user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : new User(''),
             sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),

@@ -162,7 +162,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'user',
                 'external_id' => $command->id,
-                'user' => $command->user->toArray(),
+                'external_user' => $command->user->toArray(),
                 'text' => trim('/'.$command->command.' '.$command->text),
                 'type' => MessageType::Command,
                 'external_sent_at' => Date::now(),
@@ -191,7 +191,7 @@ class DatabaseConversationStore implements ConversationStore
             $thread->messages()->create([
                 'role' => 'bot',
                 'external_id' => $sent->id === '' ? null : $sent->id,
-                'user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
+                'external_user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
                 'meta' => $meta,
@@ -457,7 +457,7 @@ class DatabaseConversationStore implements ConversationStore
         return [
             'role' => 'user',
             'external_id' => $message->id,
-            'user' => $message->user->toArray(),
+            'external_user' => $message->user->toArray(),
             'text' => $message->text,
             'type' => MessageType::fromMessage($message),
             'meta' => Arr::except($message->meta, 'raw'),
