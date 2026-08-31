@@ -246,7 +246,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $thread->react($sent, ':unicorn_face:');
 
         $thread->send(sprintf(
-            'Slack sees [%s] and Telegram and WhatsApp see [%s].',
+            'Slack sees [%s] and Telegram sees [%s].',
             Emoji::Rocket->shortcodes()[0],
             Emoji::Rocket->value,
         ));

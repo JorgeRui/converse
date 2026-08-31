@@ -102,11 +102,7 @@ it('rejects unavailable message mutations', function (): void {
         ->and(fn (): SentMessage => $thread->edit($message, 'Updated'))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
-        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.')
-        ->and(fn (): SentMessage => $thread->sendTemplate('reminder', 'en'))
-        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support templates.')
-        ->and(fn () => $thread->markAsRead('M1'))
-        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support read receipts.');
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.');
 });
 
 it('reports the capabilities of the active driver', function (): void {
@@ -125,8 +121,6 @@ it('reports the capabilities of the active driver', function (): void {
         ->and($ephemeral->supports(Capability::CreateEphemeralMessage))->toBeTrue()
         ->and($ephemeral->supports(Capability::CreateDirectMessage))->toBeTrue()
         ->and($fake->supports(Capability::UpdateMessage))->toBeTrue()
-        ->and($fake->supports(Capability::CreateTemplateMessage))->toBeTrue()
-        ->and($fake->supports(Capability::CreateReadReceipt))->toBeTrue()
         ->and($fake->supports(Capability::GetUser))->toBeTrue()
         ->and($fake->supports(Capability::ListMessages))->toBeFalse();
 });

@@ -34,10 +34,12 @@ it('writes a generated secret to the existing environment variable', function ()
 });
 
 it('appends the environment variable when it is absent', function (): void {
-    $this->artisan('converse:webhook-secret', ['connection' => 'whatsapp'])->assertSuccessful();
+    config()->set('converse.connections.telegram-support', ['driver' => 'telegram']);
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram-support'])->assertSuccessful();
 
     expect(envContents())
-        ->toMatch('/^WHATSAPP_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
+        ->toMatch('/^TELEGRAM_SUPPORT_WEBHOOK_SECRET=[A-Za-z0-9]{64}$/m')
         ->toContain('TELEGRAM_WEBHOOK_SECRET=');
 });
 

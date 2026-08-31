@@ -10,8 +10,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
@@ -32,10 +30,6 @@ enum Capability: string
     case CreateInlineResponse = 'create-inline-response';
 
     case CreateReaction = 'create-reaction';
-
-    case CreateReadReceipt = 'create-read-receipt';
-
-    case CreateTemplateMessage = 'create-template-message';
 
     case DeleteMessage = 'delete-message';
 
@@ -61,8 +55,6 @@ enum Capability: string
             self::CreateEphemeralMessage => $driver instanceof SupportsCreateEphemeralMessages,
             self::CreateInlineResponse => $driver instanceof SupportsCreateInlineResponses,
             self::CreateReaction => $driver instanceof SupportsCreateReactions,
-            self::CreateReadReceipt => $driver instanceof SupportsCreateReadReceipts,
-            self::CreateTemplateMessage => $driver instanceof SupportsCreateTemplateMessages,
             self::DeleteMessage => $driver instanceof SupportsDeleteMessages,
             self::DeleteReaction => $driver instanceof SupportsDeleteReactions,
             self::GetAttachment => $driver instanceof SupportsGetAttachments,
@@ -82,8 +74,6 @@ enum Capability: string
             self::CreateEphemeralMessage => 'ephemeral messages',
             self::CreateInlineResponse => 'inline responses',
             self::CreateReaction => 'adding reactions',
-            self::CreateReadReceipt => 'read receipts',
-            self::CreateTemplateMessage => 'templates',
             self::DeleteMessage => 'deleting messages',
             self::DeleteReaction => 'removing reactions',
             self::GetAttachment => 'receiving attachments',

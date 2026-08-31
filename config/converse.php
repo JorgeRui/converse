@@ -27,15 +27,6 @@ return [
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         ],
 
-        'whatsapp' => [
-            'driver' => 'whatsapp',
-            'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
-            'app_secret' => env('WHATSAPP_APP_SECRET'),
-            'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET'),
-            'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
-            'api_version' => env('WHATSAPP_API_VERSION', 'v25.0'),
-        ],
-
     ],
 
     /*

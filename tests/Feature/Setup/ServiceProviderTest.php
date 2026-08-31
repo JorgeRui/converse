@@ -12,7 +12,6 @@ it('merges the default driver, storage, cache, queue, and processing config', fu
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
-        ->and(config('converse.connections.whatsapp.driver'))->toBe('whatsapp')
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.storage.connection'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()

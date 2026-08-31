@@ -25,15 +25,6 @@ function payload(string $name): array
     return File::json(__DIR__."/Fixtures/{$name}.json");
 }
 
-function signedWhatsAppRequest(array $payload, string $secret = 'app-secret'): Request
-{
-    $content = (string) json_encode($payload);
-    $request = Request::create('/converse/demo/whatsapp', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], $content);
-    $request->headers->set('X-Hub-Signature-256', 'sha256='.hash_hmac('sha256', $content, $secret));
-
-    return $request;
-}
-
 function signedSlackRequest(string $content, ?string $secret = 'secret', ?int $timestamp = null): Request
 {
     $timestamp ??= time();

@@ -19,7 +19,6 @@ use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
-use Laravel\Converse\Ai\Tools\WhatsApp\CreateTemplateMessage;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -107,7 +106,6 @@ it('may require approval on any write tool', function (): void {
         new DeleteMessage()->requireApproval(),
         new CreateSubscription()->requireApproval(),
         new CreateEphemeralMessage()->requireApproval(),
-        new CreateTemplateMessage(['order_update'])->requireApproval(),
     ];
 
     foreach ($tools as $tool) {
@@ -119,7 +117,6 @@ it('describes every tool and exposes its parameters', function (): void {
     $tools = [
         ...($this->withinConverse)(fn (): object => Converse::tools()),
         new CreateEphemeralMessage,
-        new CreateTemplateMessage(['order_update']),
     ];
 
     $parameters = [];
@@ -145,7 +142,6 @@ it('describes every tool and exposes its parameters', function (): void {
         'CreateSubscription' => [],
         'DeleteSubscription' => [],
         'CreateEphemeralMessage' => ['text'],
-        'CreateTemplateMessage' => ['name', 'language', 'parameters'],
     ]);
 });
 

@@ -1,6 +1,6 @@
 # Laravel Converse
 
-This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and WhatsApp bots. It has optional `laravel/ai` agent support.
+This is `laravel/converse`, a Laravel 13 package for Slack and Telegram bots. It has optional `laravel/ai` agent support.
 
 ## Architecture
 

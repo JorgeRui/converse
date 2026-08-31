@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
     "name": "laravel/converse",
-    "description": "Build Slack, Telegram, and WhatsApp bots with Laravel.",
-    "keywords": ["laravel", "ai", "chat", "bot", "slack", "telegram", "whatsapp"],
+    "description": "Build Slack and Telegram bots with Laravel.",
+    "keywords": ["laravel", "ai", "chat", "bot", "slack", "telegram"],
     "homepage": "https://github.com/laravel/converse",
     "license": "MIT",
     "support": {

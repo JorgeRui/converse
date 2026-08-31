@@ -45,9 +45,9 @@ it('requires a non-negative debounce', function (): void {
 })->throws(InvalidBotException::class, 'Debounce [-1] must be a non-negative integer');
 
 it('binds bots to multiple connections, ignoring repeats', function (): void {
-    $bot = Converse::bot('everywhere')->connection(['slack', 'telegram', 'whatsapp'])->connection('slack');
+    $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
-    expect($bot->connectionNames())->toBe(['slack', 'telegram', 'whatsapp'])
+    expect($bot->connectionNames())->toBe(['slack', 'telegram'])
         ->and(Converse::connectionFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 

@@ -17,8 +17,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReadReceipts;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateTemplateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
@@ -232,24 +230,6 @@ class Thread
         rescue(function () use ($driver, $status): void {
             $driver->typing($this->threadId, $this->messageId, $status);
         });
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $components
-     */
-    public function sendTemplate(string $name, string $language, array $components = []): SentMessage
-    {
-        $sent = $this->driverFor(SupportsCreateTemplateMessages::class, Capability::CreateTemplateMessage)
-            ->sendTemplate($this->threadId, $name, $language, $components);
-
-        return $this->record($sent, $name, [
-            'template' => ['name' => $name, 'language' => $language, 'components' => $components],
-        ]);
-    }
-
-    public function markAsRead(string $messageId): void
-    {
-        $this->driverFor(SupportsCreateReadReceipts::class, Capability::CreateReadReceipt)->markAsRead($messageId);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void

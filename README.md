@@ -8,7 +8,7 @@
 
 ## Introduction
 
-Laravel Converse provides an expressive, Laravel-native API for building bots on Slack, Telegram, and WhatsApp. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, or portable cards.
+Laravel Converse provides an expressive, Laravel-native API for building bots on Slack and Telegram. It normalizes supported platform webhooks into message, action, reaction, and command objects, while outgoing messages may use plain text, Markdown, or portable cards.
 
 Bots respond through handler classes, while agent-driven bots answer through an optional [Laravel AI SDK](https://github.com/laravel/ai) agent. Converse verifies incoming webhooks, dispatches their processing to your queue, serializes work within each thread, and persists every conversation in your database: threads, the full message transcript in both directions, subscriptions, and thread meta all survive cache flushes and restarts. The cache handles coordination and expiring values such as locks, deduplication markers, action callbacks, and approvals.
 
@@ -36,7 +36,7 @@ php artisan migrate
 
 ## Configuration
 
-Converse includes named connections for Slack, Telegram, and WhatsApp. Add the credentials for the platforms your application uses to its environment file:
+Converse includes named connections for Slack and Telegram. Add the credentials for the platforms your application uses to its environment file:
 
 ```ini
 SLACK_BOT_TOKEN=xoxb-...
@@ -45,12 +45,6 @@ SLACK_WEBHOOK_SECRET=...
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_BOT_USERNAME=...
 TELEGRAM_WEBHOOK_SECRET=...
-
-WHATSAPP_ACCESS_TOKEN=...
-WHATSAPP_APP_SECRET=...
-WHATSAPP_WEBHOOK_SECRET=...
-WHATSAPP_PHONE_NUMBER_ID=...
-WHATSAPP_API_VERSION=v25.0
 ```
 
 Each entry in `converse.connections` is a named connection. You may define multiple connections using the same driver when a bot serves more than one workspace or account:
@@ -73,7 +67,7 @@ Each entry in `converse.connections` is a named connection. You may define multi
 
 Converse does not have a default connection. Bots and outbound operations always identify a connection by name.
 
-Every connection verifies its inbound webhooks against its `webhook_secret`. Slack issues that value as the signing secret of your Slack application, so it must be copied from there. Telegram and WhatsApp accept a secret that you choose instead, and the `converse:webhook-secret` Artisan command generates one into your environment file:
+Every connection verifies its inbound webhooks against its `webhook_secret`. Slack issues that value as the signing secret of your Slack application, so it must be copied from there. Telegram accepts a secret that you choose instead, and the `converse:webhook-secret` Artisan command generates one into your environment file:
 
 ```bash
 php artisan converse:webhook-secret telegram
@@ -115,12 +109,12 @@ use App\Bots\SupportBot;
 use Laravel\Converse\Facades\Converse;
 
 Converse::bot('support', SupportBot::class)
-    ->connection('slack', 'telegram', 'whatsapp');
+    ->connection('slack', 'telegram');
 ```
 
-Each connection receives webhooks at `POST /converse/{bot}/{connection}`. The same URL accepts `GET` requests for platform verification handshakes. The example above accepts Slack events at `/converse/support/slack`, Telegram events at `/converse/support/telegram`, and WhatsApp events at `/converse/support/whatsapp`.
+Each connection receives webhooks at `POST /converse/{bot}/{connection}`. The same URL accepts `GET` requests for platform verification handshakes. The example above accepts Slack events at `/converse/support/slack` and Telegram events at `/converse/support/telegram`.
 
-After defining a bot, configure the corresponding [Slack](#slack), [Telegram](#telegram), or [WhatsApp](#whatsapp) application to deliver events to its webhook URL.
+After defining a bot, configure the corresponding [Slack](#slack) or [Telegram](#telegram) application to deliver events to its webhook URL.
 
 Agent-driven bots are registered with `Converse::agent()` instead and are covered in [Integrating Laravel AI](#integrating-laravel-ai).
 
@@ -232,13 +226,13 @@ Handlers receive normalized event objects containing a `ThreadId`, user, normali
 
 Every event provides `thread()` to access its active `Thread`. Its `user` property contains the platform identity.
 
-Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram and WhatsApp do not provide general inbound message deletion events.
+Inbound message updates and deletions are currently normalized by the Slack driver. Telegram edits continue to arrive as ordinary `Message` events, and Telegram does not provide general inbound message deletion events.
 
 The event's `User` contains `id`, `name`, `username`, `isBot`, and `isSelf`.
 
 `Message::$id` identifies a platform message. Redelivered messages are deduplicated against the stored transcript, so a message delivered as more than one event is only handled once, while an edit that changes the message is processed again. `Message::$eventId` identifies a webhook delivery when the platform supplies one and deduplicates updates, reactions, actions, and commands. The `sentAt` and `editedAt` properties are `DateTimeImmutable` instances when available, and `isEdited()` determines whether an edit timestamp is present.
 
-A reaction's `ThreadId` identifies the conversation it belongs to, so replying through `$reaction->thread()` posts alongside the message that was reacted to. Slack uses the reacted message's timestamp, Telegram uses the forum topic containing it, and WhatsApp uses the customer conversation.
+A reaction's `ThreadId` identifies the conversation it belongs to, so replying through `$reaction->thread()` posts alongside the message that was reacted to. Slack uses the reacted message's timestamp and Telegram uses the forum topic containing it.
 
 The `Reaction::$added` property is `true` when a reaction was added and `false` when it was removed. The `Reaction::is()` method compares known emoji across platform-specific formats:
 
@@ -260,7 +254,7 @@ Connection -> Channel -> Thread -> Message
 
 - A connection is a named set of platform credentials, such as `slack-hr`. Multiple connections may use the same driver.
 - A driver translates platform webhooks and API calls into Converse objects and operations, such as the `slack` driver.
-- A `Channel` represents a platform destination, such as a Slack channel, Telegram chat, or WhatsApp customer conversation.
+- A `Channel` represents a platform destination, such as a Slack channel or Telegram chat.
 - A `Thread` represents the conversation context within that destination. Its platform thread identifier is optional.
 - A `Message` represents one normalized incoming platform message within a thread. A message ID identifies the individual message, while its `ThreadId` identifies the conversation containing it.
 
@@ -270,9 +264,8 @@ The mapping depends on the platform:
 | --- | --- | --- | --- |
 | Slack | Channel or direct-message channel ID | Root message timestamp; replies use the root message's `thread_ts` | Message timestamp |
 | Telegram | Private chat, group, channel, or supergroup ID | Forum topic's `message_thread_id`, or `null` outside a topic | Chat ID and message ID |
-| WhatsApp | Customer phone number | `null`; the customer conversation is the thread | WhatsApp message ID |
 
-For example, two Slack reply threads in `C123` share one channel but have distinct transcripts and meta. Messages in two Telegram forum topics behave the same way. A Telegram chat without topics and a WhatsApp customer conversation instead use the channel root, represented by a `ThreadId` whose `thread` value is `null`.
+For example, two Slack reply threads in `C123` share one channel but have distinct transcripts and meta. Messages in two Telegram forum topics behave the same way. A Telegram chat without topics instead uses the channel root, represented by a `ThreadId` whose `thread` value is `null`.
 
 Drivers perform this mapping in both directions. On receipt, the connection's driver converts a platform webhook into a normalized `Message`, `Action`, `Reaction`, `Command`, or other event carrying a `ThreadId`. On send, that same `ThreadId` selects the connection and gives its driver the platform destination:
 
@@ -420,7 +413,7 @@ The portable element types are:
 | `CardLink` | An informational inline link among card content |
 | `Table` | Structured headers and rows |
 
-Action and select IDs must not be empty or contain `|`, since Telegram and WhatsApp use that character to encode the selected value. Selects require 1 to 100 options. Tables support 1 to 20 headers and up to 100 rows, and every row must match the header column count.
+Action and select IDs must not be empty or contain `|`, since Telegram uses that character to encode the selected value. Selects require 1 to 100 options. Tables support 1 to 20 headers and up to 100 rows, and every row must match the header column count.
 
 #### Selects
 
@@ -447,7 +440,7 @@ $card = Card::make('Update order')->children(
 );
 ```
 
-Slack renders native static selects and radio buttons. Telegram renders each option as an inline callback button. WhatsApp renders a single select as a native list when the card fits list-message limits; mixed or unsupported action layouts fall back to numbered text.
+Slack renders native static selects and radio buttons. Telegram renders each option as an inline callback button.
 
 #### Tables And Links
 
@@ -470,7 +463,7 @@ $card = Card::make('Invoices')->children(
 );
 ```
 
-Slack uses its native table block. Telegram uses a rich HTML table when available and a plain preformatted representation otherwise. WhatsApp uses a plain-text table. Inline links become platform-formatted links, while link buttons use native URL controls where available.
+Slack uses its native table block. Telegram uses a rich HTML table when available and a plain preformatted representation otherwise. Inline links become platform-formatted links, while link buttons use native URL controls where available.
 
 Portable means semantic equivalence, not identical presentation. Unsupported layouts are flattened without discarding their text or choices. Use a raw payload when an experience depends on a platform-specific layout system.
 
@@ -615,7 +608,7 @@ $this->converse->sendDirectMessage('slack', new User('U123456'))
     ->send('This uses an user from an incoming event.');
 ```
 
-Slack opens or resumes a conversation using its API. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot. WhatsApp treats the recipient ID as a phone number; free-form messages require an open 24-hour customer-service window.
+Slack opens or resumes a conversation using its API. Telegram treats the user ID as a private chat ID and cannot initiate delivery until the user has started a conversation with the bot.
 
 ### Platform Capabilities
 
@@ -681,11 +674,11 @@ So a person firing off seven messages in a row gets one answer, to the seventh, 
 
 A message arriving once the turn is running is drained into the next one rather than waiting for the person to send another.
 
-Add a debounce window to group the rapid-fire messages people send on Telegram and WhatsApp into a single turn. On an idle thread, Converse waits before the first invocation and hands every message that landed inside the window to one handler call:
+Add a debounce window to group the rapid-fire messages people send on Telegram into a single turn. On an idle thread, Converse waits before the first invocation and hands every message that landed inside the window to one handler call:
 
 ```php
 Converse::bot('support', SupportBot::class)
-    ->connection('whatsapp')
+    ->connection('telegram')
     ->debounce(2);
 ```
 
@@ -779,7 +772,7 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 $thread->sendAttachment(Attachment::fromUrl('https://example.com/logo.png'));
 ```
 
-`fromUrl` hands the URL to Telegram and WhatsApp directly so neither your application nor Converse fetches it; Slack has no equivalent, so give it an attachment that carries bytes. Sending is guarded by `Capability::CreateAttachment`, and each one is recorded in the transcript alongside the message it accompanied.
+`fromUrl` hands the URL to Telegram directly so neither your application nor Converse fetches it; Slack has no equivalent, so give it an attachment that carries bytes. Sending is guarded by `Capability::CreateAttachment`, and each one is recorded in the transcript alongside the message it accompanied.
 
 ## Message History
 
@@ -799,7 +792,7 @@ foreach ($thread->messages(20, $oldestSeenMessageId) as $message) {
 }
 ```
 
-History reads from the stored transcript, so Telegram and WhatsApp threads have durable history from the moment Converse starts receiving their messages. Channel iterators span every thread in the channel, while thread iterators stay within their thread.
+History reads from the stored transcript, so Telegram threads have durable history from the moment Converse starts receiving their messages. Channel iterators span every thread in the channel, while thread iterators stay within their thread.
 
 Reads are always newest first and always bounded: a call with no limit stops at `SupportsListMessages::MAX_MESSAGES`, and a larger limit is clamped to it. Page further back by passing the id of the oldest message you have seen. Use `array_reverse` on a page you want to render in reading order.
 
@@ -809,7 +802,6 @@ When a thread has no stored transcript yet, drivers implementing `SupportsListMe
 | --- | :-: | --- |
 | Slack | ✅ | `conversations.history` and `conversations.replies` |
 | Telegram | ❌ | No bot history API, so the driver does not implement `SupportsListMessages` |
-| WhatsApp | ❌ | The Cloud API does not provide message history |
 
 A thread with any stored messages reads only from the transcript; pre-installation Slack history is not merged into it.
 
@@ -933,7 +925,7 @@ Converse sends the message text as the prompt — combining a queued turn's mess
 
 For agents implementing `RemembersConversations`, Converse starts and continues one Laravel AI conversation for each thread. The prompt is never seeded with replayed history. Instead, give the agent the thread context tools described below, so it reads the messages, users, profiles, and channel metadata it needs on demand, including the conversation that preceded the turn it was mentioned in.
 
-After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque user when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads, ordinary Telegram groups share one conversation, and each WhatsApp sender has a separate conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
+After the first completed turn, Converse stores the Laravel AI conversation ID on the thread and uses `continue()` on every later turn. The Converse transcript and Laravel AI conversation remain separate stores linked only by `agent_conversation_id`; Laravel AI receives an opaque user when the conversation is created and no Converse model on continuation. Telegram forum topics are separate threads and ordinary Telegram groups share one conversation. Conversation mappings are scoped to the bot and thread and persist until the thread is deleted.
 
 You may provide a closure when agent construction depends on the message or thread:
 
@@ -982,7 +974,6 @@ return [
 | `UpdateStatus` | Typing indicator and status | Any |
 | `CreateMessage` | Posts an additional message | Any |
 | `Slack\CreateEphemeralMessage` | Posts a message only the requester sees | Slack |
-| `WhatsApp\CreateTemplateMessage` | Sends a pre-approved message template | WhatsApp |
 | `CreateReaction` | Adds a reaction | Any |
 | `DeleteReaction` | Removes a reaction | Any |
 | `UpdateMessage` | Edits a message this bot posted | Any |
@@ -1021,12 +1012,12 @@ return [
 ];
 ```
 
-Every tool checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so one agent may serve several platforms. `Slack\CreateEphemeralMessage` and `WhatsApp\CreateTemplateMessage` are platform specific and stay out of every set, and an agent serving several platforms may hold both. Restrict `CreateTemplateMessage` to templates you have approved with WhatsApp:
+Every tool checks the active platform for the capability it needs and reports the limitation back to the agent instead of throwing, so one agent may serve several platforms. `Slack\CreateEphemeralMessage` is platform specific and stays out of every set, so an agent serving Slack alongside other platforms adds it explicitly:
 
 ```php
 return [
     ...Converse::tools()->threadContext(),
-    new CreateTemplateMessage(['order_update', 'appointment_reminder']),
+    new CreateEphemeralMessage,
 ];
 ```
 
@@ -1038,7 +1029,7 @@ That distinction matters in practice. A file only reaches the model as something
 
 `GetUser` describes the sender when the agent omits `user_id`, and any other user it has seen when the agent passes one. Lookup by ID needs a connection supporting user lookup, such as Slack; elsewhere the tool reports that the platform performs no profile lookups rather than throwing. `ListUsers` returns the non-bot users observed in the thread transcript, which is who has spoken there rather than the full channel roster.
 
-These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram and WhatsApp.
+These tools cannot select another channel or thread. They read platform history where the connection supports it, such as Slack, and the stored transcript otherwise, so they work on every platform, including Telegram.
 
 When an approved tool is requested, Converse sends a portable approval card and stores a single-use continuation bound to the bot, thread, requester, and pending tool calls. Only the user who triggered the request may resume it. Approvals require an agent implementing `RemembersConversations` and durable Laravel AI conversation storage.
 
@@ -1120,74 +1111,6 @@ Telegram only delivers webhooks to ports `443`, `80`, `88`, and `8443` over a va
 curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/deleteWebhook"
 ```
 
-### WhatsApp
-
-Converse uses the [WhatsApp Business Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api). It receives messages over HTTPS webhooks.
-
-#### Create a Meta App
-
-1. Open [Meta for Developers](https://developers.facebook.com/apps), create a **Business** app, and add the **WhatsApp** product.
-2. Open **WhatsApp > API Setup** and select or add the business phone number the bot will use.
-3. Copy the **Phone Number ID** into `WHATSAPP_PHONE_NUMBER_ID`. This is the numeric ID shown by Meta, not the display phone number or WhatsApp Business Account ID.
-4. Copy the temporary access token into `WHATSAPP_ACCESS_TOKEN` while developing.
-5. Open **App Settings > Basic**, reveal the **App Secret**, and copy it into `WHATSAPP_APP_SECRET`.
-
-The API Setup token expires and is only suitable for development. For production, create a System User in Meta Business Settings, grant it access to the WhatsApp app and account, and generate a permanent token with the required WhatsApp permissions.
-
-#### Configure the Webhook
-
-Add the WhatsApp credentials to the application environment and generate the webhook secret with `php artisan converse:webhook-secret whatsapp`:
-
-```ini
-WHATSAPP_ACCESS_TOKEN=...
-WHATSAPP_APP_SECRET=...
-WHATSAPP_WEBHOOK_SECRET=...
-WHATSAPP_PHONE_NUMBER_ID=123456789012345
-WHATSAPP_API_VERSION=v25.0
-```
-
-Then configure Meta:
-
-1. Ensure the bot is registered in `routes/bot.php` with `->connection('whatsapp')`.
-2. Open **WhatsApp > Configuration** in the Meta app dashboard.
-3. Set the callback URL to the public Converse URL, such as `https://example.com/converse/support/whatsapp`.
-4. Enter the exact value of `WHATSAPP_WEBHOOK_SECRET` in Meta's **Verify token** field.
-5. Verify and save the callback URL.
-6. Under **Webhook fields**, subscribe to `messages`.
-
-Meta first sends a `GET` request containing `hub.verify_token` and `hub.challenge`. Converse compares the token against `WHATSAPP_WEBHOOK_SECRET` and returns the challenge. Event deliveries use `POST` and are accepted only when the `X-Hub-Signature-256` signature matches `WHATSAPP_APP_SECRET`.
-
-The callback URL must be publicly reachable over HTTPS. During local development, expose the Laravel application with a secure tunnel and use its HTTPS URL in Meta. Point the tunnel at the same application serving the `/converse/{bot}/{connection}` route.
-
-After verification, send a message from an allowed test recipient to the test number shown under **WhatsApp > API Setup**. Meta limits development numbers to recipients added on that page. Production phone numbers must complete Meta's registration and business requirements.
-
-#### Messages
-
-WhatsApp conversations are direct messages identified by the customer's phone number. The driver supports text, Markdown, locations, reactions, typing indicators, portable cards with up to three reply buttons, and portable selects rendered as list messages when possible.
-
-Outgoing text longer than 4,096 characters is sent as multiple messages. Cards containing only three or fewer eligible actions use native reply buttons, whose labels may contain at most 20 characters. Cards containing one select and no other actions use a native list with up to 10 options. Cards that cannot fit WhatsApp's native limits fall back to formatted text, including numbered select choices.
-
-#### Templates
-
-Free-form messages, media, and interactive cards may only be sent within the rolling 24-hour customer-service window after the customer's latest message. Business-initiated messages outside that window require a pre-approved WhatsApp template; Converse does not silently substitute templates for regular messages. Use the thread capabilities to send an approved template or mark an inbound message as read:
-
-```php
-use Laravel\Converse\Facades\Converse;
-
-$thread = Converse::sendDirectMessage('whatsapp', '15551234567');
-
-$thread->sendTemplate('appointment_reminder', 'en', [[
-    'type' => 'body',
-    'parameters' => [
-        ['type' => 'text', 'text' => 'Tomorrow at 2pm'],
-    ],
-]]);
-
-$thread->markAsRead('wamid.inbound-message-id');
-```
-
-Create and approve templates in [WhatsApp Manager](https://business.facebook.com/wa/manage/message-templates/) before sending them. The template name, language, component order, and parameter types must match the approved template.
-
 ## Exceptions
 
 Every exception Converse throws extends `Laravel\Converse\Exceptions\ConverseException`, so a single catch covers the package:
@@ -1241,20 +1164,13 @@ Converse::incoming('support', new Message(
 $fake->assertSent('Hello, Taylor!');
 ```
 
-The fake also provides `assertDirectMessageSent()`, `assertTemplateSent()`, and `assertMarkedAsRead()`:
+The fake also provides `assertDirectMessageSent()`:
 
 ```php
 Converse::bot('support')->sendDirectMessage('slack', 'U1')
     ->send('Your report is ready.');
 
 $fake->assertDirectMessageSent('slack', 'U1', 'Your report is ready.');
-
-$thread = Converse::threadFor(new ThreadId('whatsapp', '15551234567'));
-$thread->sendTemplate('appointment_reminder', 'en');
-$thread->markAsRead('wamid.inbound-message-id');
-
-$fake->assertTemplateSent('appointment_reminder', 'en');
-$fake->assertMarkedAsRead('wamid.inbound-message-id');
 ```
 
 String assertions perform substring matching. Closures may inspect the sent content and `ThreadId` for more specific assertions.
@@ -1274,22 +1190,20 @@ Add a `matrix` connection to `converse.connections` and bind bots to it using `-
 
 Optional platform capabilities are represented by contracts in `Laravel\Converse\Contracts\Drivers`. Each has a matching `Laravel\Converse\Enums\Capability` case, so implementing the contract is all a custom driver needs for `supports()` to report it:
 
-| Contract | `Capability` | Slack | Telegram | WhatsApp | Behavior When Unsupported |
-| --- | --- | :-: | :-: | :-: | --- |
-| `SupportsGetAttachments` | `GetAttachment` | ✅ | ✅ | ✅ | Inbound attachments are discarded |
-| `SupportsGetChannels` | `GetChannel` | ✅ | ✅ | ❌ | Returns `null` |
-| `SupportsCreateDirectMessages` | `CreateDirectMessage` | ✅ | ✅ | ✅ | Throws |
-| `SupportsCreateEphemeralMessages` | `CreateEphemeralMessage` | ✅ | ❌ | ❌ | Attempts a direct-message fallback |
-| `SupportsCreateAttachments` | `CreateAttachment` | ✅ | ✅ | ✅ | Throws |
-| `SupportsListMessages` | `ListMessages` | ✅ | ❌ | ❌ | Falls back to the stored transcript |
-| `SupportsCreateInlineResponses` | `CreateInlineResponse` | ✅ | ❌ | ✅ | Returns `204 No Content` |
-| `SupportsDeleteMessages` | `DeleteMessage` | ✅ | ✅ | ❌ | Throws |
-| `SupportsUpdateMessages` | `UpdateMessage` | ✅ | ✅ | ❌ | Throws |
-| `SupportsCreateReactions, SupportsDeleteReactions` | `CreateReaction`, `DeleteReaction` | ✅ | ✅ | ✅ | Throws |
-| `SupportsCreateReadReceipts` | `CreateReadReceipt` | ❌ | ❌ | ✅ | Throws |
-| `SupportsCreateTemplateMessages` | `CreateTemplateMessage` | ❌ | ❌ | ✅ | Throws |
-| `SupportsUpdateStatuses` | `UpdateStatus` | ✅ | ✅ | ✅ | Does nothing |
-| `SupportsGetUsers` | `GetUser` | ✅ | ❌ | ❌ | Returns `null` |
+| Contract | `Capability` | Slack | Telegram | Behavior When Unsupported |
+| --- | --- | :-: | :-: | --- |
+| `SupportsGetAttachments` | `GetAttachment` | ✅ | ✅ | Inbound attachments are discarded |
+| `SupportsGetChannels` | `GetChannel` | ✅ | ✅ | Returns `null` |
+| `SupportsCreateDirectMessages` | `CreateDirectMessage` | ✅ | ✅ | Throws |
+| `SupportsCreateEphemeralMessages` | `CreateEphemeralMessage` | ✅ | ❌ | Attempts a direct-message fallback |
+| `SupportsCreateAttachments` | `CreateAttachment` | ✅ | ✅ | Throws |
+| `SupportsListMessages` | `ListMessages` | ✅ | ❌ | Falls back to the stored transcript |
+| `SupportsCreateInlineResponses` | `CreateInlineResponse` | ✅ | ❌ | Returns `204 No Content` |
+| `SupportsDeleteMessages` | `DeleteMessage` | ✅ | ✅ | Throws |
+| `SupportsUpdateMessages` | `UpdateMessage` | ✅ | ✅ | Throws |
+| `SupportsCreateReactions, SupportsDeleteReactions` | `CreateReaction`, `DeleteReaction` | ✅ | ✅ | Throws |
+| `SupportsUpdateStatuses` | `UpdateStatus` | ✅ | ✅ | Does nothing |
+| `SupportsGetUsers` | `GetUser` | ✅ | ❌ | Returns `null` |
 
 Override `mention()` when the platform has special mention syntax.
 

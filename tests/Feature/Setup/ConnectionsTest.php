@@ -8,7 +8,6 @@ use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
-use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -18,7 +17,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 it('resolves each built-in connection from the manager by name', function (): void {
     expect(Converse::connection('slack'))->toBeInstanceOf(SlackDriver::class)
         ->and(Converse::connection('telegram'))->toBeInstanceOf(TelegramDriver::class)
-        ->and(Converse::connection('whatsapp'))->toBeInstanceOf(WhatsAppDriver::class)
         ->and(Converse::connection('slack')->connection())->toBe('slack');
 });
 
@@ -36,22 +34,22 @@ it('throws for undefined connections', function (): void {
 })->throws(InvalidConnectionException::class, 'not defined');
 
 it('supports Socialite-style custom drivers', function (): void {
-    config()->set('converse.connections.whatsapp', ['driver' => 'whatsapp']);
+    config()->set('converse.connections.matrix', ['driver' => 'matrix']);
 
-    Converse::extend('whatsapp', fn ($app, array $config): FakeWhatsAppDriver => new FakeWhatsAppDriver($config));
+    Converse::extend('matrix', fn ($app, array $config): FakeMatrixDriver => new FakeMatrixDriver($config));
 
-    expect(Converse::connection('whatsapp'))->toBeInstanceOf(FakeWhatsAppDriver::class);
+    expect(Converse::connection('matrix'))->toBeInstanceOf(FakeMatrixDriver::class);
 });
 
 it('reports the platform behind each connection', function (): void {
     config()->set('converse.connections.slack-hr', ['driver' => 'slack', 'bot_token' => 'xoxb-hr']);
-    config()->set('converse.connections.whatsapp', ['driver' => 'whatsapp']);
+    config()->set('converse.connections.matrix', ['driver' => 'matrix']);
 
-    Converse::extend('whatsapp', fn ($app, array $config): FakeWhatsAppDriver => new FakeWhatsAppDriver($config));
+    Converse::extend('matrix', fn ($app, array $config): FakeMatrixDriver => new FakeMatrixDriver($config));
 
     expect(Converse::connection('slack')->platform())->toBe('slack')
         ->and(Converse::connection('slack-hr')->platform())->toBe('slack')
-        ->and(Converse::connection('whatsapp')->platform())->toBe('whatsapp');
+        ->and(Converse::connection('matrix')->platform())->toBe('matrix');
 });
 
 it('has no default connection to get or set', function (): void {
@@ -62,7 +60,7 @@ it('refuses to set a default connection', function (): void {
     app(ConverseManager::class)->setDefaultInstance('slack');
 })->throws(InvalidConnectionException::class, 'Converse does not support a default connection.');
 
-class FakeWhatsAppDriver extends BaseDriver
+class FakeMatrixDriver extends BaseDriver
 {
     public function verify(Request $request): bool
     {

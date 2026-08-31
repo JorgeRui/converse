@@ -25,9 +25,9 @@ it('round-trips identifiers containing colons and unicode', function (): void {
 });
 
 it('encodes a missing thread as an empty segment', function (): void {
-    $threadId = new ThreadId('whatsapp', 'CH1');
+    $threadId = new ThreadId('telegram', 'CH1');
 
-    expect($threadId->encode())->toBe('whatsapp:CH1:')
+    expect($threadId->encode())->toBe('telegram:CH1:')
         ->and(ThreadId::decode($threadId->encode())->thread)->toBeNull();
 });
 

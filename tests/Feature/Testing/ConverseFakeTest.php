@@ -82,13 +82,3 @@ it('keeps real side effects like subscriptions observable', function (): void {
 
     expect($thread->isSubscribed())->toBeTrue();
 });
-
-it('records templates and read receipts through thread capabilities', function (): void {
-    $thread = Converse::threadFor(new ThreadId('whatsapp', '15551234567'));
-
-    $thread->sendTemplate('appointment_reminder', 'en');
-    $thread->markAsRead('wamid.inbound-1');
-
-    $this->fake->assertTemplateSent('appointment_reminder', 'en');
-    $this->fake->assertMarkedAsRead('wamid.inbound-1');
-});

@@ -7,7 +7,6 @@ namespace Laravel\Converse;
 use Illuminate\Support\MultipleInstanceManager;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
-use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
 use Laravel\Converse\Models\Thread;
@@ -62,13 +61,5 @@ class ConverseManager extends MultipleInstanceManager
     protected function createTelegramDriver(array $config): TelegramDriver
     {
         return new TelegramDriver($config);
-    }
-
-    /**
-     * @param  array<string, mixed>  $config
-     */
-    protected function createWhatsAppDriver(array $config): WhatsAppDriver
-    {
-        return new WhatsAppDriver($config);
     }
 }

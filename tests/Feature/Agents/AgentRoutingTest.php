@@ -104,7 +104,7 @@ it('runs the fallback only when the agent does not handle the message', function
 
 it('accepts multiple drivers and answers direct messages with one complete message', function (): void {
     Converse::agent('support', SupportAgent::class)
-        ->connection('slack', 'telegram', 'whatsapp');
+        ->connection('slack', 'telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),

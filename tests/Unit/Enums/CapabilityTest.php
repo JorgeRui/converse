@@ -6,7 +6,6 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
-use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Enums\Capability;
 
 it('reports the capabilities of every platform driver', function (Driver $driver, array $expected): void {
@@ -39,17 +38,6 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'get-attachment',
         'get-channel',
         'update-message',
-        'update-status',
-    ]],
-    'whatsapp' => [new WhatsAppDriver(['name' => 'whatsapp']), [
-        'create-attachment',
-        'create-direct-message',
-        'create-inline-response',
-        'create-reaction',
-        'create-read-receipt',
-        'create-template-message',
-        'delete-reaction',
-        'get-attachment',
         'update-status',
     ]],
 ]);
