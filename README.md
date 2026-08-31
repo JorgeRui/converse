@@ -895,13 +895,10 @@ namespace App\Ai\Agents;
 
 use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
-use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Facades\Converse;
 
-final class SupportAgent implements Agent, HasTools, RemembersConversations
+final class SupportAgent implements Agent, RemembersConversations
 {
     use Promptable;
     use RemembersConversationsConcern;
@@ -910,16 +907,10 @@ final class SupportAgent implements Agent, HasTools, RemembersConversations
     {
         return 'Help the customer resolve their support request.';
     }
-
-    public function tools(): iterable
-    {
-        return [
-            ...Converse::tools()->threadContext(),
-            ...Converse::tools()->messaging()->without(DeleteMessage::class),
-        ];
-    }
 }
 ```
+
+Converse gives the agent its [thread tools](#agent-tools) on every turn, so nothing has to be declared to read the thread or post back.
 
 Converse sends the message text as the prompt — combining a queued turn's messages into one — posts the completed reply back to the platform, and propagates failures so the queue job may be retried.
 
@@ -952,17 +943,19 @@ The default `mime_types` allow-list covers images and documents, which every Lar
 
 ### Agent Tools
 
-Converse provides fifteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. Construct the ones an agent needs, or take a set from `Converse::tools()`:
+Converse provides fifteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. An agent-driven bot receives `Converse::tools()` — every platform-agnostic tool — on each turn, so an agent declaring no tools of its own can already read the thread, post, react, and manage subscriptions. Drop the ones a bot should not hold:
 
 ```php
 use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\DeleteReaction;
 use Laravel\Converse\Facades\Converse;
 
-return [
-    ...Converse::tools()->threadContext(),
-    ...Converse::tools()->messaging()->without(DeleteMessage::class),
-];
+Converse::agent('support', SupportAgent::class)
+    ->withoutTools(DeleteMessage::class, DeleteReaction::class)
+    ->connection('slack');
 ```
+
+The injected tools are added to whatever the agent declares in its own `tools()` method, and a Converse tool the agent declares itself is never injected twice — the agent's instance wins, so its `requireApproval()` or constructor arguments survive. `withoutTools()` filters only the injected set, so a tool the agent declares stays regardless.
 
 | Tool | Reads or writes | Platform |
 | --- | --- | --- |
@@ -981,7 +974,7 @@ return [
 | `CreateSubscription` | Subscribes to the active thread | Any |
 | `DeleteSubscription` | Unsubscribes from the active thread | Any |
 
-`Converse::tools()` returns a `Toolset`, a collection of every platform-agnostic tool. Narrow it to the set an agent needs:
+`Converse::tools()` returns a `Toolset`, a collection of every platform-agnostic tool. Narrowing the set an agent holds is `withoutTools()`'s job; declaring a tool in the agent's own `tools()` method configures that one tool differently, and does not drop the rest of the injected set:
 
 | Set | Tools |
 | --- | --- |

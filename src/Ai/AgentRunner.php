@@ -11,9 +11,11 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
@@ -232,6 +234,31 @@ class AgentRunner
         if (! $agent instanceof Agent) {
             throw new AgentException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
         }
+
+        return $this->withConverseTools($agent, $bot->excludedTools);
+    }
+
+    /**
+     * @param  array<int, class-string<Tool>>  $excluded
+     */
+    protected function withConverseTools(Agent $agent, array $excluded): Agent
+    {
+        if (! method_exists($agent, 'withTools')) {
+            return $agent;
+        }
+
+        $agent->withTools(static function (array $declared) use ($excluded): array {
+            $names = array_map(
+                ToolNameResolver::resolve(...),
+                array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
+            );
+
+            return [
+                ...$declared,
+                ...Toolset::default()->reject(static fn (Tool $tool): bool => in_array($tool::class, $excluded, true)
+                    || in_array(ToolNameResolver::resolve($tool), $names, true)),
+            ];
+        });
 
         return $agent;
     }

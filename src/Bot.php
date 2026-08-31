@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -53,6 +54,9 @@ class Bot
     protected bool $agentFirst = false;
 
     protected ?int $debounce = null;
+
+    /** @var array<int, class-string<Tool>> */
+    public array $excludedTools = [];
 
     /**
      * @param  class-string|Closure  ...$handlers
@@ -153,6 +157,26 @@ class Bot
         }
 
         $this->debounce = $seconds;
+
+        return $this;
+    }
+
+    /**
+     * @param  class-string<Tool>  ...$tools
+     */
+    public function withoutTools(string ...$tools): static
+    {
+        if (! $this->agentFirst) {
+            throw new InvalidBotException("Bot [{$this->name}] has no agent. Use [Converse::agent()] to define an agent-driven bot.");
+        }
+
+        foreach ($tools as $tool) {
+            if (! is_subclass_of($tool, Tool::class)) {
+                throw new InvalidBotException("Bot [{$this->name}] cannot exclude [{$tool}], which is not a Laravel AI tool.");
+            }
+        }
+
+        $this->excludedTools = array_values(array_unique([...$this->excludedTools, ...$tools]));
 
         return $this;
     }
