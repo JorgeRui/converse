@@ -36,7 +36,7 @@
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",
         "ramsey/uuid": "^4.9.3",
-        "symfony/mime": "^7.4.0 || ^8.1.5"
+        "symfony/mime": "^7.4.0 || ^8.1.6"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",
@@ -51,7 +51,7 @@
         "pestphp/pest-plugin-rector": "^5.0.4",
         "pestphp/pest-plugin-type-coverage": "^5.0.2",
         "phpstan/extension-installer": "^1.4.3",
-        "rector/rector": "^2.6.4"
+        "rector/rector": "^2.6.5"
     },
     "suggest": {
         "laravel/ai": "Required to attach AI agents and agent tools to a bot (1.x-dev)."
