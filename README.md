@@ -943,19 +943,19 @@ The default `mime_types` allow-list covers images and documents, which every Lar
 
 ### Agent Tools
 
-Converse provides fifteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. An agent-driven bot receives `Converse::tools()` — every platform-agnostic tool — on each turn, so an agent declaring no tools of its own can already read the thread, post, react, and manage subscriptions. Drop the ones a bot should not hold:
+Converse provides fifteen tools under `Laravel\Converse\Ai\Tools`, each scoped to the active thread or its channel. An agent-driven bot receives a default set on every turn — the thread context tools, the reaction tools, and the subscription tools — so an agent declaring no tools of its own can already read the thread, react, and manage subscriptions. The tools that write messages stay out of it; an agent needing them declares them in its own `tools()` method. Drop the defaults a bot should not hold with `withoutTools()`:
 
 ```php
-use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\CreateSubscription;
 use Laravel\Converse\Ai\Tools\DeleteReaction;
 use Laravel\Converse\Facades\Converse;
 
 Converse::agent('support', SupportAgent::class)
-    ->withoutTools(DeleteMessage::class, DeleteReaction::class)
+    ->withoutTools([DeleteReaction::class, CreateSubscription::class])
     ->connection('slack');
 ```
 
-The injected tools are added to whatever the agent declares in its own `tools()` method, and a Converse tool the agent declares itself is never injected twice — the agent's instance wins, so its `requireApproval()` or constructor arguments survive. `withoutTools()` filters only the injected set, so a tool the agent declares stays regardless.
+The default set is added to whatever the agent declares in its own `tools()` method, and a tool is never handed over twice under the same name — the agent's own instance wins, so its `requireApproval()` or constructor arguments survive. `withoutTools()` filters the default set, so a tool the agent declares stays regardless.
 
 | Tool | Reads or writes | Platform |
 | --- | --- | --- |

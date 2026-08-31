@@ -29,15 +29,6 @@ use Laravel\Converse\ThreadContext;
 class Toolset extends Collection
 {
     /** @var array<int, class-string<Tool>> */
-    protected const array THREAD_CONTEXT = [
-        ListMessages::class,
-        ListUsers::class,
-        GetUser::class,
-        GetChannel::class,
-        GetAttachment::class,
-    ];
-
-    /** @var array<int, class-string<Tool>> */
     protected const array MESSAGING = [
         CreateMessage::class,
         UpdateMessage::class,
@@ -48,12 +39,43 @@ class Toolset extends Collection
     ];
 
     /** @var array<int, class-string<Tool>> */
+    protected const array REACTION = [
+        CreateReaction::class,
+        DeleteReaction::class,
+    ];
+
+    /** @var array<int, class-string<Tool>> */
     protected const array SUBSCRIPTIONS = [
         CreateSubscription::class,
         DeleteSubscription::class,
     ];
 
-    public static function default(): self
+    /** @var array<int, class-string<Tool>> */
+    protected const array THREAD_CONTEXT = [
+        ListMessages::class,
+        ListUsers::class,
+        GetUser::class,
+        GetChannel::class,
+        GetAttachment::class,
+    ];
+
+    /**
+     * @return array<int, class-string<Tool>>
+     */
+    public static function default(): array
+    {
+        return [...self::THREAD_CONTEXT, ...self::REACTION, ...self::SUBSCRIPTIONS];
+    }
+
+    public static function everything(): self
+    {
+        return self::from([...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::SUBSCRIPTIONS]);
+    }
+
+    /**
+     * @param  array<int, class-string<Tool>>  $tools
+     */
+    public static function from(array $tools): self
     {
         if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
             return new self;
@@ -63,12 +85,7 @@ class Toolset extends Collection
             $tool = new $tool;
 
             return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
-        }, [...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::SUBSCRIPTIONS]));
-    }
-
-    public function threadContext(): static
-    {
-        return $this->restrictTo(static::THREAD_CONTEXT);
+        }, $tools));
     }
 
     public function messaging(): static
@@ -76,17 +93,9 @@ class Toolset extends Collection
         return $this->restrictTo(static::MESSAGING);
     }
 
-    public function subscriptions(): static
+    public function reaction(): static
     {
-        return $this->restrictTo(static::SUBSCRIPTIONS);
-    }
-
-    /**
-     * @param  class-string<Tool>  ...$tools
-     */
-    public function without(string ...$tools): static
-    {
-        return $this->reject(fn (Tool $tool): bool => in_array($tool::class, $tools, true))->values();
+        return $this->restrictTo(static::REACTION);
     }
 
     /**
@@ -97,6 +106,24 @@ class Toolset extends Collection
         return $this->map(fn (Tool $tool): Tool => $tool instanceof Approvable && ($tools === [] || in_array($tool::class, $tools, true))
             ? $tool->requireApproval()
             : $tool);
+    }
+
+    public function subscriptions(): static
+    {
+        return $this->restrictTo(static::SUBSCRIPTIONS);
+    }
+
+    public function threadContext(): static
+    {
+        return $this->restrictTo(static::THREAD_CONTEXT);
+    }
+
+    /**
+     * @param  class-string<Tool>  ...$tools
+     */
+    public function without(string ...$tools): static
+    {
+        return $this->reject(fn (Tool $tool): bool => in_array($tool::class, $tools, true))->values();
     }
 
     /**

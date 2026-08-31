@@ -93,7 +93,7 @@ class BotRegistrar
 
     public function tools(): Toolset
     {
-        return Toolset::default();
+        return Toolset::everything();
     }
 
     public function connection(string $name): Driver

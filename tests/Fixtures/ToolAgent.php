@@ -24,6 +24,8 @@ class ToolAgent extends MemoryAgent implements HasTools
     /** @var array<int, string> */
     public static array $resolved = [];
 
+    public static ?self $ran = null;
+
     /**
      * @return iterable<int, Tool>
      */
@@ -34,6 +36,8 @@ class ToolAgent extends MemoryAgent implements HasTools
 
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
+        self::$ran = $this;
+
         self::$resolved = array_map(
             ToolNameResolver::resolve(...),
             $this->resolveAgentTools() ?? [...$this->tools()],

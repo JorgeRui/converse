@@ -19,6 +19,7 @@ use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
@@ -89,11 +90,6 @@ class AgentRunner
         $this->requestApproval($bot, $message, $thread, $completed);
     }
 
-    public function handlesApproval(Action $action): bool
-    {
-        return in_array($action->actionId, [self::APPROVE_ACTION, self::REJECT_ACTION], true);
-    }
-
     public function handleApproval(Bot $bot, Action $action, Thread $thread): void
     {
         $continuation = $this->coordinator->consumeApproval(
@@ -151,6 +147,158 @@ class AgentRunner
         $this->requestApproval($bot, $message, $thread, $completed);
     }
 
+    public function handlesApproval(Action $action): bool
+    {
+        return in_array($action->actionId, [self::APPROVE_ACTION, self::REJECT_ACTION], true);
+    }
+
+    protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
+    {
+        $resolver = $bot->agentResolver();
+
+        $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
+            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
+            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name}] has no agent.")));
+
+        if (! $agent instanceof Agent) {
+            throw new AgentException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
+        }
+
+        return $this->withConverseTools($agent, $bot);
+    }
+
+    /**
+     * @param  iterable<int, mixed>  $stream
+     * @param  Closure(): bool  $interrupted
+     */
+    protected function consume(iterable $stream, Thread $thread, Closure $interrupted): string
+    {
+        $adapter = new StreamAdapter;
+        $text = '';
+        $checkedAt = microtime(true);
+        $typedAt = null;
+
+        foreach ($stream as $event) {
+            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= self::TYPING_INTERVAL)) {
+                $typedAt = microtime(true);
+
+                $thread->typing("Running {$event->toolCall->name}...");
+            }
+
+            $text .= $adapter->text($event);
+
+            if (microtime(true) - $checkedAt >= self::STEER_INTERVAL) {
+                $checkedAt = microtime(true);
+
+                if ($interrupted()) {
+                    throw new SteeredException;
+                }
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     */
+    protected function delivery(string $bot, ThreadId $threadId, Collection $messages): ?string
+    {
+        $delivery = data_get($this->conversations->meta($threadId, $bot), 'agent_delivery');
+
+        if (! is_array($delivery)
+            || ! is_array($delivery['messages'] ?? null)
+            || ! is_string($delivery['text'] ?? null)
+            || $delivery['messages'] !== $this->messageKeys($messages)) {
+            return null;
+        }
+
+        return $delivery['text'];
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     * @return array<int, string>
+     */
+    protected function messageKeys(Collection $messages): array
+    {
+        return $messages
+            ->map(fn (Message $message): string => $message->id ?? "storage:{$message->storageId}")
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Closure(StreamedAgentResponse, string): void
+     */
+    protected function rememberConversation(string $bot, ThreadId $threadId): Closure
+    {
+        return function (StreamedAgentResponse $response, string $text) use ($bot, $threadId): void {
+            if ($response->conversationId !== null) {
+                $this->conversations->putAgentConversation($bot, $threadId, $response->conversationId);
+            }
+        };
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     * @return Closure(StreamedAgentResponse, string): void
+     */
+    protected function rememberDelivery(string $bot, ThreadId $threadId, Collection $messages): Closure
+    {
+        $remember = $this->rememberConversation($bot, $threadId);
+
+        return function (StreamedAgentResponse $response, string $text) use ($remember, $bot, $threadId, $messages): void {
+            $remember($response, $text);
+
+            if (trim($text) !== '') {
+                $this->conversations->putMeta($threadId, 'agent_delivery', [
+                    'messages' => $this->messageKeys($messages),
+                    'text' => $text,
+                ], $bot);
+            }
+        };
+    }
+
+    protected function requestApproval(Bot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
+    {
+        if (! $response instanceof StreamedAgentResponse || $response->pendingApprovals->isEmpty()) {
+            return;
+        }
+
+        if ($response->conversationId === null) {
+            $thread->send('Tool approval requires durable Laravel AI memory.');
+
+            return;
+        }
+
+        $token = Str::random(40);
+        $tools = $response->pendingApprovals->pluck('tool')->join(', ');
+
+        $card = $thread->send(
+            Card::make('Approval required')
+                ->children(
+                    Text::make("The agent wants to use: {$tools}"),
+                    Actions::make(
+                        Button::make(self::APPROVE_ACTION)->label('Approve')->value($token)->primary(),
+                        Button::make(self::REJECT_ACTION)->label('Reject')->value($token)->danger(),
+                    ),
+                ),
+        );
+
+        $this->coordinator->putApproval($token, new ApprovalContinuation(
+            $bot->name,
+            $message->threadId->encode(),
+            $message->user->id,
+            $message,
+            $response->conversationId,
+            $response->pendingApprovals->pluck('id')->all(),
+            $card,
+            $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
+        ));
+    }
+
     /**
      * @param  array<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
@@ -191,175 +339,28 @@ class AgentRunner
         });
     }
 
-    /**
-     * @param  iterable<int, mixed>  $stream
-     * @param  Closure(): bool  $interrupted
-     */
-    protected function consume(iterable $stream, Thread $thread, Closure $interrupted): string
-    {
-        $adapter = new StreamAdapter;
-        $text = '';
-        $checkedAt = microtime(true);
-        $typedAt = null;
-
-        foreach ($stream as $event) {
-            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= self::TYPING_INTERVAL)) {
-                $typedAt = microtime(true);
-
-                $thread->typing("Running {$event->toolCall->name}...");
-            }
-
-            $text .= $adapter->text($event);
-
-            if (microtime(true) - $checkedAt >= self::STEER_INTERVAL) {
-                $checkedAt = microtime(true);
-
-                if ($interrupted()) {
-                    throw new SteeredException;
-                }
-            }
-        }
-
-        return $text;
-    }
-
-    protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
-    {
-        $resolver = $bot->agentResolver();
-
-        $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name}] has no agent.")));
-
-        if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
-        }
-
-        return $this->withConverseTools($agent, $bot->excludedTools);
-    }
-
-    /**
-     * @param  array<int, class-string<Tool>>  $excluded
-     */
-    protected function withConverseTools(Agent $agent, array $excluded): Agent
+    protected function withConverseTools(Agent $agent, Bot $bot): Agent
     {
         if (! method_exists($agent, 'withTools')) {
             return $agent;
         }
 
-        $agent->withTools(static function (array $declared) use ($excluded): array {
+        $name = $bot->name;
+
+        $agent->withTools(static function (array $declared) use ($name): array {
             $names = array_map(
                 ToolNameResolver::resolve(...),
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
             );
 
+            $toolset = app(BotRegistrar::class)->registered($name)->toolset();
+
             return [
                 ...$declared,
-                ...Toolset::default()->reject(static fn (Tool $tool): bool => in_array($tool::class, $excluded, true)
-                    || in_array(ToolNameResolver::resolve($tool), $names, true)),
+                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names, true)),
             ];
         });
 
         return $agent;
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     * @return Closure(StreamedAgentResponse, string): void
-     */
-    protected function rememberDelivery(string $bot, ThreadId $threadId, Collection $messages): Closure
-    {
-        $remember = $this->rememberConversation($bot, $threadId);
-
-        return function (StreamedAgentResponse $response, string $text) use ($remember, $bot, $threadId, $messages): void {
-            $remember($response, $text);
-
-            if (trim($text) !== '') {
-                $this->conversations->putMeta($threadId, 'agent_delivery', [
-                    'messages' => $this->messageKeys($messages),
-                    'text' => $text,
-                ], $bot);
-            }
-        };
-    }
-
-    /**
-     * @return Closure(StreamedAgentResponse, string): void
-     */
-    protected function rememberConversation(string $bot, ThreadId $threadId): Closure
-    {
-        return function (StreamedAgentResponse $response, string $text) use ($bot, $threadId): void {
-            if ($response->conversationId !== null) {
-                $this->conversations->putAgentConversation($bot, $threadId, $response->conversationId);
-            }
-        };
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     */
-    protected function delivery(string $bot, ThreadId $threadId, Collection $messages): ?string
-    {
-        $delivery = data_get($this->conversations->meta($threadId, $bot), 'agent_delivery');
-
-        if (! is_array($delivery)
-            || ! is_array($delivery['messages'] ?? null)
-            || ! is_string($delivery['text'] ?? null)
-            || $delivery['messages'] !== $this->messageKeys($messages)) {
-            return null;
-        }
-
-        return $delivery['text'];
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     * @return array<int, string>
-     */
-    protected function messageKeys(Collection $messages): array
-    {
-        return $messages
-            ->map(fn (Message $message): string => $message->id ?? "storage:{$message->storageId}")
-            ->sort()
-            ->values()
-            ->all();
-    }
-
-    protected function requestApproval(Bot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
-    {
-        if (! $response instanceof StreamedAgentResponse || $response->pendingApprovals->isEmpty()) {
-            return;
-        }
-
-        if ($response->conversationId === null) {
-            $thread->send('Tool approval requires durable Laravel AI memory.');
-
-            return;
-        }
-
-        $token = Str::random(40);
-        $tools = $response->pendingApprovals->pluck('tool')->join(', ');
-
-        $card = $thread->send(
-            Card::make('Approval required')
-                ->children(
-                    Text::make("The agent wants to use: {$tools}"),
-                    Actions::make(
-                        Button::make(self::APPROVE_ACTION)->label('Approve')->value($token)->primary(),
-                        Button::make(self::REJECT_ACTION)->label('Reject')->value($token)->danger(),
-                    ),
-                ),
-        );
-
-        $this->coordinator->putApproval($token, new ApprovalContinuation(
-            $bot->name,
-            $message->threadId->encode(),
-            $message->user->id,
-            $message,
-            $response->conversationId,
-            $response->pendingApprovals->pluck('id')->all(),
-            $card,
-            $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
-        ));
     }
 }

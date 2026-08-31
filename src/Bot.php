@@ -9,6 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -56,7 +57,7 @@ class Bot
     protected ?int $debounce = null;
 
     /** @var array<int, class-string<Tool>> */
-    public array $excludedTools = [];
+    protected array $tools = [];
 
     /**
      * @param  class-string|Closure  ...$handlers
@@ -84,8 +85,107 @@ class Bot
         $bot->agentFirst = true;
         $bot->registered = [$agent];
         $bot->registerAgent($agent);
+        $bot->tools = Toolset::default();
 
         return $bot;
+    }
+
+    /**
+     * @return class-string<Agent>|Closure|null
+     */
+    public function agentResolver(): string|Closure|null
+    {
+        return $this->agent;
+    }
+
+    public function channel(string $connection, string $channel): Channel
+    {
+        return $this->registrar()->channelFor(new ChannelId($connection, $channel), bot: $this->name);
+    }
+
+    /**
+     * @param  string|array<int, string>  $connections
+     */
+    public function connection(string|array $connections, string ...$additionalConnections): static
+    {
+        $this->connections = array_values(array_unique([
+            ...$this->connections,
+            ...Arr::wrap($connections),
+            ...$additionalConnections,
+        ]));
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function connectionNames(): array
+    {
+        return $this->connections !== []
+            ? $this->connections
+            : throw new InvalidBotException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
+    }
+
+    public function debounce(int $seconds): static
+    {
+        if ($seconds < 0) {
+            throw new InvalidBotException("Debounce [{$seconds}] must be a non-negative integer.");
+        }
+
+        $this->debounce = $seconds;
+
+        return $this;
+    }
+
+    public function debounceSeconds(): int
+    {
+        return $this->debounce ?? (int) config('converse.processing.debounce');
+    }
+
+    /**
+     * @return array{class-string, string}|null
+     */
+    public function handlerFor(RoutingSlot|string $slot): ?array
+    {
+        return $this->handlers[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
+    }
+
+    public function hasConnection(string $name): bool
+    {
+        return in_array($name, $this->connections, true);
+    }
+
+    public function isAgentBot(): bool
+    {
+        return $this->agentFirst;
+    }
+
+    public function sendDirectMessage(string $connection, User|string $recipient): Thread
+    {
+        return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
+    }
+
+    public function subscribeMentions(bool $subscribe = true): static
+    {
+        $this->subscribeToMentions = $subscribe;
+
+        return $this;
+    }
+
+    public function subscribesToMentions(): bool
+    {
+        return $this->subscribeToMentions;
+    }
+
+    public function thread(string $connection, string $channel, ?string $thread = null): Thread
+    {
+        return $this->registrar()->threadFor(new ThreadId($connection, $channel, $thread), bot: $this->name);
+    }
+
+    public function toolset(): Toolset
+    {
+        return Toolset::from($this->tools);
     }
 
     /**
@@ -112,9 +212,26 @@ class Bot
         return $this;
     }
 
-    public function isAgentBot(): bool
+    /**
+     * @param  iterable<int, class-string<Tool>>|class-string<Tool>  $tools
+     */
+    public function withoutTools(iterable|string $tools): static
     {
-        return $this->agentFirst;
+        if (! $this->agentFirst) {
+            throw new InvalidBotException("Bot [{$this->name}] has no agent. Use [Converse::agent()] to define an agent-driven bot.");
+        }
+
+        $tools = is_string($tools) ? [$tools] : [...$tools];
+
+        foreach ($tools as $tool) {
+            if (! is_subclass_of($tool, Tool::class)) {
+                throw new InvalidBotException("Bot [{$this->name}] cannot exclude [{$tool}], which is not a Laravel AI tool.");
+            }
+        }
+
+        $this->tools = array_values(array_diff($this->tools, $tools));
+
+        return $this;
     }
 
     /**
@@ -127,119 +244,6 @@ class Bot
         }
 
         $this->agent = $agent;
-    }
-
-    /**
-     * @param  string|array<int, string>  $connections
-     */
-    public function connection(string|array $connections, string ...$additionalConnections): static
-    {
-        $this->connections = array_values(array_unique([
-            ...$this->connections,
-            ...Arr::wrap($connections),
-            ...$additionalConnections,
-        ]));
-
-        return $this;
-    }
-
-    public function subscribeMentions(bool $subscribe = true): static
-    {
-        $this->subscribeToMentions = $subscribe;
-
-        return $this;
-    }
-
-    public function debounce(int $seconds): static
-    {
-        if ($seconds < 0) {
-            throw new InvalidBotException("Debounce [{$seconds}] must be a non-negative integer.");
-        }
-
-        $this->debounce = $seconds;
-
-        return $this;
-    }
-
-    /**
-     * @param  class-string<Tool>  ...$tools
-     */
-    public function withoutTools(string ...$tools): static
-    {
-        if (! $this->agentFirst) {
-            throw new InvalidBotException("Bot [{$this->name}] has no agent. Use [Converse::agent()] to define an agent-driven bot.");
-        }
-
-        foreach ($tools as $tool) {
-            if (! is_subclass_of($tool, Tool::class)) {
-                throw new InvalidBotException("Bot [{$this->name}] cannot exclude [{$tool}], which is not a Laravel AI tool.");
-            }
-        }
-
-        $this->excludedTools = array_values(array_unique([...$this->excludedTools, ...$tools]));
-
-        return $this;
-    }
-
-    public function debounceSeconds(): int
-    {
-        return $this->debounce ?? (int) config('converse.processing.debounce');
-    }
-
-    /**
-     * @return class-string<Agent>|Closure|null
-     */
-    public function agentResolver(): string|Closure|null
-    {
-        return $this->agent;
-    }
-
-    public function subscribesToMentions(): bool
-    {
-        return $this->subscribeToMentions;
-    }
-
-    public function hasConnection(string $name): bool
-    {
-        return in_array($name, $this->connections, true);
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    public function connectionNames(): array
-    {
-        return $this->connections !== []
-            ? $this->connections
-            : throw new InvalidBotException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
-    }
-
-    public function channel(string $connection, string $channel): Channel
-    {
-        return $this->registrar()->channelFor(new ChannelId($connection, $channel), bot: $this->name);
-    }
-
-    public function thread(string $connection, string $channel, ?string $thread = null): Thread
-    {
-        return $this->registrar()->threadFor(new ThreadId($connection, $channel, $thread), bot: $this->name);
-    }
-
-    public function sendDirectMessage(string $connection, User|string $recipient): Thread
-    {
-        return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
-    }
-
-    protected function registrar(): BotRegistrar
-    {
-        return Container::getInstance()->make(BotRegistrar::class);
-    }
-
-    /**
-     * @return array{class-string, string}|null
-     */
-    public function handlerFor(RoutingSlot|string $slot): ?array
-    {
-        return $this->handlers[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
     }
 
     /**
@@ -270,5 +274,10 @@ class Bot
                 $this->handlers[$slot] = [$handler, $method];
             }
         }
+    }
+
+    protected function registrar(): BotRegistrar
+    {
+        return Container::getInstance()->make(BotRegistrar::class);
     }
 }
