@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\BotEvents\Message;
@@ -52,6 +53,14 @@ it('pages thread messages newest first with a cursor', function (): void {
             ->toStartWith('No messages are older than that before_message_id');
     });
 });
+
+it('rejects an out of range limit', function (): void {
+    new ListMessages()->handle(new Request(['limit' => 500]));
+})->throws(ValidationException::class, 'The limit field must not be greater than 200.');
+
+it('rejects an unknown scope', function (): void {
+    new ListMessages()->handle(new Request(['scope' => 'everywhere']));
+})->throws(ValidationException::class, 'The selected scope is invalid.');
 
 it('pages the active channel transcript newest first', function (): void {
     Converse::fake();

@@ -27,6 +27,8 @@ class GetAttachment implements Tool
 
     public function handle(Request $request): string
     {
+        $request->validate(['attachment_id' => ['required', 'string', 'max:255']]);
+
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::GetAttachment)) {

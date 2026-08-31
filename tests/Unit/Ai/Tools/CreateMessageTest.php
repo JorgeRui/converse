@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Facades\Converse;
@@ -21,3 +22,7 @@ it('posts an additional message to the active thread', function (): void {
     expect($fake->sent[0]['content'])->toBe('Still working on it')
         ->and($fake->sent[0]['threadId'])->toEqual($thread->threadId);
 });
+
+it('rejects a missing text argument', function (): void {
+    new CreateMessage()->handle(new Request([]));
+})->throws(ValidationException::class, 'The text field is required.');

@@ -27,6 +27,8 @@ class DeleteMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
+        $request->validate(['message_id' => ['required', 'string', 'max:255']]);
+
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::DeleteMessage)) {

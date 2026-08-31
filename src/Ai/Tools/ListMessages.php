@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Number;
 use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -28,8 +27,14 @@ class ListMessages implements Tool
 
     public function handle(Request $request): string
     {
+        $request->validate([
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE],
+            'before_message_id' => ['nullable', 'string', 'max:255'],
+            'scope' => ['nullable', 'string', 'in:thread,channel'],
+        ]);
+
         $thread = $this->thread();
-        $limit = (int) Number::clamp($request->integer('limit', self::PER_PAGE), 1, self::MAX_PER_PAGE);
+        $limit = $request->integer('limit', self::PER_PAGE);
         $cursor = $request->string('before_message_id')->value() ?: null;
 
         $messages = $request->string('scope')->value() === 'channel'

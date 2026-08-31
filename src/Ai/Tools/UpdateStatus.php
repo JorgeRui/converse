@@ -22,6 +22,8 @@ class UpdateStatus implements Tool
 
     public function handle(Request $request): string
     {
+        $request->validate(['status' => ['nullable', 'string', 'max:100']]);
+
         $status = $request->string('status')->value();
 
         $this->thread()->typing(blank($status) ? null : $status);

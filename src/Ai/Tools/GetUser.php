@@ -25,6 +25,8 @@ class GetUser implements Tool
 
     public function handle(Request $request): string
     {
+        $request->validate(['user_id' => ['nullable', 'string', 'max:255']]);
+
         $thread = $this->thread();
         $id = $request->string('user_id')->value();
 

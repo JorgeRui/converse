@@ -27,6 +27,11 @@ class UpdateMessage implements Approvable, Tool
 
     public function handle(Request $request): string
     {
+        $request->validate([
+            'message_id' => ['required', 'string', 'max:255'],
+            'text' => ['required', 'string', 'max:40000'],
+        ]);
+
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::UpdateMessage)) {
