@@ -33,8 +33,6 @@ class Toolset extends Collection
         CreateMessage::class,
         UpdateMessage::class,
         DeleteMessage::class,
-        CreateReaction::class,
-        DeleteReaction::class,
         UpdateStatus::class,
     ];
 
