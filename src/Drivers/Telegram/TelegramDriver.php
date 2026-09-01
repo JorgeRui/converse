@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
-use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -231,7 +230,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
                 ->throw();
         } catch (RequestException $requestException) {
             throw $this->rejected($method, $requestException);
-        } catch (ConnectionException|TransferException $exception) {
+        } catch (ConnectionException $exception) {
             throw $this->scrubbed($exception);
         }
 
@@ -614,7 +613,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
                 ->throw();
         } catch (RequestException $requestException) {
             throw $this->rejected($method, $requestException);
-        } catch (ConnectionException|TransferException $exception) {
+        } catch (ConnectionException $exception) {
             throw $this->scrubbed($exception);
         }
 
