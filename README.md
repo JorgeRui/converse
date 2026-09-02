@@ -669,13 +669,7 @@ The `in` method accepts a canonical channel identifier, a `#channel` name, or an
     ->in('slack', '@nuno')
 ```
 
-Every scheduled turn starts a new top-level message rather than landing inside an existing thread.
-
-On Slack, `#channel` names resolve through the channels the bot may list, and `@username` lookups require the `users:read` scope. On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat id — Telegram only reveals a chat id once the bot has seen the chat, at which point it is stored on the `converse_threads` table.
-
-The agent is told that a schedule started the turn and nobody is waiting on an answer, so a conditional prompt — "report only if something needs attention" — sends nothing when there is nothing to report.
-
-An agent-driven bot also answers replies in any thread its own message started, whether that message came from a schedule or from `send`, without needing a mention or a subscription. A scheduled report therefore becomes a conversation as soon as somebody replies under it. Since a scheduled turn belongs to no one, anyone in the thread may answer its tool approval prompts.
+On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat id — Telegram only reveals a chat id once the bot has seen the chat, at which point it is stored on the `converse_threads` table.
 
 Two commands help while developing: `converse:schedules` lists every registered schedule with its destinations and next due date, and `converse:schedule {bot} {name}` fires one immediately.
 
