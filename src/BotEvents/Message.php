@@ -45,9 +45,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public array $attachments = [],
     ) {}
 
-    /**
-     * @phpstan-assert-if-true DateTimeImmutable $this->editedAt
-     */
+    /** @phpstan-assert-if-true DateTimeImmutable $this->editedAt */
     public function isEdited(): bool
     {
         return $this->editedAt instanceof DateTimeImmutable;
@@ -58,9 +56,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->attachments !== [];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         return [
@@ -80,17 +76,13 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function jsonSerialize(): array
     {
         return $this->toArray();
     }
 
-    /**
-     * @param  array<int, self>  $skipped
-     */
+    /** @param  array<int, self>  $skipped */
     public function withSkipped(array $skipped): static
     {
         $this->skipped = $skipped;
@@ -123,9 +115,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         ]);
     }
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     protected function attachmentContext(): array
     {
         if (! $this->hasAttachments() && $this->unavailable === []) {

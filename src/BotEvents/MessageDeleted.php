@@ -14,9 +14,7 @@ class MessageDeleted implements BotEvent
 {
     use InteractsWithThread;
 
-    /**
-     * @param  array<string, mixed>  $raw
-     */
+    /** @param  array<string, mixed>  $raw */
     public function __construct(
         public ThreadId $threadId,
         public string $messageId,

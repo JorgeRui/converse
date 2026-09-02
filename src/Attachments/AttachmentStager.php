@@ -56,16 +56,16 @@ class AttachmentStager
             try {
                 $stored = $this->store($driver, $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
-                $unavailable[] = $this->rejected($attachment, 'the file is too large');
-
-                continue;
+                $stored = $this->rejected($attachment, 'the file is too large');
             } catch (Throwable $throwable) {
-                $unavailable[] = $this->failed($attachment, $throwable);
-
-                continue;
+                $stored = $this->failed($attachment, $throwable);
             }
 
-            $stored->isStored() ? $staged[] = $stored : $unavailable[] = $stored;
+            if ($stored->isStored()) {
+                $staged[] = $stored;
+            } else {
+                $unavailable[] = $stored;
+            }
         }
 
         $message->withAttachments($staged, $unavailable);
@@ -88,10 +88,10 @@ class AttachmentStager
         }
 
         $directory = $this->directory($driver, $attachment);
-        $existing = $this->existing($disk, $directory);
+        $reused = $this->reuse($attachment, $disk, $directory, $policy);
 
-        if ($existing !== null) {
-            return $this->reused($attachment, $disk, $existing['path'], $existing['mimeType'], $policy);
+        if ($reused instanceof Attachment) {
+            return $reused;
         }
 
         $contents = $driver->download($attachment, $policy->maxBytes, $timeout);
@@ -108,30 +108,32 @@ class AttachmentStager
 
         $path = $directory.'/file.'.$this->extension($mimeType);
 
-        Storage::disk($disk)->put($path, $contents, 'private');
-        Storage::disk($disk)->put($directory.'/'.self::MIME_FILE, $mimeType, 'private');
+        $storage = Storage::disk($disk);
+
+        $storage->put($path, $contents, 'private');
+        $storage->put($directory.'/'.self::MIME_FILE, $mimeType, 'private');
 
         return $this->staged($attachment, $disk, $path, $mimeType, strlen($contents));
     }
 
-    /** @return array{path: string, mimeType: string}|null */
-    protected function existing(string $disk, string $directory): ?array
+    protected function reuse(Attachment $attachment, string $disk, string $directory, UploadPolicy $policy): ?Attachment
     {
-        $path = collect(Storage::disk($disk)->files($directory))
+        $storage = Storage::disk($disk);
+
+        $path = collect($storage->files($directory))
             ->first(fn (string $file): bool => basename($file) !== self::MIME_FILE);
 
         if ($path === null) {
             return null;
         }
 
-        $mimeType = trim((string) rescue(fn (): ?string => Storage::disk($disk)->get($directory.'/'.self::MIME_FILE), null, false));
+        $mimeType = trim((string) rescue(fn (): ?string => $storage->get($directory.'/'.self::MIME_FILE), null, false));
 
-        return $mimeType === '' ? null : ['path' => $path, 'mimeType' => $mimeType];
-    }
+        if ($mimeType === '') {
+            return null;
+        }
 
-    protected function reused(Attachment $attachment, string $disk, string $path, string $mimeType, UploadPolicy $policy): Attachment
-    {
-        $size = rescue(fn (): int => Storage::disk($disk)->size($path), null, false);
+        $size = rescue(fn (): int => $storage->size($path), null, false);
 
         if (! $policy->allows($mimeType) || ($size !== null && ! $policy->permits($size))) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -162,7 +164,7 @@ class AttachmentStager
             type: AttachmentType::fromMimeType($mimeType),
             mimeType: $mimeType,
             name: $this->name($attachment),
-            size: $size ?? rescue(fn (): int => Storage::disk($disk)->size($path), null, false),
+            size: $size,
             id: $attachment->id,
             disk: $disk,
             path: $path,
@@ -186,7 +188,8 @@ class AttachmentStager
             return null;
         }
 
-        $name = Str::limit(trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name))), self::MAX_NAME_LENGTH, '');
+        $name = trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name)));
+        $name = Str::limit($name, self::MAX_NAME_LENGTH, '');
 
         return $name === '' ? null : $name;
     }

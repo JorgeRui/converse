@@ -40,9 +40,7 @@ class UploadPolicy
             return false;
         }
 
-        $mimeType = Str::lower(Str::before($mimeType, ';'));
-
-        return array_any($this->mimeTypes, fn (string $pattern): bool => Str::is(Str::lower($pattern), $mimeType));
+        return Str::is($this->mimeTypes, Str::before($mimeType, ';'), ignoreCase: true);
     }
 
     public function permits(int $bytes): bool
