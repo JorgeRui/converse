@@ -118,6 +118,31 @@ it('attaches a schedule to the Laravel scheduler with Converse defaults', functi
         ->and($events[0]->onOneServer)->toBeFalse();
 });
 
+it('registers every schedule a bot defines with its own destinations', function (): void {
+    $bot = support();
+
+    $bot->schedule('Summarize yesterday and flag anything unusual.', 'support-team')
+        ->in('slack', '#support-team')
+        ->weekdays()
+        ->dailyAt('09:00');
+
+    $bot->schedule('Summarize yesterday\'s "cloud" issues and flag anything unusual.', 'support-cloud-team')
+        ->in('slack', '#cloud-team')
+        ->weekdays()
+        ->dailyAt('09:30');
+
+    $events = scheduled();
+
+    expect(array_keys($bot->schedules()))->toBe(['support-team', 'support-cloud-team'])
+        ->and($bot->schedules()['support-team']->destinations())->toBe(['slack:#support-team'])
+        ->and($bot->schedules()['support-cloud-team']->destinations())->toBe(['slack:#cloud-team'])
+        ->and($events)->toHaveCount(2)
+        ->and($events[0]->description)->toBe('converse:support:support-team')
+        ->and($events[0]->getExpression())->toBe('0 9 * * 1-5')
+        ->and($events[1]->description)->toBe('converse:support:support-cloud-team')
+        ->and($events[1]->getExpression())->toBe('30 9 * * 1-5');
+});
+
 it('keeps an explicit name and overlapping choice', function (): void {
     support()->schedule('Summarize yesterday.', 'digest')
         ->in('slack', 'C1')
