@@ -173,18 +173,18 @@ class Bot
 
     public function schedule(string $prompt, ?string $name = null): Schedule
     {
-        $name ??= $this->scheduleName($prompt);
+        $name ??= $this->scheduleName();
 
         if (isset($this->schedules[$name])) {
-            throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}].");
+            throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}]. Name each schedule when a bot has more than one.");
         }
 
         return $this->schedules[$name] = new Schedule($this, $name, $prompt);
     }
 
-    protected function scheduleName(string $prompt): string
+    protected function scheduleName(): string
     {
-        $name = Str::slug(Str::words($prompt, 8, ''));
+        $name = Str::slug($this->name);
 
         return $name === ''
             ? throw new InvalidBotException("Unable to derive a name for a schedule on bot [{$this->name}]. Pass one explicitly.")

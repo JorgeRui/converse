@@ -77,14 +77,6 @@ it('delivers one turn for every destination', function (): void {
         ->and(ScheduleAgent::$prompts)->toHaveCount(2);
 });
 
-it('delivers into one existing thread', function (): void {
-    $this->bot->schedule('Nudge for a status update.', 'nudge')->in('slack', 'C0OPS', '1700000000.000100')->hourly();
-
-    fire('nudge');
-
-    expect(delivered())->toBe(['slack:C0OPS:1700000000.000100']);
-});
-
 it('resolves a channel name to its canonical identifier once', function (): void {
     $this->fake->withChannels(['#incidents' => 'C0123ABC']);
 
@@ -139,14 +131,14 @@ it('opens a direct message channel once and reuses it', function (): void {
 it('reports every destination for display', function (): void {
     $schedule = $this->bot->schedule('Summarize yesterday.', 'digest')
         ->in('slack', '#incidents')
-        ->in('slack', 'C0OPS', '1700000000.000100')
+        ->in('slack', 'C0OPS')
         ->in('slack', '@nunomaduro')
         ->in('telegram', '@nunomaduro')
         ->daily();
 
     expect($schedule->destinations())->toBe([
         'slack:#incidents',
-        'slack:C0OPS:1700000000.000100',
+        'slack:C0OPS',
         'slack:@nunomaduro',
         'telegram:@nunomaduro',
     ]);

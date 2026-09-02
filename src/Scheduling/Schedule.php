@@ -16,14 +16,14 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\ValueObjects\ChannelId;
 
 class Schedule
 {
     use ManagesAttributes;
     use ManagesFrequencies;
 
-    /** @var array<int, ThreadId> */
+    /** @var array<int, ChannelId> */
     protected array $destinations = [];
 
     /** @var array<int, array{string, array<int|string, mixed>}> */
@@ -43,9 +43,9 @@ class Schedule
         return $this->prompt;
     }
 
-    public function in(string $connection, string $target, ?string $thread = null): static
+    public function in(string $connection, string $target): static
     {
-        $this->destinations[] = new ThreadId($this->addressable($connection), $target, $thread);
+        $this->destinations[] = new ChannelId($this->addressable($connection), $target);
 
         return $this;
     }
@@ -98,7 +98,7 @@ class Schedule
     {
         $resolver = app(DestinationResolver::class);
 
-        return array_map(fn (ThreadId $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
+        return array_map(fn (ChannelId $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
     }
 
     /**
@@ -107,7 +107,7 @@ class Schedule
     public function destinations(): array
     {
         return array_map(
-            fn (ThreadId $destination): string => $destination->connection.':'.$destination->channel.($destination->thread === null ? '' : ':'.$destination->thread),
+            fn (ChannelId $destination): string => $destination->connection.':'.$destination->channel,
             $this->destinations,
         );
     }

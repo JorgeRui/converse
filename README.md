@@ -654,20 +654,22 @@ Converse::agent('support', SupportAgent::class)
 
 Each fire enqueues a job on your queue, so scheduled turns require your scheduler and a queue worker to be running. Runs never overlap, and the schedule appears in `schedule:list` as `converse:{bot}:{name}`.
 
-The schedule's name is derived from the prompt. Since the name identifies the schedule on your queue and in the commands below, you may pin it explicitly so the prompt remains freely editable:
+A schedule takes the agent's own name by default, so the one above is named `support`. The name identifies the schedule on your queue and in the commands below, and a bot that defines more than one schedule must name each of them:
 
 ```php
 ->schedule('Summarize yesterday and flag anything unusual.', 'digest')
 ```
 
-The `in` method accepts a canonical channel identifier, a `#channel` name, or an `@username`, and may be called once per destination — every destination receives its own agent turn. Names resolve through the platform once and the answer is cached for a day. An `@username` destination opens a direct message with that person. A third argument delivers into one existing thread:
+The `in` method accepts a canonical channel identifier, a `#channel` name, or an `@username`, and may be called once per destination — every destination receives its own agent turn. Names resolve through the platform once and the answer is cached for a day. An `@username` destination opens a direct message with that person:
 
 ```php
 ->schedule('Nudge for a status update.', 'nudge')
     ->in('slack', '#incidents')
-    ->in('slack', 'C0123ABC', '1700000000.000100')
+    ->in('slack', 'C0123ABC')
     ->in('slack', '@nuno')
 ```
+
+Every scheduled turn starts a new top-level message rather than landing inside an existing thread.
 
 On Slack, `#channel` names resolve through the channels the bot may list, and `@username` lookups require the `users:read` scope. On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat id — Telegram only reveals a chat id once the bot has seen the chat, at which point it is stored on the `converse_threads` table.
 

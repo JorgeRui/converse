@@ -25,7 +25,7 @@ class DestinationResolver
         protected ThreadCoordinator $coordinator,
     ) {}
 
-    public function thread(Bot $bot, ThreadId $destination): Thread
+    public function thread(Bot $bot, ChannelId $destination): Thread
     {
         if (str_starts_with($destination->channel, '@')) {
             return $this->directMessage($bot, $destination->connection, $destination->channel);
@@ -34,7 +34,6 @@ class DestinationResolver
         return $bot->thread(
             $destination->connection,
             $this->channel($bot, $destination->connection, $destination->channel),
-            $destination->thread,
         );
     }
 
