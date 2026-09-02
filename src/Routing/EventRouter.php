@@ -48,8 +48,9 @@ class EventRouter
             return;
         }
 
-        $handler = ($event instanceof Message ? $this->matchMessage($bot, $event, $thread) : null)
-            ?? $bot->handlerFor($event::class);
+        $handler = $event instanceof Message
+            ? $this->matchMessage($bot, $event, $thread)
+            : $bot->handlerFor($event::class);
 
         if ($handler === null && $event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
             $this->agents->handle($bot, $event, $thread);
@@ -83,6 +84,10 @@ class EventRouter
             return false;
         }
 
+        if ($message->isScheduled) {
+            return true;
+        }
+
         if ($message->isMention) {
             if ($bot->subscribesToMentions()) {
                 $thread->subscribe();
@@ -91,12 +96,16 @@ class EventRouter
             return true;
         }
 
-        return $message->isDirectMessage || $thread->isSubscribed();
+        return $message->isDirectMessage || $thread->isSubscribed() || $thread->startedByBot();
     }
 
     /** @return array{class-string, string}|null */
     protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
+        if ($message->isScheduled) {
+            return null;
+        }
+
         if ($message->isDirectMessage && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) !== null) {
             return $handler;
         }
@@ -109,6 +118,6 @@ class EventRouter
             return $handler;
         }
 
-        return null;
+        return $bot->handlerFor($message::class);
     }
 }

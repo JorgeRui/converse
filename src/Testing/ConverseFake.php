@@ -16,6 +16,8 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
@@ -23,18 +25,22 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
+class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     use Macroable;
 
     /** @var array<string, User> */
     protected array $userInfo = [];
+
+    /** @var array<string, string> */
+    protected array $channels = [];
 
     /**
      * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}>
@@ -106,6 +112,36 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     public function userInfo(string $id): ?User
     {
         return $this->userInfo[$id] ?? null;
+    }
+
+    /**
+     * @param  array<string, string>  $channels
+     */
+    public function withChannels(array $channels): static
+    {
+        $this->channels = [...$this->channels, ...$channels];
+
+        return $this;
+    }
+
+    public function findChannel(string $name): ?ChannelId
+    {
+        $id = $this->channels[$name] ?? null;
+
+        return $id === null ? null : new ChannelId($this->connection(), $id);
+    }
+
+    public function findUser(string $username): ?User
+    {
+        $username = ltrim($username, '@');
+
+        foreach ($this->userInfo as $user) {
+            if ($user->username === $username) {
+                return $user;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -138,7 +138,7 @@ class ThreadCoordinator
             if (! $continuation instanceof ApprovalContinuation
                 || $continuation->bot !== $bot
                 || $continuation->threadId !== $threadId->encode()
-                || $continuation->user !== $user) {
+                || ($continuation->user !== null && $continuation->user !== $user)) {
                 return null;
             }
 

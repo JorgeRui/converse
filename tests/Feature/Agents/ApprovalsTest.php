@@ -88,6 +88,23 @@ it('refuses an approval resumed by another user', function (): void {
     expect($this->converse->sent)->toHaveCount(2);
 });
 
+it('lets anyone answer an approval that a schedule started', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('slack');
+
+    Converse::registered('support')->thread('slack', 'C1')->ask('Clean up the old deployments.');
+
+    $card = $this->converse->sent[0]['content'];
+
+    Converse::incoming('support', new Action(
+        threadId: new ThreadId('slack', 'C1'),
+        actionId: AgentRunner::APPROVE_ACTION,
+        user: new User('U9'),
+        value: $card->children[1]->children[0]->value,
+    ));
+
+    $this->converse->assertSent('Deployment deleted.');
+});
+
 it('keeps the approval usable when the resumed run fails', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
     $failing = true;

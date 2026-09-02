@@ -70,9 +70,16 @@ it('collects the messaging tools', function (): void {
         CreateMessage::class,
         UpdateMessage::class,
         DeleteMessage::class,
+        UpdateStatus::class,
+    ]);
+});
+
+it('collects the reaction tools', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->reaction());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         CreateReaction::class,
         DeleteReaction::class,
-        UpdateStatus::class,
     ]);
 });
 
@@ -88,9 +95,9 @@ it('collects every platform agnostic tool and runs them without approval', funct
         CreateMessage::class,
         UpdateMessage::class,
         DeleteMessage::class,
+        UpdateStatus::class,
         CreateReaction::class,
         DeleteReaction::class,
-        UpdateStatus::class,
         CreateSubscription::class,
         DeleteSubscription::class,
     ]);
@@ -136,9 +143,9 @@ it('describes every tool and exposes its parameters', function (): void {
         'CreateMessage' => ['text'],
         'UpdateMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
+        'UpdateStatus' => ['status'],
         'CreateReaction' => ['message_id', 'emoji'],
         'DeleteReaction' => ['message_id', 'emoji'],
-        'UpdateStatus' => ['status'],
         'CreateSubscription' => [],
         'DeleteSubscription' => [],
         'CreateEphemeralMessage' => ['text'],
@@ -159,8 +166,6 @@ it('drops the tools an agent excludes from a set', function (): void {
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
         CreateMessage::class,
-        CreateReaction::class,
-        DeleteReaction::class,
         UpdateStatus::class,
     ]);
 });
@@ -176,15 +181,13 @@ it('requires approval on the named tools of a set', function (): void {
         'CreateMessage' => false,
         'UpdateMessage' => false,
         'DeleteMessage' => true,
-        'CreateReaction' => false,
-        'DeleteReaction' => false,
     ]);
 });
 
 it('requires approval on every approvable tool of a set when none are named', function (): void {
     $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->requireApproval());
 
-    expect($tools)->toHaveCount(6);
+    expect($tools)->toHaveCount(4);
 
     foreach ($tools->whereInstanceOf(Approvable::class) as $tool) {
         expect($tool->shouldRequestApproval(new Request))->not->toBeNull();

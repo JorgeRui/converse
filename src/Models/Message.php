@@ -102,6 +102,7 @@ class Message extends Model
             sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),
+            isScheduled: $this->type === MessageType::Scheduled,
             id: $this->external_id,
             meta: $this->meta ?? [],
             editedAt: $this->external_edited_at,

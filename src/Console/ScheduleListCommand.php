@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Console;
+
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Laravel\Converse\Scheduling\Schedule;
+use Laravel\Converse\Scheduling\ScheduleRegistrar;
+
+#[Signature('converse:schedules')]
+#[Description('List the scheduled turns registered by your bots')]
+class ScheduleListCommand extends Command
+{
+    public function handle(ScheduleRegistrar $schedules, LaravelSchedule $laravel): int
+    {
+        $definitions = $schedules->all();
+
+        if ($definitions === []) {
+            $this->components->info('No bot schedules have been registered.');
+
+            return self::SUCCESS;
+        }
+
+        $events = collect($laravel->events())->keyBy(fn (Event $event): string => (string) $event->description);
+
+        $this->table(
+            ['Bot', 'Schedule', 'Expression', 'Destination', 'Next Due'],
+            array_map(function (Schedule $schedule) use ($events): array {
+                $event = $events->get("converse:{$schedule->bot->name}:{$schedule->name}");
+
+                return [
+                    $schedule->bot->name,
+                    $schedule->name,
+                    $schedule->expression,
+                    implode(', ', $schedule->destinations()),
+                    $event instanceof Event ? $event->nextRunDate()->format('Y-m-d H:i:s T') : '-',
+                ];
+            }, $definitions),
+        );
+
+        return self::SUCCESS;
+    }
+}

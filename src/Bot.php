@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\Toolset;
@@ -30,6 +31,7 @@ use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Scheduling\Schedule;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
@@ -43,6 +45,9 @@ class Bot
 
     /** @var array<string, array{class-string, string}> */
     protected array $handlers = [];
+
+    /** @var array<string, Schedule> */
+    protected array $schedules = [];
 
     /** @var class-string<Agent>|Closure|null */
     protected Closure|string|null $agent = null;
@@ -164,6 +169,34 @@ class Bot
     public function sendDirectMessage(string $connection, User|string $recipient): Thread
     {
         return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
+    }
+
+    public function schedule(string $prompt, ?string $name = null): Schedule
+    {
+        $name ??= $this->scheduleName($prompt);
+
+        if (isset($this->schedules[$name])) {
+            throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}].");
+        }
+
+        return $this->schedules[$name] = new Schedule($this, $name, $prompt);
+    }
+
+    protected function scheduleName(string $prompt): string
+    {
+        $name = Str::slug(Str::words($prompt, 8, ''));
+
+        return $name === ''
+            ? throw new InvalidBotException("Unable to derive a name for a schedule on bot [{$this->name}]. Pass one explicitly.")
+            : $name;
+    }
+
+    /**
+     * @return array<string, Schedule>
+     */
+    public function schedules(): array
+    {
+        return $this->schedules;
     }
 
     public function subscribeMentions(bool $subscribe = true): static

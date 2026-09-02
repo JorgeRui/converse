@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ThreadId;
@@ -35,6 +36,26 @@ it('fetches chat information and counts members outside private chats', function
 
     Http::assertSentCount(3);
 });
+
+it('finds a public chat by username', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['id' => -1001234567890, 'type' => 'channel']])]);
+
+    expect($this->driver->findChannel('@laravelnews'))->toEqual(new ChannelId('telegram', '-1001234567890'));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'getChat') && $request['chat_id'] === '@laravelnews');
+});
+
+it('returns nothing when Telegram cannot resolve the username', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'chat not found'], 400)]);
+
+    expect($this->driver->findChannel('@nobody'))->toBeNull();
+});
+
+it('surfaces a chat lookup that failed for any other reason', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Unauthorized'], 401)]);
+
+    $this->driver->findChannel('@laravelnews');
+})->throws(DriverRequestException::class);
 
 it('renders Telegram mentions from usernames and falls back to inline links', function (): void {
     expect($this->driver->mention(new User('1', username: 'jane')))->toBe('@jane')

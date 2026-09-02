@@ -42,6 +42,7 @@
     - [Agent Tools](#agent-tools)
     - [Tool Approvals](#tool-approvals)
     - [Steering](#steering)
+    - [Scheduled Turns](#scheduled-turns)
 - [Custom Drivers](#custom-drivers)
 - [Testing](#testing)
 
@@ -635,6 +636,46 @@ Tool approval requires an agent with durable conversation memory. Pending approv
 ### Steering
 
 If a user sends another message while the agent is still responding, the in-flight run is interrupted and a new turn begins with the newest message. The superseded messages are not lost — they reach the agent through the new turn's context.
+
+### Scheduled Turns
+
+A bot may drive its own turns on a cron through the Laravel scheduler. Define a schedule on an agent-driven bot using the `schedule` method with a prompt, give it one or more destinations via the `in` method, and pick any Laravel scheduler frequency:
+
+```php
+use App\Ai\Agents\SupportAgent;
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('support', SupportAgent::class)
+    ->connection('slack')
+    ->schedule('Summarize yesterday and flag anything unusual.')
+    ->in('slack', '#general')
+    ->weekdays()->dailyAt('09:00');
+```
+
+Each fire enqueues a job on your queue, so scheduled turns require your scheduler and a queue worker to be running. Runs never overlap, and the schedule appears in `schedule:list` as `converse:{bot}:{name}`.
+
+The schedule's name is derived from the prompt. Since the name identifies the schedule on your queue and in the commands below, you may pin it explicitly so the prompt remains freely editable:
+
+```php
+->schedule('Summarize yesterday and flag anything unusual.', 'digest')
+```
+
+The `in` method accepts a canonical channel identifier, a `#channel` name, or an `@username`, and may be called once per destination — every destination receives its own agent turn. Names resolve through the platform once and the answer is cached for a day. An `@username` destination opens a direct message with that person. A third argument delivers into one existing thread:
+
+```php
+->schedule('Nudge for a status update.', 'nudge')
+    ->in('slack', '#incidents')
+    ->in('slack', 'C0123ABC', '1700000000.000100')
+    ->in('slack', '@nuno')
+```
+
+On Slack, `#channel` names resolve through the channels the bot may list, and `@username` lookups require the `users:read` scope. On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat id — Telegram only reveals a chat id once the bot has seen the chat, at which point it is stored on the `converse_threads` table.
+
+The agent is told that a schedule started the turn and nobody is waiting on an answer, so a conditional prompt — "report only if something needs attention" — sends nothing when there is nothing to report.
+
+An agent-driven bot also answers replies in any thread its own message started, whether that message came from a schedule or from `send`, without needing a mention or a subscription. A scheduled report therefore becomes a conversation as soon as somebody replies under it. Since a scheduled turn belongs to no one, anyone in the thread may answer its tool approval prompts.
+
+Two commands help while developing: `converse:schedules` lists every registered schedule with its destinations and next due date, and `converse:schedule {bot} {name}` fires one immediately.
 
 ## Custom Drivers
 

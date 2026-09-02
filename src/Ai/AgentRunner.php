@@ -41,6 +41,8 @@ class AgentRunner
 
     public const string REJECT_ACTION = 'converse-reject-tools';
 
+    public const string SILENT = '<converse:nothing-to-report/>';
+
     protected const float TYPING_INTERVAL = 4.0;
 
     protected const float STEER_INTERVAL = 1.0;
@@ -68,6 +70,10 @@ class AgentRunner
         $agent = $this->agentFor($bot, $message, $thread);
         $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
+        if ($message->isScheduled) {
+            $prompt .= "\n\n".$this->scheduledInstruction();
+        }
+
         if ($agent instanceof RemembersConversations) {
             $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId);
 
@@ -85,6 +91,7 @@ class AgentRunner
             $thread,
             interrupted: fn (): bool => $this->coordinator->steered($bot->name, $message->threadId),
             onCompleted: $this->rememberDelivery($bot->name, $message->threadId, $messages),
+            scheduled: $message->isScheduled,
         );
 
         $this->requestApproval($bot, $message, $thread, $completed);
@@ -130,6 +137,7 @@ class AgentRunner
                 $thread,
                 interrupted: fn (): bool => false,
                 onCompleted: $this->rememberConversation($bot->name, $action->threadId),
+                scheduled: $message->isScheduled,
             );
         } catch (Throwable $throwable) {
             $this->coordinator->putApproval((string) $action->value, $continuation);
@@ -290,7 +298,7 @@ class AgentRunner
         $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name,
             $message->threadId->encode(),
-            $message->user->id,
+            $message->isScheduled ? null : $message->user->id,
             $message,
             $response->conversationId,
             $response->pendingApprovals->pluck('id')->all(),
@@ -304,9 +312,9 @@ class AgentRunner
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function run(Agent $agent, mixed $prompt, array $attachments, Thread $thread, Closure $interrupted, Closure $onCompleted): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, array $attachments, Thread $thread, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): ?StreamedAgentResponse
     {
-        return $this->context->for($thread, function () use ($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted): ?StreamedAgentResponse {
+        return $this->context->for($thread, function () use ($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $completed = null;
 
             $text = $this->consume(
@@ -318,6 +326,10 @@ class AgentRunner
                 $thread,
                 $interrupted,
             );
+
+            if ($scheduled) {
+                $text = $this->withoutSilence($text);
+            }
 
             if ($interrupted()) {
                 if ($completed instanceof StreamedAgentResponse) {
@@ -337,6 +349,21 @@ class AgentRunner
 
             return $completed;
         });
+    }
+
+    protected function scheduledInstruction(): string
+    {
+        return implode("\n", [
+            '<scheduled_turn>',
+            'A schedule started this turn, so nobody is waiting on an answer.',
+            'When the prompt makes delivery conditional and there is nothing to report, reply with exactly '.self::SILENT.' and nothing else. That reply is never delivered.',
+            '</scheduled_turn>',
+        ]);
+    }
+
+    protected function withoutSilence(string $text): string
+    {
+        return str_contains($text, self::SILENT) ? '' : $text;
     }
 
     protected function withConverseTools(Agent $agent, Bot $bot): Agent

@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Generator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\BotEvents\Message;
@@ -25,6 +26,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\Markdown;
@@ -98,6 +100,27 @@ class Thread
     public function send(Card|Markdown|string $content): SentMessage
     {
         return $this->deliver($this->threadId, $content);
+    }
+
+    public function ask(string $prompt, ?string $as = null): void
+    {
+        $bot = $this->bot ?? throw new InvalidBotException('Unable to ask a thread that is not bound to a bot.');
+
+        $registrar = app(BotRegistrar::class);
+
+        if (! $registrar->registered($bot)->isAgentBot()) {
+            throw new InvalidBotException("Bot [{$bot}] has no agent, so it cannot be asked. Define the bot with [Converse::agent()].");
+        }
+
+        $registrar->incoming($bot, new Message(
+            threadId: $this->threadId,
+            text: $prompt,
+            user: new User(''),
+            sentAt: Date::now()->toDateTimeImmutable(),
+            isDirectMessage: $this->directMessage,
+            isScheduled: true,
+            id: $as === null ? null : "schedule:{$bot}:{$as}",
+        ));
     }
 
     protected function deliver(ThreadId $threadId, Card|Markdown|string $content): SentMessage
@@ -202,6 +225,11 @@ class Thread
     public function isSubscribed(): bool
     {
         return $this->conversations->isSubscribed($this->threadId, $this->bot);
+    }
+
+    public function startedByBot(): bool
+    {
+        return $this->bot !== null && $this->conversations->startedThread($this->bot, $this->threadId);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed

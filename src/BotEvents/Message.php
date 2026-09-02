@@ -37,6 +37,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         public DateTimeImmutable $sentAt,
         public bool $isMention = false,
         public bool $isDirectMessage = false,
+        public bool $isScheduled = false,
         public ?string $id = null,
         public array $meta = [],
         public ?string $eventId = null,

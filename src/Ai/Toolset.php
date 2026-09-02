@@ -67,7 +67,7 @@ class Toolset extends Collection
 
     public static function everything(): self
     {
-        return self::from([...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::SUBSCRIPTIONS]);
+        return self::from([...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::REACTION, ...self::SUBSCRIPTIONS]);
     }
 
     /**

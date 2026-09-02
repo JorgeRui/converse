@@ -27,6 +27,8 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
@@ -48,7 +50,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -689,6 +691,94 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             isDirectMessage: (bool) ($channel['is_im'] ?? false),
             memberCount: isset($channel['num_members']) ? (int) $channel['num_members'] : null,
             raw: $channel,
+        );
+    }
+
+    public function findChannel(string $name): ?ChannelId
+    {
+        $name = ltrim($name, '#@');
+
+        try {
+            return $this->channelNamed($name, 'public_channel,private_channel');
+        } catch (DriverException $driverException) {
+            if (! str_contains($driverException->getMessage(), 'missing_scope')) {
+                throw $driverException;
+            }
+
+            return $this->channelNamed($name, 'public_channel');
+        }
+    }
+
+    protected function channelNamed(string $name, string $types): ?ChannelId
+    {
+        $cursor = '';
+        $seen = [];
+
+        do {
+            $result = $this->api('conversations.list', Arr::whereNotNull([
+                'exclude_archived' => true,
+                'limit' => self::PER_PAGE,
+                'types' => $types,
+                'cursor' => $cursor === '' ? null : $cursor,
+            ]), asForm: true);
+
+            foreach ((array) ($result['channels'] ?? []) as $channel) {
+                if (is_array($channel) && ($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
+                    return new ChannelId($this->connection(), (string) $channel['id']);
+                }
+            }
+
+            $seen[$cursor] = true;
+            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
+        } while ($cursor !== '' && ! isset($seen[$cursor]));
+
+        return null;
+    }
+
+    public function findUser(string $username): ?User
+    {
+        $username = ltrim($username, '@');
+        $cursor = '';
+        $seen = [];
+        $displayNamed = [];
+
+        do {
+            $result = $this->api('users.list', Arr::whereNotNull([
+                'limit' => self::PER_PAGE,
+                'cursor' => $cursor === '' ? null : $cursor,
+            ]), asForm: true);
+
+            foreach ((array) ($result['members'] ?? []) as $member) {
+                if (! is_array($member) || ($member['id'] ?? '') === '' || ($member['deleted'] ?? false) === true) {
+                    continue;
+                }
+
+                if (($member['name'] ?? null) === $username) {
+                    return $this->member($member);
+                }
+
+                if (data_get($member, 'profile.display_name') === $username) {
+                    $displayNamed[] = $member;
+                }
+            }
+
+            $seen[$cursor] = true;
+            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
+        } while ($cursor !== '' && ! isset($seen[$cursor]));
+
+        return count($displayNamed) === 1 ? $this->member($displayNamed[0]) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $member
+     */
+    protected function member(array $member): User
+    {
+        return new User(
+            id: (string) $member['id'],
+            name: (string) (data_get($member, 'profile.display_name') ?: ($member['real_name'] ?? null)) ?: null,
+            username: $member['name'] ?? null,
+            isBot: (bool) ($member['is_bot'] ?? false),
         );
     }
 

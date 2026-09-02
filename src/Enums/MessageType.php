@@ -14,8 +14,14 @@ enum MessageType: string
 
     case Command = 'command';
 
+    case Scheduled = 'scheduled';
+
     public static function fromMessage(Message $message): self
     {
-        return $message->isMention ? self::Mention : self::Message;
+        return match (true) {
+            $message->isScheduled => self::Scheduled,
+            $message->isMention => self::Mention,
+            default => self::Message,
+        };
     }
 }

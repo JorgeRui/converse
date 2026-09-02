@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Console\BotMakeCommand;
+use Laravel\Converse\Console\ScheduleListCommand;
+use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 
 class ConverseServiceProvider extends ServiceProvider
@@ -25,6 +29,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(ConverseManager::class, fn (Application $app): ConverseManager => new ConverseManager($app));
 
         $this->app->singleton(BotRegistrar::class);
+        $this->app->singleton(ScheduleRegistrar::class);
         $this->app->singleton(ThreadContext::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
@@ -34,6 +39,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->registerRoutes();
         $this->registerBots();
+        $this->registerSchedules();
 
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
@@ -57,6 +63,17 @@ class ConverseServiceProvider extends ServiceProvider
         }
     }
 
+    protected function registerSchedules(): void
+    {
+        $this->app->booted(function (): void {
+            $this->app->make(ScheduleRegistrar::class)->validate();
+        });
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $this->app->make(ScheduleRegistrar::class)->register($schedule);
+        });
+    }
+
     protected function registerPublishing(): void
     {
         $this->publishes([
@@ -76,6 +93,8 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->commands([
             BotMakeCommand::class,
+            ScheduleListCommand::class,
+            ScheduleRunCommand::class,
             WebhookSecretCommand::class,
         ]);
     }

@@ -12,6 +12,8 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
+use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
@@ -35,6 +37,10 @@ enum Capability: string
 
     case DeleteReaction = 'delete-reaction';
 
+    case FindChannel = 'find-channel';
+
+    case FindUser = 'find-user';
+
     case GetAttachment = 'get-attachment';
 
     case GetChannel = 'get-channel';
@@ -57,6 +63,8 @@ enum Capability: string
             self::CreateReaction => $driver instanceof SupportsCreateReactions,
             self::DeleteMessage => $driver instanceof SupportsDeleteMessages,
             self::DeleteReaction => $driver instanceof SupportsDeleteReactions,
+            self::FindChannel => $driver instanceof SupportsFindChannels,
+            self::FindUser => $driver instanceof SupportsFindUsers,
             self::GetAttachment => $driver instanceof SupportsGetAttachments,
             self::GetChannel => $driver instanceof SupportsGetChannels,
             self::GetUser => $driver instanceof SupportsGetUsers,
@@ -76,6 +84,8 @@ enum Capability: string
             self::CreateReaction => 'adding reactions',
             self::DeleteMessage => 'deleting messages',
             self::DeleteReaction => 'removing reactions',
+            self::FindChannel => 'channel lookups',
+            self::FindUser => 'user lookups by name',
             self::GetAttachment => 'receiving attachments',
             self::GetChannel => 'channel metadata',
             self::GetUser => 'user lookups',

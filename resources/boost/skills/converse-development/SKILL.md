@@ -17,6 +17,7 @@ Locate `vendor/laravel/converse/README.md`, or this package's `README.md` when w
 - Registration or routing: **Defining Bots**, **Writing Handlers**, and **Events**.
 - Sending or state: **Channels And Threads**, **Sending Messages**, **Thread Meta**, **Message Concurrency**, and **Message History**.
 - Agents: **Integrating Laravel AI**. Confirm `laravel/ai` is installed.
+- Cron-driven turns: **Scheduled Turns**.
 - Credentials or delivery: **Configuration** and the relevant section under **Configuring Platforms**.
 - Tests or extensions: **Testing** or **Custom Drivers**.
 

@@ -21,6 +21,8 @@ interface ConversationStore
 
     public function isSubscribed(ThreadId $threadId, ?string $bot = null): bool;
 
+    public function startedThread(string $bot, ThreadId $threadId): bool;
+
     /**
      * @return array<string, mixed>
      */

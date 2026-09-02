@@ -22,6 +22,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
@@ -41,7 +42,7 @@ use Laravel\Converse\ValueObjects\ThreadId;
 use Laravel\Converse\ValueObjects\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
@@ -425,6 +426,23 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             memberCount: $private ? null : $this->memberCount($channelId),
             raw: $chat,
         );
+    }
+
+    public function findChannel(string $name): ?ChannelId
+    {
+        try {
+            $chat = $this->api('getChat', ['chat_id' => '@'.ltrim($name, '#@')]);
+        } catch (DriverRequestException $driverRequestException) {
+            if (! Str::contains(Str::lower((string) $driverRequestException->response->json('description')), ['not found', 'invalid'])) {
+                throw $driverRequestException;
+            }
+
+            return null;
+        }
+
+        $id = $chat['id'] ?? null;
+
+        return $id === null ? null : new ChannelId($this->connection(), (string) $id);
     }
 
     protected function memberCount(ChannelId $channelId): ?int

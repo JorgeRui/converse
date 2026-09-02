@@ -62,7 +62,7 @@ class ConcurrencyManager
             }
 
             if ($this->coordinator->scheduled($bot->name, $message->threadId)) {
-                if ($appended && $bot->isAgentBot()) {
+                if ($appended && $bot->isAgentBot() && ! $message->isScheduled) {
                     $this->coordinator->markSteered($bot->name, $message->threadId);
                 }
 
@@ -179,12 +179,13 @@ class ConcurrencyManager
     protected function drain(Bot $bot, ThreadId $threadId): void
     {
         while (($batch = $this->batch($bot, $threadId)) !== null) {
-            $skipped = $batch;
-            $message = array_pop($skipped);
+            $driving = $this->driving($batch);
 
-            if (! $message instanceof Message) {
+            if ($driving === null) {
                 return;
             }
+
+            [$message, $skipped] = $driving;
 
             try {
                 $this->route($bot, $message, $skipped);
@@ -199,6 +200,27 @@ class ConcurrencyManager
             $this->coordinator->clearFailures($bot->name, $threadId);
             $this->complete($bot, [...$skipped, $message]);
         }
+    }
+
+    /**
+     * @param  array<int, Message>  $batch
+     * @return array{Message, array<int, Message>}|null
+     */
+    protected function driving(array $batch): ?array
+    {
+        if ($batch === []) {
+            return null;
+        }
+
+        $messages = collect($batch);
+
+        $index = $messages->reverse()->search(fn (Message $message): bool => ! $message->isScheduled);
+
+        if ($index === false) {
+            $index = array_key_last($batch);
+        }
+
+        return [$batch[$index], $messages->forget($index)->values()->all()];
     }
 
     /**

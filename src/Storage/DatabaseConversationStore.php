@@ -62,6 +62,22 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
+    public function startedThread(string $bot, ThreadId $threadId): bool
+    {
+        if ($threadId->thread === null) {
+            return false;
+        }
+
+        return $this->messageModel()->newQuery()
+            ->where('role', 'bot')
+            ->where('external_id', $threadId->thread)
+            ->whereHas('thread', fn (Builder $query): Builder => $query
+                ->where('bot', $bot)
+                ->where('connection', $threadId->connection)
+                ->where('external_id', $threadId->channelId()->externalId()))
+            ->exists();
+    }
+
     /**
      * @return array<string, mixed>
      */
