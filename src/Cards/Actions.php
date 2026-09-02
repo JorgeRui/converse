@@ -25,7 +25,7 @@ class Actions implements CardElement
 
     public function fallbackText(): string
     {
-        return $this->children === [] ? '' : 'Choose an action';
+        return 'Choose an action';
     }
 
     public function validate(): void

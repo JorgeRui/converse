@@ -67,24 +67,17 @@ class Card
 
     public function fallbackText(): string
     {
-        if (($text = $this->fallback ?? $this->title) !== null) {
-            return $text;
-        }
-
-        foreach ($this->children as $child) {
-            if (($fallback = $child->fallbackText()) !== '') {
-                return $fallback;
-            }
-        }
-
-        return '';
+        return $this->fallback ?? $this->title ?? array_find(
+            array_map(fn (CardElement $child): string => $child->fallbackText(), $this->children),
+            fn (string $text): bool => $text !== '',
+        ) ?? '';
     }
 
     public function validate(): void
     {
-        foreach (['title', 'subtitle', 'fallback'] as $property) {
-            if ($this->{$property} === '') {
-                throw new InvalidCardException("Card [{$property}] must not be empty.");
+        foreach (['title' => $this->title, 'subtitle' => $this->subtitle, 'fallback' => $this->fallback] as $name => $value) {
+            if ($value === '') {
+                throw new InvalidCardException("Card [{$name}] must not be empty.");
             }
         }
 
