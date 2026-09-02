@@ -87,6 +87,45 @@ it('rejects a connection the bot is not bound to', function (): void {
     support()->schedule('Summarize yesterday.', 'digest')->in('discord', 'C1');
 })->throws('Bot [support] is not bound to the [discord] connection.');
 
+it('accepts the frequency before the destination', function (): void {
+    support()->schedule('Summarize yesterday.', 'digest')
+        ->weekdays()
+        ->dailyAt('09:00')
+        ->in('slack', '#support-team');
+
+    $events = scheduled();
+
+    expect($events)->toHaveCount(1)
+        ->and($events[0]->getExpression())->toBe('0 9 * * 1-5');
+});
+
+it('accepts a connection bound after the schedule but before its destination', function (): void {
+    $bot = Converse::agent('support', ScheduleAgent::class);
+
+    $schedule = $bot->schedule('Summarize yesterday.', 'digest')->weekdays()->dailyAt('09:00');
+
+    $bot->connection('slack');
+
+    $schedule->in('slack', '#support-team');
+
+    expect($schedule->destinations())->toBe(['slack:#support-team'])
+        ->and(scheduled())->toHaveCount(1);
+});
+
+it('rejects a destination bound before the connection it names', function (): void {
+    $bot = Converse::agent('support', ScheduleAgent::class);
+
+    $bot->schedule('Summarize yesterday.', 'digest')->in('slack', '#support-team');
+
+    $bot->connection('slack');
+})->throws('Bot [support] is not bound to the [slack] connection.');
+
+it('rejects a destination on a bot that has no connection', function (): void {
+    Converse::agent('support', ScheduleAgent::class)
+        ->schedule('Summarize yesterday.', 'digest')
+        ->in('slack', '#support-team');
+})->throws('Bot [support] is not bound to the [slack] connection.');
+
 it('rejects a prompt schedule without a destination', function (): void {
     support()->schedule('Summarize yesterday.', 'digest');
 
