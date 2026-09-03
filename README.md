@@ -99,16 +99,118 @@ Every chat platform your bots use is configured as a "connection" in the `connec
 
 ### Slack
 
-To connect a Slack workspace, create a Slack application and copy its bot token into the `SLACK_BOT_TOKEN` environment variable. Slack signs its webhooks with a signing secret it issues itself; copy the "Signing Secret" from your Slack application's **Basic Information** page into the `SLACK_WEBHOOK_SECRET` environment variable.
+Converse receives Slack events through a Slack application you create in your own workspace. The fastest way to create one is from an application manifest, which fills in every scope and event Converse needs.
+
+First, head to [api.slack.com/apps](https://api.slack.com/apps), click **Create New App**, choose **From a manifest**, and select the workspace the bot should live in. Then, paste the manifest below, replacing `support` with your bot's name and each URL with your own [webhook URL](#webhooks):
+
+```yaml
+display_information:
+  name: support
+features:
+  bot_user:
+    display_name: support
+    always_online: true
+  slash_commands:
+    - command: /support
+      url: https://your-app.test/converse/support/slack
+      description: Talk to the support bot
+      usage_hint: help
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - assistant:write
+      - channels:history
+      - channels:read
+      - chat:write
+      - chat:write.public
+      - commands
+      - files:read
+      - files:write
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - im:write
+      - mpim:history
+      - mpim:read
+      - reactions:read
+      - reactions:write
+      - users:read
+  pkce_enabled: false
+settings:
+  event_subscriptions:
+    request_url: https://your-app.test/converse/support/slack
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - message.im
+      - message.mpim
+      - reaction_added
+      - reaction_removed
+  interactivity:
+    is_enabled: true
+    request_url: https://your-app.test/converse/support/slack
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+  is_mcp_enabled: false
+```
+
+Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. During local development, you may expose your application using [Expose](https://expose.dev), [ngrok](https://ngrok.com), or `php artisan serve` behind a tunnel of your choice.
+
+Next, from your Slack application's **Install App** page, install the application into your workspace and copy the "Bot User OAuth Token" — it begins with `xoxb-` — into the `SLACK_BOT_TOKEN` environment variable. Then, from the **Basic Information** page, copy the "Signing Secret" into the `SLACK_WEBHOOK_SECRET` environment variable. Slack signs every webhook with that secret and Converse rejects any request that does not match it:
+
+```ini
+SLACK_BOT_TOKEN=xoxb-your-bot-token
+SLACK_WEBHOOK_SECRET=your-signing-secret
+```
+
+Finally, invite the bot to the channels it should listen to by sending `/invite @support` in each one. The bot receives direct messages without an invitation.
+
+If you created your application without the manifest, or your webhook URL changes, you may configure each piece by hand.
+
+To turn on event subscriptions, head to your Slack application's **Event Subscriptions** page, click **Enable Events**, and enter your webhook URL as the "Request URL". Slack immediately sends a challenge request to that URL, so wait for it to display "Verified" before continuing. Then, under "Subscribe to bot events", add the `app_mention`, `message.channels`, `message.groups`, `message.im`, `message.mpim`, `reaction_added`, and `reaction_removed` events and save your changes.
+
+To turn on interactivity, which delivers the clicks on your [card buttons](#buttons-and-actions), head to your Slack application's **Interactivity & Shortcuts** page, toggle "Interactivity" on, and enter the very same webhook URL as the "Request URL". Without this, your cards will render but their buttons will never reach your handler.
+
+To register a [slash command](#commands), head to your Slack application's **Slash Commands** page and click **Create New Command**. Enter the command itself, such as `/support`, the same webhook URL as the "Request URL", a short description, and an optional usage hint. Leave "Escape channels, users, and links sent to your app" unchecked so your handler receives the raw text the user typed. Every command you create arrives in your handler's `handleCommand` method with its leading slash stripped.
+
+Slack requires you to reinstall the application whenever its scopes change.
 
 ### Telegram
 
-To connect a Telegram bot, create a bot with [@BotFather](https://t.me/botfather) and copy the token into the `TELEGRAM_BOT_TOKEN` environment variable. The `TELEGRAM_BOT_USERNAME` variable should contain your bot's username so Converse can detect mentions in group chats.
+Telegram bots are created by talking to [@BotFather](https://t.me/botfather). Send `/newbot`, choose a display name and a username ending in `bot`, and BotFather replies with your bot's token. Place the token in the `TELEGRAM_BOT_TOKEN` environment variable and the username, without its leading `@`, in the `TELEGRAM_BOT_USERNAME` variable so Converse can detect mentions in group chats:
 
-Telegram lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes the secret to your environment file:
+```ini
+TELEGRAM_BOT_TOKEN=123456789:your-bot-token
+TELEGRAM_BOT_USERNAME=support_bot
+```
+
+Unlike Slack, Telegram lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes the secret to your environment file:
 
 ```shell
 php artisan converse:webhook-secret telegram
+```
+
+Next, register your [webhook URL](#webhooks) with Telegram, passing the same secret and the updates Converse understands:
+
+```shell
+curl -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+    -d "url=https://your-app.test/converse/support/telegram" \
+    -d "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+    -d "allowed_updates=[\"message\",\"edited_message\",\"channel_post\",\"edited_channel_post\",\"callback_query\",\"message_reaction\"]"
+```
+
+Telegram delivers the secret in the `X-Telegram-Bot-Api-Secret-Token` header of every webhook and Converse rejects any request that does not match it.
+
+By default, a Telegram bot only receives group messages that mention it or reply to it. If your bot should see every message in a group, send `/setprivacy` to BotFather, select your bot, and choose "Disable". To have Telegram autocomplete your bot's [slash commands](#commands), send `/setcommands` to BotFather and list them one per line:
+
+```text
+help - Show what this bot can do
+status - Check the status of your ticket
 ```
 
 ### Webhooks
