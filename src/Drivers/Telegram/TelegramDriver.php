@@ -116,7 +116,6 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             isMention: $this->isMention($text),
             isDirectMessage: $isDirectMessage,
             id: $this->messageId($thread, (string) ($message['message_id'] ?? '')),
-            meta: ['raw' => $message],
             eventId: $eventId,
             editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
             attachments: $this->attachments($message),

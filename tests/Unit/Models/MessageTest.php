@@ -32,7 +32,6 @@ function inboundMessage(Thread $thread, array $attachments = [], array $unavaila
         isMention: true,
         isDirectMessage: true,
         id: '10',
-        meta: ['locale' => 'en', 'nested' => ['a' => 1]],
         eventId: $eventId,
         editedAt: new DateTimeImmutable('2026-08-09T10:21:30.654321+00:00'),
     )->withAttachments($attachments, $unavailable);
@@ -123,12 +122,6 @@ it('drops only the turn context the platform owns', function (): void {
         ->and($restored->thread()->user())->toBeNull()
         ->and($restored->thread()->messageId())->toBeNull()
         ->and($restored->storageId())->toBe(1);
-});
-
-it('strips the raw platform payload from the rebuilt meta', function (): void {
-    $message = new Message($this->thread, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10', meta: ['raw' => ['ts' => '1'], 'locale' => 'en']);
-
-    expect(storedEvent($message)->meta())->toBe(['locale' => 'en']);
 });
 
 it('rebuilds a message row without lazy loading its thread', function (): void {

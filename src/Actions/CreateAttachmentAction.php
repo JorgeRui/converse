@@ -27,7 +27,7 @@ class CreateAttachmentAction extends Action
 
         $sent = $this->context->for($thread, fn (): SentMessage => $driver->createAttachment($thread, $attachment, $caption));
 
-        $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($caption ?? $attachment->label()), [], [$attachment]);
+        $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($caption ?? $attachment->label()), [$attachment]);
 
         return $sent;
     }

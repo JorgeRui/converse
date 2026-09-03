@@ -26,7 +26,6 @@ use Laravel\Converse\User;
  * @property string|null $external_id
  * @property array<string, mixed>|null $external_user
  * @property string $text
- * @property array<string, mixed>|null $meta
  * @property array<int, Attachment> $attachments
  * @property CarbonImmutable $external_sent_at
  * @property CarbonImmutable|null $external_edited_at
@@ -54,7 +53,6 @@ class Message extends Model
     {
         return [
             'external_user' => 'array',
-            'meta' => 'array',
             'attachments' => AsAttachment::class,
             'type' => MessageType::class,
             'external_sent_at' => UtcMicrosecondTimestamp::class,
@@ -90,7 +88,6 @@ class Message extends Model
             isDirectMessage: $thread->isDirectMessage(),
             isScheduled: $this->type === MessageType::Scheduled,
             id: $this->external_id,
-            meta: $this->meta ?? [],
             editedAt: $this->external_edited_at,
         );
 

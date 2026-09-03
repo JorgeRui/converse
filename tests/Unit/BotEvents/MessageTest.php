@@ -17,7 +17,6 @@ it('serializes message data without its resolved thread', function (): void {
         sentAt: new DateTimeImmutable('@1700000000'),
         isDirectMessage: true,
         id: '12345:55',
-        meta: ['raw' => ['message_id' => 55]],
         eventId: '100001',
         editedAt: new DateTimeImmutable('@1700000010'),
     );
@@ -31,7 +30,6 @@ it('serializes message data without its resolved thread', function (): void {
     expect($serialized)->not->toContain(TelegramDriver::class)
         ->and($restored)->toBeInstanceOf(Message::class)
         ->and($restored->id())->toBe('12345:55')
-        ->and($restored->meta()['raw'])->toBe(['message_id' => 55])
         ->and($restored->eventId())->toBe('100001')
         ->and($restored->sentAt()->getTimestamp())->toBe(1700000000)
         ->and($restored->editedAt()?->getTimestamp())->toBe(1700000010)
@@ -60,7 +58,6 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30+00:00'),
         isMention: true,
         id: '12345:55',
-        meta: ['raw' => ['message_id' => 55]],
         eventId: '100001',
     );
 
@@ -77,7 +74,6 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         'message_id' => null,
     ])->and($array['user']['is_self'])->toBeFalse()
         ->and($array['is_mention'])->toBeTrue()
-        ->and($array['meta']['raw'])->toBe(['message_id' => 55])
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')
         ->and($json)->toContain('"event_id":"100001"');
 });

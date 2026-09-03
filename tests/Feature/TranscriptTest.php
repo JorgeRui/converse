@@ -49,10 +49,8 @@ afterEach(function (): void {
     ConverseManager::useMessageModel(MessageModel::class);
 });
 
-it('persists inbound messages without their raw payload', function (): void {
-    $store = app(ConversationStore::class);
-
-    Converse::incoming('demo', new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10', meta: ['raw' => ['update' => 1], 'locale' => 'en']));
+it('persists inbound messages', function (): void {
+    Converse::incoming('demo', new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 
     $row = MessageModel::query()->sole();
 
@@ -61,8 +59,6 @@ it('persists inbound messages without their raw payload', function (): void {
         ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('external_user')['id'])->toBe('U1')
-        ->and($row->getAttribute('meta'))->toBe(['locale' => 'en'])
-        ->and($store->messages($this->thread, 'demo')->first()?->meta())->toBe(['locale' => 'en'])
         ->and($row->status)->toBe(MessageStatus::Processed)
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
         ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();

@@ -25,7 +25,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     protected ?int $storageId = null;
 
     /**
-     * @param  array<string, mixed>  $meta
      * @param  array<int, Attachment>  $attachments
      */
     public function __construct(
@@ -37,7 +36,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         protected bool $isDirectMessage = false,
         protected bool $isScheduled = false,
         protected ?string $id = null,
-        protected array $meta = [],
         protected ?string $eventId = null,
         protected ?DateTimeImmutable $editedAt = null,
         protected array $attachments = [],
@@ -95,12 +93,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     public function id(): ?string
     {
         return $this->id;
-    }
-
-    /** @return array<string, mixed> */
-    public function meta(): array
-    {
-        return $this->meta;
     }
 
     public function eventId(): ?string
@@ -175,7 +167,6 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'storage_id' => $this->storageId,
             'sent_at' => $this->sentAt->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
-            'meta' => $this->meta,
             'attachments' => collect($this->attachments)->map->toArray()->all(),
             'unavailable' => collect($this->unavailable)->map->toArray()->all(),
             'others' => collect($this->others)->map->toArray()->all(),
