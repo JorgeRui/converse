@@ -12,6 +12,7 @@ use Illuminate\Console\Scheduling\ManagesAttributes;
 use Illuminate\Console\Scheduling\ManagesFrequencies;
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -23,8 +24,8 @@ class Schedule
     use ManagesAttributes;
     use ManagesFrequencies;
 
-    /** @var array<int, Thread> */
-    protected array $destinations = [];
+    /** @var Collection<int, Thread> */
+    protected Collection $destinations;
 
     /** @var array<int, array{string, array<int|string, mixed>}> */
     protected array $hooks = [];
@@ -33,6 +34,8 @@ class Schedule
 
     public function __construct(protected Bot $bot, protected string $name, protected string $prompt)
     {
+        $this->destinations = collect();
+
         if (! $bot->isAgentBot()) {
             throw new InvalidBotException("Schedule [{$name}] on bot [{$bot->name()}] is a prompt, which needs an agent. Define the bot with [Converse::agent()].");
         }
@@ -55,14 +58,14 @@ class Schedule
 
     public function in(string $connection, string $target): static
     {
-        $this->destinations[] = new Thread($this->addressable($connection), $target);
+        $this->destinations->push(new Thread($this->addressable($connection), $target));
 
         return $this;
     }
 
     public function validate(): void
     {
-        if ($this->destinations === []) {
+        if ($this->destinations->isEmpty()) {
             throw new InvalidBotException("Schedule [{$this->name}] on bot [{$this->bot->name()}] has no destination. Call [in()] when defining it.");
         }
     }
@@ -102,23 +105,22 @@ class Schedule
     }
 
     /**
-     * @return array<int, Thread>
+     * @return Collection<int, Thread>
      */
-    public function threads(): array
+    public function threads(): Collection
     {
         $resolver = Container::getInstance()->make(DestinationResolver::class);
 
-        return array_map(fn (Thread $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
+        return $this->destinations->map(fn (Thread $destination): Thread => $resolver->thread($this->bot, $destination));
     }
 
     /**
-     * @return array<int, string>
+     * @return Collection<int, string>
      */
-    public function destinations(): array
+    public function destinations(): Collection
     {
-        return array_map(
+        return $this->destinations->map(
             fn (Thread $destination): string => $destination->connection().':'.$destination->channel()->id(),
-            $this->destinations,
         );
     }
 

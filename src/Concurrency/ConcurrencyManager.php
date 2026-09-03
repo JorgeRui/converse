@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Concurrency;
 
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Collection;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -209,42 +210,40 @@ class ConcurrencyManager
             }
 
             $this->coordinator->clearFailures($bot->name(), $thread);
-            $this->complete($bot, [...$others, $message]);
+            $this->complete($bot, $others->concat([$message]));
         }
     }
 
     /**
-     * @param  array<int, Message>  $batch
-     * @return array{Message, array<int, Message>}|null
+     * @param  Collection<int, Message>  $batch
+     * @return array{Message, Collection<int, Message>}|null
      */
-    protected function driving(array $batch): ?array
+    protected function driving(Collection $batch): ?array
     {
-        if ($batch === []) {
+        if ($batch->isEmpty()) {
             return null;
         }
 
-        $messages = collect($batch);
-
-        $index = $messages->reverse()->search(fn (Message $message): bool => ! $message->isScheduled());
+        $index = $batch->reverse()->search(fn (Message $message): bool => ! $message->isScheduled());
 
         if ($index === false) {
-            $index = array_key_last($batch);
+            $index = $batch->keys()->last();
         }
 
-        return [$batch[$index], $messages->forget($index)->values()->all()];
+        return [$batch[$index], $batch->forget($index)->values()];
     }
 
     /**
-     * @param  array<int, Message>  $others
+     * @param  Collection<int, Message>  $others
      */
-    protected function giveUp(Bot $bot, Message $message, array $others): void
+    protected function giveUp(Bot $bot, Message $message, Collection $others): void
     {
         if ($this->coordinator->markFailure($bot->name(), $message->thread()) < $this->attempts()) {
             return;
         }
 
         $this->coordinator->clearFailures($bot->name(), $message->thread());
-        $this->complete($bot, [...$others, $message]);
+        $this->complete($bot, $others->concat([$message]));
 
         rescue(function () use ($bot, $message): void {
             $this->threadFor($bot, $message)->send(static::FAILURE_MESSAGE);
@@ -257,9 +256,9 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  array<int, Message>  $messages
+     * @param  Collection<int, Message>  $messages
      */
-    protected function complete(Bot $bot, array $messages): void
+    protected function complete(Bot $bot, Collection $messages): void
     {
         foreach ($messages as $message) {
             $this->conversations->completeUserMessage($bot->name(), $message);
@@ -267,9 +266,9 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  array<int, Message>  $others
+     * @param  Collection<int, Message>  $others
      */
-    protected function route(Bot $bot, Message $message, array $others): void
+    protected function route(Bot $bot, Message $message, Collection $others): void
     {
         $this->router->route($bot, $message, $this->threadFor($bot, $message), $others);
     }
@@ -285,16 +284,16 @@ class ConcurrencyManager
     }
 
     /**
-     * @return array<int, Message>|null
+     * @return Collection<int, Message>|null
      */
-    protected function batch(Bot $bot, Thread $thread): ?array
+    protected function batch(Bot $bot, Thread $thread): ?Collection
     {
-        $batch = $this->coordinator->withConcurrencyLock($bot->name(), $thread, function () use ($bot, $thread): ?array {
+        $batch = $this->coordinator->withConcurrencyLock($bot->name(), $thread, function () use ($bot, $thread): ?Collection {
             $this->coordinator->clearSteered($bot->name(), $thread);
 
             $pending = $this->conversations->pendingMessages($bot->name(), $thread);
 
-            if ($pending === []) {
+            if ($pending->isEmpty()) {
                 $this->coordinator->clearScheduled($bot->name(), $thread);
 
                 return null;
@@ -303,6 +302,6 @@ class ConcurrencyManager
             return $pending;
         });
 
-        return is_array($batch) ? $batch : null;
+        return $batch instanceof Collection ? $batch : null;
     }
 }

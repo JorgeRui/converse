@@ -121,7 +121,7 @@ class AgentRunner
             return;
         }
 
-        $ids = collect($continuation->approvalIds())
+        $ids = $continuation->approvalIds()
             ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === static::APPROVE_ACTION])
             ->all();
 
@@ -133,7 +133,7 @@ class AgentRunner
             $completed = $this->run(
                 $agent,
                 Decisions::from($ids),
-                [],
+                collect(),
                 $thread,
                 interrupted: fn (): bool => false,
                 onCompleted: $this->rememberConversation($bot->name(), $action->thread()),
@@ -301,24 +301,24 @@ class AgentRunner
             $message->isScheduled() ? null : $message->user()->id(),
             $message,
             $response->conversationId,
-            $response->pendingApprovals->pluck('id')->all(),
+            $response->pendingApprovals->pluck('id')->values(),
             $card,
             $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
         ));
     }
 
     /**
-     * @param  array<int, File>  $attachments
+     * @param  Collection<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function run(Agent $agent, mixed $prompt, array $attachments, Thread $thread, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): ?StreamedAgentResponse
+    protected function run(Agent $agent, mixed $prompt, Collection $attachments, Thread $thread, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): ?StreamedAgentResponse
     {
         return $this->context->for($thread, function () use ($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $completed = null;
 
             $text = $this->consume(
-                $agent->stream($prompt, $attachments)->then(
+                $agent->stream($prompt, $attachments->all())->then(
                     function (StreamedAgentResponse $response) use (&$completed): void {
                         $completed = $response;
                     },

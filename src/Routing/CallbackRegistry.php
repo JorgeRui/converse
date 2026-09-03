@@ -6,6 +6,7 @@ namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\ActionCallback;
 use Laravel\Converse\BotEvents\Action;
@@ -68,25 +69,24 @@ class CallbackRegistry
     }
 
     /**
-     * @param  array<int, CardElement>  $elements
-     * @return array<int, CardElement>
+     * @param  Collection<int, CardElement>  $elements
+     * @return Collection<int, CardElement>
      */
-    protected function registerElements(array $elements, ?Thread $channel, ?string $bot): array
+    protected function registerElements(Collection $elements, ?Thread $channel, ?string $bot): Collection
     {
-        return array_map(function (CardElement $element) use ($channel, $bot): CardElement {
+        return $elements->map(function (CardElement $element) use ($channel, $bot): CardElement {
             if ($element instanceof Section) {
                 return $element->withChildren(...$this->registerElements($element->children(), $channel, $bot));
             }
 
             if ($element instanceof Actions) {
-                return $element->withChildren(...array_map(
+                return $element->withChildren(...$element->children()->map(
                     fn (ActionElement $action): ActionElement => $this->registerAction($action, $channel, $bot),
-                    $element->children(),
                 ));
             }
 
             return $element;
-        }, $elements);
+        });
     }
 
     protected function registerAction(ActionElement $action, ?Thread $channel, ?string $bot): ActionElement

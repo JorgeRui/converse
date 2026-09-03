@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Actions;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -15,15 +16,14 @@ class ListAttachmentsAction extends Action
     public function __construct(protected ConversationStore $conversations) {}
 
     /**
-     * @return array<int, Attachment>
+     * @return Collection<int, Attachment>
      */
-    public function handle(Thread $thread, ?int $limit = null): array
+    public function handle(Thread $thread, ?int $limit = null): Collection
     {
         return collect($this->conversations->messages($thread, $thread->bot(), $limit ?? SupportsListMessages::MAX_MESSAGES))
-            ->flatMap(fn (Message $message): array => $message->attachments())
+            ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->unique(fn (Attachment $attachment): string => (string) $attachment->path())
-            ->values()
-            ->all();
+            ->values();
     }
 }

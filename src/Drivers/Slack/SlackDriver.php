@@ -10,6 +10,7 @@ use Illuminate\Container\Container;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
@@ -298,9 +299,9 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     /**
      * @param  array<string, mixed>  $message
-     * @return array<int, Attachment>
+     * @return Collection<int, Attachment>
      */
-    protected function attachments(array $message): array
+    protected function attachments(array $message): Collection
     {
         return collect((array) ($message['files'] ?? []))
             ->filter(fn (mixed $file): bool => is_array($file)
@@ -314,8 +315,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
                 id: (string) ($file['id'] ?? '') ?: null,
                 url: (string) $file['url_private'],
             ))
-            ->values()
-            ->all();
+            ->values();
     }
 
     public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Card
 {
-    /** @var array<int, CardElement> */
-    protected array $children = [];
+    /** @var Collection<int, CardElement> */
+    protected Collection $children;
 
     protected ?string $subtitle = null;
 
@@ -19,7 +20,10 @@ class Card
     /** @var array<string, array<string, mixed>> */
     protected array $raw = [];
 
-    public function __construct(protected ?string $title = null) {}
+    public function __construct(protected ?string $title = null)
+    {
+        $this->children = collect();
+    }
 
     public static function make(?string $title = null): static
     {
@@ -36,8 +40,8 @@ class Card
         return $this->subtitle;
     }
 
-    /** @return array<int, CardElement> */
-    public function children(): array
+    /** @return Collection<int, CardElement> */
+    public function children(): Collection
     {
         return $this->children;
     }
@@ -64,14 +68,14 @@ class Card
     public function withChildren(CardElement ...$children): static
     {
         $card = clone $this;
-        $card->children = array_values($children);
+        $card->children = collect($children);
 
         return $card;
     }
 
     public function add(CardElement $child): static
     {
-        return $this->withChildren(...[...$this->children, $child]);
+        return $this->withChildren(...$this->children->concat([$child]));
     }
 
     public function withFallback(string $fallback): static
@@ -93,10 +97,9 @@ class Card
 
     public function fallbackText(): string
     {
-        return $this->fallback ?? $this->title ?? array_find(
-            array_map(fn (CardElement $child): string => $child->fallbackText(), $this->children),
-            fn (string $text): bool => $text !== '',
-        ) ?? '';
+        return $this->fallback ?? $this->title ?? $this->children
+            ->map(fn (CardElement $child): string => $child->fallbackText())
+            ->first(fn (string $text): bool => $text !== '') ?? '';
     }
 
     public function validate(): void
@@ -107,6 +110,6 @@ class Card
             }
         }
 
-        collect($this->children)->each->validate();
+        $this->children->each->validate();
     }
 }

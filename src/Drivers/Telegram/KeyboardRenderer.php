@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -58,7 +59,7 @@ class KeyboardRenderer
             $parts[] = $rich ? '<footer>'.static::escape($card->subtitle()).'</footer>' : '<i>'.static::escape($card->subtitle()).'</i>';
         }
 
-        $parts = [...$parts, ...collect($card->children())->map(fn (CardElement $child): string => static::element($child, $rich))->filter()];
+        $parts = [...$parts, ...$card->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter()];
 
         $html = implode($rich ? '' : "\n\n", $parts);
 
@@ -101,34 +102,35 @@ class KeyboardRenderer
 
         if ($element instanceof Fields) {
             if ($rich) {
-                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.static::escape($field->label()).'</th><td>'.static::format($field->value()).'</td></tr>', $element->children())).'</table>';
+                return '<table bordered>'.$element->children()->map(fn (Field $field): string => '<tr><th>'.static::escape($field->label()).'</th><td>'.static::format($field->value()).'</td></tr>')->implode('').'</table>';
             }
 
-            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.static::escape($field->label())."</b>\n".static::format($field->value()), $element->children()));
+            return $element->children()->map(fn (Field $field): string => '<b>'.static::escape($field->label())."</b>\n".static::format($field->value()))->implode("\n\n");
         }
 
         if ($element instanceof Table) {
-            $rows = [$element->headers(), ...$element->rows()];
-
             if ($rich) {
-                return '<table bordered>'.implode('', array_map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').static::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>', $rows, array_keys($rows))).'</table>';
+                return '<table bordered>'.$element->rows()
+                    ->prepend($element->headers())
+                    ->map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').static::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>')
+                    ->implode('').'</table>';
             }
 
             return '<pre>'.static::escape($element->fallbackText()).'</pre>';
         }
 
         if ($element instanceof Section) {
-            return collect($element->children())->map(fn (CardElement $child): string => static::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
+            return $element->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
         }
 
         return '';
     }
 
     /**
-     * @param  array<int, CardElement>  $elements
+     * @param  Collection<int, CardElement>  $elements
      * @return array{inline_keyboard: array<int, array<int, array<string, string>>>}|null
      */
-    protected static function keyboard(array $elements): ?array
+    protected static function keyboard(Collection $elements): ?array
     {
         $buttons = [];
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
@@ -13,11 +14,12 @@ class Select implements ActionElement
 
     protected ?string $placeholder = null;
 
-    /** @var array<int, Option> */
-    protected array $options = [];
+    /** @var Collection<int, Option> */
+    protected Collection $options;
 
     public function __construct(protected string $id)
     {
+        $this->options = collect();
         $this->validateId();
     }
 
@@ -41,8 +43,8 @@ class Select implements ActionElement
         return $this->placeholder;
     }
 
-    /** @return array<int, Option> */
-    public function options(): array
+    /** @return Collection<int, Option> */
+    public function options(): Collection
     {
         return $this->options;
     }
@@ -66,7 +68,7 @@ class Select implements ActionElement
     public function option(string $label, string|int $value, ?string $description = null): static
     {
         $select = clone $this;
-        $select->options = [...$this->options, new Option($label, (string) $value, $description)];
+        $select->options = $this->options->concat([new Option($label, (string) $value, $description)]);
 
         return $select;
     }
@@ -80,11 +82,11 @@ class Select implements ActionElement
     {
         $this->validateId();
 
-        if ($this->label === '' || $this->placeholder === '' || $this->options === [] || count($this->options) > 100) {
+        if ($this->label === '' || $this->placeholder === '' || $this->options->isEmpty() || $this->options->count() > 100) {
             throw new InvalidCardException('Portable selects require between 1 and 100 options and non-empty presentation text.');
         }
 
-        collect($this->options)->each->validate();
+        $this->options->each->validate();
     }
 
     protected function validateId(): void

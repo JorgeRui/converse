@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
@@ -36,21 +37,21 @@ use Laravel\Converse\Scheduling\Schedule;
 class Bot
 {
     /**
-     * @var array<int, string>
+     * @var Collection<int, string>
      */
-    protected array $connections = [];
+    protected Collection $connections;
 
     /** @var array<string, array{class-string, string}> */
     protected array $handlers = [];
 
-    /** @var array<string, Schedule> */
-    protected array $schedules = [];
+    /** @var Collection<string, Schedule> */
+    protected Collection $schedules;
 
     /** @var class-string<Agent>|Closure|null */
     protected Closure|string|null $agent = null;
 
-    /** @var array<int, class-string|Closure> */
-    protected array $registered;
+    /** @var Collection<int, class-string|Closure> */
+    protected Collection $registered;
 
     protected bool $subscribeToMentions = true;
 
@@ -66,7 +67,9 @@ class Bot
      */
     public function __construct(protected string $name, string|Closure ...$handlers)
     {
-        $this->registered = array_values($handlers);
+        $this->connections = collect();
+        $this->schedules = collect();
+        $this->registered = collect($handlers);
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
@@ -85,7 +88,7 @@ class Bot
         $bot = new static($name);
 
         $bot->agentFirst = true;
-        $bot->registered = [$agent];
+        $bot->registered = collect([$agent]);
         $bot->registerAgent($agent);
         $bot->tools = Toolset::default();
 
@@ -98,9 +101,9 @@ class Bot
     }
 
     /**
-     * @return array<int, class-string|Closure>
+     * @return Collection<int, class-string|Closure>
      */
-    public function registered(): array
+    public function registered(): Collection
     {
         return $this->registered;
     }
@@ -125,21 +128,21 @@ class Bot
      */
     public function connection(string|array $connections, string ...$additionalConnections): static
     {
-        $this->connections = array_values(array_unique([
-            ...$this->connections,
-            ...Arr::wrap($connections),
-            ...$additionalConnections,
-        ]));
+        $this->connections = $this->connections
+            ->concat(Arr::wrap($connections))
+            ->concat($additionalConnections)
+            ->unique()
+            ->values();
 
         return $this;
     }
 
     /**
-     * @return array<int, string>
+     * @return Collection<int, string>
      */
-    public function connectionNames(): array
+    public function connectionNames(): Collection
     {
-        return $this->connections !== []
+        return $this->connections->isNotEmpty()
             ? $this->connections
             : throw new InvalidBotException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
     }
@@ -170,7 +173,7 @@ class Bot
 
     public function hasConnection(string $name): bool
     {
-        return in_array($name, $this->connections, true);
+        return $this->connections->contains($name);
     }
 
     public function isAgentBot(): bool
@@ -199,7 +202,7 @@ class Bot
     {
         $name ??= $this->scheduleName();
 
-        if (isset($this->schedules[$name])) {
+        if ($this->schedules->has($name)) {
             throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}]. Name each schedule when a bot has more than one.");
         }
 
@@ -216,9 +219,9 @@ class Bot
     }
 
     /**
-     * @return array<string, Schedule>
+     * @return Collection<string, Schedule>
      */
-    public function schedules(): array
+    public function schedules(): Collection
     {
         return $this->schedules;
     }
@@ -252,7 +255,7 @@ class Bot
      */
     public function withHandler(string $handler): static
     {
-        if (in_array($handler, $this->registered, true)) {
+        if ($this->registered->contains($handler)) {
             return $this;
         }
 
@@ -260,11 +263,11 @@ class Bot
             throw new InvalidBotException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
         }
 
-        if (count($this->registered) > ($this->agentFirst ? 1 : 0)) {
+        if ($this->registered->count() > ($this->agentFirst ? 1 : 0)) {
             throw new InvalidBotException("Bot [{$this->name}] already has a handler.");
         }
 
-        $this->registered[] = $handler;
+        $this->registered->push($handler);
 
         $this->registerHandler($handler);
 

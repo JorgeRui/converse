@@ -27,7 +27,7 @@ class ListUsers implements Tool
     {
         $thread = $this->thread();
 
-        return collect($thread->users())
+        return $thread->users()
             ->take(static::MAX_PROFILES)
             ->map(fn (User $user): array => $this->profile($thread->userInfo($user) ?? $user))
             ->toJson(JSON_THROW_ON_ERROR);

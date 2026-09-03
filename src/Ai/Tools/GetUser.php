@@ -66,7 +66,7 @@ class GetUser implements Tool
             return $thread->user();
         }
 
-        return collect($thread->users())->first(fn (User $user): bool => $user->id() === $id);
+        return $thread->users()->first(fn (User $user): bool => $user->id() === $id);
     }
 
     protected function profile(User $user): string

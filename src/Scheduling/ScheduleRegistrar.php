@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Scheduling;
 
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Illuminate\Support\Collection;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 
@@ -13,26 +14,26 @@ class ScheduleRegistrar
     public function __construct(protected BotRegistrar $bots) {}
 
     /**
-     * @return array<int, Schedule>
+     * @return Collection<int, Schedule>
      */
-    public function all(): array
+    public function all(): Collection
     {
-        return collect($this->bots->bots())
-            ->flatMap(fn (Bot $bot): array => array_values($bot->schedules()))
-            ->all();
+        return $this->bots->bots()
+            ->flatMap(fn (Bot $bot): Collection => $bot->schedules()->values())
+            ->values();
     }
 
     public function find(string $bot, string $name): ?Schedule
     {
-        return $this->bots->registered($bot)->schedules()[$name] ?? null;
+        return $this->bots->registered($bot)->schedules()->get($name);
     }
 
     /**
-     * @return array<int, string>
+     * @return Collection<int, string>
      */
-    public function names(string $bot): array
+    public function names(string $bot): Collection
     {
-        return array_keys($this->bots->registered($bot)->schedules());
+        return $this->bots->registered($bot)->schedules()->keys();
     }
 
     public function enabled(): bool

@@ -33,23 +33,23 @@ class CreateInboundAttachmentsAction
         }
 
         if (! $driver instanceof SupportsGetAttachments) {
-            return $message->withAttachments([]);
+            return $message->withAttachments(collect());
         }
 
         $policy = UploadPolicy::fromConfig();
         $deadline ??= microtime(true) + max(1.0, (float) config('converse.processing.timeout') / 2);
-        $staged = [];
-        $unavailable = [];
+        $staged = collect();
+        $unavailable = collect();
 
         foreach ($message->attachments() as $attachment) {
-            if (count($staged) >= $policy->maxFiles()) {
-                $unavailable[] = $this->rejected($attachment, 'too many files on one message');
+            if ($staged->count() >= $policy->maxFiles()) {
+                $unavailable->push($this->rejected($attachment, 'too many files on one message'));
 
                 continue;
             }
 
             if (microtime(true) >= $deadline) {
-                $unavailable[] = $this->failed($attachment, new AttachmentException('The staging time budget was exhausted.'));
+                $unavailable->push($this->failed($attachment, new AttachmentException('The staging time budget was exhausted.')));
 
                 continue;
             }
@@ -62,11 +62,7 @@ class CreateInboundAttachmentsAction
                 $stored = $this->failed($attachment, $throwable);
             }
 
-            if ($stored->isStored()) {
-                $staged[] = $stored;
-            } else {
-                $unavailable[] = $stored;
-            }
+            $stored->isStored() ? $staged->push($stored) : $unavailable->push($stored);
         }
 
         return $message->withAttachments($staged, $unavailable);

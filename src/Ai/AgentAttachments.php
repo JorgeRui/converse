@@ -18,17 +18,16 @@ class AgentAttachments
 {
     /**
      * @param  Collection<int, Message>  $messages
-     * @return array<int, File>
+     * @return Collection<int, File>
      */
-    public static function for(Collection $messages): array
+    public static function for(Collection $messages): Collection
     {
         return $messages
-            ->flatMap(fn (Message $message): array => $message->attachments())
+            ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->take(max(0, (int) config('converse.attachments.max_files')))
             ->map(static::file(...))
-            ->values()
-            ->all();
+            ->values();
     }
 
     protected static function file(Attachment $attachment): File

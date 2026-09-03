@@ -188,9 +188,9 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @param  array<int, Attachment>  $attachments
+     * @param  Collection<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $attachments = []): void
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, Collection $attachments = new Collection): void
     {
         try {
             $threadRow = $this->threadRow($sent->thread(), $bot, create: true);
@@ -303,14 +303,14 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @return array<int, Message>
+     * @return Collection<int, Message>
      */
-    public function pendingMessages(string $bot, Thread $thread): array
+    public function pendingMessages(string $bot, Thread $thread): Collection
     {
         $threadRow = $this->threadRow($thread, $bot);
 
         if (! $threadRow instanceof ThreadModel) {
-            return [];
+            return collect();
         }
 
         return $this->pendingQuery($threadRow)
@@ -319,7 +319,8 @@ class DatabaseConversationStore implements ConversationStore
             ->limit(static::MAX_PENDING)
             ->get()
             ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRow)->toOriginal())
-            ->all();
+            ->toBase()
+            ->values();
     }
 
     public function hasPendingMessages(string $bot, Thread $thread): bool
@@ -453,11 +454,11 @@ class DatabaseConversationStore implements ConversationStore
     }
 
     /**
-     * @return array<int, Attachment>
+     * @return Collection<int, Attachment>
      */
-    protected function storedAttachments(Message $message): array
+    protected function storedAttachments(Message $message): Collection
     {
-        return [...$message->attachments(), ...$message->unavailable()];
+        return $message->attachments()->concat($message->unavailable());
     }
 
     /**

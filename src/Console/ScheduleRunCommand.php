@@ -31,7 +31,7 @@ class ScheduleRunCommand extends Command
 
         if (! $schedule instanceof Schedule) {
             $this->components->error("Bot [{$bot}] has no schedule named [{$name}].");
-            $this->components->bulletList($schedules->names($bot));
+            $this->components->bulletList($schedules->names($bot)->all());
 
             return static::FAILURE;
         }

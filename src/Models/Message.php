@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\Casts\AsAttachment;
@@ -26,7 +27,7 @@ use Laravel\Converse\User;
  * @property string|null $external_id
  * @property array<string, mixed>|null $external_user
  * @property string $text
- * @property array<int, Attachment> $attachments
+ * @property Collection<int, Attachment> $attachments
  * @property CarbonImmutable $external_sent_at
  * @property CarbonImmutable|null $external_edited_at
  * @property MessageStatus $status
@@ -91,13 +92,11 @@ class Message extends Model
             editedAt: $this->external_edited_at,
         );
 
-        $attachments = collect($this->attachments);
+        [$staged, $unavailable] = $this->attachments
+            ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null);
 
         return $message
-            ->withAttachments(
-                $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() === null)->values()->all(),
-                $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() !== null)->values()->all(),
-            )
+            ->withAttachments($staged->values(), $unavailable->values())
             ->withStorageId((int) $this->getKey());
     }
 }

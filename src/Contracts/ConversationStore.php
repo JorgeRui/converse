@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
@@ -41,9 +42,9 @@ interface ConversationStore
     public function storeCommand(string $bot, Command $command): void;
 
     /**
-     * @param  array<int, Attachment>  $attachments
+     * @param  Collection<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, array $attachments = []): void;
+    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, Collection $attachments = new Collection): void;
 
     public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
 
@@ -56,9 +57,9 @@ interface ConversationStore
     public function deleteUserMessage(string $bot, MessageDeleted $event): void;
 
     /**
-     * @return array<int, Message>
+     * @return Collection<int, Message>
      */
-    public function pendingMessages(string $bot, Thread $thread): array;
+    public function pendingMessages(string $bot, Thread $thread): Collection;
 
     public function hasPendingMessages(string $bot, Thread $thread): bool;
 

@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Actions implements CardElement
 {
-    /** @var array<int, ActionElement> */
-    protected array $children;
+    /** @var Collection<int, ActionElement> */
+    protected Collection $children;
 
     public function __construct(ActionElement ...$children)
     {
-        $this->children = array_values($children);
+        $this->children = collect($children);
         $this->validate();
     }
 
@@ -23,8 +24,8 @@ class Actions implements CardElement
         return new static(...$children);
     }
 
-    /** @return array<int, ActionElement> */
-    public function children(): array
+    /** @return Collection<int, ActionElement> */
+    public function children(): Collection
     {
         return $this->children;
     }
@@ -32,7 +33,7 @@ class Actions implements CardElement
     public function withChildren(ActionElement ...$children): static
     {
         $actions = clone $this;
-        $actions->children = array_values($children);
+        $actions->children = collect($children);
         $actions->validate();
 
         return $actions;
@@ -45,10 +46,10 @@ class Actions implements CardElement
 
     public function validate(): void
     {
-        if ($this->children === [] || count($this->children) > 25) {
+        if ($this->children->isEmpty() || $this->children->count() > 25) {
             throw new InvalidCardException('Portable card action groups require between 1 and 25 controls.');
         }
 
-        collect($this->children)->each->validate();
+        $this->children->each->validate();
     }
 }

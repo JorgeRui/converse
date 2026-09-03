@@ -20,7 +20,7 @@ class ScheduleListCommand extends Command
     {
         $definitions = $schedules->all();
 
-        if ($definitions === []) {
+        if ($definitions->isEmpty()) {
             $this->components->info('No bot schedules have been registered.');
 
             return static::SUCCESS;
@@ -30,17 +30,17 @@ class ScheduleListCommand extends Command
 
         $this->table(
             ['Bot', 'Schedule', 'Expression', 'Destination', 'Next Due'],
-            array_map(function (Schedule $schedule) use ($events): array {
+            $definitions->map(function (Schedule $schedule) use ($events): array {
                 $event = $events->get("converse:{$schedule->bot()->name()}:{$schedule->scheduleName()}");
 
                 return [
                     $schedule->bot()->name(),
                     $schedule->scheduleName(),
                     $schedule->expression,
-                    implode(', ', $schedule->destinations()),
+                    $schedule->destinations()->implode(', '),
                     $event instanceof Event ? $event->nextRunDate()->format('Y-m-d H:i:s T') : '-',
                 ];
-            }, $definitions),
+            })->all(),
         );
 
         return static::SUCCESS;

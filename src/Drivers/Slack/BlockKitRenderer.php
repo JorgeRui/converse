@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Slack;
 
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
@@ -55,7 +56,7 @@ class BlockKitRenderer
             $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => static::mrkdwn($card->subtitle())]]];
         }
 
-        $blocks = [...$blocks, ...collect($card->children())->flatMap(static::element(...))];
+        $blocks = [...$blocks, ...$card->children()->flatMap(static::element(...))];
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -90,23 +91,30 @@ class BlockKitRenderer
         }
 
         if ($element instanceof Fields) {
-            return array_map(fn (array $fields): array => [
-                'type' => 'section',
-                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())], $fields),
-            ], array_chunk($element->children(), 10));
+            return $element->children()
+                ->chunk(10)
+                ->map(fn (Collection $fields): array => [
+                    'type' => 'section',
+                    'fields' => $fields->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
+                ])
+                ->values()
+                ->all();
         }
 
         if ($element instanceof Section) {
-            return collect($element->children())->flatMap(static::element(...))->all();
+            return $element->children()->flatMap(static::element(...))->all();
         }
 
         if ($element instanceof Actions) {
-            return [['type' => 'actions', 'elements' => array_map(static::action(...), $element->children())]];
+            return [['type' => 'actions', 'elements' => $element->children()->map(static::action(...))->all()]];
         }
 
         if ($element instanceof Table) {
-            $rows = array_map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row), [$element->headers(), ...$element->rows()]);
-            $block = ['type' => $element->rows() === [] ? 'table' : 'data_table', 'rows' => $rows];
+            $rows = $element->rows()
+                ->prepend($element->headers())
+                ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
+                ->all();
+            $block = ['type' => $element->rows()->isEmpty() ? 'table' : 'data_table', 'rows' => $rows];
 
             if ($element->caption() !== null) {
                 $block['title'] = $element->caption();
@@ -134,11 +142,11 @@ class BlockKitRenderer
                 'type' => $action instanceof RadioSelect ? 'radio_buttons' : 'static_select',
                 'action_id' => $action->id(),
                 ...($action->placeholder() === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder(), 'emoji' => true]]),
-                'options' => array_map(fn (Option $option): array => [
+                'options' => $action->options()->map(fn (Option $option): array => [
                     'text' => ['type' => 'plain_text', 'text' => $option->label(), 'emoji' => true],
                     'value' => $option->value(),
                     ...($option->description() === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description(), 'emoji' => true]]),
-                ], $action->options()),
+                ])->all(),
             ];
         }
 

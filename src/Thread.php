@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use JsonSerializable;
 use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
@@ -265,17 +266,17 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     }
 
     /**
-     * @return array<int, Attachment>
+     * @return Collection<int, Attachment>
      */
-    public function attachments(?int $limit = null): array
+    public function attachments(?int $limit = null): Collection
     {
         return Container::getInstance()->make(ListAttachmentsAction::class)->handle($this, $limit);
     }
 
     /**
-     * @return array<int, User>
+     * @return Collection<int, User>
      */
-    public function users(): array
+    public function users(): Collection
     {
         return Container::getInstance()->make(ListUsersAction::class)->handle($this);
     }

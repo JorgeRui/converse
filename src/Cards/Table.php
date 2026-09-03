@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
@@ -12,12 +13,17 @@ class Table implements CardElement
     /** @var array<int, string> */
     protected array $headers = [];
 
-    /** @var array<int, array<int, string>> */
-    protected array $rows = [];
+    /** @var Collection<int, array<int, string>> */
+    protected Collection $rows;
 
     protected ?string $caption = null;
 
     protected ?int $pageSize = null;
+
+    public function __construct()
+    {
+        $this->rows = collect();
+    }
 
     public static function make(): static
     {
@@ -30,8 +36,8 @@ class Table implements CardElement
         return $this->headers;
     }
 
-    /** @return array<int, array<int, string>> */
-    public function rows(): array
+    /** @return Collection<int, array<int, string>> */
+    public function rows(): Collection
     {
         return $this->rows;
     }
@@ -59,7 +65,7 @@ class Table implements CardElement
     public function row(array $row): static
     {
         $table = clone $this;
-        $table->rows = [...$this->rows, array_values($row)];
+        $table->rows = $this->rows->concat([array_values($row)]);
 
         return $table;
     }
@@ -82,7 +88,8 @@ class Table implements CardElement
 
     public function fallbackText(): string
     {
-        return collect([$this->headers, ...$this->rows])
+        return $this->rows
+            ->prepend($this->headers)
             ->map(fn (array $row): string => implode(' | ', $row))
             ->implode("\n");
     }
@@ -91,11 +98,11 @@ class Table implements CardElement
     {
         $columns = count($this->headers);
 
-        if ($columns === 0 || $columns > 20 || count($this->rows) > 100 || in_array('', $this->headers, true)) {
+        if ($columns === 0 || $columns > 20 || $this->rows->count() > 100 || in_array('', $this->headers, true)) {
             throw new InvalidCardException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
         }
 
-        if (array_any($this->rows, fn (array $row): bool => count($row) !== $columns)) {
+        if ($this->rows->contains(fn (array $row): bool => count($row) !== $columns)) {
             throw new InvalidCardException('Every portable table row must match the header column count.');
         }
 

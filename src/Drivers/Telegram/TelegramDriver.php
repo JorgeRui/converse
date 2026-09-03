@@ -10,6 +10,7 @@ use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
@@ -124,9 +125,9 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     /**
      * @param  array<string, mixed>  $message
-     * @return array<int, Attachment>
+     * @return Collection<int, Attachment>
      */
-    protected function attachments(array $message): array
+    protected function attachments(array $message): Collection
     {
         foreach (static::MEDIA as $key => $fallback) {
             $media = $message[$key] ?? null;
@@ -141,16 +142,16 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
             $mimeType = (string) ($media['mime_type'] ?? $fallback);
 
-            return [new Attachment(
+            return collect([new Attachment(
                 type: AttachmentType::fromMimeType($mimeType),
                 mimeType: $mimeType,
                 name: $media['file_name'] ?? null,
                 size: isset($media['file_size']) ? (int) $media['file_size'] : null,
                 id: (string) $media['file_id'],
-            )];
+            )]);
         }
 
-        return [];
+        return collect();
     }
 
     public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string

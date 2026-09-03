@@ -36,7 +36,7 @@ class GetAttachment implements Tool
         }
 
         $id = $request->string('attachment_id')->value();
-        $attachment = collect($thread->attachments())->first(fn (Attachment $item): bool => $item->reference() === $id);
+        $attachment = $thread->attachments()->first(fn (Attachment $item): bool => $item->reference() === $id);
 
         if (! $attachment instanceof Attachment) {
             return "No stored attachment [{$id}] is available in the active thread. Use [ListMessages] to see which attachments it contains.";

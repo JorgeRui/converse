@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\ActionCallback;
 use Laravel\Converse\Ai\AgentRunner;
@@ -23,9 +24,9 @@ class EventRouter
     public function __construct(protected Container $container, protected AgentRunner $agents, protected CallbackRegistry $callbacks) {}
 
     /**
-     * @param  array<int, Message>  $others
+     * @param  Collection<int, Message>  $others
      */
-    public function route(Bot $bot, BotEvent $event, Thread $thread, array $others = []): void
+    public function route(Bot $bot, BotEvent $event, Thread $thread, Collection $others = new Collection): void
     {
         $event = $event->withThread($thread);
 

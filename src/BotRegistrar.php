@@ -6,6 +6,7 @@ namespace Laravel\Converse;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
@@ -26,21 +27,24 @@ use Laravel\Converse\Testing\ConverseFake;
 class BotRegistrar
 {
     /**
-     * @var array<string, Bot>
+     * @var Collection<string, Bot>
      */
-    protected array $bots = [];
+    protected Collection $bots;
 
     protected ?ConverseFake $fake = null;
 
-    public function __construct(protected ConverseManager $manager) {}
+    public function __construct(protected ConverseManager $manager)
+    {
+        $this->bots = collect();
+    }
 
     /**
      * @param  class-string|Closure  ...$handlers
      */
     public function bot(string $name, string|Closure ...$handlers): Bot
     {
-        if (isset($this->bots[$name])) {
-            if ($handlers !== [] && array_values($handlers) !== $this->bots[$name]->registered()) {
+        if ($this->bots->has($name)) {
+            if ($handlers !== [] && array_values($handlers) !== $this->bots[$name]->registered()->all()) {
                 throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
             }
 
@@ -55,8 +59,8 @@ class BotRegistrar
      */
     public function agent(string $name, string|Closure $agent): Bot
     {
-        if (isset($this->bots[$name])) {
-            if ($agent !== ($this->bots[$name]->registered()[0] ?? null)) {
+        if ($this->bots->has($name)) {
+            if ($agent !== $this->bots[$name]->registered()->first()) {
                 throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
             }
 
@@ -68,7 +72,7 @@ class BotRegistrar
 
     public function has(string $name): bool
     {
-        return isset($this->bots[$name]);
+        return $this->bots->has($name);
     }
 
     public function registered(string $name): Bot
@@ -77,9 +81,9 @@ class BotRegistrar
     }
 
     /**
-     * @return array<string, Bot>
+     * @return Collection<string, Bot>
      */
-    public function bots(): array
+    public function bots(): Collection
     {
         return $this->bots;
     }
@@ -103,7 +107,7 @@ class BotRegistrar
 
     public function assertBound(string $bot, string $connection): void
     {
-        if (! in_array($connection, $this->registered($bot)->connectionNames(), true)) {
+        if (! $this->registered($bot)->connectionNames()->contains($connection)) {
             throw new InvalidBotException("Bot [{$bot}] is not bound to the [{$connection}] connection.");
         }
     }
