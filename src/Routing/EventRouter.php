@@ -36,6 +36,8 @@ class EventRouter
         if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name())) instanceof ActionCallback) {
             $event = $event->withValue($callback->value());
             DeliverActionCallback::dispatch($callback->url(), $event, $this->deliveryId($event));
+
+            return;
         }
 
         if ($event instanceof Message) {

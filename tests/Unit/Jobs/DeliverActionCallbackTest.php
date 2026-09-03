@@ -78,11 +78,11 @@ it('keeps callback jobs queueable', function (): void {
 
 it('reuses one delivery id when a failed action is routed again', function (): void {
     Converse::fake();
-    Bus::fake([DeliverActionCallback::class]);
+    Http::fake(['203.0.113.10/*' => Http::response(status: 500)]);
 
     $thread = new Thread('telegram', 'C1', 'T1');
     $card = Card::make('Deploy')->withChildren(
-        Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
+        Actions::make(Button::make('go')->withCallbackUrl('https://203.0.113.10/deploy')),
     );
 
     $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register($card));
@@ -98,19 +98,16 @@ it('reuses one delivery id when a failed action is routed again', function (): v
 
     Converse::bot('demo', FallbackHandler::class)->connection('telegram');
 
-    FallbackHandler::$callback = function (): void {
-        throw new RuntimeException('handler failed');
-    };
+    FallbackHandler::$callback = null;
 
     foreach (['CLICK-1', 'CLICK-1', 'CLICK-2'] as $id) {
         try {
             Converse::incoming('demo', $click($id));
-        } catch (RuntimeException) {
+        } catch (RequestException) {
         }
     }
 
-    $delivered = Bus::dispatched(DeliverActionCallback::class)
-        ->map(fn (DeliverActionCallback $job): string => $job->deliveryId());
+    $delivered = collect(Http::recorded())->map(fn (array $exchange): string => $exchange[0]->header('Converse-Delivery')[0]);
 
     expect($delivered)->toHaveCount(3)
         ->and($delivered[0])->toBe($delivered[1])

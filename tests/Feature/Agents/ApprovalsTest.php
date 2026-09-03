@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
@@ -17,12 +18,16 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\DeliverActionCallback;
+use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 beforeEach(function (): void {
@@ -204,3 +209,26 @@ class MemorylessApprovalAgent extends ApprovalAgent
         }, new Meta);
     }
 }
+
+it('delivers a registered callback ahead of agent approval handling', function (): void {
+    Bus::fake([DeliverActionCallback::class]);
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $card = app(ThreadContext::class)->for($thread->forBot('support'), fn (): Card => app(CallbackRegistry::class)->register(
+        Card::make('Deploy')->withChildren(Actions::make(
+            Button::make(AgentRunner::APPROVE_ACTION)->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
+        )),
+    ));
+
+    Converse::incoming('support', new Action(
+        thread: $thread,
+        actionId: AgentRunner::APPROVE_ACTION,
+        user: new User('U1'),
+        value: $card->children()[0]->children()[0]->value(),
+    ));
+
+    Bus::assertDispatched(DeliverActionCallback::class);
+
+    $this->converse->assertNothingSent();
+});

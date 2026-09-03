@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -9,6 +10,9 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\HandlesActions;
@@ -21,7 +25,10 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\DeliverActionCallback;
+use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -319,4 +326,41 @@ it('does not globally or specially dispatch current bot message updates', functi
     Converse::incoming('global', $updated);
 
     expect(GlobalRoutingHandler::$handled)->toBeEmpty();
+});
+
+it('delivers a callback button to its endpoint instead of the bot handler', function (): void {
+    Bus::fake([DeliverActionCallback::class]);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register(
+        Card::make('Deploy')->withChildren(Actions::make(
+            Button::make('go')->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
+        )),
+    ));
+
+    Converse::incoming('support', new Action(
+        thread: $thread,
+        actionId: 'go',
+        user: new User('U1'),
+        value: $card->children()[0]->children()[0]->value(),
+    ));
+
+    Bus::assertDispatched(fn (DeliverActionCallback $job): bool => $job->url() === 'https://hooks.example.com/deploy' && $job->action()->value() === '1042');
+
+    expect(RoutingHandler::$handled)->toBeEmpty();
+});
+
+it('routes a button without a callback url to the action handler', function (): void {
+    Bus::fake([DeliverActionCallback::class]);
+
+    Converse::incoming('support', new Action(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        actionId: 'go',
+        user: new User('U1'),
+        value: '1042',
+    ));
+
+    Bus::assertNotDispatched(DeliverActionCallback::class);
+
+    expect(RoutingHandler::$handled)->toBe(['action:go']);
 });
