@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Closure;
-use Illuminate\Contracts\Container\Container;
+use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
@@ -381,7 +381,7 @@ class AgentRunner
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
             );
 
-            $toolset = app(BotRegistrar::class)->registered($name)->toolset();
+            $toolset = Container::getInstance()->make(BotRegistrar::class)->registered($name)->toolset();
 
             return [
                 ...$declared,

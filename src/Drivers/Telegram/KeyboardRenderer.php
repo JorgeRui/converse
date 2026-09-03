@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Telegram;
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -41,7 +42,7 @@ class KeyboardRenderer
     {
         $card->validate();
 
-        app(CallbackRegistry::class)->register($card);
+        Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         if (isset($card->raw['telegram'])) {
             return $card->raw['telegram'];

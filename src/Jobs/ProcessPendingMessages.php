@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -35,6 +36,6 @@ class ProcessPendingMessages implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        app(ConcurrencyManager::class)->release($this->bot, $this->threadId);
+        Container::getInstance()->make(ConcurrencyManager::class)->release($this->bot, $this->threadId);
     }
 }

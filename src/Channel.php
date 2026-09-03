@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Container\Container;
 use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
@@ -83,7 +84,7 @@ class Channel
 
     public function info(): ?ChannelInfo
     {
-        return app(GetChannelAction::class)->handle($this->threadFor());
+        return Container::getInstance()->make(GetChannelAction::class)->handle($this->threadFor());
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed

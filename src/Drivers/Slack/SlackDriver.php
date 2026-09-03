@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Container\Container;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -786,7 +787,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function userInfo(string $id): ?User
     {
-        $coordinator = app(ThreadCoordinator::class);
+        $coordinator = Container::getInstance()->make(ThreadCoordinator::class);
         $store = $coordinator->store();
         $key = $coordinator->cacheKey('user-info', $this->connection(), $id);
         $cached = $store->get($key);

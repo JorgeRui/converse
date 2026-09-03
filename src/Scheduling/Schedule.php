@@ -11,6 +11,7 @@ use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\ManagesAttributes;
 use Illuminate\Console\Scheduling\ManagesFrequencies;
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Illuminate\Container\Container;
 use Illuminate\Support\Str;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -96,7 +97,7 @@ class Schedule
      */
     public function threads(): array
     {
-        $resolver = app(DestinationResolver::class);
+        $resolver = Container::getInstance()->make(DestinationResolver::class);
 
         return array_map(fn (ChannelId $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
     }

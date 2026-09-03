@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
@@ -91,32 +92,32 @@ class Thread
 
     public function send(Card|Markdown|string $content): SentMessage
     {
-        return app(CreateMessageAction::class)->handle($this, $content);
+        return Container::getInstance()->make(CreateMessageAction::class)->handle($this, $content);
     }
 
     public function ask(string $prompt, ?string $as = null): void
     {
-        app(CreateIncomingMessageAction::class)->handle($this, $prompt, $as);
+        Container::getInstance()->make(CreateIncomingMessageAction::class)->handle($this, $prompt, $as);
     }
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
-        return app(CreateAttachmentAction::class)->handle($this, $attachment, $caption);
+        return Container::getInstance()->make(CreateAttachmentAction::class)->handle($this, $attachment, $caption);
     }
 
     public function sendEphemeral(Card|Markdown|string $content): SentMessage
     {
-        return app(CreateEphemeralMessageAction::class)->handle($this, $content);
+        return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($this, $content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
-        return app(UpdateMessageAction::class)->handle($this, $message, $content);
+        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this, $message, $content);
     }
 
     public function delete(SentMessage $message): void
     {
-        app(DeleteMessageAction::class)->handle($this, $message);
+        Container::getInstance()->make(DeleteMessageAction::class)->handle($this, $message);
     }
 
     public function hasSent(string $messageId): bool
@@ -126,12 +127,12 @@ class Thread
 
     public function subscribe(): void
     {
-        app(CreateSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(CreateSubscriptionAction::class)->handle($this);
     }
 
     public function unsubscribe(): void
     {
-        app(DeleteSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(DeleteSubscriptionAction::class)->handle($this);
     }
 
     public function isSubscribed(): bool
@@ -161,17 +162,17 @@ class Thread
 
     public function typing(?string $status = null): void
     {
-        app(UpdateStatusAction::class)->handle($this, $status);
+        Container::getInstance()->make(UpdateStatusAction::class)->handle($this, $status);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
-        app(CreateReactionAction::class)->handle($this, $message, $emoji);
+        Container::getInstance()->make(CreateReactionAction::class)->handle($this, $message, $emoji);
     }
 
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
-        app(DeleteReactionAction::class)->handle($this, $message, $emoji);
+        Container::getInstance()->make(DeleteReactionAction::class)->handle($this, $message, $emoji);
     }
 
     /**
@@ -179,7 +180,7 @@ class Thread
      */
     public function messages(?int $limit = null, ?string $cursor = null): iterable
     {
-        return app(ListMessagesAction::class)->handle($this, $limit, $cursor);
+        return Container::getInstance()->make(ListMessagesAction::class)->handle($this, $limit, $cursor);
     }
 
     /**
@@ -187,7 +188,7 @@ class Thread
      */
     public function attachments(?int $limit = null): array
     {
-        return app(ListAttachmentsAction::class)->handle($this, $limit);
+        return Container::getInstance()->make(ListAttachmentsAction::class)->handle($this, $limit);
     }
 
     /**
@@ -195,7 +196,7 @@ class Thread
      */
     public function users(): array
     {
-        return app(ListUsersAction::class)->handle($this);
+        return Container::getInstance()->make(ListUsersAction::class)->handle($this);
     }
 
     public function channel(): Channel
@@ -217,6 +218,6 @@ class Thread
 
     public function userInfo(User|string $user): ?User
     {
-        return app(GetUserAction::class)->handle($this, $user);
+        return Container::getInstance()->make(GetUserAction::class)->handle($this, $user);
     }
 }

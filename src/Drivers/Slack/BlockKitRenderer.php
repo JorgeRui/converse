@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Slack;
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
@@ -32,7 +33,7 @@ class BlockKitRenderer
     {
         $card->validate();
 
-        app(CallbackRegistry::class)->register($card);
+        Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         $fallback = self::escape($card->fallbackText());
 

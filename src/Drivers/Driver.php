@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers;
 
 use Closure;
 use GuzzleHttp\Handler\CurlHandler;
+use Illuminate\Container\Container;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -51,7 +52,7 @@ abstract class Driver implements DriverContract
      */
     protected function forThread(ThreadId $threadId, Closure $callback): mixed
     {
-        return app(ThreadContext::class)->for($threadId, $callback);
+        return Container::getInstance()->make(ThreadContext::class)->for($threadId, $callback);
     }
 
     protected function handler(): CurlHandler
