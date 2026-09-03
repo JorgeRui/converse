@@ -9,11 +9,15 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Bot;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\Contracts\Drivers\Driver;
 
 class HandleInboundEvent implements ShouldQueue
 {
@@ -65,18 +69,28 @@ class HandleInboundEvent implements ShouldQueue
                 continue;
             }
 
-            $this->stage($action, $driver, $event, $deadline);
+            $message = $this->staging($concurrency, $bot, $event);
+
+            if ($message instanceof Message) {
+                $action->handle($driver, $message, $deadline);
+            }
 
             $concurrency->dispatch($bot, $event);
         }
     }
 
-    protected function stage(CreateInboundAttachmentsAction $action, Driver $driver, object $event, float $deadline): void
+    protected function staging(ConcurrencyManager $concurrency, Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): ?Message
     {
-        match (true) {
-            $event instanceof Message => $action->handle($driver, $event, $deadline),
-            $event instanceof MessageUpdated => $action->handle($driver, $event->message(), $deadline),
-            default => null,
-        };
+        if ($event instanceof Message) {
+            return $event;
+        }
+
+        if (! $event instanceof MessageUpdated || $event->message()->user()->isSelf()) {
+            return null;
+        }
+
+        return $concurrency->handles($bot, $event->message()) || $bot->handlerFor(MessageUpdated::class) !== null
+            ? $event->message()
+            : null;
     }
 }

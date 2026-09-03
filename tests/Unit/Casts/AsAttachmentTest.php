@@ -17,7 +17,7 @@ it('stores nothing for a message that carries no attachment column', function ()
     $cast = new AsAttachment;
 
     expect($cast->set(new Message, 'attachments', null, []))->toBeNull()
-        ->and($cast->get(new Message, 'attachments', null, []))->toBe([]);
+        ->and($cast->get(new Message, 'attachments', null, []))->toBeEmpty();
 });
 
 it('round trips attachments through the stored json', function (): void {

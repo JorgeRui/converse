@@ -15,6 +15,7 @@ use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\User;
 
 /**
@@ -72,7 +73,13 @@ class Message extends Model
 
     public function toOriginal(): MessageEvent
     {
-        $thread = $this->thread;
+        $thread = $this->relationLoaded('thread')
+            ? $this->getRelation('thread')
+            : $this->thread()->first();
+
+        if (! $thread instanceof Thread) {
+            throw new ShouldNotHappenException("Message [{$this->getKey()}] has no thread [{$this->thread_id}].");
+        }
 
         $message = new MessageEvent(
             thread: $thread->toOriginal(),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
@@ -227,4 +228,49 @@ it('never stages an attachment for a message the bot does not route', function (
         ->and(MessageModel::query()->count())->toBe(0);
 
     Http::assertNothingSent();
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function editedMessageWithFile(): array
+{
+    $payload = payload('slack/message_changed');
+
+    $payload['event']['message']['files'] = [[
+        'id' => 'F1',
+        'name' => 'notes.txt',
+        'mimetype' => 'text/plain',
+        'url_private' => 'https://files.slack.com/files-pri/T1-F1/notes.txt',
+    ]];
+
+    return $payload;
+}
+
+it('never stages an attachment for an edit the bot does not route', function (): void {
+    Http::fake();
+
+    config()->set('converse.connections.slack.bot_token', 'test-token');
+
+    Converse::bot('channels', DirectMessageHandler::class)->connection('slack');
+
+    HandleInboundEvent::dispatchSync('channels', 'slack', editedMessageWithFile());
+
+    expect(MessageModel::query()->count())->toBe(0);
+
+    Http::assertNothingSent();
+});
+
+it('stages an attachment for an edit the bot routes', function (): void {
+    Storage::fake('attachments');
+    Http::fake(['files.slack.com/*' => Http::response('hello world')]);
+
+    config()->set('converse.attachments.disk', 'attachments');
+    config()->set('converse.connections.slack.bot_token', 'test-token');
+
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('slack');
+
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', editedMessageWithFile());
+
+    expect(Storage::disk('attachments')->allFiles())->toHaveCount(2);
 });

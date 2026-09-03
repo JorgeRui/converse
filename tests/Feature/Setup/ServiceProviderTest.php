@@ -68,16 +68,11 @@ it('loads bot definitions from routes/bot.php broadcasting-style', function (): 
 });
 
 it('leaves the webhook route to the route cache when the application has one', function (): void {
-    File::ensureDirectoryExists(dirname($this->app->getCachedRoutesPath()));
-    File::put($this->app->getCachedRoutesPath(), '<?php return [];');
+    $this->app->instance('routes.cached', true);
 
     Route::setRoutes(new RouteCollection);
 
-    try {
-        new ConverseServiceProvider($this->app)->boot();
+    new ConverseServiceProvider($this->app)->boot();
 
-        expect(Route::getRoutes()->getByName('converse.webhook'))->toBeNull();
-    } finally {
-        File::delete($this->app->getCachedRoutesPath());
-    }
+    expect(Route::getRoutes()->getRoutes())->toBeEmpty();
 });

@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -126,4 +129,27 @@ it('strips the raw platform payload from the rebuilt meta', function (): void {
     $message = new Message($this->thread, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10', meta: ['raw' => ['ts' => '1'], 'locale' => 'en']);
 
     expect(storedEvent($message)->meta())->toBe(['locale' => 'en']);
+});
+
+it('rebuilds a message row without lazy loading its thread', function (): void {
+    $message = inboundMessage($this->thread);
+
+    app(ConversationStore::class)->appendUserMessage('demo', $message);
+
+    Model::preventLazyLoading();
+
+    try {
+        expect(eventApi(MessageModel::query()->sole()->toOriginal()))->toBe(eventApi($message->withStorageId(1)));
+    } finally {
+        Model::preventLazyLoading(false);
+    }
+});
+
+it('fails when the row points at a thread that does not exist', function (): void {
+    app(ConversationStore::class)->appendUserMessage('demo', inboundMessage($this->thread));
+
+    $row = MessageModel::query()->sole();
+    $row->thread_id = ThreadModel::query()->max('id') + 1;
+
+    expect(fn (): Message => $row->toOriginal())->toThrow(ShouldNotHappenException::class);
 });

@@ -20,6 +20,6 @@ it('leaves a link target unescaped while escaping the text around it', function 
 });
 
 it('escapes backticks and backslashes inside code', function (): void {
-    expect(MarkdownRenderer::render("Run `echo \\` now`"))
+    expect(MarkdownRenderer::render('Run `echo \\` now`'))
         ->toBe('Run `echo \\\\` now\\`');
 });

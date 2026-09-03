@@ -53,9 +53,12 @@ class Channel implements Arrayable, JsonSerializable, Stringable
      */
     public function toArray(): array
     {
-        return [
-            'id' => $this->id(),
-        ];
+        return array_filter([
+            'id' => $this->id,
+            'name' => $this->name,
+            'is_direct_message' => $this->isDirectMessage,
+            'member_count' => $this->memberCount,
+        ], fn (mixed $value): bool => $value !== null);
     }
 
     /**
