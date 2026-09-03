@@ -12,6 +12,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\SentMessage;
 
 #[Strict]
@@ -46,7 +47,7 @@ class UpdateMessage implements Approvable, Tool
 
         $message = $thread->edit(
             new SentMessage($thread->threadId, $messageId),
-            $request->string('text')->value(),
+            Markdown::make($request->string('text')->value()),
         );
 
         return "Message [{$message->id}] edited.";

@@ -19,7 +19,7 @@ it('posts an additional message to the active thread', function (): void {
             ->toBe('Message [fake-1] sent.');
     });
 
-    expect($fake->sent[0]['content'])->toBe('Still working on it')
+    expect((string) $fake->sent[0]['content'])->toBe('Still working on it')
         ->and($fake->sent[0]['threadId'])->toEqual($thread->threadId);
 });
 

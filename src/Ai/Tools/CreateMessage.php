@@ -11,6 +11,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\ValueObjects\Markdown;
 
 #[Strict]
 class CreateMessage implements Approvable, Tool
@@ -27,7 +28,7 @@ class CreateMessage implements Approvable, Tool
     {
         $request->validate(['text' => ['required', 'string', 'max:40000']]);
 
-        $message = $this->thread()->send($request->string('text')->value());
+        $message = $this->thread()->send(Markdown::make($request->string('text')->value()));
 
         return "Message [{$message->id}] sent.";
     }
