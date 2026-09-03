@@ -83,5 +83,5 @@ it('retries a failed reply delivery without replaying the AI turn', function ():
     Converse::incoming('failing-send', $mention);
 
     expect(MemoryAgent::$prompts)->toHaveCount(1)
-        ->and(slackRequests('chat.postMessage')->filter(fn ($request): bool => ($request['text'] ?? null) === 'Remembered'))->toHaveCount(1);
+        ->and(slackRequests('chat.postMessage')->filter(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Remembered'))->toHaveCount(1);
 });

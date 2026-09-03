@@ -217,7 +217,7 @@ it('replays a remembered delivery instead of running the agent twice', function 
         ->and(MemoryAgent::$prompts[0])->toContain("<content>\nhello\n</content>")
         ->and(MemoryAgent::$started)->toBe(1)
         ->and($this->converse->sent)->toHaveCount(2)
-        ->and($this->converse->sent[1]['content'])->toBe('Remembered')
+        ->and((string) $this->converse->sent[1]['content'])->toBe('Remembered')
         ->and(app(ConversationStore::class)->meta($threadId, 'support'))->not->toHaveKey('agent_delivery')
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });

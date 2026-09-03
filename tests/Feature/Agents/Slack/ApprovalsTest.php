@@ -33,7 +33,7 @@ it('carries a tool approval through Slack', function (): void {
 
     Converse::incoming('support', $approval);
 
-    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['text'] ?? null) === 'Deployment deleted.'))->toBeTrue()
+    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeTrue()
         ->and(slackRequests('chat.update')->contains(fn ($request): bool => str_contains((string) json_encode($request->data()), 'Approved tool request')))->toBeTrue();
 });
 
@@ -58,7 +58,7 @@ it('refuses a Slack approval carrying an unknown token', function (): void {
 
     Converse::incoming('support', $approval);
 
-    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['text'] ?? null) === 'Deployment deleted.'))->toBeFalse()
+    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeFalse()
         ->and(slackRequests('chat.postEphemeral')->contains(fn ($request): bool => str_contains((string) ($request['text'] ?? ''), 'invalid or has expired')))->toBeTrue();
 });
 
@@ -71,5 +71,5 @@ it('refuses a Slack approval resumed by another user', function (): void {
 
     Converse::incoming('support', $approval);
 
-    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['text'] ?? null) === 'Deployment deleted.'))->toBeFalse();
+    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeFalse();
 });

@@ -32,6 +32,7 @@ use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
+use Laravel\Converse\ValueObjects\Markdown;
 use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
@@ -59,7 +60,7 @@ class AgentRunner
         $messages = collect([...$message->skipped, $message]);
 
         if (($delivery = $this->delivery($bot->name, $message->threadId, $messages)) !== null) {
-            $thread->send($delivery);
+            $thread->send(Markdown::make($delivery));
             $this->conversations->forgetMeta($message->threadId, 'agent_delivery', $bot->name);
 
             return;
@@ -344,7 +345,7 @@ class AgentRunner
             }
 
             if (trim($text) !== '') {
-                $thread->send($text);
+                $thread->send(Markdown::make($text));
             }
 
             return $completed;
