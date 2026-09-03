@@ -55,7 +55,7 @@ function agentMessage(string $text, Attachment ...$attachments): Message
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
         isDirectMessage: true,
-        attachments: $attachments,
+        attachments: collect($attachments),
     );
 }
 

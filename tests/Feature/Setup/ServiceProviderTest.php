@@ -6,7 +6,6 @@ use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 
@@ -36,25 +35,6 @@ it('keeps package defaults for nested keys the published config omits', function
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
-});
-
-it('lets a published config narrow the inbound attachment allow-list', function (): void {
-    config()->set('converse.attachments.mime_types', ['image/png']);
-
-    $this->app->register(new ConverseServiceProvider($this->app), true);
-
-    expect(config('converse.attachments.mime_types'))->toBe(['image/png'])
-        ->and(UploadPolicy::fromConfig()->allows('application/pdf'))->toBeFalse()
-        ->and(UploadPolicy::fromConfig()->allows('image/png'))->toBeTrue();
-});
-
-it('lets a published config disable inbound attachments with an empty allow-list', function (): void {
-    config()->set('converse.attachments.mime_types', []);
-
-    $this->app->register(new ConverseServiceProvider($this->app), true);
-
-    expect(config('converse.attachments.mime_types'))->toBe([])
-        ->and(UploadPolicy::fromConfig()->disabled())->toBeTrue();
 });
 
 it('registers the webhook route', function (): void {

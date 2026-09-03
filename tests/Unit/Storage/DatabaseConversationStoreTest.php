@@ -138,8 +138,8 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
     $message = new Message($thread, 'did you saw the audio?', new User('U1'), new DateTimeImmutable, id: 'M1');
 
     $message = $message->withAttachments(
-        [new Attachment(AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', disk: Attachment::defaultDisk(), path: 'converse/attachments/notes.txt')],
-        [new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')],
+        collect([new Attachment(AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', disk: Attachment::defaultDisk(), path: 'converse/attachments/notes.txt')]),
+        collect([new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')]),
     );
 
     $store->appendUserMessage('demo', $message);

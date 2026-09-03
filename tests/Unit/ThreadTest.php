@@ -145,7 +145,7 @@ it('collects deduplicated human users from the thread history', function (): voi
     bindConnection($driver, 'custom');
     $thread = new Thread('custom', 'C1');
 
-    expect(array_map(fn (User $user): string => $user->id(), $thread->users()))->toBe(['U2', 'U1']);
+    expect($thread->users()->map(fn (User $user): string => $user->id())->all())->toBe(['U2', 'U1']);
 });
 
 it('falls back to the stored transcript when the driver has no history', function (): void {

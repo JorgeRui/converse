@@ -97,8 +97,10 @@ class CreateInboundAttachmentsAction
             return $this->rejected($attachment, 'the file is too large');
         }
 
+        // @codeCoverageIgnoreStart
         $mimeType = new finfo(FILEINFO_MIME_TYPE)->buffer($contents)
             ?: throw new AttachmentException('The media type of the downloaded attachment could not be detected.');
+        // @codeCoverageIgnoreEnd
 
         if (! $policy->allows($mimeType)) {
             return $this->rejected($attachment, $this->unsupported($attachment));

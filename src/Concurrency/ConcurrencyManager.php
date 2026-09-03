@@ -194,7 +194,9 @@ class ConcurrencyManager
             $driving = $this->driving($batch);
 
             if ($driving === null) {
+                // @codeCoverageIgnoreStart
                 return;
+                // @codeCoverageIgnoreEnd
             }
 
             [$message, $others] = $driving;

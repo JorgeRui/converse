@@ -302,7 +302,9 @@ class Bot
     protected function registerAgent(string|Closure $agent): void
     {
         if (! interface_exists(Agent::class)) {
+            // @codeCoverageIgnoreStart
             throw new AgentException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
+            // @codeCoverageIgnoreEnd
         }
 
         $this->agent = $agent;

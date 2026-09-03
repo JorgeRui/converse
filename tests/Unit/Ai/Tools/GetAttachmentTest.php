@@ -34,7 +34,7 @@ function recordAttachment(Attachment $attachment, string $externalId = 'M1'): vo
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
         id: $externalId,
-        attachments: [$attachment],
+        attachments: collect([$attachment]),
     );
 
     app(ConversationStore::class)->appendUserMessage('demo', $message);
@@ -120,7 +120,7 @@ it('never serves an attachment belonging to another thread', function (): void {
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
         id: 'M9',
-        attachments: [toolAttachment('converse/attachments/fake/ff/file.txt', 'text/plain', 12, 'F9')],
+        attachments: collect([toolAttachment('converse/attachments/fake/ff/file.txt', 'text/plain', 12, 'F9')]),
     );
 
     app(ConversationStore::class)->appendUserMessage('demo', $message);

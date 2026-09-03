@@ -28,7 +28,7 @@ it('round trips attachments through the stored json', function (): void {
     $stored = $cast->set(new Message, 'attachments', [$attachment], []);
 
     expect($stored)->toBeString()
-        ->and($cast->get(new Message, 'attachments', $stored, []))->toEqual([$attachment]);
+        ->and($cast->get(new Message, 'attachments', $stored, []))->toEqual(collect([$attachment]));
 });
 
 it('rehydrates attachments already handed over as an array', function (): void {

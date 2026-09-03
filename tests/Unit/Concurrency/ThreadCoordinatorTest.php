@@ -67,7 +67,7 @@ it('binds approval continuations and consumes them once', function (): void {
         'U1',
         new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
-        ['approval-one'],
+        collect(['approval-one']),
         new SentMessage($thread, 'M1'),
     );
     $coordination->putApproval('secret', $continuation);
@@ -95,7 +95,7 @@ it('coordinates threads when processing values arrive from the environment as st
         'U1',
         new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
-        ['approval-one'],
+        collect(['approval-one']),
         new SentMessage($thread, 'M1'),
     );
 

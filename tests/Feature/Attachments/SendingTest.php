@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
@@ -25,9 +26,9 @@ beforeEach(function (): void {
 });
 
 /**
- * @param  array<int, Attachment>  $attachments
+ * @param  Collection<int, Attachment>  $attachments
  */
-function fileMessage(?string $id = null, string $text = 'Send me the report', ?DateTimeImmutable $editedAt = null, array $attachments = []): Message
+function fileMessage(?string $id = null, string $text = 'Send me the report', ?DateTimeImmutable $editedAt = null, Collection $attachments = new Collection): Message
 {
     return new Message(
         thread: new Thread('fake', 'C1', 'T1'),
@@ -92,7 +93,7 @@ it('round-trips a staged attachment through the transcript', function (): void {
     Storage::disk('attachments')->put('converse/attachments/fake/abc/file.txt', 'staged bytes');
 
     $store = app(ConversationStore::class);
-    $message = fileMessage(id: 'M1', attachments: [new Attachment(
+    $message = fileMessage(id: 'M1', attachments: collect([new Attachment(
         type: AttachmentType::Document,
         mimeType: 'text/plain',
         name: 'notes.txt',
@@ -100,7 +101,7 @@ it('round-trips a staged attachment through the transcript', function (): void {
         id: 'F1',
         disk: 'attachments',
         path: 'converse/attachments/fake/abc/file.txt',
-    )]);
+    )]));
 
     $store->appendUserMessage('demo', $message);
 
@@ -115,12 +116,12 @@ it('round-trips a staged attachment through the transcript', function (): void {
 
 it('drops a staged location that no longer matches the configured disk', function (): void {
     $store = app(ConversationStore::class);
-    $message = fileMessage(id: 'M2', attachments: [new Attachment(
+    $message = fileMessage(id: 'M2', attachments: collect([new Attachment(
         type: AttachmentType::Document,
         name: 'notes.txt',
         disk: 'attachments',
         path: 'converse/attachments/fake/abc/file.txt',
-    )]);
+    )]));
 
     $store->appendUserMessage('demo', $message);
 
@@ -144,14 +145,14 @@ it('keeps attachments in step when a message is edited', function (): void {
         id: 'M3',
         text: 'Send me the report please',
         editedAt: new DateTimeImmutable,
-        attachments: [new Attachment(
+        attachments: collect([new Attachment(
             type: AttachmentType::Document,
             mimeType: 'text/plain',
             name: 'added.txt',
             id: 'F9',
             disk: 'attachments',
             path: 'converse/attachments/fake/abc/file.txt',
-        )],
+        )]),
     );
 
     $store->updateUserMessage('demo', new MessageUpdated($edited, $message));

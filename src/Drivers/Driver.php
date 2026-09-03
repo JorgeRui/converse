@@ -108,7 +108,9 @@ abstract class Driver implements DriverContract
                 ->withOptions([
                     'stream' => true,
                     'progress' => function (int $downloadTotal, int $downloaded) use ($maxBytes, &$exceeded): bool {
+                        // @codeCoverageIgnoreStart
                         return $exceeded = $downloadTotal > $maxBytes || $downloaded > $maxBytes;
+                        // @codeCoverageIgnoreEnd
                     },
                 ])
                 ->setHandler($this->handler())

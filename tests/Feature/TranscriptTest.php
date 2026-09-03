@@ -321,7 +321,7 @@ it('rejects expired approvals at consumption time', function (): void {
         'U1',
         new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable),
         'conversation-one',
-        ['approval-one'],
+        collect(['approval-one']),
         new SentMessage($this->thread, 'M1'),
     );
 

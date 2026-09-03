@@ -34,7 +34,7 @@ function inboundMessage(Thread $thread, array $attachments = [], array $unavaila
         id: '10',
         eventId: $eventId,
         editedAt: new DateTimeImmutable('2026-08-09T10:21:30.654321+00:00'),
-    )->withAttachments($attachments, $unavailable);
+    )->withAttachments(collect($attachments), collect($unavailable));
 }
 
 function storedEvent(Message $message, string $bot = 'demo'): Message
@@ -102,8 +102,8 @@ it('reads staged attachment bytes back through the rebuilt message', function ()
 
     $restored = storedEvent(inboundMessage($this->thread, [$staged], [$missing]));
 
-    expect($restored->attachments())->toEqual([$staged])
-        ->and($restored->unavailable())->toEqual([$missing])
+    expect($restored->attachments())->toEqual(collect([$staged]))
+        ->and($restored->unavailable())->toEqual(collect([$missing]))
         ->and($restored->attachments()[0]->contents())->toBe('staged bytes')
         ->and($restored->attachments()[0]->size())->toBe($staged->size());
 });
@@ -112,7 +112,7 @@ it('drops only the turn context the platform owns', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', new User('U1', 'Uma', 'uma'), true, 'demo', '10');
 
     $message = inboundMessage($thread, eventId: 'Ev123')
-        ->withOthers([new Message($thread, 'Earlier', new User('U2'), new DateTimeImmutable)]);
+        ->withOthers(collect([new Message($thread, 'Earlier', new User('U2'), new DateTimeImmutable)]));
 
     $restored = storedEvent($message);
 

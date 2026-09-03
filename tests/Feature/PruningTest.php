@@ -44,12 +44,12 @@ function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
         sentAt: new DateTimeImmutable,
         isDirectMessage: true,
         id: $id,
-        attachments: [new Attachment(
+        attachments: collect([new Attachment(
             type: AttachmentType::Document,
             mimeType: 'text/plain',
             id: $id,
             url: 'https://files.example.com/'.$id,
-        )],
+        )]),
     );
 
     $message = app(CreateInboundAttachmentsAction::class)->handle(test()->fake, $message);

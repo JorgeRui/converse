@@ -223,7 +223,7 @@ it('stops paginating when the history repeats a cursor', function (): void {
         'response_metadata' => ['next_cursor' => 'stuck'],
     ])]);
 
-    expect(iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123'))))->toBe([]);
+    expect(iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123'))))->toBeEmpty();
 
     Http::assertSentCount(2);
 });
