@@ -488,7 +488,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             throw new DriverException('Unable to resolve a Slack direct message channel.');
         }
 
-        return new Thread($this->connection(), $channel);
+        return new Thread($this->connection(), $channel, directMessage: true);
     }
 
     public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage

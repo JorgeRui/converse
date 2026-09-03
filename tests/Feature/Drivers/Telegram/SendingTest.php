@@ -53,6 +53,14 @@ it('opens a direct message thread without making an api request', function (): v
     Http::assertNothingSent();
 });
 
+it('types a driver opened direct message thread as a direct message', function (): void {
+    Http::fake();
+
+    expect($this->driver->createDirectMessage('12345')->isDirectMessage())->toBeTrue();
+
+    Http::assertNothingSent();
+});
+
 it('does not retry unrelated Telegram API errors as plain text', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response([
         'ok' => false,

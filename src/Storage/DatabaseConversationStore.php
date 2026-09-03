@@ -386,6 +386,8 @@ class DatabaseConversationStore implements ConversationStore
 
         $query = ConverseManager::threadModel()::query();
 
+        $directMessage ??= $thread->isDirectMessage() ? true : null;
+
         $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $threadRow = $create

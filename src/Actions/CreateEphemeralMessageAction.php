@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Actions;
 
+use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
@@ -20,6 +21,7 @@ class CreateEphemeralMessageAction extends Action
     public function __construct(
         protected CreateMessageAction $createMessageAction,
         protected ThreadContext $context,
+        protected BotRegistrar $registrar,
     ) {}
 
     public function handle(Thread $thread, Card|Markdown|string $content): SentMessage
@@ -39,14 +41,8 @@ class CreateEphemeralMessageAction extends Action
             throw new UnsupportedCapabilityException('Unable to send an ephemeral message without a recipient.');
         }
 
-        $directMessage = $this
-            ->driverFor($thread, SupportsCreateDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
-            ->createDirectMessage($user->id());
+        $this->driverFor($thread, SupportsCreateDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage);
 
-        return $this->createMessageAction->handle($thread, $content, new Thread(
-            $thread->connection(),
-            $directMessage->channel()->id(),
-            $directMessage->thread(),
-        ));
+        return $this->createMessageAction->handle($thread, $content, $this->registrar->sendDirectMessage($thread->connection(), $user, $thread->bot()));
     }
 }

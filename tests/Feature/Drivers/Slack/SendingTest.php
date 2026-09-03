@@ -48,6 +48,12 @@ it('opens a direct message thread', function (): void {
         && $request['users'] === 'U123');
 });
 
+it('types a driver opened direct message thread as a direct message', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => ['id' => 'D123']])]);
+
+    expect($this->driver->createDirectMessage('U123')->isDirectMessage())->toBeTrue();
+});
+
 it('posts cards as Block Kit with a fallback text', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
 

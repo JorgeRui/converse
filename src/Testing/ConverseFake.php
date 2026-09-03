@@ -194,7 +194,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
 
     public function createDirectMessage(string $recipient): Thread
     {
-        return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient));
+        return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient), directMessage: true);
     }
 
     public function recordDirectMessage(Thread $thread, string $recipient): void

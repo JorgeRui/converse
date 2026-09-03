@@ -161,6 +161,20 @@ it('records outbound messages', function (): void {
         ->and($row->thread->type)->toBe(ThreadType::Channel);
 });
 
+it('classifies outbound direct-message threads', function (): void {
+    Converse::bot('demo')->sendDirectMessage('fake', $this->user)->send('Your export is ready.');
+
+    expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
+});
+
+it('keeps an inbound direct-message thread typed when the bot replies through a bare thread', function (): void {
+    Converse::incoming('demo', new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10'));
+
+    Converse::bot('demo')->thread('fake', 'C1', 'T1')->send('Hi back');
+
+    expect(ThreadModel::query()->sole()->type)->toBe(ThreadType::DirectMessage);
+});
+
 it('classifies inbound direct-message threads', function (): void {
     Converse::incoming('demo', new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 

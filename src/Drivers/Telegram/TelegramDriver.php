@@ -356,7 +356,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     public function createDirectMessage(string $recipient): Thread
     {
-        return new Thread($this->connection(), $recipient);
+        return new Thread($this->connection(), $recipient, directMessage: true);
     }
 
     public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
