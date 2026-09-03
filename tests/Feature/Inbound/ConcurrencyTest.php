@@ -29,11 +29,11 @@ beforeEach(function (): void {
 
     $this->threadId = new ThreadId('telegram', '12345');
     $this->handled = [];
-    $this->skipped = [];
+    $this->others = [];
 
     DirectMessageHandler::$callback = function (Message $message): void {
         $this->handled[] = $message->text;
-        $this->skipped[] = collect($message->skipped)->pluck('text')->all();
+        $this->others[] = collect($message->others)->pluck('text')->all();
     };
 
     $this->bot = Converse::bot('demo', DirectMessageHandler::class)->connection('telegram');
@@ -64,7 +64,7 @@ it('collects queued messages into one turn', function (): void {
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['Third'])
-        ->and($this->skipped[0])->toBe(['First', 'Second'])
+        ->and($this->others[0])->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(3);
 });
 
@@ -87,13 +87,13 @@ it('collects a batch in send order when workers append out of order', function (
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['Third'])
-        ->and($this->skipped[0])->toBe(['First', 'Second']);
+        ->and($this->others[0])->toBe(['First', 'Second']);
 });
 
 it('drains messages that arrive while a handler is running', function (): void {
     DirectMessageHandler::$callback = function (Message $message): void {
         $this->handled[] = $message->text;
-        $this->skipped[] = collect($message->skipped)->pluck('text')->all();
+        $this->others[] = collect($message->others)->pluck('text')->all();
 
         if ($message->text === 'First') {
             $this->manager->enqueue($this->bot, queued($this->threadId, 'Second', '2'));
@@ -103,7 +103,7 @@ it('drains messages that arrive while a handler is running', function (): void {
     $this->manager->enqueue($this->bot, queued($this->threadId, 'First', '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
-        ->and($this->skipped)->toBe([[], []]);
+        ->and($this->others)->toBe([[], []]);
 });
 
 it('refuses a duplicate delivery while a queued turn is running', function (): void {
@@ -172,7 +172,7 @@ it('schedules again after a queued turn fails', function (): void {
     new ProcessPendingMessages('demo', $this->threadId)->handle($this->manager);
 
     expect($this->handled)->toBe(['Second'])
-        ->and($this->skipped[0])->toBe(['First']);
+        ->and($this->others[0])->toBe(['First']);
 });
 
 it('releases the schedule when the job cannot be dispatched', function (): void {
@@ -197,7 +197,7 @@ it('answers the newest message of a burst and carries the rest', function (): vo
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['7'])
-        ->and($this->skipped[0])->toBe(['1', '2', '3', '4', '5', '6'])
+        ->and($this->others[0])->toBe(['1', '2', '3', '4', '5', '6'])
         ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(7);
 });
 
@@ -231,7 +231,7 @@ it('waits for a burst to finish landing before opening the turn', function (): v
     new ProcessPendingMessages('demo', $this->threadId, 2)->handle($this->manager);
 
     expect($this->handled)->toBe(['7'])
-        ->and($this->skipped[0])->toBe(['1', '2', '3', '4', '5', '6']);
+        ->and($this->others[0])->toBe(['1', '2', '3', '4', '5', '6']);
 });
 
 it('waits for a burst on a cache store that hands numerics back as strings', function (): void {
@@ -406,7 +406,7 @@ it('redelivers a whole batch after a failed turn', function (): void {
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['Third'])
-        ->and($this->skipped[0])->toBe(['First', 'Second'])
+        ->and($this->others[0])->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
@@ -431,7 +431,7 @@ it('drops a batch that keeps failing and tells the thread', function (): void {
     Converse::incoming('demo', queued($this->threadId, 'Third', '3'));
 
     expect($this->handled)->toBe(['Third'])
-        ->and($this->skipped[0])->toBe([]);
+        ->and($this->others[0])->toBe([]);
 });
 
 it('forgets earlier failures once a turn succeeds', function (): void {
@@ -475,7 +475,7 @@ it('releases the schedule when a turn fails so a later arrival opens a new one',
     Converse::incoming('demo', queued($this->threadId, 'Second', '2'));
 
     expect($this->handled)->toBe(['Second'])
-        ->and($this->skipped[0])->toBe(['First'])
+        ->and($this->others[0])->toBe(['First'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
@@ -549,7 +549,7 @@ it('drops a deleted message from the batch without losing the rest', function ()
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['First'])
-        ->and($this->skipped[0])->toBe([])
+        ->and($this->others[0])->toBe([])
         ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Processed);
 });
 
@@ -645,7 +645,7 @@ it('drains a backlog in bounded turns instead of one oversized batch', function 
     turn('demo', $this->threadId);
 
     expect($this->handled)->toBe(['Message 50', 'Message 52'])
-        ->and($this->skipped[0])->toHaveCount(49)
-        ->and($this->skipped[1])->toBe(['Message 51'])
+        ->and($this->others[0])->toHaveCount(49)
+        ->and($this->others[1])->toBe(['Message 51'])
         ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(52);
 });

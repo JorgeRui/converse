@@ -203,16 +203,18 @@ You may stop following a thread using the `unsubscribe` method, and check the cu
 
 ### Debouncing
 
-Each thread's work is serialized: one turn runs at a time, and the newest message drives the turn. Messages that arrive while a turn is running ride along into the next turn via the message's `skipped` property:
+Each thread's work is serialized: one turn runs at a time, and the newest message drives the turn. Messages that arrive while a turn is running ride along into the next turn, and the `batch` method returns every message the turn covers, in order:
 
 ```php
 public function handleSubscribedMessage(Message $message): void
 {
-    $batch = [...$message->skipped, $message];
-
-    // ...
+    foreach ($message->batch() as $turn) {
+        // ...
+    }
 }
 ```
+
+The messages the turn covers other than the driving one are also available on its `others` property.
 
 You may also delay processing to collect rapid-fire messages into a single turn using the `debounce` method, which accepts a number of seconds:
 

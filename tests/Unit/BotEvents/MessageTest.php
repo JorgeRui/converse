@@ -22,7 +22,7 @@ it('serializes message data without its resolved thread', function (): void {
         eventId: '100001',
         editedAt: new DateTimeImmutable('@1700000010'),
     );
-    $message->withSkipped([new Message($message->threadId, 'Earlier', new User('2'), new DateTimeImmutable)]);
+    $message->withOthers([new Message($message->threadId, 'Earlier', new User('2'), new DateTimeImmutable)]);
     $thread = Converse::threadFor(new ThreadId('telegram', '12345'));
     $message->withThread($thread);
 
@@ -37,8 +37,20 @@ it('serializes message data without its resolved thread', function (): void {
         ->and($restored->sentAt->getTimestamp())->toBe(1700000000)
         ->and($restored->editedAt?->getTimestamp())->toBe(1700000010)
         ->and($restored->user->isBot)->toBeTrue()
-        ->and($restored->skipped[0]->text)->toBe('Earlier')
+        ->and($restored->others[0]->text)->toBe('Earlier')
         ->and($restored->thread())->not->toBe($thread);
+});
+
+it('assembles the turn it covers, driving message last', function (): void {
+    $threadId = new ThreadId('telegram', '12345');
+    $message = new Message($threadId, 'Newest', new User('1'), new DateTimeImmutable);
+    $message->withOthers([
+        new Message($threadId, 'First', new User('1'), new DateTimeImmutable),
+        new Message($threadId, 'Second', new User('1'), new DateTimeImmutable),
+    ]);
+
+    expect($message->batch()->pluck('text')->all())->toBe(['First', 'Second', 'Newest'])
+        ->and(new Message($threadId, 'Only', new User('1'), new DateTimeImmutable)->batch()->pluck('text')->all())->toBe(['Only']);
 });
 
 it('converts messages to Laravel arrays and JSON', function (): void {

@@ -57,7 +57,7 @@ class AgentRunner
 
     public function handle(Bot $bot, Message $message, Thread $thread): void
     {
-        $messages = collect([...$message->skipped, $message]);
+        $messages = $message->batch();
 
         if (($delivery = $this->delivery($bot->name, $message->threadId, $messages)) !== null) {
             $thread->send(Markdown::make($delivery));

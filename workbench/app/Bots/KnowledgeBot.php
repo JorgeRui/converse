@@ -366,7 +366,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     protected function describeBatch(Message $message, string $route): string
     {
-        $batch = [...$message->skipped, $message];
+        $batch = $message->batch();
 
         $lines = [
             "Routed through the {$route} handler.",
@@ -374,8 +374,8 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'edited: '.($message->isEdited() ? 'yes, at '.$message->editedAt?->format('c') : 'no'),
         ];
 
-        if (count($batch) > 1) {
-            $lines[] = sprintf('Queued %d messages into this turn: %s', count($batch), collect($batch)->pluck('text')->implode(' | '));
+        if ($batch->count() > 1) {
+            $lines[] = sprintf('Queued %d messages into this turn: %s', $batch->count(), $batch->pluck('text')->implode(' | '));
         }
 
         return implode("\n", $lines);

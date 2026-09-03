@@ -23,9 +23,9 @@ class EventRouter
     public function __construct(protected Container $container, protected AgentRunner $agents, protected CallbackRegistry $callbacks) {}
 
     /**
-     * @param  array<int, Message>  $skipped
+     * @param  array<int, Message>  $others
      */
-    public function route(Bot $bot, BotEvent $event, Thread $thread, array $skipped = []): void
+    public function route(Bot $bot, BotEvent $event, Thread $thread, array $others = []): void
     {
         $event->withThread($thread);
 
@@ -39,7 +39,7 @@ class EventRouter
         }
 
         if ($event instanceof Message) {
-            $event->withSkipped($skipped);
+            $event->withOthers($others);
         }
 
         if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handlesApproval($event)) {

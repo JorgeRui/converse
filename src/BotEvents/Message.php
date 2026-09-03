@@ -6,6 +6,7 @@ namespace Laravel\Converse\BotEvents;
 
 use DateTimeImmutable;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Collection;
 use JsonSerializable;
 use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
 use Laravel\Converse\Contracts\BotEvent;
@@ -19,7 +20,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     use InteractsWithThread;
 
     /** @var array<int, self> */
-    public array $skipped = [];
+    public array $others = [];
 
     /** @var array<int, Attachment> */
     public array $unavailable = [];
@@ -56,6 +57,12 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->attachments !== [];
     }
 
+    /** @return Collection<int, self> */
+    public function batch(): Collection
+    {
+        return collect([...$this->others, $this]);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {
@@ -72,7 +79,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'meta' => $this->meta,
             'attachments' => collect($this->attachments)->map->toArray()->all(),
             'unavailable' => collect($this->unavailable)->map->toArray()->all(),
-            'skipped' => collect($this->skipped)->map->toArray()->all(),
+            'others' => collect($this->others)->map->toArray()->all(),
         ];
     }
 
@@ -82,10 +89,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->toArray();
     }
 
-    /** @param  array<int, self>  $skipped */
-    public function withSkipped(array $skipped): static
+    /** @param  array<int, self>  $others */
+    public function withOthers(array $others): static
     {
-        $this->skipped = $skipped;
+        $this->others = $others;
 
         return $this;
     }

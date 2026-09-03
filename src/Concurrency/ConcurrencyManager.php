@@ -185,20 +185,20 @@ class ConcurrencyManager
                 return;
             }
 
-            [$message, $skipped] = $driving;
+            [$message, $others] = $driving;
 
             try {
-                $this->route($bot, $message, $skipped);
+                $this->route($bot, $message, $others);
             } catch (SteeredException) {
                 continue;
             } catch (Throwable $throwable) {
-                $this->giveUp($bot, $message, $skipped);
+                $this->giveUp($bot, $message, $others);
 
                 throw $throwable;
             }
 
             $this->coordinator->clearFailures($bot->name, $threadId);
-            $this->complete($bot, [...$skipped, $message]);
+            $this->complete($bot, [...$others, $message]);
         }
     }
 
@@ -224,16 +224,16 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  array<int, Message>  $skipped
+     * @param  array<int, Message>  $others
      */
-    protected function giveUp(Bot $bot, Message $message, array $skipped): void
+    protected function giveUp(Bot $bot, Message $message, array $others): void
     {
         if ($this->coordinator->markFailure($bot->name, $message->threadId) < $this->attempts()) {
             return;
         }
 
         $this->coordinator->clearFailures($bot->name, $message->threadId);
-        $this->complete($bot, [...$skipped, $message]);
+        $this->complete($bot, [...$others, $message]);
 
         rescue(function () use ($bot, $message): void {
             $this->threadFor($bot, $message)->send(self::FAILURE_MESSAGE);
@@ -256,11 +256,11 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  array<int, Message>  $skipped
+     * @param  array<int, Message>  $others
      */
-    protected function route(Bot $bot, Message $message, array $skipped): void
+    protected function route(Bot $bot, Message $message, array $others): void
     {
-        $this->router->route($bot, $message, $this->threadFor($bot, $message), $skipped);
+        $this->router->route($bot, $message, $this->threadFor($bot, $message), $others);
     }
 
     protected function threadFor(Bot $bot, Message $message): Thread

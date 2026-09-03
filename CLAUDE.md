@@ -11,7 +11,7 @@ This repository is `laravel/converse`, a first-party Laravel package for buildin
 - Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
 - Durable state (threads, the full message transcript, subscriptions, thread meta, agent-conversation pointers) lives in the database via migrations the user publishes with the `converse-migrations` tag; the package never loads or runs them itself. The cache holds coordination and expiring values: locks, dedupe markers, scheduling flags, the steer flag, action callbacks, approvals, and the Telegram listener offset.
 - An agent conversation is linked to its Converse thread only through `agent_conversation_id`; the initial Laravel AI participant is opaque and continuations use that pointer.
-- Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job. Nothing inbound is discarded: a message arriving for a busy bot and thread is collected into the next turn, the newest message drives it, the ones it superseded reach the handler through `$message->skipped`, and in-flight agent runs are steered.
+- Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job. Nothing inbound is discarded: a message arriving for a busy bot and thread is collected into the next turn, the newest message drives it, the rest reach the handler through `$message->others` (or the whole turn via `$message->batch()`), and in-flight agent runs are steered.
 - Add only the files and dependencies needed for the behavior being implemented.
 - Keep tests focused on observable behavior through public APIs, service provider wiring, commands, routes, and published resources.
 
