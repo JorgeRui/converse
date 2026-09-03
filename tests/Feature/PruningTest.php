@@ -35,10 +35,10 @@ function inboundText(): Message
     return new Message(test()->threadId, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10');
 }
 
-function inboundFile(string $id = 'F1'): Message
+function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
 {
     $message = new Message(
-        threadId: new ThreadId('fake', 'C1', 'T1'),
+        threadId: new ThreadId('fake', $channel, 'T1'),
         text: 'Here you go',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -85,7 +85,28 @@ it('prunes an idle thread with its transcript and its staged files', function ()
     expect(ThreadModel::query()->count())->toBe(0)
         ->and(MessageModel::query()->withTrashed()->count())->toBe(0)
         ->and(Storage::disk('attachments')->exists($path))->toBeFalse()
-        ->and(Storage::disk('attachments')->allFiles(dirname($path)))->toBeEmpty();
+        ->and(Storage::disk('attachments')->allFiles('converse/attachments'))->toBeEmpty()
+        ->and(Storage::disk('attachments')->allDirectories('converse/attachments/fake'))->toBeEmpty();
+});
+
+it('leaves the staged files of another thread holding the same file alone', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    Converse::incoming('demo', inboundFile());
+
+    age(60);
+
+    Converse::incoming('demo', inboundFile(channel: 'C2'));
+
+    $paths = MessageModel::query()->get()->map(fn (MessageModel $message): string => (string) $message->attachments[0]->path);
+
+    expect($paths->unique())->toHaveCount(2);
+
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(1)
+        ->and(Storage::disk('attachments')->exists($paths->first()))->toBeFalse()
+        ->and(Storage::disk('attachments')->get($paths->last()))->toBe('hello world');
 });
 
 it('keeps a thread that was active within the retention period', function (): void {

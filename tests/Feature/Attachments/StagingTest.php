@@ -68,7 +68,7 @@ it('stages an allowed attachment onto the configured disk', function (): void {
 
     expect($attachment->isStored())->toBeTrue()
         ->and($attachment->disk)->toBe('attachments')
-        ->and($attachment->path)->toStartWith('converse/attachments/fake/')
+        ->and($attachment->path)->toStartWith('converse/attachments/fake/'.substr(hash('sha256', new ThreadId('fake', 'C1', 'T1')->encode()), 0, 32).'/')
         ->and($attachment->path)->toEndWith('/file.txt')
         ->and($attachment->name)->toBe('notes.txt')
         ->and($attachment->mimeType)->toBe('text/plain')

@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\Casts\AsAttachment;
 use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
@@ -69,28 +68,6 @@ class Message extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(ConverseManager::$threadModel, 'thread_id');
-    }
-
-    public function purge(): void
-    {
-        $staged = trim(config()->string('converse.attachments.path'), '/').'/';
-
-        foreach ($this->attachments as $attachment) {
-            if (! $attachment->isStored()) {
-                continue;
-            }
-
-            $disk = $attachment->disk;
-            $directory = dirname($attachment->path);
-
-            if (! str_starts_with($directory, $staged)) {
-                continue;
-            }
-
-            rescue(fn (): bool => Storage::disk($disk)->deleteDirectory($directory));
-        }
-
-        $this->delete();
     }
 
     public function toMessage(Thread $thread): MessageEvent

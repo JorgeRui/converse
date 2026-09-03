@@ -7,6 +7,7 @@ namespace Laravel\Converse\Actions;
 use finfo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\Driver;
@@ -15,6 +16,7 @@ use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\ValueObjects\ThreadId;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
@@ -55,7 +57,7 @@ class CreateInboundAttachmentsAction
             }
 
             try {
-                $stored = $this->store($driver, $attachment, $policy, $this->timeout($deadline));
+                $stored = $this->store($driver, $message->threadId, $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
                 $stored = $this->rejected($attachment, 'the file is too large');
             } catch (Throwable $throwable) {
@@ -72,7 +74,7 @@ class CreateInboundAttachmentsAction
         $message->withAttachments($staged, $unavailable);
     }
 
-    protected function store(Driver&SupportsGetAttachments $driver, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
+    protected function store(Driver&SupportsGetAttachments $driver, ThreadId $threadId, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
     {
         if (! $policy->allows($attachment->mimeType)) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -88,7 +90,7 @@ class CreateInboundAttachmentsAction
             return $this->failed($attachment, new AttachmentException("The [{$disk}] attachment disk is publicly reachable."));
         }
 
-        $directory = $this->directory($driver, $attachment);
+        $directory = StagingDirectory::forAttachment($threadId, $attachment);
         $reused = $this->reuse($attachment, $disk, $directory, $policy);
 
         if ($reused instanceof Attachment) {
@@ -170,17 +172,6 @@ class CreateInboundAttachmentsAction
             disk: $disk,
             path: $path,
         );
-    }
-
-    protected function directory(Driver $driver, Attachment $attachment): string
-    {
-        $reference = $attachment->id ?? $attachment->url ?? Str::random(40);
-
-        return implode('/', [
-            trim(config()->string('converse.attachments.path'), '/'),
-            Str::slug($driver->connection()) ?: 'connection',
-            substr(hash('sha256', $driver->connection().'|'.$reference), 0, 32),
-        ]);
     }
 
     protected function name(Attachment $attachment): ?string

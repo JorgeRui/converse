@@ -6,14 +6,16 @@ namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
+use Laravel\Converse\ValueObjects\Attachment;
 use Laravel\Converse\ValueObjects\ThreadId;
 
 /**
@@ -29,8 +31,6 @@ use Laravel\Converse\ValueObjects\ThreadId;
 class Thread extends Model
 {
     use Prunable;
-
-    protected const int PRUNE_CHUNK = 1000;
 
     protected $table = 'converse_threads';
 
@@ -78,12 +78,8 @@ class Thread extends Model
 
     protected function pruning(): void
     {
-        $this->messages()
-            ->withTrashed()
-            ->select(['id', 'attachments'])
-            ->chunkById(self::PRUNE_CHUNK, function (Collection $messages): void {
-                $messages->each->purge();
-            });
+        rescue(fn (): bool => Storage::disk(Attachment::disk())
+            ->deleteDirectory(StagingDirectory::forThread($this->threadId())));
     }
 
     public function threadId(): ThreadId
