@@ -34,3 +34,13 @@ it('serializes without its resolved thread', function (): void {
     expect($restored)->toBeInstanceOf(MessageUpdated::class)
         ->and($restored->message()->text())->toBe('Updated');
 });
+
+it('keeps the updated message in step with the thread it was rebound to', function (): void {
+    $message = new Message(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $event = new MessageUpdated($message);
+
+    $rebound = $event->withThread($message->thread()->forBot('support'));
+
+    expect($rebound->thread()->bot())->toBe('support')
+        ->and($rebound->message()->thread()->bot())->toBe('support');
+});

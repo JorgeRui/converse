@@ -25,8 +25,8 @@ it('strictly looks up registered bots without declaring missing bots', function 
 });
 
 it('binds bots to connections given as a string or an array', function (): void {
-    expect(Converse::bot('by-string')->connection('slack')->connectionNames())->toBe(['slack'])
-        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames())->toBe(['slack', 'telegram']);
+    expect(Converse::bot('by-string')->connection('slack')->connectionNames()->all())->toBe(['slack'])
+        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames()->all())->toBe(['slack', 'telegram']);
 });
 
 it('overrides the configured debounce per bot', function (): void {
@@ -47,7 +47,7 @@ it('requires a non-negative debounce', function (): void {
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
-    expect($bot->connectionNames())->toBe(['slack', 'telegram'])
+    expect($bot->connectionNames()->all())->toBe(['slack', 'telegram'])
         ->and(Converse::connectionFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 

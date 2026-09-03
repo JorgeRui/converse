@@ -128,3 +128,21 @@ it('protects code spans in field values', function (): void {
 
     expect(KeyboardRenderer::render($card)['text'])->toBe("<b>Command</b>\nRun <code>git **push**</code>");
 });
+
+it('keeps a card element whose text is the string zero', function (): void {
+    $card = Card::make()->withChildren(Text::make('0'), Text::make('Deployed'));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe("0\n\nDeployed");
+});
+
+it('keeps a section element whose text is the string zero', function (): void {
+    $card = Card::make()->withChildren(Section::make(Text::make('0'), Text::make('Deployed')));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe("0\n\nDeployed");
+});
+
+it('cannot be made to duplicate code spans with a forged placeholder', function (): void {
+    $card = Card::make()->withChildren(Text::make("`code` \x1D0\x1D"));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe('<code>code</code> 0');
+});

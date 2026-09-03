@@ -144,3 +144,25 @@ it('counts arrivals on a cache store that returns numerics as strings', function
     expect($coordination->arrivals('demo', $thread))->toBe(2)
         ->and($coordination->scheduledArrivals('demo', $thread))->toBe(1);
 });
+
+it('keeps bots apart when a name carries the key separator', function (): void {
+    $coordination = app(ThreadCoordinator::class);
+
+    $coordination->markProcessed('c', 'e1', 'a:b');
+
+    expect($coordination->wasProcessed('c', 'e1', 'a:b'))->toBeTrue()
+        ->and($coordination->wasProcessed('b:c', 'e1', 'a'))->toBeFalse();
+});
+
+it('never hands out a thread lock that cannot expire', function (): void {
+    config()->set('converse.processing.lock_ttl', 0);
+
+    $coordination = app(ThreadCoordinator::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    expect($coordination->lock('support', $thread)->get())->toBeTrue();
+
+    $this->travel(3600)->seconds();
+
+    expect($coordination->lock('support', $thread)->get())->toBeTrue();
+});

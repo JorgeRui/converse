@@ -102,7 +102,7 @@ class Toolset extends Collection
     public function requireApproval(string ...$tools): static
     {
         return $this->map(fn (Tool $tool): Tool => $tool instanceof Approvable && ($tools === [] || in_array($tool::class, $tools, true))
-            ? $tool->requireApproval()
+            ? (clone $tool)->requireApproval()
             : $tool);
     }
 

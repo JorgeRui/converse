@@ -274,3 +274,17 @@ it('reports a failed identity lookup instead of claiming the message', function 
 
     Exceptions::assertReported(DriverException::class);
 });
+
+it('leaves the event id null when a reaction carries no event timestamp', function (): void {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'event' => [
+            'type' => 'reaction_added',
+            'user' => 'U123',
+            'reaction' => 'thumbsup',
+            'item' => ['channel' => 'C123', 'ts' => '1700000000.000100'],
+        ],
+    ]));
+
+    expect($event->eventId())->toBeNull();
+});

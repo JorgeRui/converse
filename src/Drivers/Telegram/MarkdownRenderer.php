@@ -6,16 +6,18 @@ namespace Laravel\Converse\Drivers\Telegram;
 
 class MarkdownRenderer
 {
+    protected const string PLACEHOLDER = "\x1D";
+
     public static function render(string $markdown): string
     {
-        return static::inline($markdown);
+        return static::inline(str_replace(static::PLACEHOLDER, '', $markdown));
     }
 
     protected static function inline(string $markdown): string
     {
         $tokens = [];
         $token = function (string $value) use (&$tokens): string {
-            $key = "\x1D".count($tokens)."\x1D";
+            $key = static::PLACEHOLDER.count($tokens).static::PLACEHOLDER;
             $tokens[$key] = $value;
 
             return $key;

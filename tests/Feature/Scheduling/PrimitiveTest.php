@@ -84,6 +84,26 @@ it('suppresses delivery when the agent reports nothing', function (): void {
     $this->fake->assertNothingSent();
 });
 
+it('delivers a scheduled report that merely quotes the silence marker', function (): void {
+    ScheduleAgent::$reply = 'Two alerts fired. The marker '.AgentRunner::SILENT.' means there was nothing to report.';
+
+    Converse::agent('support', ScheduleAgent::class)->connection('slack');
+
+    Converse::registered('support')->thread('slack', 'C1')->ask('Report only when there are alerts.');
+
+    $this->fake->assertSent(ScheduleAgent::$reply);
+});
+
+it('suppresses delivery when the silence marker is padded with whitespace', function (): void {
+    ScheduleAgent::$reply = "\n  ".AgentRunner::SILENT."  \n";
+
+    Converse::agent('support', ScheduleAgent::class)->connection('slack');
+
+    Converse::registered('support')->thread('slack', 'C1')->ask('Report only when there are alerts.');
+
+    $this->fake->assertNothingSent();
+});
+
 it('delivers an answer that merely mentions the silence marker on a human turn', function (): void {
     ScheduleAgent::$reply = AgentRunner::SILENT;
 

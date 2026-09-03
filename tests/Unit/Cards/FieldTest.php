@@ -22,3 +22,11 @@ it('rejects an empty field value', function (): void {
 it('rejects a field group without fields', function (): void {
     Fields::make();
 })->throws(InvalidCardException::class, 'between 1 and 25 fields');
+
+it('hands out a fresh field collection that callers cannot write back into', function (): void {
+    $fields = Fields::make(Field::make('Customer', 'Jane'));
+
+    $fields->children()->shift();
+
+    expect($fields->children())->toHaveCount(1);
+});

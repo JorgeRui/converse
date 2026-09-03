@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Casts\AsAttachment;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Models\Message;
 
 beforeEach(function (): void {
@@ -38,4 +39,19 @@ it('rehydrates attachments already handed over as an array', function (): void {
     expect($attachments)->toHaveCount(1)
         ->and($attachments[0]->name())->toBe('notes.txt')
         ->and($attachments[0]->isStored())->toBeFalse();
+});
+
+it('keeps an attachment whose name is not valid utf-8 instead of storing nothing', function (): void {
+    $cast = new AsAttachment;
+    $attachment = new Attachment(AttachmentType::Document, 'text/plain', "caf\xE9.txt", id: 'F1');
+
+    $stored = $cast->set(new Message, 'attachments', [$attachment], []);
+
+    expect($stored)->toBeString()->not->toBe('');
+
+    $rehydrated = $cast->get(new Message, 'attachments', $stored, []);
+
+    expect($rehydrated)->toHaveCount(1)
+        ->and($rehydrated[0]->id())->toBe('F1')
+        ->and($rehydrated[0]->mimeType())->toBe('text/plain');
 });

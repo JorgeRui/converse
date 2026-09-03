@@ -29,8 +29,8 @@ class GetChannel implements Tool
             'platform' => $thread->platform(),
             'id' => $channel->id(),
             'is_direct_message' => $thread->isDirectMessage(),
-            'name' => $channel->name(),
-            'member_count' => $channel->memberCount(),
+            'name' => rescue(fn (): ?string => $channel->name(), null, false),
+            'member_count' => rescue(fn (): ?int => $channel->memberCount(), null, false),
         ], fn (mixed $value): bool => $value !== null), JSON_THROW_ON_ERROR);
     }
 

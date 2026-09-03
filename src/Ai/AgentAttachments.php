@@ -23,9 +23,11 @@ class AgentAttachments
     public static function for(Collection $messages): Collection
     {
         return $messages
+            ->reverse()
             ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->take(max(0, (int) config('converse.attachments.max_files')))
+            ->reverse()
             ->map(static::file(...))
             ->values();
     }

@@ -49,8 +49,8 @@ class CallbackRegistry
             return null;
         }
 
-        if ($callback->isOnce()) {
-            $this->cache()->forget($this->key($token));
+        if ($callback->isOnce() && ! $this->cache()->forget($this->key($token))) {
+            return null;
         }
 
         return $callback;

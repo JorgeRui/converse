@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -263,4 +264,18 @@ it('reports a database failure instead of losing the turn', function (): void {
 
     Exceptions::assertReportedCount(2);
     Exceptions::assertReported(QueryException::class);
+});
+
+it('keeps paging past a cursor whose message was deleted', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    foreach (['1', '2', '3'] as $id) {
+        $store->storeCommand('demo', new Command($thread, 'deploy', new User('U1'), $id, eventId: $id));
+    }
+
+    $store->deleteUserMessage('demo', new MessageDeleted($thread, '2', new User('U1')));
+
+    expect(collect($store->messages($thread, 'demo', 5, '2'))->map(fn (Message $message): string => $message->text())->all())
+        ->toBe(['/deploy 1']);
 });

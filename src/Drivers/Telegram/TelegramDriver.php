@@ -371,7 +371,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             try {
                 $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content() : null);
             } catch (DriverRequestException $driverRequestException) {
-                if (! $content instanceof Card || isset($content->raw['telegram']) || ! $this->unsupportedRichMessage($driverRequestException)) {
+                if (! $content instanceof Card || array_key_exists('telegram', $content->raw()) || ! $this->unsupportedRichMessage($driverRequestException)) {
                     throw $driverRequestException;
                 }
 
@@ -562,7 +562,8 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             return false;
         }
 
-        $command = explode(' ', (string) ($message['text'] ?? $message['caption'] ?? ''), 2)[0];
+        [$command] = $this->splitCommand((string) ($message['text'] ?? $message['caption'] ?? ''));
+
         $target = Str::after($command, '@');
 
         if (! Str::contains($command, '@') || $target === '') {
@@ -579,9 +580,19 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
      */
     protected function parseCommand(string $text): array
     {
-        [$command, $arguments] = array_pad(explode(' ', $text, 2), 2, '');
+        [$command, $arguments] = $this->splitCommand($text);
 
         return [Str::ltrim(Str::before($command, '@'), '/'), Str::trim($arguments)];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    protected function splitCommand(string $text): array
+    {
+        $length = strcspn($text, " \t\n\r\0\x0B");
+
+        return [substr($text, 0, $length), substr($text, $length)];
     }
 
     protected function isMention(string $text): bool

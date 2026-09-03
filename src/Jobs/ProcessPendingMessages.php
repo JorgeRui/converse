@@ -44,6 +44,11 @@ class ProcessPendingMessages implements ShouldQueue
         return $this->settled;
     }
 
+    public function tries(): int
+    {
+        return max(1, (int) config('converse.processing.max_attempts'));
+    }
+
     public function handle(ConcurrencyManager $concurrency): void
     {
         $concurrency->processPending($this->bot, $this->thread, $this->settled);

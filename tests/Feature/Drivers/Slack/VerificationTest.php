@@ -51,3 +51,12 @@ it('answers the url_verification challenge inline', function (): void {
 
     expect($this->driver->createInlineResponse($request)?->getContent())->toBe('{"challenge":"ch4113ng3"}');
 });
+
+it('ignores a url_verification challenge that only appears in the query string', function (): void {
+    $request = Request::create('/converse/demo?type=url_verification&challenge=ch4113ng3', 'POST', [
+        'command' => '/status',
+        'channel_id' => 'C123',
+    ]);
+
+    expect($this->driver->createInlineResponse($request))->toBeNull();
+});

@@ -10,12 +10,7 @@ use Laravel\Converse\User;
 
 class MessageUpdated implements BotEvent
 {
-    protected Thread $thread;
-
-    public function __construct(protected Message $message)
-    {
-        $this->thread = $message->thread();
-    }
+    public function __construct(protected Message $message) {}
 
     public function message(): Message
     {
@@ -24,15 +19,12 @@ class MessageUpdated implements BotEvent
 
     public function thread(): Thread
     {
-        return $this->thread;
+        return $this->message->thread();
     }
 
     public function withThread(Thread $thread): static
     {
-        $event = clone $this;
-        $event->thread = $thread;
-
-        return $event;
+        return $this->withMessage($this->message->withThread($thread));
     }
 
     public function withMessage(Message $message): static

@@ -31,7 +31,7 @@ class ScheduleListCommand extends Command
         $this->table(
             ['Bot', 'Schedule', 'Expression', 'Destination', 'Next Due'],
             $definitions->map(function (Schedule $schedule) use ($events): array {
-                $event = $events->get("converse:{$schedule->bot()->name()}:{$schedule->scheduleName()}");
+                $event = $events->get((string) $schedule->description);
 
                 return [
                     $schedule->bot()->name(),

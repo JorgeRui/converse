@@ -39,7 +39,7 @@ class Table implements CardElement
     /** @return Collection<int, array<int, string>> */
     public function rows(): Collection
     {
-        return $this->rows;
+        return $this->rows->collect();
     }
 
     public function caption(): ?string
@@ -88,7 +88,7 @@ class Table implements CardElement
 
     public function fallbackText(): string
     {
-        return $this->rows
+        return $this->rows()
             ->prepend($this->headers)
             ->map(fn (array $row): string => implode(' | ', $row))
             ->implode("\n");

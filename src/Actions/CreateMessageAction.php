@@ -6,7 +6,6 @@ namespace Laravel\Converse\Actions;
 
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -21,7 +20,7 @@ class CreateMessageAction extends Action
 
     public function handle(Thread $thread, Card|Markdown|string $content, ?Thread $to = null): SentMessage
     {
-        $driver = $this->driverFor($thread, Driver::class);
+        $driver = $thread->driver();
         $target = $to ?? $thread;
 
         $sent = $this->context->for($thread, fn (): SentMessage => $driver->createMessage($target, $content));

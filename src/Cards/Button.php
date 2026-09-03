@@ -147,8 +147,8 @@ class Button implements ActionElement
             throw new InvalidCardException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
         }
 
-        if ($this->callbackUrl !== null && ! Str::startsWith($this->callbackUrl, ['http://', 'https://'])) {
-            throw new InvalidCardException('A portable card callback URL must be an absolute HTTP URL.');
+        if ($this->callbackUrl !== null && ! Str::startsWith($this->callbackUrl, 'https://')) {
+            throw new InvalidCardException('A portable card callback URL must be an absolute HTTPS URL.');
         }
 
         if ($this->url !== null && $this->callbackUrl !== null) {

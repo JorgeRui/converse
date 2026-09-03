@@ -159,3 +159,12 @@ it('derives a new attachment instead of rewriting the one it was given', functio
         ->and($derived)->not->toBe($attachment)
         ->and($derived->unavailable())->toBe('the file is too large');
 });
+
+it('copies its contents onto the configured disk when none is given', function (): void {
+    config()->set('filesystems.default', 'elsewhere');
+
+    Attachment::fromContents('payload', 'note.txt', 'text/plain')->store('kept/note.txt');
+
+    expect(Storage::disk('attachments')->get('kept/note.txt'))->toBe('payload')
+        ->and(Storage::disk('elsewhere')->exists('kept/note.txt'))->toBeFalse();
+});

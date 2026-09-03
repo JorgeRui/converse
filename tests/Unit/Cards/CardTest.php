@@ -68,3 +68,13 @@ it('derives a new card instead of rewriting the one it was given', function (): 
         ->and($derived->raw())->toBe(['slack' => ['blocks' => []]])
         ->and($derived->children())->toHaveCount(1);
 });
+
+it('hands out a fresh child collection that callers cannot write back into', function (): void {
+    $card = Card::make('Order #1234')->add(Text::make('Please review this order.'));
+    $derived = $card->withSubtitle('Review required');
+
+    $derived->children()->prepend(Divider::make());
+
+    expect($card->children())->toHaveCount(1)
+        ->and($derived->children())->toHaveCount(1);
+});

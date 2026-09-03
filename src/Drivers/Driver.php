@@ -135,8 +135,8 @@ abstract class Driver implements DriverContract
         $body = $response->toPsrResponse()->getBody();
         $contents = '';
 
-        while (! $body->eof()) {
-            $contents .= $body->read(static::DOWNLOAD_CHUNK_BYTES);
+        while (! $body->eof() && ($chunk = $body->read(static::DOWNLOAD_CHUNK_BYTES)) !== '') {
+            $contents .= $chunk;
 
             if (strlen($contents) > $maxBytes) {
                 throw new AttachmentTooLargeException;

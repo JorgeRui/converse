@@ -363,7 +363,7 @@ class AgentRunner
 
     protected function withoutSilence(string $text): string
     {
-        return str_contains($text, static::SILENT) ? '' : $text;
+        return trim($text) === static::SILENT ? '' : $text;
     }
 
     protected function withConverseTools(Agent $agent, Bot $bot): Agent

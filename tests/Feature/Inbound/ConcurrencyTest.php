@@ -52,6 +52,16 @@ function turn(string $bot, Thread $thread): void
     new ProcessPendingMessages($bot, $thread, 1)->handle(test()->manager);
 }
 
+it('retries a failing turn up to the configured attempt limit', function (): void {
+    config()->set('converse.processing.max_attempts', 4);
+
+    expect(new ProcessPendingMessages('demo', $this->thread)->tries())->toBe(4);
+
+    config()->set('converse.processing.max_attempts', 0);
+
+    expect(new ProcessPendingMessages('demo', $this->thread)->tries())->toBe(1);
+});
+
 it('collects queued messages into one turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 

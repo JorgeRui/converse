@@ -193,3 +193,19 @@ it('requires approval on every approvable tool of a set when none are named', fu
         expect($tool->shouldRequestApproval(new Request))->not->toBeNull();
     }
 });
+
+it('derives a new toolset instead of rewriting the tools it was given', function (): void {
+    [$original, $approved] = ($this->withinConverse)(function (): array {
+        $original = Converse::tools()->messaging();
+
+        return [$original, $original->requireApproval()];
+    });
+
+    foreach ($original->whereInstanceOf(Approvable::class) as $tool) {
+        expect($tool->shouldRequestApproval(new Request))->toBeNull();
+    }
+
+    foreach ($approved->whereInstanceOf(Approvable::class) as $tool) {
+        expect($tool->shouldRequestApproval(new Request))->not->toBeNull();
+    }
+});

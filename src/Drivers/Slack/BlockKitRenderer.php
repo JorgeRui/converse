@@ -29,18 +29,21 @@ use Laravel\Converse\Routing\CallbackRegistry;
 
 class BlockKitRenderer
 {
+    protected const string PLACEHOLDER = "\x1D";
+
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
         $card->validate();
 
-        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
-
         $fallback = static::escape($card->fallbackText());
+        $raw = $card->raw();
 
-        if (array_key_exists('slack', $card->raw())) {
-            return $card->raw()['slack'] + ['text' => $fallback];
+        if (array_key_exists('slack', $raw)) {
+            return $raw['slack'] + ['text' => $fallback];
         }
+
+        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         if (Str::length($card->title() ?? '') > 150 || Str::length(static::mrkdwn($card->subtitle() ?? '')) > 3000 || Str::length($fallback) > 4000) {
             throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
@@ -141,7 +144,7 @@ class BlockKitRenderer
             return [
                 'type' => $action instanceof RadioSelect ? 'radio_buttons' : 'static_select',
                 'action_id' => $action->id(),
-                ...($action->placeholder() === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder(), 'emoji' => true]]),
+                ...($action->placeholder() === null || $action instanceof RadioSelect ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder(), 'emoji' => true]]),
                 'options' => $action->options()->map(fn (Option $option): array => [
                     'text' => ['type' => 'plain_text', 'text' => $option->label(), 'emoji' => true],
                     'value' => $option->value(),
@@ -176,10 +179,10 @@ class BlockKitRenderer
 
     protected static function mrkdwn(string $text, bool $raw = false): string
     {
-        $text = $raw ? $text : static::escape($text);
+        $text = str_replace(static::PLACEHOLDER, '', $raw ? $text : static::escape($text));
         $code = [];
         $token = function (array $match) use (&$code): string {
-            $key = "\x1D".count($code)."\x1D";
+            $key = static::PLACEHOLDER.count($code).static::PLACEHOLDER;
             $code[$key] = $match[0];
 
             return $key;

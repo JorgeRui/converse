@@ -28,3 +28,11 @@ it('derives a new section instead of rewriting the one it was given', function (
         ->and($derived)->not->toBe($section)
         ->and($derived->children())->toHaveCount(2);
 });
+
+it('hands out a fresh child collection that callers cannot write back into', function (): void {
+    $section = Section::make(Text::make('Please review this order.'));
+
+    $section->children()->push(Divider::make());
+
+    expect($section->children())->toHaveCount(1);
+});

@@ -44,3 +44,11 @@ it('derives a new select instead of rewriting the one it was given', function ()
         ->and($derived->placeholder())->toBe('Choose a plan')
         ->and($derived->options())->toHaveCount(1);
 });
+
+it('hands out a fresh option collection that callers cannot write back into', function (): void {
+    $select = Select::make('priority')->option('High', 'high');
+
+    $select->options()->pop();
+
+    expect($select->options())->toHaveCount(1);
+});

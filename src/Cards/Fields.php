@@ -15,7 +15,7 @@ class Fields implements CardElement
 
     public function __construct(Field ...$fields)
     {
-        $this->children = collect($fields);
+        $this->children = collect($fields)->values();
         $this->validate();
     }
 
@@ -27,7 +27,7 @@ class Fields implements CardElement
     /** @return Collection<int, Field> */
     public function children(): Collection
     {
-        return $this->children;
+        return $this->children->collect();
     }
 
     public function fallbackText(): string

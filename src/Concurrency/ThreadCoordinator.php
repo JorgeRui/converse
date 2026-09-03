@@ -44,9 +44,7 @@ class ThreadCoordinator
 
     public function withConcurrencyLock(string $bot, Thread $thread, Closure $callback): mixed
     {
-        return $this->lockProvider()
-            ->lock($this->threadKey('concurrency-lock', $bot, $thread), $this->lockSeconds())
-            ->block($this->waitSeconds(), $callback);
+        return $this->withLock('concurrency-lock', $bot, $thread, $callback);
     }
 
     public function scheduled(string $bot, Thread $thread): bool
@@ -115,15 +113,13 @@ class ThreadCoordinator
 
     public function withMetaLock(Thread $thread, ?string $bot, Closure $callback): mixed
     {
-        return $this->lockProvider()
-            ->lock($this->threadKey('meta-lock', $bot, $thread), $this->lockSeconds())
-            ->block($this->waitSeconds(), $callback);
+        return $this->withLock('meta-lock', $bot, $thread, $callback);
     }
 
     public function putApproval(string $token, ApprovalContinuation $continuation): void
     {
         $this->store()->put(
-            $this->tokenKey('approval', $token),
+            $this->cacheKey('approval', $token),
             $continuation,
             (int) config('converse.processing.approval_ttl'),
         );
@@ -131,8 +127,8 @@ class ThreadCoordinator
 
     public function consumeApproval(string $token, string $bot, Thread $thread, string $user): ?ApprovalContinuation
     {
-        return $this->lockProvider()->lock($this->tokenKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $thread, $user): ?ApprovalContinuation {
-            $cacheKey = $this->tokenKey('approval', $token);
+        return $this->lockProvider()->lock($this->cacheKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $bot, $thread, $user): ?ApprovalContinuation {
+            $cacheKey = $this->cacheKey('approval', $token);
             $continuation = $this->store()->get($cacheKey);
 
             if (! $continuation instanceof ApprovalContinuation
@@ -155,6 +151,13 @@ class ThreadCoordinator
         return is_numeric($count) ? (int) $count : null;
     }
 
+    protected function withLock(string $prefix, ?string $bot, Thread $thread, Closure $callback): mixed
+    {
+        return $this->lockProvider()
+            ->lock($this->threadKey($prefix, $bot, $thread), $this->lockSeconds())
+            ->block($this->waitSeconds(), $callback);
+    }
+
     protected function threadKey(string $prefix, ?string $bot, Thread $thread): string
     {
         return $this->key($prefix, $bot, $thread->encode());
@@ -162,12 +165,7 @@ class ThreadCoordinator
 
     protected function key(string $prefix, ?string $bot, string ...$parts): string
     {
-        return "laravel_converse:{$prefix}:".hash('sha256', implode(':', [$bot ?? '', ...$parts]));
-    }
-
-    protected function tokenKey(string $prefix, string $token): string
-    {
-        return $this->key($prefix, null, $token);
+        return "laravel_converse:{$prefix}:".hash('sha256', implode(':', array_map(rawurlencode(...), [$bot ?? '', ...$parts])));
     }
 
     protected function coordinationSeconds(int $debounce = 0): int
@@ -187,7 +185,7 @@ class ThreadCoordinator
 
     protected function lockSeconds(): int
     {
-        return (int) config('converse.processing.lock_ttl');
+        return max(1, (int) config('converse.processing.lock_ttl'));
     }
 
     protected function lockProvider(): LockProvider

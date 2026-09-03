@@ -215,3 +215,15 @@ it('bounds a thread read to the newest messages when Slack pages against the gra
 
     Http::assertSent(fn ($request): bool => ($request->data()['latest'] ?? null) === '1700.999');
 });
+
+it('stops paginating when the history repeats a cursor', function (): void {
+    Http::fake(['slack.com/*' => Http::response([
+        'ok' => true,
+        'messages' => [],
+        'response_metadata' => ['next_cursor' => 'stuck'],
+    ])]);
+
+    expect(iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123'))))->toBe([]);
+
+    Http::assertSentCount(2);
+});

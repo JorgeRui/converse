@@ -27,7 +27,7 @@ function stagedMessage(Attachment ...$attachments): Message
         text: 'Here you go',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        attachments: $attachments,
+        attachments: collect($attachments),
     );
 }
 
@@ -158,7 +158,7 @@ it('keeps the turn going when one attachment of several fails', function (): voi
     $message = $this->action->handle($this->fake, $message);
 
     expect($message->attachments())->toHaveCount(2)
-        ->and(array_map(fn (Attachment $attachment): string => $attachment->contents(), $message->attachments()))
+        ->and($message->attachments()->map(fn (Attachment $attachment): string => $attachment->contents())->all())
         ->toBe(['first', 'third']);
 });
 
@@ -475,4 +475,41 @@ it('stages again when the staged copy lost its media type marker', function (): 
 
     expect($second->attachments())->toHaveCount(1)
         ->and($second->attachments()[0]->contents())->toBe('fresher bytes');
+});
+
+it('strips a windows separator the supplied filename hid a traversal behind', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello');
+    $message = stagedMessage(inbound('F1', 'text/plain', name: '..\\..\\..\\etc\\passwd'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments()[0]->name())->toBe('passwd');
+});
+
+it('discards a supplied filename made only of dots', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello')->withAttachmentContents('F2', 'hello');
+    $message = stagedMessage(inbound('F1', 'text/plain', name: '..'), inbound('F2', 'text/plain', name: '.'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments()[0]->name())->toBeNull()
+        ->and($message->attachments()[1]->name())->toBeNull();
+});
+
+it('keeps a supplied filename that is not valid utf-8', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello');
+    $message = stagedMessage(inbound('F1', 'text/plain', name: "rapport-\xE9t\xE9.pdf"));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments()[0]->name())->toBe("rapport-\xE9t\xE9.pdf");
+});
+
+it('caps a supplied filename by bytes rather than characters', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello');
+    $message = stagedMessage(inbound('F1', 'text/plain', name: str_repeat('é', 300).'.txt'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect(strlen((string) $message->attachments()[0]->name()))->toBeLessThanOrEqual(255);
 });

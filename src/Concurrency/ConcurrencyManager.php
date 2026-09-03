@@ -190,7 +190,7 @@ class ConcurrencyManager
 
     protected function drain(Bot $bot, Thread $thread): void
     {
-        while (($batch = $this->batch($bot, $thread)) !== null) {
+        while (($batch = $this->batch($bot, $thread)) instanceof Collection) {
             $driving = $this->driving($batch);
 
             if ($driving === null) {
@@ -220,17 +220,15 @@ class ConcurrencyManager
      */
     protected function driving(Collection $batch): ?array
     {
-        if ($batch->isEmpty()) {
-            return null;
-        }
-
         $index = $batch->reverse()->search(fn (Message $message): bool => ! $message->isScheduled());
 
         if ($index === false) {
             $index = $batch->keys()->last();
         }
 
-        return [$batch[$index], $batch->forget($index)->values()];
+        $message = $index === null ? null : $batch->get($index);
+
+        return $message instanceof Message ? [$message, $batch->except([$index])->values()] : null;
     }
 
     /**

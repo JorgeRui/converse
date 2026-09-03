@@ -186,7 +186,7 @@ class Attachment implements Arrayable, JsonSerializable
 
     public function store(string $path, ?string $disk = null): void
     {
-        Storage::disk($disk)->put($path, $this->contents());
+        Storage::disk($disk ?? static::defaultDisk())->put($path, $this->contents());
     }
 
     public function label(): string

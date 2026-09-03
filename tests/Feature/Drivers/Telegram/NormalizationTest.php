@@ -183,3 +183,14 @@ it('normalizes custom reactions from an anonymous actor chat', function (): void
         ->and($event->user()->id())->toBe('-100456')
         ->and($event->user()->name())->toBe('Moderators');
 });
+
+it('normalizes a bot command separated from its arguments by a newline', function (): void {
+    $payload = payload('telegram/command');
+    $payload['message']['text'] = "/status@converse_bot\nproduction";
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(Command::class)
+        ->and($event->command())->toBe('status')
+        ->and($event->text())->toBe('production');
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\LazyCollection;
 use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -58,15 +59,7 @@ class ListMessages implements Tool
      */
     protected function page(iterable $messages, int $limit, ?string $cursor): string
     {
-        $page = [];
-
-        foreach ($messages as $message) {
-            $page[] = $message;
-
-            if (count($page) > $limit) {
-                break;
-            }
-        }
+        $page = LazyCollection::make($messages)->take($limit + 1)->values()->all();
 
         if ($page === [] && $cursor !== null) {
             return 'No messages are older than that before_message_id. Either the history has no more messages, or that id did not come from a previous result.';

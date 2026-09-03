@@ -14,7 +14,7 @@ class Section implements CardElement
 
     public function __construct(CardElement ...$children)
     {
-        $this->children = collect($children);
+        $this->children = collect($children)->values();
     }
 
     public static function make(CardElement ...$children): static
@@ -25,13 +25,13 @@ class Section implements CardElement
     /** @return Collection<int, CardElement> */
     public function children(): Collection
     {
-        return $this->children;
+        return $this->children->collect();
     }
 
     public function withChildren(CardElement ...$children): static
     {
         $section = clone $this;
-        $section->children = collect($children);
+        $section->children = collect($children)->values();
 
         return $section;
     }
@@ -43,7 +43,7 @@ class Section implements CardElement
 
     public function fallbackText(): string
     {
-        return $this->children->map->fallbackText()->filter()->implode("\n");
+        return $this->children->map->fallbackText()->filter(fn (string $text): bool => $text !== '')->implode("\n");
     }
 
     public function validate(): void

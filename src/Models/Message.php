@@ -93,10 +93,11 @@ class Message extends Model
         );
 
         [$staged, $unavailable] = $this->attachments
-            ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null);
+            ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null)
+            ->all();
 
         return $message
-            ->withAttachments($staged->values(), $unavailable->values())
+            ->withAttachments($staged, $unavailable)
             ->withStorageId((int) $this->getKey());
     }
 }

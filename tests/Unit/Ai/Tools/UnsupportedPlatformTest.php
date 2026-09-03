@@ -11,6 +11,7 @@ use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
+use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Markdown;
@@ -33,6 +34,7 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [DeleteReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
     [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],
     [GetAttachment::class, ['attachment_id' => 'F1'], 'The active platform does not support attachments.'],
+    [UpdateStatus::class, ['status' => 'Working'], 'The active platform does not support typing indicators.'],
     [CreateEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
 ]);
 

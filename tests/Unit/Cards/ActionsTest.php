@@ -18,3 +18,11 @@ it('rejects an action group without controls', function (): void {
 it('rejects an action group beyond the control limit', function (): void {
     Actions::make(...array_map(fn (int $index): Button => Button::make("action-{$index}")->withLabel('Go'), range(1, 26)));
 })->throws(InvalidCardException::class, 'between 1 and 25 controls');
+
+it('hands out a fresh child collection that callers cannot write back into', function (): void {
+    $actions = Actions::make(Button::make('approve')->withLabel('Approve'));
+
+    $actions->children()->pop();
+
+    expect($actions->children())->toHaveCount(1);
+});

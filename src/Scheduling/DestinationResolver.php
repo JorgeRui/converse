@@ -69,10 +69,6 @@ class DestinationResolver
 
     protected function user(Bot $bot, string $connection, string $username): string
     {
-        if (! str_starts_with($username, '@')) {
-            return $username;
-        }
-
         return $this->remember('schedule-user', $connection, $username, function () use ($bot, $connection, $username): string {
             $found = $this->findUser($bot, $connection, $username);
 

@@ -24,7 +24,7 @@ it('serializes message data without its resolved thread', function (): void {
     );
     $thread = new Thread('telegram', '12345');
     $message = $message
-        ->withOthers([new Message($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)])
+        ->withOthers(collect([new Message($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)]))
         ->withThread($thread);
 
     $serialized = serialize($message);
@@ -43,10 +43,10 @@ it('serializes message data without its resolved thread', function (): void {
 
 it('assembles the turn it covers, driving message last', function (): void {
     $thread = new Thread('telegram', '12345');
-    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable)->withOthers([
+    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable)->withOthers(collect([
         new Message($thread, 'First', new User('1'), new DateTimeImmutable),
         new Message($thread, 'Second', new User('1'), new DateTimeImmutable),
-    ]);
+    ]));
 
     expect($message->batch()->map(fn (Message $message): string => $message->text())->all())->toBe(['First', 'Second', 'Newest'])
         ->and(new Message($thread, 'Only', new User('1'), new DateTimeImmutable)->batch()->map(fn (Message $message): string => $message->text())->all())->toBe(['Only']);
@@ -88,8 +88,8 @@ it('derives a new message instead of rewriting the one it was given', function (
         ->withText('Rewritten')
         ->withThread(new Thread('telegram', '67890'))
         ->withStorageId(7)
-        ->withOthers([new Message($thread, 'Earlier', new User('1'), new DateTimeImmutable)])
-        ->withAttachments([], [new Attachment(AttachmentType::Audio, name: 'voice.ogg', unavailable: 'unreadable')]);
+        ->withOthers(collect([new Message($thread, 'Earlier', new User('1'), new DateTimeImmutable)]))
+        ->withAttachments(collect(), collect([new Attachment(AttachmentType::Audio, name: 'voice.ogg', unavailable: 'unreadable')]));
 
     expect($message->text())->toBe('Newest')
         ->and($message->thread())->toBe($thread)

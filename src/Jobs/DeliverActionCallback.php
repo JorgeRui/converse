@@ -49,7 +49,7 @@ class DeliverActionCallback implements ShouldQueue
     /** @return array<int, int> */
     public function backoff(): array
     {
-        return array_map(intval(...), config()->array('converse.callbacks.backoff', [10, 60, 300]));
+        return array_map(intval(...), array_values(config()->array('converse.callbacks.backoff', [10, 60, 300])));
     }
 
     public function handle(): void
@@ -68,7 +68,7 @@ class DeliverActionCallback implements ShouldQueue
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
         $nonce = Str::random(32);
-        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, config()->string('converse.callbacks.signing_secret', config()->string('app.key')));
+        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, config()->string('converse.callbacks.signing_secret', '') ?: config()->string('app.key'));
 
         Http::withBody($body, 'application/json')
             ->withHeaders([

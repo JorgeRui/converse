@@ -43,3 +43,12 @@ it('keeps two instants apart across the dst fall back hour', function (): void {
         ->and(array_map(fn (?string $value): ?int => $cast->get(new Message, 'external_sent_at', $value, [])?->getTimestamp(), $stored))
         ->toBe($timestamps);
 });
+
+it('normalizes a naive timestamp string from the application timezone', function (): void {
+    $cast = new UtcMicrosecondTimestamp;
+    $stored = $cast->set(new Message, 'external_sent_at', '2026-08-09 10:20:30.123456', []);
+
+    expect($stored)->toBe('2026-08-09 14:20:30.123456')
+        ->and($cast->set(new Message, 'external_sent_at', '2026-08-09T10:20:30.123456+02:00', []))
+        ->toBe('2026-08-09 08:20:30.123456');
+});

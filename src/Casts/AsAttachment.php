@@ -37,6 +37,6 @@ class AsAttachment implements CastsAttributes
 
         return (string) Json::encode(collect($value)
             ->map(fn (mixed $attachment): array => $attachment instanceof Attachment ? $attachment->toArray() : (array) $attachment)
-            ->all());
+            ->all(), JSON_INVALID_UTF8_SUBSTITUTE);
     }
 }

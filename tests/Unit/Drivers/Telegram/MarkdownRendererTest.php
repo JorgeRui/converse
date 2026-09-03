@@ -23,3 +23,8 @@ it('escapes backticks and backslashes inside code', function (): void {
     expect(MarkdownRenderer::render('Run `echo \\` now`'))
         ->toBe('Run `echo \\\\` now\\`');
 });
+
+it('cannot be made to duplicate code spans with a forged placeholder', function (): void {
+    expect(MarkdownRenderer::render("`code` \x1D0\x1D"))
+        ->toBe('`code` 0');
+});

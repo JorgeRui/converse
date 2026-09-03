@@ -43,7 +43,7 @@ class Card
     /** @return Collection<int, CardElement> */
     public function children(): Collection
     {
-        return $this->children;
+        return $this->children->collect();
     }
 
     public function fallback(): ?string
@@ -68,7 +68,7 @@ class Card
     public function withChildren(CardElement ...$children): static
     {
         $card = clone $this;
-        $card->children = collect($children);
+        $card->children = collect($children)->values();
 
         return $card;
     }

@@ -19,8 +19,7 @@ class ScheduleRegistrar
     public function all(): Collection
     {
         return $this->bots->bots()
-            ->flatMap(fn (Bot $bot): Collection => $bot->schedules()->values())
-            ->values();
+            ->flatMap(fn (Bot $bot): Collection => $bot->schedules()->values());
     }
 
     public function find(string $bot, string $name): ?Schedule

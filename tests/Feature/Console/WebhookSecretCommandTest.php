@@ -130,3 +130,13 @@ it('reports an environment file it could not write', function (): void {
 
     expect(config('converse.connections.telegram.webhook_secret'))->toBeNull();
 });
+
+it('refuses an environment variable name that would corrupt the file', function (): void {
+    $before = envContents();
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram', '--env' => "FOO\nBAR"])
+        ->expectsOutputToContain('must name a valid environment variable')
+        ->assertFailed();
+
+    expect(envContents())->toBe($before);
+});

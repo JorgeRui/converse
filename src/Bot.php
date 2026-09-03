@@ -69,7 +69,7 @@ class Bot
     {
         $this->connections = collect();
         $this->schedules = collect();
-        $this->registered = collect($handlers);
+        $this->registered = collect($handlers)->values();
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
@@ -88,7 +88,7 @@ class Bot
         $bot = new static($name);
 
         $bot->agentFirst = true;
-        $bot->registered = collect([$agent]);
+        $bot->registered->push($agent);
         $bot->registerAgent($agent);
         $bot->tools = Toolset::default();
 

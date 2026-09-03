@@ -165,3 +165,21 @@ it('gives an action the platform cannot identify a fresh delivery id per click',
     expect($delivered)->toHaveCount(2)
         ->and($delivered[0])->not->toBe($delivered[1]);
 });
+
+it('signs a delivery with a configured secret even when the application key is missing', function (): void {
+    config()->set(['app.key' => null]);
+    config()->set('converse.callbacks.signing_secret', 'callback-secret');
+    Http::fake(['203.0.113.10/*' => Http::response(status: 204)]);
+    $action = new Action(new Thread('slack', 'C1'), 'approve', new User('U1'));
+
+    new DeliverActionCallback('https://203.0.113.10/approval', $action, 'delivery')->handle();
+
+    Http::assertSent(fn ($request): bool => hash_equals(
+        'v1='.hash_hmac(
+            'sha256',
+            $request->header('Converse-Timestamp')[0].'.'.$request->header('Converse-Nonce')[0].'.'.$request->body(),
+            'callback-secret',
+        ),
+        $request->header('Converse-Signature')[0],
+    ));
+});

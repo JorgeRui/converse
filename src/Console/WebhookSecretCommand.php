@@ -52,6 +52,12 @@ class WebhookSecretCommand extends Command
 
         $variable = $this->variable($connection);
 
+        if ($variable === null) {
+            $this->components->error('The [--env] option must name a valid environment variable.');
+
+            return static::FAILURE;
+        }
+
         if (! $this->write($variable, $secret)) {
             return static::FAILURE;
         }
@@ -67,13 +73,15 @@ class WebhookSecretCommand extends Command
         return static::SUCCESS;
     }
 
-    protected function variable(string $connection): string
+    protected function variable(string $connection): ?string
     {
         $variable = (string) $this->option('env');
 
-        return $variable === ''
-            ? Str::upper(str_replace('-', '_', Str::snake($connection))).'_WEBHOOK_SECRET'
-            : $variable;
+        if ($variable === '') {
+            return Str::upper(str_replace('-', '_', Str::snake($connection))).'_WEBHOOK_SECRET';
+        }
+
+        return preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $variable) === 1 ? $variable : null;
     }
 
     protected function write(string $variable, string $secret): bool
@@ -87,7 +95,7 @@ class WebhookSecretCommand extends Command
         }
 
         $contents = File::get($path);
-        $replaced = (string) preg_replace('/^'.preg_quote($variable, '/').'=.*$/m', $variable.'='.$secret, $contents, 1);
+        $replaced = (string) preg_replace_callback('/^'.preg_quote($variable, '/').'=.*$/m', fn (): string => $variable.'='.$secret, $contents, 1);
 
         if ($replaced === $contents) {
             $replaced = rtrim($contents, PHP_EOL).PHP_EOL.$variable.'='.$secret.PHP_EOL;

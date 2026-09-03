@@ -313,3 +313,22 @@ it('skips a card action Slack has no element for', function (): void {
     expect($payload['blocks'][1]['type'])->toBe('actions')
         ->and($payload['blocks'][1]['elements'][0])->toBeEmpty();
 });
+
+it('cannot be made to duplicate code spans with a forged placeholder', function (): void {
+    $payload = BlockKitRenderer::render(Card::make()->add(Text::make("`code` \x1D0\x1D")));
+
+    expect($payload['blocks'][0]['text']['text'])->toBe('`code` 0');
+});
+
+it('omits the placeholder Slack radio buttons do not accept', function (): void {
+    $card = Card::make()->add(Actions::make(
+        RadioSelect::make('plan')->withPlaceholder('Pick one')->option('Pro', 'pro'),
+    ));
+
+    expect(BlockKitRenderer::render($card)['blocks'][0]['elements'][0])
+        ->toBe([
+            'type' => 'radio_buttons',
+            'action_id' => 'plan',
+            'options' => [['text' => ['type' => 'plain_text', 'text' => 'Pro', 'emoji' => true], 'value' => 'pro']],
+        ]);
+});

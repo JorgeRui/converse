@@ -28,10 +28,9 @@ function fire(string $name = 'digest'): void
  */
 function delivered(): array
 {
-    return array_map(
-        fn (array $record): string => $record['thread']->encode(),
-        test()->fake->sent(),
-    );
+    return test()->fake->sent()
+        ->map(fn (array $record): string => $record['thread']->encode())
+        ->all();
 }
 
 it('delivers a scheduled prompt to a canonical channel', function (): void {
@@ -136,7 +135,7 @@ it('reports every destination for display', function (): void {
         ->in('telegram', '@nunomaduro')
         ->daily();
 
-    expect($schedule->destinations())->toBe([
+    expect($schedule->destinations()->all())->toBe([
         'slack:#incidents',
         'slack:C0OPS',
         'slack:@nunomaduro',

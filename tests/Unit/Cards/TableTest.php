@@ -30,7 +30,25 @@ it('derives a new table instead of rewriting the one it was given', function ():
         ->and($table->caption())->toBeNull()
         ->and($table->pageSize())->toBeNull()
         ->and($derived)->not->toBe($table)
-        ->and($derived->rows())->toBe([['Pro', '12']])
+        ->and($derived->rows()->all())->toBe([['Pro', '12']])
         ->and($derived->caption())->toBe('Active plans')
         ->and($derived->pageSize())->toBe(5);
+});
+
+it('builds fallback text without folding the headers into the rows', function (): void {
+    $table = Table::make()->withHeaders(['Plan', 'Seats'])->row(['Pro', '12']);
+
+    $first = $table->fallbackText();
+
+    expect($first)->toBe("Plan | Seats\nPro | 12")
+        ->and($table->fallbackText())->toBe($first)
+        ->and($table->rows()->all())->toBe([['Pro', '12']]);
+});
+
+it('hands out a fresh row collection that callers cannot write back into', function (): void {
+    $table = Table::make()->withHeaders(['Plan'])->row(['Pro']);
+
+    $table->rows()->prepend(['Free'])->push(['Enterprise']);
+
+    expect($table->rows()->all())->toBe([['Pro']]);
 });

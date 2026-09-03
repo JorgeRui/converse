@@ -26,6 +26,8 @@ use Laravel\Converse\Routing\CallbackRegistry;
 
 class KeyboardRenderer
 {
+    protected const string PLACEHOLDER = "\x1D";
+
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
@@ -43,11 +45,13 @@ class KeyboardRenderer
     {
         $card->validate();
 
-        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
+        $raw = $card->raw();
 
-        if (array_key_exists('telegram', $card->raw())) {
-            return $card->raw()['telegram'];
+        if (array_key_exists('telegram', $raw)) {
+            return $raw['telegram'];
         }
+
+        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         $parts = [];
 
@@ -59,7 +63,7 @@ class KeyboardRenderer
             $parts[] = $rich ? '<footer>'.static::escape($card->subtitle()).'</footer>' : '<i>'.static::escape($card->subtitle()).'</i>';
         }
 
-        $parts = [...$parts, ...$card->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter()];
+        $parts = [...$parts, ...$card->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter(fn (string $part): bool => $part !== '')];
 
         $html = implode($rich ? '' : "\n\n", $parts);
 
@@ -120,7 +124,7 @@ class KeyboardRenderer
         }
 
         if ($element instanceof Section) {
-            return $element->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
+            return $element->children()->map(fn (CardElement $child): string => static::element($child, $rich))->filter(fn (string $part): bool => $part !== '')->implode($rich ? '' : "\n\n");
         }
 
         return '';
@@ -173,9 +177,10 @@ class KeyboardRenderer
 
     protected static function format(string $text): string
     {
+        $text = str_replace(static::PLACEHOLDER, '', $text);
         $code = [];
         $text = preg_replace_callback('/`([^`\n]*)`/', function (array $match) use (&$code): string {
-            $token = "\x1D".count($code)."\x1D";
+            $token = static::PLACEHOLDER.count($code).static::PLACEHOLDER;
             $code[$token] = '<code>'.static::escape($match[1]).'</code>';
 
             return $token;

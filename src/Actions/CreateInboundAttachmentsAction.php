@@ -97,7 +97,8 @@ class CreateInboundAttachmentsAction
             return $this->rejected($attachment, 'the file is too large');
         }
 
-        $mimeType = (string) new finfo(FILEINFO_MIME_TYPE)->buffer($contents);
+        $mimeType = new finfo(FILEINFO_MIME_TYPE)->buffer($contents)
+            ?: throw new AttachmentException('The media type of the downloaded attachment could not be detected.');
 
         if (! $policy->allows($mimeType)) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -174,10 +175,10 @@ class CreateInboundAttachmentsAction
             return null;
         }
 
-        $name = trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name())));
-        $name = Str::limit($name, static::MAX_NAME_LENGTH, '');
+        $name = trim(basename(str_replace('\\', '/', (string) preg_replace('/[\x00-\x1F\x7F]+/', '', $attachment->name()))));
+        $name = trim(mb_strcut($name, 0, static::MAX_NAME_LENGTH, 'UTF-8'));
 
-        return $name === '' ? null : $name;
+        return $name === '' || trim($name, '.') === '' ? null : $name;
     }
 
     protected function extension(string $mimeType): string

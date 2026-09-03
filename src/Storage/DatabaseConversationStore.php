@@ -68,7 +68,7 @@ class DatabaseConversationStore implements ConversationStore
             return false;
         }
 
-        return $this->messageModel()->newQuery()
+        return ConverseManager::messageModel()::query()
             ->where('role', 'bot')
             ->where('external_id', $thread->thread())
             ->whereHas('thread', fn (Builder $query): Builder => $query
@@ -251,7 +251,7 @@ class DatabaseConversationStore implements ConversationStore
             return false;
         }
 
-        return $this->messageModel()->newQuery()
+        return ConverseManager::messageModel()::query()
             ->withTrashed()
             ->whereIn('thread_id', $threadRows->keys()->all())
             ->where('external_id', $messageId)
@@ -336,7 +336,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $this->messageModel()->newQuery()
+        ConverseManager::messageModel()::query()
             ->withTrashed()
             ->whereKey($message->storageId())
             ->where('status', MessageStatus::Pending)
@@ -359,10 +359,10 @@ class DatabaseConversationStore implements ConversationStore
             return LazyCollection::empty();
         }
 
-        $query = $this->messageModel()->newQuery()->whereIn('thread_id', array_keys($threadRows));
+        $query = ConverseManager::messageModel()::query()->whereIn('thread_id', array_keys($threadRows));
 
         if ($cursor !== null && $cursor !== '') {
-            $seek = (clone $query)->where('external_id', $cursor)->value('id');
+            $seek = (clone $query)->withTrashed()->where('external_id', $cursor)->value('id');
 
             if ($seek === null) {
                 return LazyCollection::empty();
@@ -371,7 +371,7 @@ class DatabaseConversationStore implements ConversationStore
             $query->where('id', '<', $seek);
         }
 
-        $messages = $query->lazyByIdDesc()
+        $messages = $query->lazyByIdDesc($limit ?? 1000)
             ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRows[$row->thread_id])->toOriginal());
 
         return $limit === null ? $messages : $messages->take($limit);
@@ -384,13 +384,13 @@ class DatabaseConversationStore implements ConversationStore
     {
         $attributes = $this->threadAttributes($thread, $bot);
 
-        $query = ConverseManager::threadModel()::query()->where($attributes);
+        $query = ConverseManager::threadModel()::query();
 
         $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $threadRow = $create
             ? $query->firstOrCreate($attributes, ['type' => $type ?? ThreadType::Channel])
-            : $query->first();
+            : $query->where($attributes)->first();
 
         if ($threadRow !== null && $type instanceof ThreadType && $threadRow->type !== $type) {
             $threadRow->forceFill(['type' => $type])->save();
@@ -477,10 +477,5 @@ class DatabaseConversationStore implements ConversationStore
             'external_edited_at' => $message->editedAt(),
             'status' => MessageStatus::Pending,
         ];
-    }
-
-    protected function messageModel(): MessageModel
-    {
-        return new (ConverseManager::messageModel());
     }
 }

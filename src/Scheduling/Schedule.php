@@ -115,7 +115,7 @@ class Schedule
     }
 
     /**
-     * @return Collection<int, string>
+     * @return Collection<int, non-falsy-string>
      */
     public function destinations(): Collection
     {

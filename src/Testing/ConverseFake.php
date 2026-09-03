@@ -338,20 +338,18 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @param  Collection<int, array<string, mixed>>  $records
+     * @param  iterable<int, array<string, mixed>>  $records
      */
-    protected function matches(Collection $records, string $field, Closure|string|null $expected): bool
+    protected function matches(iterable $records, string $field, Closure|string|null $expected): bool
     {
-        if ($expected === null) {
-            return $records->isNotEmpty();
-        }
-
-        return $records->contains(function (array $record) use ($field, $expected): bool {
+        return collect($records)->contains(function (array $record) use ($field, $expected): bool {
             $value = $record[$field];
 
-            return $expected instanceof Closure
-                ? $expected($value, $record['thread'])
-                : Str::contains($value instanceof Card ? $value->fallbackText() : (string) $value, $expected);
+            return match (true) {
+                $expected === null => true,
+                $expected instanceof Closure => $expected($value, $record['thread']),
+                default => Str::contains($value instanceof Card ? $value->fallbackText() : (string) $value, $expected),
+            };
         });
     }
 }

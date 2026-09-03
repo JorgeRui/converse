@@ -183,3 +183,37 @@ it('discards a cached callback that can no longer be unserialized', function ():
 
     expect($registry->resolve(click('__cb:stale-token')))->toBeNull();
 });
+
+it('does not resolve a single use callback the cache no longer held', function (): void {
+    $repository = new Repository(new class extends ArrayStore
+    {
+        public function forget($key): bool
+        {
+            parent::forget($key);
+
+            return false;
+        }
+    });
+
+    $factory = new class($repository) implements Factory
+    {
+        public function __construct(protected Repository $repository) {}
+
+        public function store($name = null): Repository
+        {
+            return $this->repository;
+        }
+    };
+
+    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+
+    $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->register(
+        Card::make('Approval')->withChildren(Actions::make(
+            Button::make('approve')->withValue('order-123')->withCallbackUrl('https://hooks.example.com/approval')->once(),
+        )),
+    ));
+
+    $token = (string) $card->children()[0]->children()[0]->value();
+
+    expect($registry->resolve(click($token)))->toBeNull();
+});

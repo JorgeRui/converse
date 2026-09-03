@@ -46,7 +46,7 @@ class Select implements ActionElement
     /** @return Collection<int, Option> */
     public function options(): Collection
     {
-        return $this->options;
+        return $this->options->collect();
     }
 
     public function withLabel(string $label): static

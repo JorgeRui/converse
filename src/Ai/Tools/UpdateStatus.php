@@ -9,6 +9,7 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Enums\Capability;
 
 #[Strict]
 class UpdateStatus implements Tool
@@ -24,9 +25,15 @@ class UpdateStatus implements Tool
     {
         $request->validate(['status' => ['nullable', 'string', 'max:100']]);
 
+        $thread = $this->thread();
+
+        if (! $thread->supports(Capability::UpdateStatus)) {
+            return 'The active platform does not support typing indicators.';
+        }
+
         $status = $request->string('status')->value();
 
-        $this->thread()->typing(blank($status) ? null : $status);
+        $thread->typing(blank($status) ? null : $status);
 
         return 'Typing indicator updated.';
     }

@@ -113,8 +113,10 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function createInlineResponse(Request $request): ?Response
     {
-        if ($request->input('type') === 'url_verification') {
-            return response()->json(['challenge' => $request->input('challenge')]);
+        $body = $request->isJson() ? $request->json() : $request->request;
+
+        if ($body->get('type') === 'url_verification') {
+            return response()->json(['challenge' => $body->get('challenge')]);
         }
 
         return null;
@@ -404,7 +406,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             user: new User(id: (string) ($event['user'] ?? '')),
             messageId: $ts !== '' ? $ts : null,
             added: $added,
-            eventId: (string) ($event['event_ts'] ?? ''),
+            eventId: isset($event['event_ts']) ? (string) $event['event_ts'] : null,
             raw: $event,
         );
     }
@@ -571,6 +573,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $method = $thread->thread() !== null ? 'conversations.replies' : 'conversations.history';
         $remaining = $limit;
         $cursor = null;
+        $seen = [];
 
         while ($remaining > 0) {
             $result = $this->api($method, Arr::whereNotNull([
@@ -589,9 +592,10 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
                 }
             }
 
+            $seen[$cursor ?? ''] = true;
             $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
 
-            if ($cursor === '') {
+            if ($cursor === '' || isset($seen[$cursor])) {
                 return;
             }
         }

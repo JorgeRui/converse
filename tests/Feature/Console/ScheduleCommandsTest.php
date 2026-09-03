@@ -64,3 +64,15 @@ it('reports an unregistered bot', function (): void {
         ->expectsOutputToContain('Bot [missing] is not registered.')
         ->assertFailed();
 });
+
+it('lists the next due date for a schedule that named its event', function (): void {
+    Converse::agent('support', ScheduleAgent::class)
+        ->connection('slack')
+        ->schedule('Summarize yesterday.', 'digest')
+        ->in('slack', 'C0123ABC')
+        ->name('nightly-digest')
+        ->dailyAt('09:00');
+
+    expect(Artisan::call('converse:schedules'))->toBe(0)
+        ->and(Artisan::output())->toMatch('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/');
+});

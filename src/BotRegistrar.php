@@ -43,15 +43,17 @@ class BotRegistrar
      */
     public function bot(string $name, string|Closure ...$handlers): Bot
     {
-        if ($this->bots->has($name)) {
-            if ($handlers !== [] && array_values($handlers) !== $this->bots[$name]->registered()->all()) {
-                throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
-            }
+        $bot = $this->bots->get($name);
 
-            return $this->bots[$name];
+        if (! $bot instanceof Bot) {
+            return $this->bots[$name] = new Bot($name, ...$handlers);
         }
 
-        return $this->bots[$name] = new Bot($name, ...$handlers);
+        if ($handlers !== [] && array_values($handlers) !== $bot->registered()->all()) {
+            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+        }
+
+        return $bot;
     }
 
     /**
@@ -59,15 +61,17 @@ class BotRegistrar
      */
     public function agent(string $name, string|Closure $agent): Bot
     {
-        if ($this->bots->has($name)) {
-            if ($agent !== $this->bots[$name]->registered()->first()) {
-                throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
-            }
+        $bot = $this->bots->get($name);
 
-            return $this->bots[$name];
+        if (! $bot instanceof Bot) {
+            return $this->bots[$name] = Bot::agent($name, $agent);
         }
 
-        return $this->bots[$name] = Bot::agent($name, $agent);
+        if ($agent !== $bot->registered()->first()) {
+            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+        }
+
+        return $bot;
     }
 
     public function has(string $name): bool

@@ -15,7 +15,7 @@ class Actions implements CardElement
 
     public function __construct(ActionElement ...$children)
     {
-        $this->children = collect($children);
+        $this->children = collect($children)->values();
         $this->validate();
     }
 
@@ -27,13 +27,13 @@ class Actions implements CardElement
     /** @return Collection<int, ActionElement> */
     public function children(): Collection
     {
-        return $this->children;
+        return $this->children->collect();
     }
 
     public function withChildren(ActionElement ...$children): static
     {
         $actions = clone $this;
-        $actions->children = collect($children);
+        $actions->children = collect($children)->values();
         $actions->validate();
 
         return $actions;
