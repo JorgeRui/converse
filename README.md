@@ -567,12 +567,12 @@ Converse::agent('support', SupportAgent::class)
     ->connection('slack', 'telegram');
 ```
 
-The agent responds to mentions, direct messages, and messages in subscribed threads. While the agent works, Converse streams the platform's typing indicator, including the name of each tool the agent runs. You may have the bot automatically follow any thread it is mentioned in using the `subscribeMentions` method:
+The agent responds to mentions, direct messages, and messages in subscribed threads. While the agent works, Converse streams the platform's typing indicator, including the name of each tool the agent runs. By default, the bot automatically follows any thread it is mentioned in. You may opt out using the `unsubscribeMentions` method:
 
 ```php
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
-    ->subscribeMentions();
+    ->unsubscribeMentions();
 ```
 
 You may also resolve the agent per message using a closure, which receives the triggering `Message` and its `Thread`:

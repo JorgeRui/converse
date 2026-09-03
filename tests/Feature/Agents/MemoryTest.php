@@ -79,8 +79,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
     Converse::agent('support', MemoryAgent::class)
-        ->connection('telegram')
-        ->subscribeMentions();
+        ->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T2'),

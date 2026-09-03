@@ -129,10 +129,10 @@ it('accepts multiple drivers and answers direct messages with one complete messa
     expect(SupportAgent::$instances)->toBe(2);
 });
 
-it('runs the agent on mentions without subscribing the thread', function (): void {
+it('runs the agent on mentions without subscribing the thread when opted out', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    Converse::agent('support', SupportAgent::class)->connection('telegram');
+    Converse::agent('support', SupportAgent::class)->connection('telegram')->unsubscribeMentions();
 
     Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
@@ -145,10 +145,10 @@ it('runs the agent on mentions without subscribing the thread', function (): voi
     SupportAgent::assertNotPrompted('follow up');
 });
 
-it('subscribes mentioned threads when opted in', function (): void {
+it('subscribes mentioned threads by default', function (): void {
     $threadId = new ThreadId('telegram', 'C1', 'T1');
 
-    Converse::agent('support', SupportAgent::class)->connection('telegram')->subscribeMentions();
+    Converse::agent('support', SupportAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
@@ -172,10 +172,9 @@ it('drops reactions and actions by default', function (): void {
     SupportAgent::assertNeverPrompted();
 });
 
-it('routes subscribed follow-ups when mention subscriptions are opted in', function (): void {
+it('routes subscribed follow-ups by default', function (): void {
     Converse::agent('support', SupportAgent::class)
-        ->connection('telegram')
-        ->subscribeMentions();
+        ->connection('telegram');
 
     Converse::incoming('support', new Message(
         new ThreadId('telegram', 'C1', 'T1'),

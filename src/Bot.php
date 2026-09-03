@@ -55,7 +55,7 @@ class Bot
     /** @var array<int, class-string|Closure> */
     public array $registered;
 
-    protected bool $subscribeToMentions = false;
+    protected bool $subscribeToMentions = true;
 
     protected bool $agentFirst = false;
 
@@ -199,9 +199,9 @@ class Bot
         return $this->schedules;
     }
 
-    public function subscribeMentions(bool $subscribe = true): static
+    public function unsubscribeMentions(): static
     {
-        $this->subscribeToMentions = $subscribe;
+        $this->subscribeToMentions = false;
 
         return $this;
     }
