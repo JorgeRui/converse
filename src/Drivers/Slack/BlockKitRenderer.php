@@ -117,17 +117,11 @@ class BlockKitRenderer
                 ->prepend($element->headers())
                 ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
                 ->all();
-            $block = ['type' => $element->rows()->isEmpty() ? 'table' : 'data_table', 'rows' => $rows];
 
-            if ($element->caption() !== null) {
-                $block['title'] = $element->caption();
-            }
-
-            if ($element->pageSize() !== null) {
-                $block['page_size'] = $element->pageSize();
-            }
-
-            return [$block];
+            return [
+                ...($element->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($element->caption()).'*']]]),
+                ['type' => 'table', 'rows' => $rows],
+            ];
         }
 
         return [];

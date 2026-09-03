@@ -54,7 +54,7 @@ it('renders selects and radio selects natively', function (): void {
         ->and($actions[1]['type'])->toBe('radio_buttons');
 });
 
-it('renders tables as a native data table', function (): void {
+it('renders tables as a native table preceded by the caption', function (): void {
     $card = Card::make('Payments')->withChildren(Table::make()
         ->withHeaders(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
@@ -62,8 +62,25 @@ it('renders tables as a native data table', function (): void {
         ->withCaption('Invoices')
         ->withPageSize(10));
 
-    expect(BlockKitRenderer::render($card)['blocks'][1])
-        ->toMatchArray(['type' => 'data_table', 'title' => 'Invoices', 'page_size' => 10]);
+    $blocks = BlockKitRenderer::render($card)['blocks'];
+
+    expect($blocks[1])->toBe(['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Invoices*']])
+        ->and($blocks[2]['type'])->toBe('table')
+        ->and($blocks[2])->not->toHaveKey('title')
+        ->and($blocks[2])->not->toHaveKey('page_size')
+        ->and($blocks[2]['rows'][0][0])->toBe(['type' => 'raw_text', 'text' => 'Name'])
+        ->and($blocks[2]['rows'][1][0])->toBe(['type' => 'raw_text', 'text' => 'Alice']);
+});
+
+it('renders a table without rows as a native table of headers alone', function (): void {
+    $card = Card::make('Payments')->withChildren(Table::make()->withHeaders(['Name', 'Status']));
+
+    $block = BlockKitRenderer::render($card)['blocks'][1];
+
+    expect($block['type'])->toBe('table')
+        ->and($block)->not->toHaveKey('title')
+        ->and($block)->not->toHaveKey('page_size')
+        ->and($block['rows'])->toHaveCount(1);
 });
 
 it('preserves nested section ordering and links', function (): void {
