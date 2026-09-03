@@ -14,6 +14,7 @@ use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
+    Http::preventStrayRequests();
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
     config()->set('converse.connections.slack.webhook_secret', 'secret');
 
@@ -197,6 +198,38 @@ it('normalizes reactions', function (): void {
         ->and($event->isAdded())->toBeTrue()
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['event_ts'])->toBe('1700000001.000000');
+});
+
+it('marks a reaction added by the current bot as self', function (): void {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'authorizations' => [['user_id' => 'USELF']],
+        'event' => [
+            'type' => 'reaction_added',
+            'user' => 'USELF',
+            'reaction' => 'eyes',
+            'item' => ['channel' => 'C123', 'ts' => '1700000000.000100'],
+            'event_ts' => '1700000001.000000',
+        ],
+    ]));
+
+    expect($event->user()->isSelf())->toBeTrue();
+});
+
+it('does not mark a reaction added by another member as self', function (): void {
+    [$event] = iterator_to_array($this->driver->events([
+        'type' => 'event_callback',
+        'authorizations' => [['user_id' => 'USELF']],
+        'event' => [
+            'type' => 'reaction_removed',
+            'user' => 'U123',
+            'reaction' => 'eyes',
+            'item' => ['channel' => 'C123', 'ts' => '1700000000.000100'],
+            'event_ts' => '1700000001.000000',
+        ],
+    ]));
+
+    expect($event->user()->isSelf())->toBeFalse();
 });
 
 it('leaves a reaction at the channel root when the item carries no timestamp', function (): void {

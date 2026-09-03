@@ -239,6 +239,38 @@ it('never dispatches the bot own messages', function (): void {
     expect(RoutingHandler::$handled)->toBeEmpty();
 });
 
+it('never dispatches the bot own reactions', function (): void {
+    Converse::incoming('support', new Reaction(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        emoji: 'eyes',
+        user: new User('B1', isBot: true, isSelf: true),
+    ));
+
+    expect(RoutingHandler::$handled)->toBeEmpty();
+});
+
+it('never dispatches the bot own deletions', function (): void {
+    Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
+
+    Converse::incoming('global', new MessageDeleted(
+        new Thread('telegram', 'C1', 'T1'),
+        '42',
+        new User('B1', isBot: true, isSelf: true),
+    ));
+
+    expect(GlobalRoutingHandler::$handled)->toBeEmpty();
+});
+
+it('dispatches reactions from other members', function (): void {
+    Converse::incoming('support', new Reaction(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        emoji: 'eyes',
+        user: new User('U1'),
+    ));
+
+    expect(RoutingHandler::$handled)->toBe(['reaction:eyes']);
+});
+
 it('dispatches messages from other bots', function (): void {
     Converse::incoming('support', message([
         'isDirectMessage' => true,

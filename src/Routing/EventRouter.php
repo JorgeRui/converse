@@ -12,7 +12,6 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
@@ -30,7 +29,7 @@ class EventRouter
     {
         $event = $event->withThread($thread);
 
-        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->user()->isSelf()) {
+        if ($event->user()->isSelf()) {
             return;
         }
 

@@ -171,8 +171,8 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         yield from match ($event['type'] ?? null) {
             'app_mention' => [$this->messageEvent($event, $botUserId, $eventId, isMention: true)],
             'message' => $this->plainMessageEvents($event, $botUserId, $eventId),
-            'reaction_added' => [$this->reactionEvent($event)],
-            'reaction_removed' => [$this->reactionEvent($event, added: false)],
+            'reaction_added' => [$this->reactionEvent($event, $botUserId)],
+            'reaction_removed' => [$this->reactionEvent($event, $botUserId, added: false)],
             default => [],
         };
     }
@@ -395,15 +395,16 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     /**
      * @param  array<string, mixed>  $event
      */
-    protected function reactionEvent(array $event, bool $added = true): Reaction
+    protected function reactionEvent(array $event, string $botUserId, bool $added = true): Reaction
     {
         $item = (array) ($event['item'] ?? []);
         $ts = (string) ($item['ts'] ?? '');
+        $userId = (string) ($event['user'] ?? '');
 
         return new Reaction(
             thread: new Thread($this->connection(), (string) ($item['channel'] ?? ''), $ts !== '' ? $ts : null),
             emoji: (string) ($event['reaction'] ?? ''),
-            user: new User(id: (string) ($event['user'] ?? '')),
+            user: new User($userId, isSelf: $userId !== '' && $userId === ($botUserId !== '' ? $botUserId : $this->botUserId)),
             messageId: $ts !== '' ? $ts : null,
             added: $added,
             eventId: isset($event['event_ts']) ? (string) $event['event_ts'] : null,
