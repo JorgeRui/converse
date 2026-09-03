@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-use Illuminate\Support\Traits\Macroable;
+use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -19,16 +18,24 @@ use Laravel\Converse\ValueObjects\User;
 
 class Channel
 {
-    use Macroable;
-
     public function __construct(
-        public ChannelId $channelId,
+        protected ChannelId $channelId,
         protected Driver $driver,
         protected ConversationStore $conversations,
-        public ?User $user = null,
+        protected ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
     ) {}
+
+    public function channelId(): ChannelId
+    {
+        return $this->channelId;
+    }
+
+    public function user(): ?User
+    {
+        return $this->user;
+    }
 
     public function connection(): string
     {
@@ -76,9 +83,7 @@ class Channel
 
     public function info(): ?ChannelInfo
     {
-        return $this->driver instanceof SupportsGetChannels
-            ? $this->driver->channelInfo($this->channelId)
-            : null;
+        return app(GetChannelAction::class)->handle($this->threadFor());
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed

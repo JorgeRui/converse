@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Attachments;
+namespace Laravel\Converse\Actions;
 
 use finfo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
@@ -17,13 +18,13 @@ use Laravel\Converse\ValueObjects\Attachment;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
-class AttachmentStager
+class CreateInboundAttachmentsAction
 {
     protected const int MAX_NAME_LENGTH = 255;
 
     protected const string MIME_FILE = 'mime';
 
-    public function stage(Driver $driver, Message $message, ?float $deadline = null): void
+    public function handle(Driver $driver, Message $message, ?float $deadline = null): void
     {
         if (! $message->hasAttachments()) {
             return;

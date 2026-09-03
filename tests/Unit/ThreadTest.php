@@ -58,7 +58,7 @@ it('uses the current direct message when ephemeral messages are unsupported', fu
 
     expect($driver->opened)->toBeEmpty()
         ->and($driver->sent)->toHaveCount(1)
-        ->and($driver->sent[0]['threadId'])->toEqual($thread->threadId);
+        ->and($driver->sent[0]['threadId'])->toEqual($thread->threadId());
 });
 
 it('requires an user when an ephemeral message must open a direct message', function (): void {
@@ -83,7 +83,7 @@ it('throws rather than posting publicly when direct messages are unsupported', f
 it('deletes messages and removes reactions through supported drivers', function (): void {
     $driver = new MutableThreadDriver(['name' => 'custom']);
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
-    $message = new SentMessage($thread->threadId, 'M1');
+    $message = new SentMessage($thread->threadId(), 'M1');
 
     $thread->delete($message);
     $thread->removeReaction($message, Emoji::ThumbsUp);
@@ -95,7 +95,7 @@ it('deletes messages and removes reactions through supported drivers', function 
 it('rejects unavailable message mutations', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
     $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
-    $message = new SentMessage($thread->threadId, 'M1');
+    $message = new SentMessage($thread->threadId(), 'M1');
 
     expect(fn () => $thread->delete($message))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support deleting messages.')
@@ -186,6 +186,53 @@ it('isolates meta for bot-bound threads while preserving botless meta', function
     expect($support->meta())->toBe(['shared' => true, 'owner' => 'support'])
         ->and($sales->meta())->toBe(['shared' => true, 'owner' => 'sales'])
         ->and($legacy->meta())->toBe(['shared' => true]);
+});
+
+it('reports whether the bot sent a message in the thread', function (): void {
+    $fake = Converse::fake();
+    Converse::bot('demo')->connection('fake');
+
+    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+    $sent = $thread->send('Working on it...');
+
+    expect($thread->hasSent($sent->id))->toBeTrue()
+        ->and($thread->hasSent('never-sent'))->toBeFalse()
+        ->and($fake->sent)->toHaveCount(1);
+});
+
+it('reports whether the bot started the thread', function (): void {
+    Converse::fake();
+    Converse::bot('demo')->connection('fake');
+
+    $root = Converse::threadFor(new ThreadId('fake', 'C1'), bot: 'demo');
+    $sent = $root->send('I opened this thread.');
+
+    expect(Converse::threadFor(new ThreadId('fake', 'C1', $sent->id), bot: 'demo')->startedByBot())->toBeTrue()
+        ->and(Converse::threadFor(new ThreadId('fake', 'C1', 'someone-else'), bot: 'demo')->startedByBot())->toBeFalse()
+        ->and($root->startedByBot())->toBeFalse()
+        ->and(Converse::threadFor(new ThreadId('fake', 'C1', $sent->id))->startedByBot())->toBeFalse();
+});
+
+it('resolves user info through the driver and falls back to null', function (): void {
+    Converse::fake()->withUserInfo(new User('U1', 'Nuno'));
+    Converse::bot('demo')->connection('fake');
+
+    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+
+    expect($thread->userInfo('U1')?->name)->toBe('Nuno')
+        ->and($thread->userInfo(new User('U1'))?->name)->toBe('Nuno')
+        ->and($thread->userInfo('U404'))->toBeNull()
+        ->and($thread->userInfo(''))->toBeNull();
+});
+
+it('lists only stored attachments from the thread transcript', function (): void {
+    Converse::fake();
+    Converse::bot('demo')->connection('fake');
+
+    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+
+    expect($thread->attachments())->toBeEmpty()
+        ->and($thread->attachments(5))->toBeEmpty();
 });
 
 class ThreadDriver extends Driver

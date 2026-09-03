@@ -39,7 +39,7 @@ class CreateReaction implements Approvable, Tool
         }
 
         $thread->react(
-            new SentMessage($thread->threadId, $request->string('message_id')->value()),
+            new SentMessage($thread->threadId(), $request->string('message_id')->value()),
             $request->string('emoji')->value(),
         );
 

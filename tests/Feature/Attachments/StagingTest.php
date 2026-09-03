@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Converse\Attachments\AttachmentStager;
+use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
@@ -53,14 +53,14 @@ beforeEach(function (): void {
     config()->set('converse.attachments.max_files', 2);
 
     $this->fake = Converse::fake();
-    $this->stager = app(AttachmentStager::class);
+    $this->action = app(CreateInboundAttachmentsAction::class);
 });
 
 it('stages an allowed attachment onto the configured disk', function (): void {
     $this->fake->withAttachmentContents('F1', 'hello world');
     $message = stagedMessage(inbound('F1', 'text/plain', name: 'notes.txt'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toHaveCount(1);
 
@@ -81,7 +81,7 @@ it('never derives the stored path from the supplied filename', function (): void
     $this->fake->withAttachmentContents('F1', 'hello');
     $message = stagedMessage(inbound('F1', 'text/plain', name: '../../../../etc/passwd'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments[0]->path)->not->toContain('..')
         ->and($message->attachments[0]->path)->not->toContain('passwd')
@@ -91,7 +91,7 @@ it('never derives the stored path from the supplied filename', function (): void
 it('drops an attachment whose declared media type is not allowed', function (): void {
     $message = stagedMessage(inbound('F1', 'image/svg+xml'), inbound('F2', 'text/html'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty()
         ->and($message->text)->toBe('Here you go');
@@ -100,7 +100,7 @@ it('drops an attachment whose declared media type is not allowed', function (): 
 it('keeps a dropped attachment visible to the agent with the reason it cannot be read', function (): void {
     $message = stagedMessage(inbound('F1', 'audio/ogg', name: 'voice.ogg'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty()
         ->and($message->unavailable)->toHaveCount(1)
@@ -112,7 +112,7 @@ it('keeps a dropped attachment visible to the agent with the reason it cannot be
 it('reports an oversized attachment as too large', function (): void {
     $message = stagedMessage(inbound('F1', 'text/plain', size: 4096));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->unavailable[0]->unavailable)->toBe('the file is too large');
 });
@@ -121,7 +121,7 @@ it('drops an attachment whose bytes are not what the platform declared', functio
     $this->fake->withAttachmentContents('F1', '<html><body>phishing</body></html>');
     $message = stagedMessage(inbound('F1', 'image/png', name: 'kitten.png'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty()
         ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
@@ -130,7 +130,7 @@ it('drops an attachment whose bytes are not what the platform declared', functio
 it('drops an attachment whose declared size exceeds the maximum', function (): void {
     $message = stagedMessage(inbound('F1', 'text/plain', size: 5_000_000));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty();
 });
@@ -139,7 +139,7 @@ it('drops an attachment whose body exceeds the maximum even when the declared si
     $this->fake->withAttachmentContents('F1', str_repeat('a', 5_000));
     $message = stagedMessage(inbound('F1', 'text/plain', size: 3));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty()
         ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
@@ -155,7 +155,7 @@ it('keeps the turn going when one attachment of several fails', function (): voi
         inbound('F3', 'text/plain'),
     );
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toHaveCount(2)
         ->and(array_map(fn (Attachment $attachment): string => $attachment->contents(), $message->attachments))
@@ -169,7 +169,7 @@ it('stops staging at the per-message limit', function (): void {
 
     $message = stagedMessage(inbound('F1', 'text/plain'), inbound('F2', 'text/plain'), inbound('F3', 'text/plain'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toHaveCount(2);
 });
@@ -179,7 +179,7 @@ it('stops staging once the time budget is exhausted', function (): void {
 
     $message = stagedMessage(inbound('F1', 'text/plain'));
 
-    $this->stager->stage($this->fake, $message, microtime(true) - 1);
+    $this->action->handle($this->fake, $message, microtime(true) - 1);
 
     expect($message->attachments)->toBeEmpty();
 });
@@ -188,12 +188,12 @@ it('reuses an already staged file instead of downloading it twice', function ():
     $this->fake->withAttachmentContents('F1', 'hello world');
 
     $first = stagedMessage(inbound('F1', 'text/plain'));
-    $this->stager->stage($this->fake, $first);
+    $this->action->handle($this->fake, $first);
 
     $this->fake->withAttachmentContents('F1', 'DIFFERENT');
 
     $second = stagedMessage(inbound('F1', 'text/plain'));
-    $this->stager->stage($this->fake, $second);
+    $this->action->handle($this->fake, $second);
 
     expect($second->attachments[0]->path)->toBe($first->attachments[0]->path)
         ->and($second->attachments[0]->contents())->toBe('hello world')
@@ -204,10 +204,10 @@ it('reuses the sniffed media type instead of the one the platform declared', fun
     $this->fake->withAttachmentContents('F1', 'hello world');
 
     $first = stagedMessage(inbound('F1', 'text/plain'));
-    $this->stager->stage($this->fake, $first);
+    $this->action->handle($this->fake, $first);
 
     $second = stagedMessage(inbound('F1', 'image/png'));
-    $this->stager->stage($this->fake, $second);
+    $this->action->handle($this->fake, $second);
 
     expect($second->attachments[0]->mimeType)->toBe('text/plain')
         ->and($second->attachments[0]->type)->toBe(AttachmentType::Document);
@@ -234,7 +234,7 @@ it('discards attachments a driver cannot download', function (): void {
 
     $message = stagedMessage(inbound('F1', 'text/plain'));
 
-    $this->stager->stage($driver, $message);
+    $this->action->handle($driver, $message);
 
     expect($driver)->not->toBeInstanceOf(SupportsGetAttachments::class)
         ->and($message->attachments)->toBeEmpty();
@@ -247,7 +247,7 @@ it('stays quiet about a file the sender got wrong', function (string $mimeType, 
 
     $message = stagedMessage(inbound('F1', $mimeType, size: $size));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->unavailable[0]->unavailable)->toBe($summary);
 
@@ -268,7 +268,7 @@ it('reports a failure that is not the sender fault', function (): void {
 
     $message = stagedMessage(inbound('F1', 'text/plain'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->unavailable[0]->unavailable)->toBe('it could not be read');
 
@@ -278,7 +278,7 @@ it('reports a failure that is not the sender fault', function (): void {
 it('leaves a message without attachments untouched', function (): void {
     $message = stagedMessage();
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty()
         ->and($this->fake)->toBeInstanceOf(Driver::class);
@@ -291,7 +291,7 @@ it('refuses to stage onto a disk the web can reach', function (array $disk): voi
     $this->fake->withAttachmentContents('F1', 'hello world');
     $message = stagedMessage(inbound('F1', 'text/plain'));
 
-    $this->stager->stage($this->fake, $message);
+    $this->action->handle($this->fake, $message);
 
     expect($message->attachments)->toBeEmpty();
 })->with([
@@ -305,13 +305,13 @@ it('reuses a staged video without mistaking it for another media type', function
     $this->fake->withAttachmentContents('F1', "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom");
 
     $first = stagedMessage(inbound('F1', 'video/mp4'));
-    $this->stager->stage($this->fake, $first);
+    $this->action->handle($this->fake, $first);
 
     expect($first->attachments[0]->path)->toEndWith('/file.mp4')
         ->and($first->attachments[0]->mimeType)->toBe('video/mp4');
 
     $second = stagedMessage(inbound('F1', 'video/mp4'));
-    $this->stager->stage($this->fake, $second);
+    $this->action->handle($this->fake, $second);
 
     expect($second->attachments)->toHaveCount(1)
         ->and($second->attachments[0]->mimeType)->toBe('video/mp4')
@@ -322,14 +322,14 @@ it('re-checks a reused staged copy against the current allow-list', function ():
     $this->fake->withAttachmentContents('F1', 'hello world');
 
     $first = stagedMessage(inbound('F1', 'image/png'));
-    $this->stager->stage($this->fake, $first);
+    $this->action->handle($this->fake, $first);
 
     expect($first->attachments[0]->mimeType)->toBe('text/plain');
 
     config()->set('converse.attachments.mime_types', ['image/png']);
 
     $second = stagedMessage(inbound('F1', 'image/png'));
-    $this->stager->stage($this->fake, $second);
+    $this->action->handle($this->fake, $second);
 
     expect($second->attachments)->toBeEmpty();
 });
@@ -338,12 +338,12 @@ it('re-checks a reused staged copy against the current size limit', function ():
     $this->fake->withAttachmentContents('F1', 'hello world');
 
     $first = stagedMessage(inbound('F1', 'text/plain'));
-    $this->stager->stage($this->fake, $first);
+    $this->action->handle($this->fake, $first);
 
     config()->set('converse.attachments.max_bytes', 4);
 
     $second = stagedMessage(inbound('F1', 'text/plain'));
-    $this->stager->stage($this->fake, $second);
+    $this->action->handle($this->fake, $second);
 
     expect($second->attachments)->toBeEmpty();
 });
@@ -378,11 +378,11 @@ it('never lets a single download outlast the staging budget', function (): void 
         }
     };
 
-    $this->stager->stage($driver, stagedMessage(inbound('F1', 'text/plain')), microtime(true) + 5);
+    $this->action->handle($driver, stagedMessage(inbound('F1', 'text/plain')), microtime(true) + 5);
 
     expect($driver->timeout)->toBeLessThanOrEqual(5)->toBeGreaterThan(0);
 
-    $this->stager->stage($driver, stagedMessage(inbound('F2', 'text/plain')));
+    $this->action->handle($driver, stagedMessage(inbound('F2', 'text/plain')));
 
     expect($driver->timeout)->toBe(30);
 });

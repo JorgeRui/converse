@@ -38,8 +38,8 @@ it('opens a direct message thread', function (): void {
 
     $thread = Converse::sendDirectMessage('slack', new User('U123'));
 
-    expect($thread->threadId->channel)->toBe('D123')
-        ->and($thread->threadId->thread)->toBeNull()
+    expect($thread->threadId()->channel)->toBe('D123')
+        ->and($thread->threadId()->thread)->toBeNull()
         ->and($thread->isDirectMessage())->toBeTrue();
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/conversations.open')

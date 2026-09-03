@@ -49,7 +49,7 @@ class DestinationResolver
 
         $thread = $bot->sendDirectMessage($connection, $user);
 
-        $this->coordinator->store()->put($key, $thread->threadId->encode(), $this->seconds());
+        $this->coordinator->store()->put($key, $thread->threadId()->encode(), $this->seconds());
 
         return $thread;
     }

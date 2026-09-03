@@ -22,8 +22,8 @@ it('opens a direct message thread for a platform user', function (): void {
 
     expect($thread->connection())->toBe('telegram')
         ->and($thread->isDirectMessage())->toBeTrue()
-        ->and($thread->user?->id)->toBe('12345')
-        ->and($thread->user?->name)->toBe('Jane');
+        ->and($thread->user()?->id)->toBe('12345')
+        ->and($thread->user()?->name)->toBe('Jane');
 
     $fake->assertNothingSent();
 
@@ -37,7 +37,7 @@ it('creates a user for string recipients', function (): void {
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
-    expect($thread->user?->id)->toBe('12345');
+    expect($thread->user()?->id)->toBe('12345');
 });
 
 it('marks inbound direct message threads as direct', function (): void {

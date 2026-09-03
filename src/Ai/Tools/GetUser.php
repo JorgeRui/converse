@@ -44,7 +44,7 @@ class GetUser implements Tool
             return $this->profile($thread->userInfo($user) ?? $user);
         }
 
-        $user = $thread->user;
+        $user = $thread->user();
 
         if (! $user instanceof User) {
             return 'The active thread has no known sender.';
@@ -62,8 +62,8 @@ class GetUser implements Tool
 
     protected function participant(Thread $thread, string $id): ?User
     {
-        if ($thread->user instanceof User && $thread->user->id === $id) {
-            return $thread->user;
+        if ($thread->user() instanceof User && $thread->user()->id === $id) {
+            return $thread->user();
         }
 
         return collect($thread->users())->first(fn (User $user): bool => $user->id === $id);

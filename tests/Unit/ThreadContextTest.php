@@ -62,7 +62,7 @@ it('exposes the thread id of a scoped thread', function (): void {
 
     $context->for($thread, function () use ($context, $thread): void {
         expect($context->thread())->toBe($thread)
-            ->and($context->threadId())->toEqual($thread->threadId);
+            ->and($context->threadId())->toEqual($thread->threadId());
     });
 
     expect($context->thread())->toBeNull()

@@ -46,7 +46,7 @@ class UpdateMessage implements Approvable, Tool
         }
 
         $message = $thread->edit(
-            new SentMessage($thread->threadId, $messageId),
+            new SentMessage($thread->threadId(), $messageId),
             Markdown::make($request->string('text')->value()),
         );
 

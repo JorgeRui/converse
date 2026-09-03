@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Cards;
 
-use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
 class Card
 {
-    use Macroable;
-
     /** @var array<int, CardElement> */
     public array $children = [];
 

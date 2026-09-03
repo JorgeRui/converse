@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Converse\Attachments\AttachmentStager;
+use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
@@ -52,7 +52,7 @@ function inboundFile(string $id = 'F1'): Message
         )],
     );
 
-    app(AttachmentStager::class)->stage(test()->fake, $message);
+    app(CreateInboundAttachmentsAction::class)->handle(test()->fake, $message);
 
     return $message;
 }

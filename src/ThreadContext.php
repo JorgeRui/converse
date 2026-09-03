@@ -42,7 +42,7 @@ class ThreadContext
 
     public function threadId(): ?ThreadId
     {
-        return $this->current instanceof Thread ? $this->current->threadId : $this->current;
+        return $this->current instanceof Thread ? $this->current->threadId() : $this->current;
     }
 
     public function bot(): ?string

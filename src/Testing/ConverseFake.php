@@ -7,7 +7,6 @@ namespace Laravel\Converse\Testing;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Support\Traits\Macroable;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
@@ -34,8 +33,6 @@ use PHPUnit\Framework\Assert;
 
 class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
 {
-    use Macroable;
-
     /** @var array<string, User> */
     protected array $userInfo = [];
 

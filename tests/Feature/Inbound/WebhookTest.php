@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
-use Laravel\Converse\Attachments\AttachmentStager;
+use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
@@ -71,7 +71,7 @@ it('answers Slack verification challenges without dispatching a job', function (
 it('does not declare an unknown bot when an inbound job runs', function (): void {
     $job = new HandleInboundEvent('missing', 'telegram', payload('telegram/message'));
 
-    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(AttachmentStager::class)))
+    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(CreateInboundAttachmentsAction::class)))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and(Converse::has('missing'))->toBeFalse();
 });
@@ -81,7 +81,7 @@ it('rejects an inbound job for a connection the bot is not bound to', function (
 
     $job = new HandleInboundEvent('demo', 'telegram', payload('telegram/message'));
 
-    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(AttachmentStager::class)))
+    expect(fn () => $job->handle(app(BotRegistrar::class), app(ConcurrencyManager::class), app(CreateInboundAttachmentsAction::class)))
         ->toThrow(InvalidBotException::class, 'not bound to the [telegram] connection');
 });
 

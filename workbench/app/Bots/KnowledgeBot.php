@@ -318,7 +318,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $channel->send(implode("\n", [
             'Posted at the channel root, outside this thread.',
-            'channel id: '.$channel->channelId->channel,
+            'channel id: '.$channel->channelId()->channel,
             'name: '.($info?->name ?? 'unavailable'),
             'members: '.($info?->memberCount ?? 'unavailable'),
             'direct message: '.($info?->isDirectMessage ? 'true' : 'false'),

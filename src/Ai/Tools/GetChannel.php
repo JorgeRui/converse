@@ -34,7 +34,7 @@ class GetChannel implements Tool
                 'is_direct_message' => $info->isDirectMessage,
                 'member_count' => $info->memberCount,
             ] : [
-                'id' => $thread->threadId->channel,
+                'id' => $thread->threadId()->channel,
                 'is_direct_message' => $thread->isDirectMessage(),
             ],
         ], JSON_THROW_ON_ERROR);

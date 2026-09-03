@@ -20,7 +20,7 @@ it('posts an additional message to the active thread', function (): void {
     });
 
     expect((string) $fake->sent[0]['content'])->toBe('Still working on it')
-        ->and($fake->sent[0]['threadId'])->toEqual($thread->threadId);
+        ->and($fake->sent[0]['threadId'])->toEqual($thread->threadId());
 });
 
 it('rejects a missing text argument', function (): void {

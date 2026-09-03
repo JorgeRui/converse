@@ -18,6 +18,6 @@ it('updates the typing status of the active thread', function (): void {
             ->toBe('Typing indicator updated.');
     });
 
-    expect($fake->typings[0]['threadId'])->toEqual($thread->threadId)
+    expect($fake->typings[0]['threadId'])->toEqual($thread->threadId())
         ->and($fake->typings[0]['status'])->toBe('Searching documentation');
 });

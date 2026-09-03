@@ -35,7 +35,7 @@ class CreateEphemeralMessage implements Approvable, Tool
             return "The [{$thread->platform()}] platform does not support ephemeral messages.";
         }
 
-        if (! $thread->user instanceof User) {
+        if (! $thread->user() instanceof User) {
             return 'The active thread has no known sender to receive an ephemeral message.';
         }
 

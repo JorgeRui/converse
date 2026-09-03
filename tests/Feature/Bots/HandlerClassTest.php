@@ -25,7 +25,7 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, Ha
 
     public function handleMention(Message $message): void
     {
-        self::$handled[] = 'mention:'.$message->thread()->threadId->channel;
+        self::$handled[] = 'mention:'.$message->thread()->threadId()->channel;
     }
 
     public function handleCommand(Command $command): void
@@ -147,7 +147,7 @@ it('resolves the thread from an event that was never routed', function (): void 
 
     $message = botMessage();
 
-    expect($message->thread()->threadId->channel)->toBe('C1');
+    expect($message->thread()->threadId()->channel)->toBe('C1');
 });
 
 it('injects the bot into a handler class constructor', function (): void {

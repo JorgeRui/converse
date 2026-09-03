@@ -6,7 +6,6 @@ namespace Laravel\Converse;
 
 use Closure;
 use Illuminate\Container\Container;
-use Illuminate\Support\Traits\Macroable;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
@@ -30,8 +29,6 @@ use Laravel\Converse\ValueObjects\User;
 
 class BotRegistrar
 {
-    use Macroable;
-
     /**
      * @var array<string, Bot>
      */

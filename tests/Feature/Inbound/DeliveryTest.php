@@ -108,7 +108,7 @@ it('routes Slack lifecycle fixtures end to end and deduplicates redeliveries', f
     config()->set('converse.connections.slack.bot_token', 'test-token');
     $handled = [];
     LifecycleHandler::$callback = function (string $route, MessageUpdated|MessageDeleted $event) use (&$handled): void {
-        $handled[] = [$route, $event::class, $event->thread()->threadId->thread];
+        $handled[] = [$route, $event::class, $event->thread()->threadId()->thread];
     };
     Converse::bot('lifecycle', LifecycleHandler::class)->connection('slack');
 

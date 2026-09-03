@@ -18,7 +18,7 @@ it('adds a reaction to a message in the active thread', function (): void {
             ->toBe('Reaction added.');
     });
 
-    expect($fake->reactions[0]['message']->threadId)->toEqual($thread->threadId)
+    expect($fake->reactions[0]['message']->threadId)->toEqual($thread->threadId())
         ->and($fake->reactions[0]['message']->id)->toBe('message-1')
         ->and($fake->reactions[0]['emoji'])->toBe('👍');
 });

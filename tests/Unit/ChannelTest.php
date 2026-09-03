@@ -13,6 +13,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ValueObjects\ChannelId;
 use Laravel\Converse\ValueObjects\ChannelInfo;
@@ -30,11 +31,11 @@ it('navigates between a thread and its channel', function (): void {
     $nextThread = $channel->thread('T2');
 
     expect($channel)->toBeInstanceOf(Channel::class)
-        ->and($channel->channelId)->toEqual(new ChannelId('custom', 'C1'))
-        ->and($channel->user)->toBe($user)
+        ->and($channel->channelId())->toEqual(new ChannelId('custom', 'C1'))
+        ->and($channel->user())->toBe($user)
         ->and($channel->isDirectMessage())->toBeTrue()
-        ->and($nextThread->threadId)->toEqual(new ThreadId('custom', 'C1', 'T2'))
-        ->and($nextThread->user)->toBe($user)
+        ->and($nextThread->threadId())->toEqual(new ThreadId('custom', 'C1', 'T2'))
+        ->and($nextThread->user())->toBe($user)
         ->and($nextThread->isDirectMessage())->toBeTrue();
 });
 
@@ -90,6 +91,16 @@ it('exposes the connection and platform behind the channel', function (): void {
 
     expect($channel->connection())->toBe('custom')
         ->and($channel->platform())->toBe('custom');
+});
+
+it('reports the capabilities of the driver behind the channel', function (): void {
+    $active = new Channel(new ChannelId('custom', 'C1'), new ActiveChannelDriver(['name' => 'custom']), app(ConversationStore::class));
+    $basic = new Channel(new ChannelId('custom', 'C1'), new BasicChannelDriver(['name' => 'custom']), app(ConversationStore::class));
+
+    expect($active->supports(Capability::GetChannel))->toBeTrue()
+        ->and($active->supports(Capability::ListMessages))->toBeTrue()
+        ->and($basic->supports(Capability::GetChannel))->toBeFalse()
+        ->and($basic->supports(Capability::ListMessages))->toBeFalse();
 });
 
 it('forgets channel-scoped meta', function (): void {

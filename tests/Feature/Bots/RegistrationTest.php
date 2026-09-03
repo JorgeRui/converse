@@ -94,9 +94,9 @@ it('opens channels and threads from a bot bound to the connection', function ():
     $channel = $bot->channel('slack', 'C123');
     $thread = $bot->thread('slack', 'C123', '1700000000.000100');
 
-    expect($channel->channelId->channel)->toBe('C123')
-        ->and($thread->threadId->thread)->toBe('1700000000.000100')
-        ->and($thread->threadId->connection)->toBe('slack');
+    expect($channel->channelId()->channel)->toBe('C123')
+        ->and($thread->threadId()->thread)->toBe('1700000000.000100')
+        ->and($thread->threadId()->connection)->toBe('slack');
 });
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {

@@ -39,7 +39,7 @@
         "symfony/mime": "^7.4.0 || ^8.1.6"
     },
     "require-dev": {
-        "larastan/larastan": "^3.10",
+        "larastan/larastan": "^3.11",
         "laravel/ai": "1.x-dev",
         "laravel/mcp": "^0.9.4",
         "laravel/pint": "^1.30.5",
@@ -51,7 +51,7 @@
         "pestphp/pest-plugin-rector": "^5.0.4",
         "pestphp/pest-plugin-type-coverage": "^5.0.2",
         "phpstan/extension-installer": "^1.4.3",
-        "rector/rector": "^2.6.5"
+        "rector/rector": "^2.6.6"
     },
     "suggest": {
         "laravel/ai": "Required to attach AI agents and agent tools to a bot (1.x-dev)."
@@ -96,7 +96,7 @@
         ],
         "test:types": "phpstan analyse",
         "test:type-coverage": "pest --type-coverage --min=100",
-        "test:unit": "pest --parallel --coverage --min=97.7",
+        "test:unit": "pest --parallel --coverage --min=98.0",
         "test": [
             "@test:lint",
             "@test:types",

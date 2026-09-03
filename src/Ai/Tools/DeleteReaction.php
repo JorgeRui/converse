@@ -39,7 +39,7 @@ class DeleteReaction implements Approvable, Tool
         }
 
         $thread->removeReaction(
-            new SentMessage($thread->threadId, $request->string('message_id')->value()),
+            new SentMessage($thread->threadId(), $request->string('message_id')->value()),
             $request->string('emoji')->value(),
         );
 

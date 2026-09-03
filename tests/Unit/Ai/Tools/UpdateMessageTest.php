@@ -19,7 +19,7 @@ it('edits a message in the active thread', function (): void {
             ->toBe("Message [{$sent->id}] edited.");
     });
 
-    expect($fake->edited[0]['message']->threadId)->toEqual($thread->threadId);
+    expect($fake->edited[0]['message']->threadId)->toEqual($thread->threadId());
 });
 
 it('refuses to edit a message this bot did not post', function (): void {
