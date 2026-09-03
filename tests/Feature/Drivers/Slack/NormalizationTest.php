@@ -130,7 +130,6 @@ it('normalizes the Chat SDK Slack message update fixture', function (): void {
         ->and($event->message->id)->toBe('1700000000.000300')
         ->and($event->message->eventId)->toBe('Ev0004')
         ->and($event->message->editedAt?->getTimestamp())->toBe(1700000060)
-        ->and($event->previous?->text)->toBe('deploy api to production')
         ->and($event->threadId->thread)->toBe('1700000000.000100')
         ->and($event->id)->toBe('Ev0004');
 });
@@ -140,7 +139,6 @@ it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
 
     expect($event)->toBeInstanceOf(MessageDeleted::class)
         ->and($event->messageId)->toBe('1700000000.000300')
-        ->and($event->previous?->text)->toBe('deploy web to production')
         ->and($event->deletedAt?->getTimestamp())->toBe(1700000070)
         ->and($event->threadId->thread)->toBe('1700000000.000100')
         ->and($event->id)->toBe('Ev0005');

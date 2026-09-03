@@ -19,7 +19,6 @@ class MessageDeleted implements BotEvent
         public ThreadId $threadId,
         public string $messageId,
         public User $user,
-        public ?Message $previous = null,
         public ?DateTimeImmutable $deletedAt = null,
         public ?string $id = null,
         public array $raw = [],

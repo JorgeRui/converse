@@ -216,7 +216,6 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     protected function messageUpdatedEvent(array $event, string $botUserId, ?string $eventId): MessageUpdated
     {
         $message = (array) ($event['message'] ?? []);
-        $previous = (array) ($event['previous_message'] ?? []);
         $channel = (string) ($event['channel'] ?? '');
         $thread = $message['thread_ts'] ?? $message['ts'] ?? null;
         $threadId = new ThreadId($this->connection(), $channel, $thread);
@@ -224,7 +223,6 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         return new MessageUpdated(
             $this->normalizeMessage($message, $threadId, $eventId, isDirectMessage: $directMessage, authorizedUserId: isset($message['user']) ? $botUserId : ''),
-            $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
         );
     }
 
@@ -243,7 +241,6 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             threadId: $threadId,
             messageId: $messageId,
             user: new User($userId, isSelf: $userId !== '' && $userId === $botUserId),
-            previous: $previous !== [] ? $this->normalizeMessage($previous, $threadId, isDirectMessage: $directMessage, authorizedUserId: isset($previous['user']) ? $botUserId : '') : null,
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
             id: $eventId,
             raw: $event,

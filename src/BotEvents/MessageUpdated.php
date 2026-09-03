@@ -21,7 +21,7 @@ class MessageUpdated implements BotEvent
 
     public ?string $id;
 
-    public function __construct(public Message $message, public ?Message $previous = null)
+    public function __construct(public Message $message)
     {
         $this->threadId = $message->threadId;
         $this->user = $message->user;
