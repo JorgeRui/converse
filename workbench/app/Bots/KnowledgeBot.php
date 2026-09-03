@@ -355,10 +355,10 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function event(Command $command): void
     {
         $command->thread()->send(sprintf(
-            "command: %s\ntext: %s\nid: %s\nthread: %s\nrestored: %s",
+            "command: %s\ntext: %s\nevent id: %s\nthread: %s\nrestored: %s",
             $command->command(),
             $command->text() === '' ? '(none)' : $command->text(),
-            $command->id() ?? 'none',
+            $command->eventId() ?? 'none',
             (string) $command->thread(),
             (string) Thread::decode((string) $command->thread()),
         ));

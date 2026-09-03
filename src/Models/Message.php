@@ -93,13 +93,11 @@ class Message extends Model
 
         $attachments = collect($this->attachments);
 
-        $message->withAttachments(
-            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() === null)->values()->all(),
-            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() !== null)->values()->all(),
-        );
-
-        $message->withStorageId((int) $this->getKey());
-
-        return $message;
+        return $message
+            ->withAttachments(
+                $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() === null)->values()->all(),
+                $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() !== null)->values()->all(),
+            )
+            ->withStorageId((int) $this->getKey());
     }
 }

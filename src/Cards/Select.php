@@ -49,23 +49,26 @@ class Select implements ActionElement
 
     public function withLabel(string $label): static
     {
-        $this->label = $label;
+        $select = clone $this;
+        $select->label = $label;
 
-        return $this;
+        return $select;
     }
 
     public function withPlaceholder(string $placeholder): static
     {
-        $this->placeholder = $placeholder;
+        $select = clone $this;
+        $select->placeholder = $placeholder;
 
-        return $this;
+        return $select;
     }
 
     public function option(string $label, string|int $value, ?string $description = null): static
     {
-        $this->options[] = new Option($label, (string) $value, $description);
+        $select = clone $this;
+        $select->options = [...$this->options, new Option($label, (string) $value, $description)];
 
-        return $this;
+        return $select;
     }
 
     public function fallbackText(): string

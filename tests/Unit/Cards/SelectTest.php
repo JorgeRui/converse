@@ -30,3 +30,17 @@ it('falls back to the select label, then a generic prompt', function (): void {
     expect(Select::make('priority')->withLabel('Priority')->fallbackText())->toBe('Priority')
         ->and(Select::make('priority')->fallbackText())->toBe('Choose an option');
 });
+
+it('derives a new select instead of rewriting the one it was given', function (): void {
+    $select = Select::make('plan');
+
+    $derived = $select->withLabel('Plan')->withPlaceholder('Choose a plan')->option('Pro', 'pro');
+
+    expect($select->label())->toBeNull()
+        ->and($select->placeholder())->toBeNull()
+        ->and($select->options())->toBeEmpty()
+        ->and($derived)->not->toBe($select)
+        ->and($derived->label())->toBe('Plan')
+        ->and($derived->placeholder())->toBe('Choose a plan')
+        ->and($derived->options())->toHaveCount(1);
+});

@@ -126,7 +126,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
         actionId: AgentRunner::APPROVE_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
-        id: 'A1',
+        eventId: 'A1',
     );
 
     expect(fn () => Converse::incoming('support', $approval))

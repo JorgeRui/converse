@@ -570,13 +570,11 @@ it('never opens a turn for an echo of the bot own message', function (): void {
     expect(MessageModel::query()->count())->toBe(0);
 });
 
-it('settles a message a handler rewrote in place', function (): void {
+it('settles a message a handler rewrote', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     DirectMessageHandler::$callback = function (Message $message): void {
-        $message->withText(trim($message->text()));
-
-        $this->handled[] = $message->text();
+        $this->handled[] = $message->withText(trim($message->text()))->text();
 
         if (count($this->handled) > 5) {
             throw new RuntimeException('runaway drain loop');

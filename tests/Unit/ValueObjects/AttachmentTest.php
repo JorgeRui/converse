@@ -149,3 +149,13 @@ it('rehydrates against the resolved default disk', function (): void {
     expect($attachment->isStored())->toBeTrue()
         ->and($attachment->disk())->toBe('attachments');
 });
+
+it('derives a new attachment instead of rewriting the one it was given', function (): void {
+    $attachment = Attachment::fromContents('hello', 'notes.txt', 'text/plain');
+
+    $derived = $attachment->withUnavailable('the file is too large');
+
+    expect($attachment->unavailable())->toBeNull()
+        ->and($derived)->not->toBe($attachment)
+        ->and($derived->unavailable())->toBe('the file is too large');
+});

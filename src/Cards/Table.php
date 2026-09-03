@@ -49,31 +49,35 @@ class Table implements CardElement
     /** @param  array<int, string>  $headers */
     public function withHeaders(array $headers): static
     {
-        $this->headers = array_values($headers);
+        $table = clone $this;
+        $table->headers = array_values($headers);
 
-        return $this;
+        return $table;
     }
 
     /** @param  array<int, string>  $row */
     public function row(array $row): static
     {
-        $this->rows[] = array_values($row);
+        $table = clone $this;
+        $table->rows = [...$this->rows, array_values($row)];
 
-        return $this;
+        return $table;
     }
 
     public function withCaption(string $caption): static
     {
-        $this->caption = $caption;
+        $table = clone $this;
+        $table->caption = $caption;
 
-        return $this;
+        return $table;
     }
 
     public function withPageSize(int $pageSize): static
     {
-        $this->pageSize = $pageSize;
+        $table = clone $this;
+        $table->pageSize = $pageSize;
 
-        return $this;
+        return $table;
     }
 
     public function fallbackText(): string

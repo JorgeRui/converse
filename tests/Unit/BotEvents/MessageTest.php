@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -20,9 +22,10 @@ it('serializes message data without its resolved thread', function (): void {
         eventId: '100001',
         editedAt: new DateTimeImmutable('@1700000010'),
     );
-    $message->withOthers([new Message($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)]);
     $thread = new Thread('telegram', '12345');
-    $message->withThread($thread);
+    $message = $message
+        ->withOthers([new Message($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)])
+        ->withThread($thread);
 
     $serialized = serialize($message);
     $restored = unserialize($serialized);
@@ -40,8 +43,7 @@ it('serializes message data without its resolved thread', function (): void {
 
 it('assembles the turn it covers, driving message last', function (): void {
     $thread = new Thread('telegram', '12345');
-    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable);
-    $message->withOthers([
+    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable)->withOthers([
         new Message($thread, 'First', new User('1'), new DateTimeImmutable),
         new Message($thread, 'Second', new User('1'), new DateTimeImmutable),
     ]);
@@ -76,4 +78,28 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')
         ->and($json)->toContain('"event_id":"100001"');
+});
+
+it('derives a new message instead of rewriting the one it was given', function (): void {
+    $thread = new Thread('telegram', '12345');
+    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable);
+
+    $derived = $message
+        ->withText('Rewritten')
+        ->withThread(new Thread('telegram', '67890'))
+        ->withStorageId(7)
+        ->withOthers([new Message($thread, 'Earlier', new User('1'), new DateTimeImmutable)])
+        ->withAttachments([], [new Attachment(AttachmentType::Audio, name: 'voice.ogg', unavailable: 'unreadable')]);
+
+    expect($message->text())->toBe('Newest')
+        ->and($message->thread())->toBe($thread)
+        ->and($message->storageId())->toBeNull()
+        ->and($message->others())->toBeEmpty()
+        ->and($message->unavailable())->toBeEmpty()
+        ->and($derived)->not->toBe($message)
+        ->and($derived->text())->toBe('Rewritten')
+        ->and($derived->thread()->channel()->id())->toBe('67890')
+        ->and($derived->storageId())->toBe(7)
+        ->and($derived->others())->toHaveCount(1)
+        ->and($derived->unavailable())->toHaveCount(1);
 });

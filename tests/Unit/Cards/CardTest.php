@@ -48,3 +48,23 @@ it('appends children one at a time', function (): void {
 it('rejects an empty title, subtitle, or fallback', function (): void {
     Card::make('Order')->withSubtitle('')->validate();
 })->throws(InvalidCardException::class, 'Card [subtitle] must not be empty');
+
+it('derives a new card instead of rewriting the one it was given', function (): void {
+    $card = Card::make('Order #1234');
+
+    $derived = $card
+        ->withSubtitle('Review required')
+        ->withFallback('Order needs review')
+        ->withRaw('slack', ['blocks' => []])
+        ->add(Text::make('Please review this order.'));
+
+    expect($card->subtitle())->toBeNull()
+        ->and($card->fallback())->toBeNull()
+        ->and($card->raw())->toBeEmpty()
+        ->and($card->children())->toBeEmpty()
+        ->and($derived)->not->toBe($card)
+        ->and($derived->subtitle())->toBe('Review required')
+        ->and($derived->fallback())->toBe('Order needs review')
+        ->and($derived->raw())->toBe(['slack' => ['blocks' => []]])
+        ->and($derived->children())->toHaveCount(1);
+});

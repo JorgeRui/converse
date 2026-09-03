@@ -75,12 +75,13 @@ it('keeps the original value when the same card is rendered twice', function ():
     $first = renderApproval($card);
     $second = renderApproval($card);
 
-    expect($second)->toBe($first);
+    expect($second)->not->toBe($first)
+        ->and($card->children()[0]->children()[0]->value())->toBe('order-123');
 
-    $callback = app(CallbackRegistry::class)->resolve(click($second));
+    $registry = app(CallbackRegistry::class);
 
-    expect($callback?->url())->toBe('https://hooks.example.com/approval')
-        ->and($callback?->value())->toBe('order-123');
+    expect($registry->resolve(click($first))?->value())->toBe('order-123')
+        ->and($registry->resolve(click($second))?->url())->toBe('https://hooks.example.com/approval');
 });
 
 it('does not resolve a token replayed from another channel', function (): void {

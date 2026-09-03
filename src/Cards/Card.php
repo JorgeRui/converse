@@ -55,38 +55,40 @@ class Card
 
     public function withSubtitle(string $subtitle): static
     {
-        $this->subtitle = $subtitle;
+        $card = clone $this;
+        $card->subtitle = $subtitle;
 
-        return $this;
+        return $card;
     }
 
     public function withChildren(CardElement ...$children): static
     {
-        $this->children = array_values($children);
+        $card = clone $this;
+        $card->children = array_values($children);
 
-        return $this;
+        return $card;
     }
 
     public function add(CardElement $child): static
     {
-        $this->children[] = $child;
-
-        return $this;
+        return $this->withChildren(...[...$this->children, $child]);
     }
 
     public function withFallback(string $fallback): static
     {
-        $this->fallback = $fallback;
+        $card = clone $this;
+        $card->fallback = $fallback;
 
-        return $this;
+        return $card;
     }
 
     /** @param  array<string, mixed>  $payload */
     public function withRaw(string $driver, array $payload): static
     {
-        $this->raw[$driver] = $payload;
+        $card = clone $this;
+        $card->raw = [...$this->raw, $driver => $payload];
 
-        return $this;
+        return $card;
     }
 
     public function fallbackText(): string

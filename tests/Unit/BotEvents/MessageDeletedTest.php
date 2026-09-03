@@ -7,8 +7,8 @@ use Laravel\Converse\User;
 
 it('serializes without its resolved thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1');
-    $event = new MessageDeleted($thread, 'M1', new User('U1'), id: 'E2');
-    $event->withThread($thread);
+    $event = new MessageDeleted($thread, 'M1', new User('U1'), eventId: 'E2');
+    $event = $event->withThread($thread);
 
     $restored = unserialize(serialize($event));
 

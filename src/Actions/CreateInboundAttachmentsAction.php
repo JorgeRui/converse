@@ -26,16 +26,14 @@ class CreateInboundAttachmentsAction
 
     protected const string MIME_FILE = 'mime';
 
-    public function handle(Driver $driver, Message $message, ?float $deadline = null): void
+    public function handle(Driver $driver, Message $message, ?float $deadline = null): Message
     {
         if (! $message->hasAttachments()) {
-            return;
+            return $message;
         }
 
         if (! $driver instanceof SupportsGetAttachments) {
-            $message->withAttachments([]);
-
-            return;
+            return $message->withAttachments([]);
         }
 
         $policy = UploadPolicy::fromConfig();
@@ -71,7 +69,7 @@ class CreateInboundAttachmentsAction
             }
         }
 
-        $message->withAttachments($staged, $unavailable);
+        return $message->withAttachments($staged, $unavailable);
     }
 
     protected function store(Driver&SupportsGetAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
@@ -194,9 +192,7 @@ class CreateInboundAttachmentsAction
 
     protected function rejected(Attachment $attachment, string $summary): Attachment
     {
-        $attachment->withUnavailable($summary);
-
-        return $attachment;
+        return $attachment->withUnavailable($summary);
     }
 
     protected function failed(Attachment $attachment, Throwable $throwable): Attachment

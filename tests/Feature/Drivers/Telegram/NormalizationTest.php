@@ -161,7 +161,7 @@ it('emits added and removed reactions from a single update', function (): void {
         ->and($events[0]->isAdded())->toBeTrue()
         ->and($events[0]->messageId())->toBe('7')
         ->and($events[0]->isDirectMessage())->toBeTrue()
-        ->and($events[0]->id())->not->toBe($events[1]->id())
+        ->and($events[0]->eventId())->not->toBe($events[1]->eventId())
         ->and($events[1]->emoji())->toBe('👍')
         ->and($events[1]->isAdded())->toBeFalse()
         ->and($events[1]->isDirectMessage())->toBeTrue();

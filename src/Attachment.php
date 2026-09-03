@@ -150,9 +150,10 @@ class Attachment implements Arrayable, JsonSerializable
 
     public function withUnavailable(?string $unavailable): static
     {
-        $this->unavailable = $unavailable;
+        $attachment = clone $this;
+        $attachment->unavailable = $unavailable;
 
-        return $this;
+        return $attachment;
     }
 
     /**

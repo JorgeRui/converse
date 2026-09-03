@@ -42,7 +42,7 @@ class KeyboardRenderer
     {
         $card->validate();
 
-        Container::getInstance()->make(CallbackRegistry::class)->register($card);
+        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         if (array_key_exists('telegram', $card->raw())) {
             return $card->raw()['telegram'];

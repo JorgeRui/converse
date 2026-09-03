@@ -70,53 +70,62 @@ class Button implements ActionElement
 
     public function withLabel(string $label): static
     {
-        $this->label = $label;
+        $button = clone $this;
+        $button->label = $label;
 
-        return $this;
+        return $button;
     }
 
     public function withValue(string|int $value): static
     {
-        $this->value = (string) $value;
+        $button = clone $this;
+        $button->value = (string) $value;
 
-        return $this;
+        return $button;
     }
 
     public function withUrl(string $url): static
     {
-        $this->url = $url;
-        $this->validate();
+        $button = clone $this;
+        $button->url = $url;
+        $button->validate();
 
-        return $this;
+        return $button;
     }
 
     public function withCallbackUrl(string $url): static
     {
-        $this->callbackUrl = $url;
-        $this->validate();
+        $button = clone $this;
+        $button->callbackUrl = $url;
+        $button->validate();
 
-        return $this;
+        return $button;
     }
 
     public function once(bool $once = true): static
     {
-        $this->once = $once;
+        $button = clone $this;
+        $button->once = $once;
 
-        return $this;
+        return $button;
     }
 
     public function primary(): static
     {
-        $this->style = 'primary';
-
-        return $this;
+        return $this->withStyle('primary');
     }
 
     public function danger(): static
     {
-        $this->style = 'danger';
+        return $this->withStyle('danger');
+    }
 
-        return $this;
+    protected function withStyle(string $style): static
+    {
+        $button = clone $this;
+        $button->style = $style;
+
+        return $button;
     }
 
     public function fallbackText(): string

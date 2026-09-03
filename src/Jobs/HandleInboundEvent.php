@@ -72,7 +72,9 @@ class HandleInboundEvent implements ShouldQueue
             $message = $this->staging($concurrency, $bot, $event);
 
             if ($message instanceof Message) {
-                $action->handle($driver, $message, $deadline);
+                $staged = $action->handle($driver, $message, $deadline);
+
+                $event = $event instanceof MessageUpdated ? $event->withMessage($staged) : $staged;
             }
 
             $concurrency->dispatch($bot, $event);

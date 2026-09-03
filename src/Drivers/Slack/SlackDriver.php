@@ -242,7 +242,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             messageId: $messageId,
             user: new User($userId, isSelf: $userId !== '' && $userId === $botUserId),
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
-            id: $eventId,
+            eventId: $eventId,
             raw: $event,
             isDirectMessage: $directMessage,
         );
@@ -404,7 +404,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             user: new User(id: (string) ($event['user'] ?? '')),
             messageId: $ts !== '' ? $ts : null,
             added: $added,
-            id: (string) ($event['event_ts'] ?? ''),
+            eventId: (string) ($event['event_ts'] ?? ''),
             raw: $event,
         );
     }
@@ -429,7 +429,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
                 user: $user,
                 value: $action['value'] ?? $action['selected_option']['value'] ?? null,
                 messageId: $messageId,
-                id: isset($action['action_ts']) ? (string) $action['action_ts'] : null,
+                eventId: isset($action['action_ts']) ? (string) $action['action_ts'] : null,
                 raw: $payload,
             );
         }
@@ -448,7 +448,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
                 username: $payload['user_name'] ?? null,
             ),
             text: (string) ($payload['text'] ?? ''),
-            id: isset($payload['trigger_id']) ? (string) $payload['trigger_id'] : null,
+            eventId: isset($payload['trigger_id']) ? (string) $payload['trigger_id'] : null,
             raw: $payload,
         );
     }

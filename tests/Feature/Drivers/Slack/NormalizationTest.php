@@ -85,7 +85,7 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->actionId())->toBe('approve-refund')
         ->and($event->value())->toBe('1042')
         ->and($event->messageId())->toBe('1700000000.000400')
-        ->and($event->id())->toBe('1700000001.000000')
+        ->and($event->eventId())->toBe('1700000001.000000')
         ->and($event->user()->id())->toBe('U123')
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['type'])->toBe('block_actions');
@@ -135,7 +135,8 @@ it('normalizes the Chat SDK Slack message update fixture', function (): void {
         ->and($event->message()->eventId())->toBe('Ev0004')
         ->and($event->message()->editedAt()?->getTimestamp())->toBe(1700000060)
         ->and($event->thread()->thread())->toBe('1700000000.000100')
-        ->and($event->id())->toBe('Ev0004');
+        ->and($event->messageId())->toBe('1700000000.000300')
+        ->and($event->eventId())->toBe('Ev0004');
 });
 
 it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
@@ -145,7 +146,7 @@ it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
         ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->deletedAt()?->getTimestamp())->toBe(1700000070)
         ->and($event->thread()->thread())->toBe('1700000000.000100')
-        ->and($event->id())->toBe('Ev0005')
+        ->and($event->eventId())->toBe('Ev0005')
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['subtype'])->toBe('message_deleted');
 });
@@ -171,7 +172,7 @@ it('normalizes slash commands', function (): void {
     expect($event)->toBeInstanceOf(Command::class)
         ->and($event->command())->toBe('status')
         ->and($event->text())->toBe('production')
-        ->and($event->id())->toBe('13345224609.738474920.8088930838d88f008e1')
+        ->and($event->eventId())->toBe('13345224609.738474920.8088930838d88f008e1')
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['response_url'])->toBe('https://hooks.slack.com/commands/T123/1234/abcd');
 });

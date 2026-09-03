@@ -25,9 +25,13 @@ class CallbackRegistry
 
     public function __construct(protected Factory $cache, protected ThreadContext $context) {}
 
-    public function register(Card $card): void
+    public function register(Card $card): Card
     {
-        $this->registerElements($card->children(), $this->context->thread()?->forChannel(), $this->context->bot());
+        return $card->withChildren(...$this->registerElements(
+            $card->children(),
+            $this->context->thread()?->forChannel(),
+            $this->context->bot(),
+        ));
     }
 
     public function resolve(Action $action, ?string $bot = null): ?ActionCallback
@@ -56,13 +60,6 @@ class CallbackRegistry
         return $value !== null && Str::startsWith($value, static::PREFIX) ? Str::after($value, static::PREFIX) : null;
     }
 
-    protected function find(?string $value): ?ActionCallback
-    {
-        $token = $this->token($value);
-
-        return $token === null ? null : $this->get($token);
-    }
-
     protected function get(string $token): ?ActionCallback
     {
         $callback = rescue(fn (): mixed => $this->cache()->get($this->key($token)), report: false);
@@ -70,54 +67,47 @@ class CallbackRegistry
         return $callback instanceof ActionCallback ? $callback : null;
     }
 
-    /** @param  array<int, CardElement>  $elements */
-    protected function registerElements(array $elements, ?Thread $channel, ?string $bot): void
+    /**
+     * @param  array<int, CardElement>  $elements
+     * @return array<int, CardElement>
+     */
+    protected function registerElements(array $elements, ?Thread $channel, ?string $bot): array
     {
-        foreach ($elements as $element) {
+        return array_map(function (CardElement $element) use ($channel, $bot): CardElement {
             if ($element instanceof Section) {
-                $this->registerElements($element->children(), $channel, $bot);
+                return $element->withChildren(...$this->registerElements($element->children(), $channel, $bot));
             }
 
             if ($element instanceof Actions) {
-                collect($element->children())->each(fn (ActionElement $action) => $this->registerAction($action, $channel, $bot));
+                return $element->withChildren(...array_map(
+                    fn (ActionElement $action): ActionElement => $this->registerAction($action, $channel, $bot),
+                    $element->children(),
+                ));
             }
-        }
+
+            return $element;
+        }, $elements);
     }
 
-    protected function registerAction(ActionElement $action, ?Thread $channel, ?string $bot): void
+    protected function registerAction(ActionElement $action, ?Thread $channel, ?string $bot): ActionElement
     {
         if (! $action instanceof Button || $action->callbackUrl() === null) {
-            return;
+            return $action;
         }
 
         if (! $channel instanceof Thread) {
             throw new InvalidActionCallbackException('A portable card callback button may only be rendered while sending to a thread.');
         }
 
-        $registered = $this->find($action->value());
-
-        if ($registered instanceof ActionCallback && $registered->channel()->encode() === $channel->encode() && $registered->bot() === $bot) {
-            return;
-        }
-
         $token = Str::random(32);
 
         $this->cache()->put(
             $this->key($token),
-            new ActionCallback($action->callbackUrl(), $this->value($action, $registered), $channel, $action->id(), $bot, $action->isOnce()),
+            new ActionCallback($action->callbackUrl(), $action->value(), $channel, $action->id(), $bot, $action->isOnce()),
             config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
         );
 
-        $action->withValue(static::PREFIX.$token);
-    }
-
-    protected function value(Button $action, ?ActionCallback $registered): ?string
-    {
-        if ($registered instanceof ActionCallback) {
-            return $registered->value();
-        }
-
-        return $action->value() !== null && Str::startsWith($action->value(), static::PREFIX) ? null : $action->value();
+        return $action->withValue(static::PREFIX.$token);
     }
 
     protected function key(string $token): string

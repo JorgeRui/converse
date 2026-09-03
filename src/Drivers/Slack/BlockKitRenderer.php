@@ -33,7 +33,7 @@ class BlockKitRenderer
     {
         $card->validate();
 
-        Container::getInstance()->make(CallbackRegistry::class)->register($card);
+        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         $fallback = static::escape($card->fallbackText());
 

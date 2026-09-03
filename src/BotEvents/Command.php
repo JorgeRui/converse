@@ -16,7 +16,7 @@ class Command implements BotEvent
         protected string $command,
         protected User $user,
         protected string $text = '',
-        protected ?string $id = null,
+        protected ?string $eventId = null,
         protected array $raw = [],
         protected bool $isDirectMessage = false,
     ) {}
@@ -28,9 +28,10 @@ class Command implements BotEvent
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $command = clone $this;
+        $command->thread = $thread;
 
-        return $this;
+        return $command;
     }
 
     public function command(): string
@@ -48,9 +49,9 @@ class Command implements BotEvent
         return $this->text;
     }
 
-    public function id(): ?string
+    public function eventId(): ?string
     {
-        return $this->id;
+        return $this->eventId;
     }
 
     /** @return array<string, mixed> */

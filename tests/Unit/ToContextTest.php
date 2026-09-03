@@ -91,7 +91,7 @@ it('lists an attachment that arrived but cannot be read', function (): void {
         id: 'M1',
     );
 
-    $message->withAttachments([], [new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')]);
+    $message = $message->withAttachments([], [new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')]);
 
     expect($message->toContext())->toBe(<<<'TEXT'
     <message>

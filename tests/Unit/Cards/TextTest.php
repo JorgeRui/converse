@@ -17,3 +17,13 @@ it('rejects a card link without a label', function (): void {
 it('rejects a card link URL that is not absolute HTTP', function (): void {
     CardLink::make('Invoice', 'example.com/invoices/1');
 })->throws(InvalidCardException::class, 'requires a label and an absolute HTTP URL');
+
+it('derives a new text block instead of rewriting the one it was given', function (): void {
+    $text = Text::make('**Order #1042**');
+
+    $derived = $text->raw();
+
+    expect($text->isRaw())->toBeFalse()
+        ->and($derived)->not->toBe($text)
+        ->and($derived->isRaw())->toBeTrue();
+});

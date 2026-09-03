@@ -52,7 +52,7 @@ function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
         )],
     );
 
-    app(CreateInboundAttachmentsAction::class)->handle(test()->fake, $message);
+    $message = app(CreateInboundAttachmentsAction::class)->handle(test()->fake, $message);
 
     return $message;
 }

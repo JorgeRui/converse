@@ -17,7 +17,7 @@ class MessageDeleted implements BotEvent
         protected string $messageId,
         protected User $user,
         protected ?DateTimeImmutable $deletedAt = null,
-        protected ?string $id = null,
+        protected ?string $eventId = null,
         protected array $raw = [],
         protected bool $isDirectMessage = false,
     ) {}
@@ -29,9 +29,10 @@ class MessageDeleted implements BotEvent
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $event = clone $this;
+        $event->thread = $thread;
 
-        return $this;
+        return $event;
     }
 
     public function messageId(): string
@@ -49,9 +50,9 @@ class MessageDeleted implements BotEvent
         return $this->deletedAt;
     }
 
-    public function id(): ?string
+    public function eventId(): ?string
     {
-        return $this->id;
+        return $this->eventId;
     }
 
     /** @return array<string, mixed> */

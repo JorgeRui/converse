@@ -29,9 +29,18 @@ class MessageUpdated implements BotEvent
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $event = clone $this;
+        $event->thread = $thread;
 
-        return $this;
+        return $event;
+    }
+
+    public function withMessage(Message $message): static
+    {
+        $event = clone $this;
+        $event->message = $message;
+
+        return $event;
     }
 
     public function user(): User
@@ -44,7 +53,12 @@ class MessageUpdated implements BotEvent
         return $this->message->isDirectMessage();
     }
 
-    public function id(): ?string
+    public function messageId(): ?string
+    {
+        return $this->message->id();
+    }
+
+    public function eventId(): ?string
     {
         return $this->message->eventId();
     }

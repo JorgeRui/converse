@@ -18,7 +18,7 @@ class Reaction implements BotEvent
         protected User $user,
         protected ?string $messageId = null,
         protected bool $added = true,
-        protected ?string $id = null,
+        protected ?string $eventId = null,
         protected array $raw = [],
         protected bool $isDirectMessage = false,
     ) {}
@@ -30,9 +30,10 @@ class Reaction implements BotEvent
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $reaction = clone $this;
+        $reaction->thread = $thread;
 
-        return $this;
+        return $reaction;
     }
 
     public function emoji(): string
@@ -55,9 +56,9 @@ class Reaction implements BotEvent
         return $this->added;
     }
 
-    public function id(): ?string
+    public function eventId(): ?string
     {
-        return $this->id;
+        return $this->eventId;
     }
 
     /** @return array<string, mixed> */

@@ -39,3 +39,19 @@ it('rejects an unsupported style', function (): void {
 it('uses the button label as fallback text', function (): void {
     expect(Button::make('approve')->withLabel('Approve')->fallbackText())->toBe('Approve');
 });
+
+it('derives a new button instead of rewriting the one it was given', function (): void {
+    $button = Button::make('approve');
+
+    $derived = $button->withLabel('Approve')->withValue('1042')->once()->primary();
+
+    expect($button->label())->toBe('approve')
+        ->and($button->value())->toBeNull()
+        ->and($button->isOnce())->toBeFalse()
+        ->and($button->style())->toBe('default')
+        ->and($derived)->not->toBe($button)
+        ->and($derived->label())->toBe('Approve')
+        ->and($derived->value())->toBe('1042')
+        ->and($derived->isOnce())->toBeTrue()
+        ->and($derived->style())->toBe('primary');
+});

@@ -29,6 +29,15 @@ class Actions implements CardElement
         return $this->children;
     }
 
+    public function withChildren(ActionElement ...$children): static
+    {
+        $actions = clone $this;
+        $actions->children = array_values($children);
+        $actions->validate();
+
+        return $actions;
+    }
+
     public function fallbackText(): string
     {
         return 'Choose an action';

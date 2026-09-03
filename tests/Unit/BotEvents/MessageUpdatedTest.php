@@ -20,13 +20,14 @@ it('derives its routing data from the updated message', function (): void {
 
     expect($event->thread())->toBe($message->thread())
         ->and($event->user())->toBe($message->user())
-        ->and($event->id())->toBe('E1');
+        ->and($event->messageId())->toBe('M1')
+        ->and($event->eventId())->toBe('E1');
 });
 
 it('serializes without its resolved thread', function (): void {
     $message = new Message(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable, id: 'M1', eventId: 'E1');
     $event = new MessageUpdated($message);
-    $event->withThread($message->thread());
+    $event = $event->withThread($message->thread());
 
     $restored = unserialize(serialize($event));
 

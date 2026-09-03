@@ -116,7 +116,7 @@ class ConcurrencyManager
     public function process(Bot $bot, MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
     {
         $this->coordinator->withThreadLock($bot->name(), $event->thread(), function () use ($bot, $event): void {
-            if ($event->id() !== null && $this->coordinator->wasProcessed($event->thread()->connection(), $event->id(), $bot->name())) {
+            if ($event->eventId() !== null && $this->coordinator->wasProcessed($event->thread()->connection(), $event->eventId(), $bot->name())) {
                 return;
             }
 
@@ -135,11 +135,11 @@ class ConcurrencyManager
                 $bot->name(),
                 $event->user(),
                 $event->isDirectMessage(),
-                $event->id(),
+                $event instanceof Command ? null : $event->messageId(),
             ));
 
-            if ($event->id() !== null) {
-                $this->coordinator->markProcessed($event->thread()->connection(), $event->id(), $bot->name());
+            if ($event->eventId() !== null) {
+                $this->coordinator->markProcessed($event->thread()->connection(), $event->eventId(), $bot->name());
             }
         });
     }

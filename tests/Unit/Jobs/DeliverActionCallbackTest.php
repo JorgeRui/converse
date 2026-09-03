@@ -85,7 +85,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
         Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
     );
 
-    app(ThreadContext::class)->for($thread, fn () => app(CallbackRegistry::class)->register($card));
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register($card));
 
     $value = $card->children()[0]->children()[0]->value();
     $click = fn (string $id): Action => new Action(
@@ -93,7 +93,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
         actionId: 'go',
         user: new User('U1'),
         value: $value,
-        id: $id,
+        eventId: $id,
     );
 
     Converse::bot('demo', FallbackHandler::class)->connection('telegram');
@@ -147,7 +147,7 @@ it('gives an action the platform cannot identify a fresh delivery id per click',
         Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
     );
 
-    app(ThreadContext::class)->for($thread, fn () => app(CallbackRegistry::class)->register($card));
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register($card));
 
     Converse::bot('demo', FallbackHandler::class)->connection('telegram');
 

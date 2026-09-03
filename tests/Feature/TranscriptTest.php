@@ -123,7 +123,7 @@ it('leaves a message pending when an edit lands mid-processing', function (): vo
 });
 
 it('records commands in the transcript', function (): void {
-    Converse::incoming('demo', new Command($this->thread, 'start', $this->user, 'hello', id: 'c1'));
+    Converse::incoming('demo', new Command($this->thread, 'start', $this->user, 'hello', eventId: 'c1'));
 
     $row = MessageModel::query()->sole();
 
@@ -141,7 +141,7 @@ it('applies message updates and deletes to the transcript', function (): void {
 
     expect(MessageModel::query()->sole()->getAttribute('text'))->toBe('Edited');
 
-    Converse::incoming('demo', new MessageDeleted($this->thread, '10', $this->user, id: 'e3', isDirectMessage: true));
+    Converse::incoming('demo', new MessageDeleted($this->thread, '10', $this->user, eventId: 'e3', isDirectMessage: true));
 
     expect(MessageModel::query()->count())->toBe(0)
         ->and(MessageModel::withTrashed()->count())->toBe(1);

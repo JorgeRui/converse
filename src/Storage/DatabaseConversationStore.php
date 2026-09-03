@@ -135,9 +135,7 @@ class DatabaseConversationStore implements ConversationStore
 
         if (! $row instanceof MessageModel) {
             try {
-                $created = $threadRow->messages()->create($this->userMessageAttributes($message));
-
-                $message->withStorageId((int) $created->getKey());
+                $threadRow->messages()->create($this->userMessageAttributes($message));
                 $threadRow->touch();
 
                 return true;
@@ -145,8 +143,6 @@ class DatabaseConversationStore implements ConversationStore
                 $row = $this->messageRow($threadRow, $message->id()) ?? throw $exception;
             }
         }
-
-        $message->withStorageId((int) $row->getKey());
 
         if ($row->role === 'bot' || ! $message->isEdited()) {
             return false;
@@ -170,14 +166,14 @@ class DatabaseConversationStore implements ConversationStore
     {
         $threadRow = $this->threadRow($command->thread(), $bot, create: true, directMessage: $command->isDirectMessage());
 
-        if ($this->messageRow($threadRow, $command->id()) instanceof MessageModel) {
+        if ($this->messageRow($threadRow, $command->eventId()) instanceof MessageModel) {
             return;
         }
 
         try {
             $threadRow->messages()->create([
                 'role' => 'user',
-                'external_id' => $command->id(),
+                'external_id' => $command->eventId(),
                 'external_user' => $command->user()->toArray(),
                 'text' => trim('/'.$command->command().' '.$command->text()),
                 'type' => MessageType::Command,

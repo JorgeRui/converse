@@ -136,7 +136,7 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
 
     $message = new Message($thread, 'did you saw the audio?', new User('U1'), new DateTimeImmutable, id: 'M1');
 
-    $message->withAttachments(
+    $message = $message->withAttachments(
         [new Attachment(AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', disk: Attachment::defaultDisk(), path: 'converse/attachments/notes.txt')],
         [new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')],
     );
@@ -155,7 +155,7 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
 it('stores a slash command once however often the platform redelivers it', function (): void {
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1');
-    $command = new Command($thread, 'deploy', new User('U1'), 'api', id: 'M1');
+    $command = new Command($thread, 'deploy', new User('U1'), 'api', eventId: 'M1');
 
     $store->storeCommand('demo', $command);
     $store->storeCommand('demo', $command);
@@ -181,7 +181,7 @@ it('absorbs a command another worker stored at the same moment', function (): vo
 
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    app(ConversationStore::class)->storeCommand('demo', new Command($thread, 'deploy', new User('U1'), id: 'M1'));
+    app(ConversationStore::class)->storeCommand('demo', new Command($thread, 'deploy', new User('U1'), eventId: 'M1'));
 
     expect($raced)->toBeTrue()
         ->and(MessageModel::query()->where('external_id', 'M1')->count())->toBe(1);

@@ -48,9 +48,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $message = clone $this;
+        $message->thread = $thread;
 
-        return $this;
+        return $message;
     }
 
     public function text(): string
@@ -60,9 +61,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
     public function withText(string $text): static
     {
-        $this->text = $text;
+        $message = clone $this;
+        $message->text = $text;
 
-        return $this;
+        return $message;
     }
 
     public function user(): User
@@ -130,9 +132,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
 
     public function withStorageId(?int $storageId): static
     {
-        $this->storageId = $storageId;
+        $message = clone $this;
+        $message->storageId = $storageId;
 
-        return $this;
+        return $message;
     }
 
     /** @phpstan-assert-if-true DateTimeImmutable $this->editedAt() */
@@ -182,9 +185,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     /** @param  array<int, static>  $others */
     public function withOthers(array $others): static
     {
-        $this->others = $others;
+        $message = clone $this;
+        $message->others = $others;
 
-        return $this;
+        return $message;
     }
 
     /**
@@ -193,10 +197,11 @@ class Message implements Arrayable, BotEvent, JsonSerializable
      */
     public function withAttachments(array $attachments, array $unavailable = []): static
     {
-        $this->attachments = $attachments;
-        $this->unavailable = $unavailable;
+        $message = clone $this;
+        $message->attachments = $attachments;
+        $message->unavailable = $unavailable;
 
-        return $this;
+        return $message;
     }
 
     public function toContext(): string

@@ -239,7 +239,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     /**
      * @param  array<string, mixed>  $query
      */
-    protected function callbackEvent(array $query, ?string $id): Action
+    protected function callbackEvent(array $query, ?string $eventId): Action
     {
         try {
             $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
@@ -256,7 +256,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             user: $this->user($query['from'] ?? []),
             value: $segments[1] ?? null,
             messageId: isset($query['message']['message_id']) ? (string) $query['message']['message_id'] : null,
-            id: $id,
+            eventId: $eventId,
             raw: $query,
             isDirectMessage: ($query['message']['chat']['type'] ?? null) === 'private',
         );
@@ -266,17 +266,17 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
      * @param  array<string, mixed>  $update
      * @return iterable<int, Reaction>
      */
-    protected function reactionEvents(array $update, ?string $id): iterable
+    protected function reactionEvents(array $update, ?string $eventId): iterable
     {
         $old = $this->reactionEmojis($update['old_reaction'] ?? []);
         $new = $this->reactionEmojis($update['new_reaction'] ?? []);
 
         foreach (array_diff($new, $old) as $emoji) {
-            yield $this->reactionEvent($update, $emoji, true, $id === null ? null : $id.':added:'.$emoji);
+            yield $this->reactionEvent($update, $emoji, true, $eventId === null ? null : $eventId.':added:'.$emoji);
         }
 
         foreach (array_diff($old, $new) as $emoji) {
-            yield $this->reactionEvent($update, $emoji, false, $id === null ? null : $id.':removed:'.$emoji);
+            yield $this->reactionEvent($update, $emoji, false, $eventId === null ? null : $eventId.':removed:'.$emoji);
         }
     }
 
@@ -299,7 +299,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     /**
      * @param  array<string, mixed>  $update
      */
-    protected function reactionEvent(array $update, string $emoji, bool $added, ?string $id): Reaction
+    protected function reactionEvent(array $update, string $emoji, bool $added, ?string $eventId): Reaction
     {
         return new Reaction(
             thread: $this->thread($update),
@@ -307,7 +307,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
             user: $this->user($update['user'] ?? $update['actor_chat'] ?? []),
             messageId: isset($update['message_id']) ? (string) $update['message_id'] : null,
             added: $added,
-            id: $id,
+            eventId: $eventId,
             raw: $update,
             isDirectMessage: ($update['chat']['type'] ?? null) === 'private',
         );

@@ -27,19 +27,19 @@ class EventRouter
      */
     public function route(Bot $bot, BotEvent $event, Thread $thread, array $others = []): void
     {
-        $event->withThread($thread);
+        $event = $event->withThread($thread);
 
         if (($event instanceof Message || $event instanceof MessageUpdated) && $event->user()->isSelf()) {
             return;
         }
 
         if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name())) instanceof ActionCallback) {
-            $event->withValue($callback->value());
+            $event = $event->withValue($callback->value());
             DeliverActionCallback::dispatch($callback->url(), $event, $this->deliveryId($event));
         }
 
         if ($event instanceof Message) {
-            $event->withOthers($others);
+            $event = $event->withOthers($others);
         }
 
         if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handlesApproval($event)) {
@@ -67,9 +67,9 @@ class EventRouter
 
     protected function deliveryId(Action $event): string
     {
-        return $event->id() === null
+        return $event->eventId() === null
             ? (string) Str::uuid()
-            : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->thread()->encode(), $event->actionId(), $event->id()]))->toString();
+            : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->thread()->encode(), $event->actionId(), $event->eventId()]))->toString();
     }
 
     /** @param  array{class-string, string}  $handler */

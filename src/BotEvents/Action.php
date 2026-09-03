@@ -17,7 +17,7 @@ class Action implements BotEvent
         protected User $user,
         protected ?string $value = null,
         protected ?string $messageId = null,
-        protected ?string $id = null,
+        protected ?string $eventId = null,
         protected array $raw = [],
         protected bool $isDirectMessage = false,
     ) {}
@@ -29,9 +29,10 @@ class Action implements BotEvent
 
     public function withThread(Thread $thread): static
     {
-        $this->thread = $thread;
+        $action = clone $this;
+        $action->thread = $thread;
 
-        return $this;
+        return $action;
     }
 
     public function actionId(): string
@@ -51,9 +52,10 @@ class Action implements BotEvent
 
     public function withValue(?string $value): static
     {
-        $this->value = $value;
+        $action = clone $this;
+        $action->value = $value;
 
-        return $this;
+        return $action;
     }
 
     public function messageId(): ?string
@@ -61,9 +63,9 @@ class Action implements BotEvent
         return $this->messageId;
     }
 
-    public function id(): ?string
+    public function eventId(): ?string
     {
-        return $this->id;
+        return $this->eventId;
     }
 
     /** @return array<string, mixed> */

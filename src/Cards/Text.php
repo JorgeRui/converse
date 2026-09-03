@@ -31,9 +31,10 @@ class Text implements CardElement
 
     public function raw(bool $raw = true): static
     {
-        $this->raw = $raw;
+        $text = clone $this;
+        $text->raw = $raw;
 
-        return $this;
+        return $text;
     }
 
     public function fallbackText(): string

@@ -18,3 +18,13 @@ it('joins the fallback text of its visible children', function (): void {
 it('validates the children added after construction', function (): void {
     Section::make()->add(Text::make('Fine'))->add(new Text(''))->validate();
 })->throws(InvalidCardException::class, 'card text must not be empty');
+
+it('derives a new section instead of rewriting the one it was given', function (): void {
+    $section = Section::make(Text::make('Please review this order.'));
+
+    $derived = $section->add(Divider::make());
+
+    expect($section->children())->toHaveCount(1)
+        ->and($derived)->not->toBe($section)
+        ->and($derived->children())->toHaveCount(2);
+});

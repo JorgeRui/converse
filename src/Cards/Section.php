@@ -26,11 +26,17 @@ class Section implements CardElement
         return $this->children;
     }
 
+    public function withChildren(CardElement ...$children): static
+    {
+        $section = clone $this;
+        $section->children = array_values($children);
+
+        return $section;
+    }
+
     public function add(CardElement $child): static
     {
-        $this->children[] = $child;
-
-        return $this;
+        return $this->withChildren(...[...$this->children, $child]);
     }
 
     public function fallbackText(): string
