@@ -97,7 +97,7 @@ class CreateInboundAttachmentsAction
             return $reused;
         }
 
-        $contents = $driver->download($attachment, $policy->maxBytes(), $timeout);
+        $contents = $driver->getAttachment($attachment, $policy->maxBytes(), $timeout);
 
         if (! $policy->permits(strlen($contents))) {
             return $this->rejected($attachment, 'the file is too large');

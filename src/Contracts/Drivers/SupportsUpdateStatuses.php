@@ -8,5 +8,5 @@ use Laravel\Converse\Thread;
 
 interface SupportsUpdateStatuses extends Driver
 {
-    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void;
+    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void;
 }

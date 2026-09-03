@@ -120,7 +120,7 @@ it('opens a direct message channel once and reuses it', function (): void {
     $this->bot->schedule('Nudge them.', 'nudge')->in('slack', '@nunomaduro')->daily();
     $this->bot->schedule('Remind them.', 'remind')->in('slack', '@nunomaduro')->daily();
 
-    $expected = new Thread('slack', $this->fake->openDirectMessage('U1')->channel()->id())->encode();
+    $expected = new Thread('slack', $this->fake->createDirectMessage('U1')->channel()->id())->encode();
 
     fire('nudge');
     fire('remind');

@@ -8,5 +8,5 @@ use Laravel\Converse\SentMessage;
 
 interface SupportsDeleteMessages extends Driver
 {
-    public function delete(SentMessage $message): void;
+    public function deleteMessage(SentMessage $message): void;
 }

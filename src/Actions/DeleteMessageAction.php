@@ -16,7 +16,7 @@ class DeleteMessageAction extends Action
 
     public function handle(Thread $thread, SentMessage $message): void
     {
-        $this->driverFor($thread, SupportsDeleteMessages::class, Capability::DeleteMessage)->delete($message);
+        $this->driverFor($thread, SupportsDeleteMessages::class, Capability::DeleteMessage)->deleteMessage($message);
 
         $this->conversations->deleteBotMessage($thread->bot(), $message);
     }

@@ -31,7 +31,7 @@ interface Driver
      */
     public function events(array $payload): iterable;
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage;
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
 
     public function mention(User|string $user): string;
 }

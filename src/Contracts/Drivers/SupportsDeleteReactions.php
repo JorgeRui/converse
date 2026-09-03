@@ -9,5 +9,5 @@ use Laravel\Converse\SentMessage;
 
 interface SupportsDeleteReactions extends Driver
 {
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void;
+    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void;
 }

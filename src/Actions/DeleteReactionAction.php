@@ -14,6 +14,6 @@ class DeleteReactionAction extends Action
 {
     public function handle(Thread $thread, SentMessage $message, Emoji|string $emoji): void
     {
-        $this->driverFor($thread, SupportsDeleteReactions::class, Capability::DeleteReaction)->removeReaction($message, $emoji);
+        $this->driverFor($thread, SupportsDeleteReactions::class, Capability::DeleteReaction)->deleteReaction($message, $emoji);
     }
 }

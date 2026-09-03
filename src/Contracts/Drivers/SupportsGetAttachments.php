@@ -8,5 +8,5 @@ use Laravel\Converse\Attachment;
 
 interface SupportsGetAttachments extends Driver
 {
-    public function download(Attachment $attachment, int $maxBytes, int $timeout): string;
+    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string;
 }

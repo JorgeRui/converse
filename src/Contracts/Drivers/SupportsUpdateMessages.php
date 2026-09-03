@@ -10,5 +10,5 @@ use Laravel\Converse\SentMessage;
 
 interface SupportsUpdateMessages extends Driver
 {
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage;
+    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage;
 }

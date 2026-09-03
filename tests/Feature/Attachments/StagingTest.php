@@ -226,7 +226,7 @@ it('discards attachments a driver cannot download', function (): void {
             return [];
         }
 
-        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
@@ -365,12 +365,12 @@ it('never lets a single download outlast the staging budget', function (): void 
             return [];
         }
 
-        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             $this->timeout = $timeout;
 
@@ -402,12 +402,12 @@ it('reports a download the driver could not finish', function (): void {
             return [];
         }
 
-        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             throw new RuntimeException('the attachment host hung up');
         }
@@ -438,12 +438,12 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
             return [];
         }
 
-        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             return str_repeat('a', $maxBytes + 1);
         }

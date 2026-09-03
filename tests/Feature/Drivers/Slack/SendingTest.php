@@ -23,7 +23,7 @@ beforeEach(function (): void {
 it('posts messages into the thread', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
-    $sent = $this->driver->send(new Thread('slack', 'C123', '1700.0'), 'Hello');
+    $sent = $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), 'Hello');
 
     expect($sent->id())->toBe('1700.1')
         ->and($sent->raw())->toBe(['ok' => true, 'ts' => '1700.1'])
@@ -51,7 +51,7 @@ it('opens a direct message thread', function (): void {
 it('posts cards as Block Kit with a fallback text', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
 
-    $this->driver->send(
+    $this->driver->createMessage(
         new Thread('slack', 'C123'),
         Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
@@ -67,12 +67,12 @@ it('does not let raw Slack cards override transport routing', function (): void 
         'blocks' => [['type' => 'divider']],
     ]);
 
-    $this->driver->send(new Thread('slack', 'C123', '1700.0'), $card);
+    $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), $card);
 
     Http::assertSent(fn ($request): bool => $request['channel'] === 'C123'
         && $request['thread_ts'] === '1700.0');
 
-    $this->driver->send(new Thread('slack', 'C123'), $card);
+    $this->driver->createMessage(new Thread('slack', 'C123'), $card);
 
     Http::assertSent(fn ($request): bool => $request['channel'] === 'C123'
         && ! isset($request['thread_ts']));
@@ -81,7 +81,7 @@ it('does not let raw Slack cards override transport routing', function (): void 
 it('reacts with Slack shortcodes', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->react(new SentMessage(new Thread('slack', 'C123'), '1700.0'), Emoji::Party);
+    $this->driver->createReaction(new SentMessage(new Thread('slack', 'C123'), '1700.0'), Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'reactions.add')
         && $request['timestamp'] === '1700.0'
@@ -92,8 +92,8 @@ it('deletes messages and removes Slack reactions', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     $message = new SentMessage(new Thread('slack', 'C123'), '1700.0');
 
-    $this->driver->delete($message);
-    $this->driver->removeReaction($message, Emoji::Party);
+    $this->driver->deleteMessage($message);
+    $this->driver->deleteReaction($message, Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.delete')
         && $request['channel'] === 'C123'
@@ -106,7 +106,7 @@ it('deletes messages and removes Slack reactions', function (): void {
 it('sets an assistant status while typing in a thread', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->typing(new Thread('slack', 'C123', '1700.0'));
+    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
         && $request['channel_id'] === 'C123'
@@ -117,7 +117,7 @@ it('sets an assistant status while typing in a thread', function (): void {
 it('does not set an assistant status without a thread', function (): void {
     Http::fake();
 
-    $this->driver->typing(new Thread('slack', 'C123'));
+    $this->driver->updateStatus(new Thread('slack', 'C123'));
 
     Http::assertNothingSent();
 });
@@ -125,11 +125,11 @@ it('does not set an assistant status without a thread', function (): void {
 it('throws when Slack reports an API error', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
 
-    $this->driver->send(new Thread('slack', 'nope'), 'Hello');
+    $this->driver->createMessage(new Thread('slack', 'nope'), 'Hello');
 })->throws(DriverException::class, 'channel_not_found');
 
 it('throws when Slack opens a direct message without a channel', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => []])]);
 
-    $this->driver->openDirectMessage('U123');
+    $this->driver->createDirectMessage('U123');
 })->throws(DriverException::class, 'Unable to resolve a Slack direct message channel.');

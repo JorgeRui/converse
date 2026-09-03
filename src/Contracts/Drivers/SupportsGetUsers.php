@@ -8,5 +8,5 @@ use Laravel\Converse\User;
 
 interface SupportsGetUsers extends Driver
 {
-    public function userInfo(string $id): ?User;
+    public function getUser(string $id): ?User;
 }

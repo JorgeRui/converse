@@ -24,7 +24,7 @@ class UpdateMessageAction extends Action
     {
         $driver = $this->driverFor($thread, SupportsUpdateMessages::class, Capability::UpdateMessage);
 
-        $edited = $this->context->for($thread, fn (): SentMessage => $driver->edit($message, $content));
+        $edited = $this->context->for($thread, fn (): SentMessage => $driver->updateMessage($message, $content));
 
         $this->conversations->updateBotMessage($thread->bot(), $message, $this->textFor($content));
 

@@ -24,7 +24,7 @@ it('fetches channel information including the platform payload', function (): vo
         'num_members' => 42,
     ]])]);
 
-    $info = $this->driver->channelInfo(new Channel('C123', null, null, null, null));
+    $info = $this->driver->getChannel(new Channel('C123', null, null, null, null));
 
     expect($info->id())->toBe('C123')
         ->and($info->name())->toBe('general')

@@ -271,10 +271,8 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $row = $this->messageRow(
-            $this->threadRow($event->thread(), $bot, directMessage: $event->isDirectMessage()),
-            $event->message()->id(),
-        );
+        $threadRow = $this->threadRow($event->thread(), $bot, directMessage: $event->isDirectMessage());
+        $row = $this->messageRow($threadRow, $event->message()->id());
 
         if ($row instanceof MessageModel) {
             $row->forceFill([
@@ -291,8 +289,10 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
+        $threadRow ??= $this->threadRow($event->thread(), $bot, create: true, directMessage: $event->isDirectMessage());
+
         try {
-            $this->threadRow($event->thread(), $bot, create: true, directMessage: $event->isDirectMessage())->messages()->create([
+            $threadRow->messages()->create([
                 ...$this->userMessageAttributes($event->message()),
                 'status' => MessageStatus::Processed,
             ]);

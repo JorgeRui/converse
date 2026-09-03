@@ -110,7 +110,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
     }
 
-    public function respond(Request $request): ?Response
+    public function createInlineResponse(Request $request): ?Response
     {
         if ($request->input('type') === 'url_verification') {
             return response()->json(['challenge' => $request->input('challenge')]);
@@ -319,7 +319,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             ->all();
     }
 
-    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $url = (string) $attachment->url();
 
@@ -336,7 +336,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return $this->read($response, $maxBytes);
     }
 
-    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $contents = $attachment->contents();
         $name = $attachment->label();
@@ -468,7 +468,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         );
     }
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.postMessage', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->thread(),
@@ -477,7 +477,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['ts'] ?? ''), $result);
     }
 
-    public function openDirectMessage(string $recipient): Thread
+    public function createDirectMessage(string $recipient): Thread
     {
         $result = $this->api('conversations.open', ['users' => $recipient]);
         $channel = (string) data_get($result, 'channel.id', '');
@@ -489,7 +489,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new Thread($this->connection(), $channel);
     }
 
-    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->thread(),
@@ -499,7 +499,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['message_ts'] ?? ''), $result);
     }
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.update', array_replace($this->payload($message->thread(), $content), [
             'ts' => $message->id(),
@@ -508,7 +508,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($message->thread(), $message->id(), $result);
     }
 
-    public function delete(SentMessage $message): void
+    public function deleteMessage(SentMessage $message): void
     {
         $this->api('chat.delete', [
             'channel' => $message->thread()->channel()->id(),
@@ -516,7 +516,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
     {
         if ($thread->thread() === null) {
             return;
@@ -529,7 +529,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function react(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
             'channel' => $message->thread()->channel()->id(),
@@ -538,7 +538,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.remove', [
             'channel' => $message->thread()->channel()->id(),
@@ -550,7 +550,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     /**
      * @return iterable<int, Message>
      */
-    public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable
+    public function listMessages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable
     {
         $limit = $limit === null ? static::MAX_MESSAGES : max(1, min($limit, static::MAX_MESSAGES));
 
@@ -674,7 +674,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return $timestamp === '' ? null : $this->timestamp($timestamp);
     }
 
-    public function channelInfo(Channel $channel): Channel
+    public function getChannel(Channel $channel): Channel
     {
         $result = $this->api('conversations.info', [
             'channel' => $channel->id(),
@@ -784,7 +784,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return '<@'.$this->userId($user).'>';
     }
 
-    public function userInfo(string $id): ?User
+    public function getUser(string $id): ?User
     {
         $coordinator = Container::getInstance()->make(ThreadCoordinator::class);
         $store = $coordinator->store();

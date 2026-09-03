@@ -8,5 +8,5 @@ use Laravel\Converse\Thread;
 
 interface SupportsCreateDirectMessages extends Driver
 {
-    public function openDirectMessage(string $recipient): Thread;
+    public function createDirectMessage(string $recipient): Thread;
 }

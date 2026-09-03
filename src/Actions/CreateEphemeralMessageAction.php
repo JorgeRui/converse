@@ -28,7 +28,7 @@ class CreateEphemeralMessageAction extends Action
         $user = $thread->user();
 
         if ($user instanceof User && $driver instanceof SupportsCreateEphemeralMessages) {
-            return $this->context->for($thread, fn (): SentMessage => $driver->sendEphemeral($thread, $content, $user));
+            return $this->context->for($thread, fn (): SentMessage => $driver->createEphemeralMessage($thread, $content, $user));
         }
 
         if ($thread->isDirectMessage()) {
@@ -41,7 +41,7 @@ class CreateEphemeralMessageAction extends Action
 
         $directMessage = $this
             ->driverFor($thread, SupportsCreateDirectMessages::class, Capability::CreateEphemeralMessage, Capability::CreateDirectMessage)
-            ->openDirectMessage($user->id());
+            ->createDirectMessage($user->id());
 
         return $this->createMessageAction->handle($thread, $content, new Thread(
             $thread->connection(),

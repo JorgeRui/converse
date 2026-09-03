@@ -365,7 +365,7 @@ class ThreadDriver extends Driver
         return [];
     }
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $this->sent[] = ['thread' => $thread, 'content' => $content];
 
@@ -378,7 +378,7 @@ class DirectMessageThreadDriver extends ThreadDriver implements SupportsCreateDi
     /** @var array<int, string> */
     public array $opened = [];
 
-    public function openDirectMessage(string $recipient): Thread
+    public function createDirectMessage(string $recipient): Thread
     {
         $this->opened[] = $recipient;
 
@@ -391,7 +391,7 @@ class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements S
     /** @var array<int, array{thread: Thread, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
 
-    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $this->ephemeral[] = ['thread' => $thread, 'content' => $content, 'to' => $to];
 
@@ -404,7 +404,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
     public int $reads = 0;
 
     /** @return iterable<int, Message> */
-    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
+    public function listMessages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
         $this->reads++;
 
@@ -424,14 +424,14 @@ class MutableThreadDriver extends ThreadDriver implements SupportsCreateReaction
     /** @var array<int, array{SentMessage, Emoji|string}> */
     public array $removedReactions = [];
 
-    public function delete(SentMessage $message): void
+    public function deleteMessage(SentMessage $message): void
     {
         $this->deleted[] = $message;
     }
 
-    public function react(SentMessage $message, Emoji|string $emoji): void {}
+    public function createReaction(SentMessage $message, Emoji|string $emoji): void {}
 
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->removedReactions[] = [$message, $emoji];
     }
@@ -440,7 +440,7 @@ class MutableThreadDriver extends ThreadDriver implements SupportsCreateReaction
 class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
-    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
+    public function listMessages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
         return [];
     }
@@ -449,7 +449,7 @@ class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsListMessa
 class FailingHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
-    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
+    public function listMessages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
         yield new Message($thread, 'partial', new User('U1'), new DateTimeImmutable);
 

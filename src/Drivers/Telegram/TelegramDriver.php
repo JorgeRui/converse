@@ -154,7 +154,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         return [];
     }
 
-    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $fileId = (string) $attachment->id();
 
@@ -173,7 +173,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         }
     }
 
-    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $field = match ($attachment->type()) {
             AttachmentType::Image => 'photo',
@@ -314,7 +314,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         );
     }
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             if ($content instanceof Card && ! array_key_exists('telegram', $content->raw())) {
@@ -354,12 +354,12 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         );
     }
 
-    public function openDirectMessage(string $recipient): Thread
+    public function createDirectMessage(string $recipient): Thread
     {
         return new Thread($this->connection(), $recipient);
     }
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($message->thread(), function () use ($message, $content): SentMessage {
             $target = ['chat_id' => $message->thread()->channel()->id(), 'message_id' => (int) $message->id()];
@@ -382,7 +382,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         });
     }
 
-    public function delete(SentMessage $message): void
+    public function deleteMessage(SentMessage $message): void
     {
         $this->api('deleteMessage', [
             'chat_id' => $message->thread()->channel()->id(),
@@ -390,7 +390,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function react(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
             'chat_id' => $message->thread()->channel()->id(),
@@ -399,7 +399,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
             'chat_id' => $message->thread()->channel()->id(),
@@ -408,12 +408,12 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
     {
         $this->api('sendChatAction', [...$this->target($thread), 'action' => 'typing']);
     }
 
-    public function channelInfo(Channel $channel): Channel
+    public function getChannel(Channel $channel): Channel
     {
         $chat = $this->api('getChat', ['chat_id' => $channel->id()]);
         $private = ($chat['type'] ?? null) === 'private';

@@ -9,5 +9,5 @@ use Laravel\Converse\SentMessage;
 
 interface SupportsCreateReactions extends Driver
 {
-    public function react(SentMessage $message, Emoji|string $emoji): void;
+    public function createReaction(SentMessage $message, Emoji|string $emoji): void;
 }

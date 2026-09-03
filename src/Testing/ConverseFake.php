@@ -105,7 +105,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this;
     }
 
-    public function userInfo(string $id): ?User
+    public function getUser(string $id): ?User
     {
         return $this->userInfo[$id] ?? null;
     }
@@ -149,7 +149,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return [];
     }
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $this->sent[] = ['thread' => $thread, 'content' => $content];
 
@@ -163,7 +163,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this;
     }
 
-    public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $contents = $this->downloads[(string) $attachment->id()] ?? 'fake-attachment-contents';
 
@@ -174,7 +174,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $contents;
     }
 
-    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $this->attachments[] = [
             'thread' => $thread,
@@ -185,7 +185,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return new SentMessage($thread, 'fake-'.++$this->nextId);
     }
 
-    public function openDirectMessage(string $recipient): Thread
+    public function createDirectMessage(string $recipient): Thread
     {
         return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient));
     }
@@ -195,34 +195,34 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->directMessageRecipients[$thread->encode()] = $recipient;
     }
 
-    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
-        return $this->send($thread, $content);
+        return $this->createMessage($thread, $content);
     }
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         $this->edited[] = ['message' => $message, 'content' => $content];
 
         return $message;
     }
 
-    public function delete(SentMessage $message): void
+    public function deleteMessage(SentMessage $message): void
     {
         $this->deleted[] = $message;
     }
 
-    public function react(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->reactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->removedReactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
-    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
     {
         $this->typings[] = ['thread' => $thread, 'status' => $status];
     }

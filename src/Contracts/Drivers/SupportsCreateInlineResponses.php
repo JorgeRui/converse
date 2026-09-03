@@ -9,5 +9,5 @@ use Symfony\Component\HttpFoundation\Response;
 
 interface SupportsCreateInlineResponses extends Driver
 {
-    public function respond(Request $request): ?Response;
+    public function createInlineResponse(Request $request): ?Response;
 }

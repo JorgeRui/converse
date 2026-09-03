@@ -14,6 +14,6 @@ class GetChannelAction extends Action
     public function handle(Thread $thread): Channel
     {
         return $this->driverFor($thread, SupportsGetChannels::class, Capability::GetChannel)
-            ->channelInfo($thread->channel());
+            ->getChannel($thread->channel());
     }
 }

@@ -309,7 +309,7 @@ class NoUserLookupDriver extends Driver
         return [];
     }
 
-    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($thread, '1');
     }

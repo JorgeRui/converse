@@ -14,6 +14,6 @@ class CreateReactionAction extends Action
 {
     public function handle(Thread $thread, SentMessage $message, Emoji|string $emoji): void
     {
-        $this->driverFor($thread, SupportsCreateReactions::class, Capability::CreateReaction)->react($message, $emoji);
+        $this->driverFor($thread, SupportsCreateReactions::class, Capability::CreateReaction)->createReaction($message, $emoji);
     }
 }

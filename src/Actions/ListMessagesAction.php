@@ -31,7 +31,7 @@ class ListMessagesAction extends Action
         return LazyCollection::make(function () use ($driver, $thread, $limit, $cursor): Generator {
             $delivered = false;
 
-            foreach ($driver->messages($thread, $limit, $cursor) as $message) {
+            foreach ($driver->listMessages($thread, $limit, $cursor) as $message) {
                 $delivered = true;
 
                 yield $message;

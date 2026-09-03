@@ -12,5 +12,5 @@ use Laravel\Converse\User;
 
 interface SupportsCreateEphemeralMessages extends Driver
 {
-    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage;
+    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage;
 }

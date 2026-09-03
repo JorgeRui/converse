@@ -49,5 +49,5 @@ it('answers the url_verification challenge inline', function (): void {
         'challenge' => 'ch4113ng3',
     ]);
 
-    expect($this->driver->respond($request)?->getContent())->toBe('{"challenge":"ch4113ng3"}');
+    expect($this->driver->createInlineResponse($request)?->getContent())->toBe('{"challenge":"ch4113ng3"}');
 });

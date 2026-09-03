@@ -16,6 +16,6 @@ class GetUserAction extends Action
 
         return $id === ''
             ? null
-            : $this->optionalDriverFor($thread, SupportsGetUsers::class)?->userInfo($id);
+            : $this->optionalDriverFor($thread, SupportsGetUsers::class)?->getUser($id);
     }
 }

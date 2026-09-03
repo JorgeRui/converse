@@ -24,7 +24,7 @@ class CreateMessageAction extends Action
         $driver = $this->driverFor($thread, Driver::class);
         $target = $to ?? $thread;
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->send($target, $content));
+        $sent = $this->context->for($thread, fn (): SentMessage => $driver->createMessage($target, $content));
 
         $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($content));
 

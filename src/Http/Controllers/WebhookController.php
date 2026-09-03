@@ -23,7 +23,7 @@ class WebhookController
 
         abort_unless($driver->verify($request), 404);
 
-        $response = $driver instanceof SupportsCreateInlineResponses ? $driver->respond($request) : null;
+        $response = $driver instanceof SupportsCreateInlineResponses ? $driver->createInlineResponse($request) : null;
 
         if ($response instanceof Response) {
             return $response;

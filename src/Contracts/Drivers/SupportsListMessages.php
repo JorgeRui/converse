@@ -14,5 +14,5 @@ interface SupportsListMessages extends Driver
     /**
      * @return iterable<int, Message>
      */
-    public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable;
+    public function listMessages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable;
 }

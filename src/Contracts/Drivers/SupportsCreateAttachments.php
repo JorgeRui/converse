@@ -12,5 +12,5 @@ use Laravel\Converse\Thread;
 
 interface SupportsCreateAttachments extends Driver
 {
-    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage;
+    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage;
 }

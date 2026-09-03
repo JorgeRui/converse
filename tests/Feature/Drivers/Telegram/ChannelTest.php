@@ -24,8 +24,8 @@ it('fetches chat information and counts members outside private chats', function
         ->push(['ok' => true, 'result' => ['id' => 12345, 'type' => 'private', 'first_name' => 'Jane']]),
     ]);
 
-    $group = $this->driver->channelInfo(new Channel('-100', null, null, null, null));
-    $private = $this->driver->channelInfo(new Channel('12345', null, null, null, null));
+    $group = $this->driver->getChannel(new Channel('-100', null, null, null, null));
+    $private = $this->driver->getChannel(new Channel('12345', null, null, null, null));
 
     expect($group->id())->toBe('-100')
         ->and($group->name())->toBe('Support')

@@ -13,7 +13,7 @@ class UpdateStatusAction extends Action
     {
         rescue(function () use ($thread, $status): void {
             $this->optionalDriverFor($thread, SupportsUpdateStatuses::class)
-                ?->typing($thread, $thread->messageId(), $status);
+                ?->updateStatus($thread, $thread->messageId(), $status);
         });
     }
 }

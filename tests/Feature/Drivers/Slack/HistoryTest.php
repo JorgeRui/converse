@@ -22,7 +22,7 @@ it('fetches thread history from conversations.replies', function (): void {
         ['ts' => '1700.1', 'bot_id' => 'B1', 'text' => 'answer'],
     ]])]);
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(2)
         ->and($messages[0]->text())->toBe('answer')
@@ -50,7 +50,7 @@ it('recognizes current bot history before callbacks with one identity lookup', f
         ]),
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123', '1700.0')));
 
     expect($messages[2]->user()->isSelf())->toBeTrue()
         ->and($messages[1]->user()->isSelf())->toBeTrue()
@@ -67,7 +67,7 @@ it('keeps callback authorization authoritative after history identity resolution
         'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'USTALE', 'bot_id' => 'BSELF']),
     ]);
 
-    iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
+    iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123', '1700.0')));
     $payload = payload('slack/channel_message');
     $payload['authorizations'][0]['user_id'] = 'UCURRENT';
     $payload['event']['user'] = 'USTALE';
@@ -96,7 +96,7 @@ it('paginates Slack channel history with the response cursor', function (): void
         ]);
     });
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123')));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123')));
 
     expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe(['newest', 'oldest']);
 
@@ -148,7 +148,7 @@ it('stops paginating Slack thread history at the message ceiling', function (): 
         },
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(SupportsListMessages::MAX_MESSAGES)
         ->and($page)->toBe(3);
@@ -159,8 +159,8 @@ it('stops paginating Slack thread history at the message ceiling', function (): 
 it('remembers a Slack profile lookup that resolved nothing', function (): void {
     Http::fake(['slack.com/api/users.info' => Http::response(['ok' => false, 'error' => 'user_not_found'], 200)]);
 
-    expect($this->driver->userInfo('U404'))->toBeNull()
-        ->and($this->driver->userInfo('U404'))->toBeNull();
+    expect($this->driver->getUser('U404'))->toBeNull()
+        ->and($this->driver->getUser('U404'))->toBeNull();
 
     Http::assertSentCount(1);
 });
@@ -174,7 +174,7 @@ it('asks Slack for channel messages older than a cursor in one request', functio
         ]]),
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123'), 2, '1700.5'));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123'), 2, '1700.5'));
 
     expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe(['fourth', 'third']);
 
@@ -205,7 +205,7 @@ it('bounds a thread read to the newest messages when Slack pages against the gra
         },
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0'), 3, '1700.999'));
+    $messages = iterator_to_array($this->driver->listMessages(new Thread('slack', 'C123', '1700.0'), 3, '1700.999'));
 
     expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe([
         'page 3 message 100',
