@@ -53,7 +53,7 @@ class CallbackRegistry
 
     protected function token(?string $value): ?string
     {
-        return $value !== null && Str::startsWith($value, self::PREFIX) ? Str::after($value, self::PREFIX) : null;
+        return $value !== null && Str::startsWith($value, static::PREFIX) ? Str::after($value, static::PREFIX) : null;
     }
 
     protected function find(?string $value): ?ActionCallback
@@ -108,7 +108,7 @@ class CallbackRegistry
             config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
         );
 
-        $action->withValue(self::PREFIX.$token);
+        $action->withValue(static::PREFIX.$token);
     }
 
     protected function value(Button $action, ?ActionCallback $registered): ?string
@@ -117,7 +117,7 @@ class CallbackRegistry
             return $registered->value();
         }
 
-        return $action->value() !== null && Str::startsWith($action->value(), self::PREFIX) ? null : $action->value();
+        return $action->value() !== null && Str::startsWith($action->value(), static::PREFIX) ? null : $action->value();
     }
 
     protected function key(string $token): string

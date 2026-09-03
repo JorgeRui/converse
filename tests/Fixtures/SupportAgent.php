@@ -16,7 +16,7 @@ class SupportAgent implements Agent, Conversational
 
     public function __construct()
     {
-        self::$instances++;
+        static::$instances++;
     }
 
     public function instructions(): string

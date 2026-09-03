@@ -117,7 +117,7 @@ class Schedule
     public function destinations(): array
     {
         return array_map(
-            fn (Thread $destination): string => $destination->connection().':'.$destination->channel(),
+            fn (Thread $destination): string => $destination->connection().':'.$destination->channel()->id(),
             $this->destinations,
         );
     }

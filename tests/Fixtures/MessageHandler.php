@@ -14,8 +14,8 @@ class MessageHandler implements HandlesMessages
 
     public function handleMessage(Message $message): void
     {
-        if (self::$callback instanceof Closure) {
-            (self::$callback)($message);
+        if (static::$callback instanceof Closure) {
+            (static::$callback)($message);
         }
     }
 }

@@ -6,7 +6,9 @@ use Laravel\Converse\Ai\Tools\CreateSubscription;
 use Laravel\Converse\Ai\Tools\DeleteReaction;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ShadowedListMessages;
 use Laravel\Converse\Tests\Fixtures\ToolAgent;
 use Laravel\Converse\Thread;
@@ -91,3 +93,11 @@ it('keeps the agent serializable after injecting the tools', function (): void {
 
     expect(fn (): string => serialize(ToolAgent::$ran))->not->toThrow(Exception::class);
 });
+
+it('rejects excluding tools from a bot that has no agent', function (): void {
+    Converse::bot('demo', MessageHandler::class)->withoutTools(DeleteReaction::class);
+})->throws(InvalidBotException::class, 'has no agent');
+
+it('rejects excluding something that is not a laravel AI tool', function (): void {
+    Converse::agent('support', ToolAgent::class)->withoutTools(MessageHandler::class);
+})->throws(InvalidBotException::class, 'cannot exclude');

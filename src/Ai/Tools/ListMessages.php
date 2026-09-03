@@ -28,13 +28,13 @@ class ListMessages implements Tool
     public function handle(Request $request): string
     {
         $request->validate([
-            'limit' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.static::MAX_PER_PAGE],
             'before_message_id' => ['nullable', 'string', 'max:255'],
             'scope' => ['nullable', 'string', 'in:thread,channel'],
         ]);
 
         $thread = $this->thread();
-        $limit = $request->integer('limit', self::PER_PAGE);
+        $limit = $request->integer('limit', static::PER_PAGE);
         $cursor = $request->string('before_message_id')->value() ?: null;
 
         $messages = $request->string('scope')->value() === 'channel'
@@ -47,7 +47,7 @@ class ListMessages implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'limit' => $schema->integer()->min(1)->max(self::MAX_PER_PAGE)->description('How many messages to return, newest first. Pass null for the default of ['.self::PER_PAGE.'], at most ['.self::MAX_PER_PAGE.'].')->nullable()->required(),
+            'limit' => $schema->integer()->min(1)->max(static::MAX_PER_PAGE)->description('How many messages to return, newest first. Pass null for the default of ['.static::PER_PAGE.'], at most ['.static::MAX_PER_PAGE.'].')->nullable()->required(),
             'before_message_id' => $schema->string()->description('Return only messages older than this one, using the next_before_message_id of a previous call. Pass null to start from the newest message.')->nullable()->required(),
             'scope' => $schema->string()->enum(['thread', 'channel'])->description('Where to read from: "thread" for the active thread, "channel" for top-level channel messages.')->required(),
         ];

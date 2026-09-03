@@ -70,10 +70,12 @@ class Message extends Model
         return $this->belongsTo(ConverseManager::threadModel(), 'thread_id');
     }
 
-    public function toMessage(Thread $thread): MessageEvent
+    public function toOriginal(): MessageEvent
     {
+        $thread = $this->thread;
+
         $message = new MessageEvent(
-            thread: $thread->toThread(),
+            thread: $thread->toOriginal(),
             text: $this->text,
             user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : new User(''),
             sentAt: $this->external_sent_at,

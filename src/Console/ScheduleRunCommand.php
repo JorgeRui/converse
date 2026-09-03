@@ -26,20 +26,20 @@ class ScheduleRunCommand extends Command
         } catch (BotNotRegisteredException $botNotRegisteredException) {
             $this->components->error($botNotRegisteredException->getMessage());
 
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         if (! $schedule instanceof Schedule) {
             $this->components->error("Bot [{$bot}] has no schedule named [{$name}].");
             $this->components->bulletList($schedules->names($bot));
 
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         RunSchedule::dispatch($bot, $name);
 
         $this->components->info("Schedule [{$name}] on bot [{$bot}] was dispatched.");
 
-        return self::SUCCESS;
+        return static::SUCCESS;
     }
 }

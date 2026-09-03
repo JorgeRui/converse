@@ -61,7 +61,7 @@ class User implements Arrayable, JsonSerializable
     /**
      * @param  array<string, mixed>  $data
      */
-    public static function fromStoredArray(array $data): self
+    public static function fromStoredArray(array $data): static
     {
         return new static(
             id: (string) Arr::get($data, 'id', ''),

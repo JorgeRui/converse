@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
@@ -15,7 +16,7 @@ beforeEach(function (): void {
     $this->driver = Converse::connection('slack');
 });
 
-it('fetches channel information including the member count', function (): void {
+it('fetches channel information including the platform payload', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => [
         'id' => 'C123',
         'name' => 'general',
@@ -23,16 +24,35 @@ it('fetches channel information including the member count', function (): void {
         'num_members' => 42,
     ]])]);
 
-    $info = $this->driver->channelInfo(new Thread('slack', 'C123'));
+    $info = $this->driver->channelInfo(new Channel('C123', null, null, null, null));
 
-    expect($info->name())->toBe('general')
+    expect($info->id())->toBe('C123')
+        ->and($info->name())->toBe('general')
         ->and($info->isDirectMessage())->toBeFalse()
+        ->and($info->memberCount())->toBe(42)
         ->and($info->memberCount())->toBe(42);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.info')
         && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'
         && $request['channel'] === 'C123'
         && $request['include_num_members'] === true);
+});
+
+it('looks the channel up once per thread', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => [
+        'id' => 'C123',
+        'name' => 'general',
+        'num_members' => 42,
+    ]])]);
+
+    $thread = new Thread('slack', 'C123', '9');
+
+    expect($thread->channel()->id())->toBe('C123')
+        ->and($thread->channel()->name())->toBe('general')
+        ->and($thread->channel()->memberCount())->toBe(42)
+        ->and($thread->channel()->isDirectMessage())->toBeFalse();
+
+    Http::assertSentCount(1);
 });
 
 it('finds a channel by name across every page of the conversation list', function (): void {

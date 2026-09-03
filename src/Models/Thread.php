@@ -77,12 +77,12 @@ class Thread extends Model
     protected function pruning(): void
     {
         rescue(fn (): bool => Storage::disk(Attachment::defaultDisk())
-            ->deleteDirectory(StagingDirectory::forThread($this->toThread())));
+            ->deleteDirectory(StagingDirectory::forThread($this->toOriginal())));
     }
 
-    public function toThread(): ConverseThread
+    public function toOriginal(): ConverseThread
     {
-        return ConverseThread::fromExternalId((string) $this->getAttribute('connection'), $this->external_id, bot: $this->bot ?: null);
+        return ConverseThread::fromExternalId((string) $this->getAttribute('connection'), $this->external_id, directMessage: $this->isDirectMessage(), bot: $this->bot ?: null);
     }
 
     public function isDirectMessage(): bool

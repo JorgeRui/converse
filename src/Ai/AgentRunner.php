@@ -122,7 +122,7 @@ class AgentRunner
         }
 
         $ids = collect($continuation->approvalIds())
-            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === self::APPROVE_ACTION])
+            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === static::APPROVE_ACTION])
             ->all();
 
         $thread->typing();
@@ -145,7 +145,7 @@ class AgentRunner
             throw $throwable;
         }
 
-        $decision = $action->actionId() === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
+        $decision = $action->actionId() === static::APPROVE_ACTION ? 'Approved' : 'Rejected';
         $card = Card::make("{$decision} tool request");
 
         $thread->supports(Capability::UpdateMessage)
@@ -157,7 +157,7 @@ class AgentRunner
 
     public function handlesApproval(Action $action): bool
     {
-        return in_array($action->actionId(), [self::APPROVE_ACTION, self::REJECT_ACTION], true);
+        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
     }
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
@@ -187,7 +187,7 @@ class AgentRunner
         $typedAt = null;
 
         foreach ($stream as $event) {
-            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= self::TYPING_INTERVAL)) {
+            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= static::TYPING_INTERVAL)) {
                 $typedAt = microtime(true);
 
                 $thread->typing("Running {$event->toolCall->name}...");
@@ -195,7 +195,7 @@ class AgentRunner
 
             $text .= $adapter->text($event);
 
-            if (microtime(true) - $checkedAt >= self::STEER_INTERVAL) {
+            if (microtime(true) - $checkedAt >= static::STEER_INTERVAL) {
                 $checkedAt = microtime(true);
 
                 if ($interrupted()) {
@@ -289,8 +289,8 @@ class AgentRunner
                 ->withChildren(
                     Text::make("The agent wants to use: {$tools}"),
                     Actions::make(
-                        Button::make(self::APPROVE_ACTION)->withLabel('Approve')->withValue($token)->primary(),
-                        Button::make(self::REJECT_ACTION)->withLabel('Reject')->withValue($token)->danger(),
+                        Button::make(static::APPROVE_ACTION)->withLabel('Approve')->withValue($token)->primary(),
+                        Button::make(static::REJECT_ACTION)->withLabel('Reject')->withValue($token)->danger(),
                     ),
                 ),
         );
@@ -356,14 +356,14 @@ class AgentRunner
         return implode("\n", [
             '<scheduled_turn>',
             'A schedule started this turn, so nobody is waiting on an answer.',
-            'When the prompt makes delivery conditional and there is nothing to report, reply with exactly '.self::SILENT.' and nothing else. That reply is never delivered.',
+            'When the prompt makes delivery conditional and there is nothing to report, reply with exactly '.static::SILENT.' and nothing else. That reply is never delivered.',
             '</scheduled_turn>',
         ]);
     }
 
     protected function withoutSilence(string $text): string
     {
-        return str_contains($text, self::SILENT) ? '' : $text;
+        return str_contains($text, static::SILENT) ? '' : $text;
     }
 
     protected function withConverseTools(Agent $agent, Bot $bot): Agent

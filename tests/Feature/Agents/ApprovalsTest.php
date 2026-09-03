@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
@@ -16,6 +21,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
+use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -142,5 +148,59 @@ class UnavailableApprovalAgent extends ApprovalAgent
         return $prompt instanceof Decisions
             ? throw new RuntimeException('provider unavailable')
             : parent::stream($prompt, $attachments, $provider, $model, $timeout);
+    }
+}
+
+it('refuses to resume an approval for an agent that cannot remember the conversation', function (): void {
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $remembering = true;
+
+    Converse::agent('support', function () use (&$remembering): Agent {
+        return $remembering ? new ApprovalAgent : new SupportAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    $remembering = false;
+
+    Converse::incoming('support', new Action(
+        thread: $thread,
+        actionId: AgentRunner::APPROVE_ACTION,
+        user: new User('U1'),
+        value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
+    ));
+
+    $this->converse->assertSent('This agent cannot resume approval requests.');
+
+    expect($this->converse->sent())->toHaveCount(2);
+});
+
+it('says so when a pending approval has no conversation to resume', function (): void {
+    Converse::agent('support', MemorylessApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+
+    $this->converse->assertSent('Tool approval requires durable Laravel AI memory.');
+
+    expect($this->converse->sent())->toHaveCount(1);
+});
+
+class MemorylessApprovalAgent extends ApprovalAgent
+{
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        return new StreamableAgentResponse('test', function () {
+            yield new ToolApprovalRequest(
+                'approval',
+                new Collection([new PendingApproval('tool-1', 'deleteDeployment', [])]),
+                time(),
+            );
+        }, new Meta);
     }
 }

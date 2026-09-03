@@ -32,14 +32,14 @@ class SteerAgent implements Agent
 
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
-        self::$prompts[] = (string) $prompt;
+        static::$prompts[] = (string) $prompt;
 
         return new StreamableAgentResponse('test', function () {
             yield new TextDelta('d1', 'm1', 'Part', time());
 
-            if (self::$midStream instanceof Closure) {
-                $callback = self::$midStream;
-                self::$midStream = null;
+            if (static::$midStream instanceof Closure) {
+                $callback = static::$midStream;
+                static::$midStream = null;
 
                 $callback();
             }

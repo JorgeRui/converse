@@ -10,7 +10,7 @@ class Markdown implements Stringable
 {
     public function __construct(protected string $content) {}
 
-    public static function make(string $content): self
+    public static function make(string $content): static
     {
         return new static($content);
     }

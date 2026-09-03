@@ -31,37 +31,37 @@ class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMe
 
     public function handleDirectMessage(Message $message): void
     {
-        self::$handled[] = 'dm';
+        static::$handled[] = 'dm';
     }
 
     public function handleSubscribedMessage(Message $message): void
     {
-        self::$handled[] = 'subscribed';
+        static::$handled[] = 'subscribed';
     }
 
     public function handleMention(Message $message): void
     {
-        self::$handled[] = 'mention';
+        static::$handled[] = 'mention';
     }
 
     public function handleMessage(Message $message): void
     {
-        self::$handled[] = 'message:'.$message->text();
+        static::$handled[] = 'message:'.$message->text();
     }
 
     public function handleAction(Action $action): void
     {
-        self::$handled[] = 'action:'.$action->actionId();
+        static::$handled[] = 'action:'.$action->actionId();
     }
 
     public function handleReaction(Reaction $reaction): void
     {
-        self::$handled[] = 'reaction:'.$reaction->emoji();
+        static::$handled[] = 'reaction:'.$reaction->emoji();
     }
 
     public function handleCommand(Command $command): void
     {
-        self::$handled[] = 'command:'.$command->command();
+        static::$handled[] = 'command:'.$command->command();
     }
 }
 
@@ -72,7 +72,7 @@ class FallbackRoutingHandler implements HandlesFallback
 
     public function handleFallback(BotEvent $event): void
     {
-        self::$handled[] = $event::class;
+        static::$handled[] = $event::class;
     }
 }
 
@@ -83,12 +83,12 @@ class ActionFallbackRoutingHandler implements HandlesActions, HandlesFallback
 
     public function handleAction(Action $action): void
     {
-        self::$handled[] = 'action';
+        static::$handled[] = 'action';
     }
 
     public function handleFallback(BotEvent $event): void
     {
-        self::$handled[] = 'fallback';
+        static::$handled[] = 'fallback';
     }
 }
 
@@ -99,12 +99,12 @@ class GlobalRoutingHandler implements HandlesEvents, HandlesMessages
 
     public function handle(BotEvent $event): void
     {
-        self::$handled[] = 'event:'.$event::class;
+        static::$handled[] = 'event:'.$event::class;
     }
 
     public function handleMessage(Message $message): void
     {
-        self::$handled[] = 'message';
+        static::$handled[] = 'message';
     }
 }
 
@@ -115,12 +115,12 @@ class GlobalFallbackRoutingHandler implements HandlesEvents, HandlesFallback
 
     public function handle(BotEvent $event): void
     {
-        self::$handled[] = 'event';
+        static::$handled[] = 'event';
     }
 
     public function handleFallback(BotEvent $event): void
     {
-        self::$handled[] = 'fallback';
+        static::$handled[] = 'fallback';
     }
 }
 

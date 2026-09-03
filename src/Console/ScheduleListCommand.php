@@ -23,7 +23,7 @@ class ScheduleListCommand extends Command
         if ($definitions === []) {
             $this->components->info('No bot schedules have been registered.');
 
-            return self::SUCCESS;
+            return static::SUCCESS;
         }
 
         $events = collect($laravel->events())->keyBy(fn (Event $event): string => (string) $event->description);
@@ -43,6 +43,6 @@ class ScheduleListCommand extends Command
             }, $definitions),
         );
 
-        return self::SUCCESS;
+        return static::SUCCESS;
     }
 }

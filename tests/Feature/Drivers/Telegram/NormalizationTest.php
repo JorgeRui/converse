@@ -23,7 +23,7 @@ it('normalizes a private message into a direct message event', function (): void
         ->and($event->isDirectMessage())->toBeTrue()
         ->and($event->user()->name())->toBe('Jane Doe')
         ->and($event->user()->username())->toBe('janedoe')
-        ->and($event->thread()->channel())->toBe('12345')
+        ->and($event->thread()->channel()->id())->toBe('12345')
         ->and($event->id())->toBe('12345:55')
         ->and($event->eventId())->toBe('100001')
         ->and($event->sentAt()->getTimestamp())->toBe(1700000000);
@@ -96,7 +96,7 @@ it('normalizes channel posts with their sender chat', function (): void {
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->thread()->channel())->toBe('-100123')
+        ->and($event->thread()->channel()->id())->toBe('-100123')
         ->and($event->user()->id())->toBe('-100123')
         ->and($event->user()->name())->toBe('News');
 });
@@ -109,7 +109,7 @@ it('normalizes a callback query into an action and answers it', function (): voi
     expect($event)->toBeInstanceOf(Action::class)
         ->and($event->actionId())->toBe('approve-refund')
         ->and($event->value())->toBe('1042')
-        ->and($event->thread()->channel())->toBe('-1002001')
+        ->and($event->thread()->channel()->id())->toBe('-1002001')
         ->and($event->messageId())->toBe('60')
         ->and($event->isDirectMessage())->toBeFalse();
 

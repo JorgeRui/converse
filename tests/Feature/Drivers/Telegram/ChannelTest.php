@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
@@ -23,10 +24,11 @@ it('fetches chat information and counts members outside private chats', function
         ->push(['ok' => true, 'result' => ['id' => 12345, 'type' => 'private', 'first_name' => 'Jane']]),
     ]);
 
-    $group = $this->driver->channelInfo(new Thread('telegram', '-100'));
-    $private = $this->driver->channelInfo(new Thread('telegram', '12345'));
+    $group = $this->driver->channelInfo(new Channel('-100', null, null, null, null));
+    $private = $this->driver->channelInfo(new Channel('12345', null, null, null, null));
 
-    expect($group->name())->toBe('Support')
+    expect($group->id())->toBe('-100')
+        ->and($group->name())->toBe('Support')
         ->and($group->isDirectMessage())->toBeFalse()
         ->and($group->memberCount())->toBe(25)
         ->and($private->name())->toBe('Jane')

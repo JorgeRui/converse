@@ -14,8 +14,8 @@ class DirectMessageHandler implements HandlesDirectMessages
 
     public function handleDirectMessage(Message $message): void
     {
-        if (self::$callback instanceof Closure) {
-            (self::$callback)($message);
+        if (static::$callback instanceof Closure) {
+            (static::$callback)($message);
         }
     }
 }

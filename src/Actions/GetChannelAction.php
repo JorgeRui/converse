@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Actions;
 
-use Laravel\Converse\ChannelInfo;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Thread;
 
 class GetChannelAction extends Action
 {
-    public function handle(Thread $thread): ?ChannelInfo
+    public function handle(Thread $thread): Channel
     {
-        return $this->optionalDriverFor($thread, SupportsGetChannels::class)
-            ?->channelInfo($thread->forChannel());
+        return $this->driverFor($thread, SupportsGetChannels::class, Capability::GetChannel)
+            ->channelInfo($thread->channel());
     }
 }

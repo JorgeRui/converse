@@ -386,3 +386,93 @@ it('never lets a single download outlast the staging budget', function (): void 
 
     expect($driver->timeout)->toBe(30);
 });
+
+it('reports a download the driver could not finish', function (): void {
+    Exceptions::fake();
+
+    $driver = new class(['name' => 'broken']) extends BaseDriver implements SupportsGetAttachments
+    {
+        public function verify(Request $request): bool
+        {
+            return true;
+        }
+
+        public function events(array $payload): iterable
+        {
+            return [];
+        }
+
+        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        {
+            return new SentMessage($thread, 'x');
+        }
+
+        public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+        {
+            throw new RuntimeException('the attachment host hung up');
+        }
+    };
+
+    $message = stagedMessage(inbound('F1', 'text/plain'));
+
+    $this->action->handle($driver, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailable()[0]->unavailable())->toBe('it could not be read');
+
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('stays quiet about a driver that hands back more bytes than the limit', function (): void {
+    Exceptions::fake();
+
+    $driver = new class(['name' => 'generous']) extends BaseDriver implements SupportsGetAttachments
+    {
+        public function verify(Request $request): bool
+        {
+            return true;
+        }
+
+        public function events(array $payload): iterable
+        {
+            return [];
+        }
+
+        public function send(Thread $thread, Card|Markdown|string $content): SentMessage
+        {
+            return new SentMessage($thread, 'x');
+        }
+
+        public function download(Attachment $attachment, int $maxBytes, int $timeout): string
+        {
+            return str_repeat('a', $maxBytes + 1);
+        }
+    };
+
+    $message = stagedMessage(inbound('F1', 'text/plain'));
+
+    $this->action->handle($driver, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailable()[0]->unavailable())->toBe('the file is too large')
+        ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
+
+    Exceptions::assertNothingReported();
+});
+
+it('stages again when the staged copy lost its media type marker', function (): void {
+    $this->fake->withAttachmentContents('F1', 'hello world');
+
+    $first = stagedMessage(inbound('F1', 'text/plain'));
+    $this->action->handle($this->fake, $first);
+
+    Storage::disk('attachments')->put(dirname((string) $first->attachments()[0]->path()).'/mime', '');
+
+    $this->fake->withAttachmentContents('F1', 'fresher bytes');
+
+    $second = stagedMessage(inbound('F1', 'text/plain'));
+    $this->action->handle($this->fake, $second);
+
+    expect($second->attachments())->toHaveCount(1)
+        ->and($second->attachments()[0]->contents())->toBe('fresher bytes');
+});

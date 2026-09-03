@@ -36,10 +36,10 @@ class Attachment implements Arrayable, JsonSerializable
         return (string) (config('converse.attachments.disk') ?? config('filesystems.default'));
     }
 
-    public static function fromStorage(string $path, ?string $disk = null, ?string $name = null): self
+    public static function fromStorage(string $path, ?string $disk = null, ?string $name = null): static
     {
-        $disk ??= self::defaultDisk();
-        $mimeType = rescue(fn (): string => Storage::disk($disk)->mimeType($path) ?: self::DEFAULT_MIME_TYPE, self::DEFAULT_MIME_TYPE, false);
+        $disk ??= static::defaultDisk();
+        $mimeType = rescue(fn (): string => Storage::disk($disk)->mimeType($path) ?: static::DEFAULT_MIME_TYPE, static::DEFAULT_MIME_TYPE, false);
 
         return new static(
             type: AttachmentType::fromMimeType($mimeType),
@@ -51,14 +51,14 @@ class Attachment implements Arrayable, JsonSerializable
         );
     }
 
-    public static function fromPath(string $path, ?string $name = null): self
+    public static function fromPath(string $path, ?string $name = null): static
     {
-        return self::fromContents(File::get($path), $name ?? basename($path), File::mimeType($path) ?: null);
+        return static::fromContents(File::get($path), $name ?? basename($path), File::mimeType($path) ?: null);
     }
 
-    public static function fromContents(string $contents, string $name, ?string $mimeType = null): self
+    public static function fromContents(string $contents, string $name, ?string $mimeType = null): static
     {
-        $mimeType ??= self::DEFAULT_MIME_TYPE;
+        $mimeType ??= static::DEFAULT_MIME_TYPE;
 
         return new static(
             type: AttachmentType::fromMimeType($mimeType),
@@ -69,9 +69,9 @@ class Attachment implements Arrayable, JsonSerializable
         );
     }
 
-    public static function fromUrl(string $url, ?string $name = null, ?string $mimeType = null): self
+    public static function fromUrl(string $url, ?string $name = null, ?string $mimeType = null): static
     {
-        $mimeType ??= self::DEFAULT_MIME_TYPE;
+        $mimeType ??= static::DEFAULT_MIME_TYPE;
 
         return new static(
             type: AttachmentType::fromMimeType($mimeType),
@@ -84,16 +84,17 @@ class Attachment implements Arrayable, JsonSerializable
     /**
      * @param  array<string, mixed>  $data
      */
-    public static function fromStoredArray(array $data): self
+    public static function fromStoredArray(array $data): static
     {
         $disk = Arr::get($data, 'disk');
-        $stored = is_string($disk) && $disk === self::defaultDisk();
+        $stored = is_string($disk) && $disk === static::defaultDisk();
+        $size = Arr::get($data, 'size');
 
         return new static(
             type: AttachmentType::tryFrom((string) Arr::get($data, 'type', '')) ?? AttachmentType::Document,
-            mimeType: (string) (Arr::get($data, 'mime_type') ?: self::DEFAULT_MIME_TYPE),
+            mimeType: (string) (Arr::get($data, 'mime_type') ?: static::DEFAULT_MIME_TYPE),
             name: Arr::get($data, 'name'),
-            size: Arr::has($data, 'size') ? (int) Arr::get($data, 'size') : null,
+            size: $size === null ? null : (int) $size,
             id: Arr::get($data, 'id'),
             url: Arr::get($data, 'url'),
             disk: $stored ? $disk : null,

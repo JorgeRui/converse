@@ -61,6 +61,10 @@ class HandleInboundEvent implements ShouldQueue
         $deadline = microtime(true) + max(1.0, $this->timeout / 2);
 
         foreach ($driver->events($this->payload) as $event) {
+            if (! $concurrency->handles($bot, $event)) {
+                continue;
+            }
+
             $this->stage($action, $driver, $event, $deadline);
 
             $concurrency->dispatch($bot, $event);

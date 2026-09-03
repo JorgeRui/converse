@@ -18,7 +18,7 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelInfo;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
@@ -129,7 +129,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
      */
     protected function attachments(array $message): array
     {
-        foreach (self::MEDIA as $key => $fallback) {
+        foreach (static::MEDIA as $key => $fallback) {
             $media = $message[$key] ?? null;
 
             if ($key === 'photo') {
@@ -362,7 +362,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($message->thread(), function () use ($message, $content): SentMessage {
-            $target = ['chat_id' => $message->thread()->channel(), 'message_id' => (int) $message->id()];
+            $target = ['chat_id' => $message->thread()->channel()->id(), 'message_id' => (int) $message->id()];
 
             $params = $content instanceof Card && ! array_key_exists('telegram', $content->raw())
                 ? KeyboardRenderer::renderRich($content)
@@ -385,7 +385,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function delete(SentMessage $message): void
     {
         $this->api('deleteMessage', [
-            'chat_id' => $message->thread()->channel(),
+            'chat_id' => $message->thread()->channel()->id(),
             'message_id' => (int) $message->id(),
         ]);
     }
@@ -393,7 +393,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
-            'chat_id' => $message->thread()->channel(),
+            'chat_id' => $message->thread()->channel()->id(),
             'message_id' => (int) $message->id(),
             'reaction' => [['type' => 'emoji', 'emoji' => Emoji::unicode($emoji)]],
         ]);
@@ -402,7 +402,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
-            'chat_id' => $message->thread()->channel(),
+            'chat_id' => $message->thread()->channel()->id(),
             'message_id' => (int) $message->id(),
             'reaction' => [],
         ]);
@@ -413,18 +413,27 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         $this->api('sendChatAction', [...$this->target($thread), 'action' => 'typing']);
     }
 
-    public function channelInfo(Thread $channel): ChannelInfo
+    public function channelInfo(Channel $channel): Channel
     {
-        $chat = $this->api('getChat', ['chat_id' => $channel->channel()]);
+        $chat = $this->api('getChat', ['chat_id' => $channel->id()]);
         $private = ($chat['type'] ?? null) === 'private';
 
-        return new ChannelInfo(
-            id: (string) ($chat['id'] ?? $channel->channel()),
-            name: $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null,
+        $name = $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null;
+
+        return new Channel(
+            id: (string) ($chat['id'] ?? $channel->id()),
+            name: $name === null ? null : (string) $name,
             isDirectMessage: $private,
             memberCount: $private ? null : $this->memberCount($channel),
-            raw: $chat,
+            resolver: null,
         );
+    }
+
+    protected function memberCount(Channel $channel): ?int
+    {
+        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $channel->id()]));
+
+        return $result === [] ? null : (int) $result[0];
     }
 
     public function findChannel(string $name): ?Thread
@@ -442,13 +451,6 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         $id = $chat['id'] ?? null;
 
         return $id === null ? null : new Thread($this->connection(), (string) $id);
-    }
-
-    protected function memberCount(Thread $channel): ?int
-    {
-        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $channel->channel()]));
-
-        return $result === [] ? null : (int) $result[0];
     }
 
     public function mention(User|string $user): string
@@ -471,7 +473,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     protected function target(Thread $thread): array
     {
         return Arr::whereNotNull([
-            'chat_id' => $thread->channel(),
+            'chat_id' => $thread->channel()->id(),
             'message_thread_id' => $thread->thread() === null ? null : (int) $thread->thread(),
         ]);
     }
@@ -536,7 +538,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
 
     protected function messageId(Thread $thread, string $messageId): string
     {
-        return $thread->channel().':'.$messageId;
+        return $thread->channel()->id().':'.$messageId;
     }
 
     protected function timestamp(mixed $timestamp): CarbonImmutable

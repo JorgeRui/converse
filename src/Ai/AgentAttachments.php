@@ -26,7 +26,7 @@ class AgentAttachments
             ->flatMap(fn (Message $message): array => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->take(max(0, (int) config('converse.attachments.max_files')))
-            ->map(self::file(...))
+            ->map(static::file(...))
             ->values()
             ->all();
     }

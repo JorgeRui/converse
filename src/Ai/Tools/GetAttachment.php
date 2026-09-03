@@ -61,7 +61,7 @@ class GetAttachment implements Tool
             return $this->unavailable('the bytes of an '.$attachment->type()->value.' cannot be inspected through a tool result. Ask the sender to post it in a message addressed to you, which delivers it in full.');
         }
 
-        if (($attachment->size() ?? 0) > self::MAX_BYTES) {
+        if (($attachment->size() ?? 0) > static::MAX_BYTES) {
             return $this->tooLarge();
         }
 
@@ -71,7 +71,7 @@ class GetAttachment implements Tool
             return $this->unavailable('the stored copy is no longer on the disk.');
         }
 
-        if (strlen($contents) > self::MAX_BYTES) {
+        if (strlen($contents) > static::MAX_BYTES) {
             return $this->tooLarge();
         }
 
@@ -87,7 +87,7 @@ class GetAttachment implements Tool
      */
     protected function tooLarge(): array
     {
-        return $this->unavailable('the file is larger than '.self::MAX_BYTES.' bytes.');
+        return $this->unavailable('the file is larger than '.static::MAX_BYTES.' bytes.');
     }
 
     /**

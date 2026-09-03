@@ -120,3 +120,13 @@ it('reports a missing environment file', function (): void {
         ->expectsOutputToContain('No environment file was found')
         ->assertFailed();
 });
+
+it('reports an environment file it could not write', function (): void {
+    File::partialMock()->shouldReceive('put')->once()->andReturn(false);
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'telegram'])
+        ->expectsOutputToContain('Unable to write the environment file')
+        ->assertFailed();
+
+    expect(config('converse.connections.telegram.webhook_secret'))->toBeNull();
+});

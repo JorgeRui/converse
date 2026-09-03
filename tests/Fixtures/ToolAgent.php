@@ -31,14 +31,14 @@ class ToolAgent extends MemoryAgent implements HasTools
      */
     public function tools(): iterable
     {
-        return array_map(static fn (string $tool): Tool => new $tool, self::$declared);
+        return array_map(static fn (string $tool): Tool => new $tool, static::$declared);
     }
 
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
-        self::$ran = $this;
+        static::$ran = $this;
 
-        self::$resolved = array_map(
+        static::$resolved = array_map(
             ToolNameResolver::resolve(...),
             $this->resolveAgentTools() ?? [...$this->tools()],
         );

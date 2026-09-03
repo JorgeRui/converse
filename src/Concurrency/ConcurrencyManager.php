@@ -47,9 +47,18 @@ class ConcurrencyManager
         $this->enqueue($bot, $event);
     }
 
+    public function handles(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): bool
+    {
+        if (! $event instanceof Message) {
+            return true;
+        }
+
+        return ! $event->user()->isSelf() && $bot->listensTo($event, $this->threadFor($bot, $event));
+    }
+
     public function enqueue(Bot $bot, Message $message): void
     {
-        if ($message->user()->isSelf()) {
+        if (! $this->handles($bot, $message)) {
             return;
         }
 
@@ -112,7 +121,11 @@ class ConcurrencyManager
             }
 
             match (true) {
-                $event instanceof MessageUpdated => $this->conversations->updateUserMessage($bot->name(), $event),
+                $event instanceof MessageUpdated => $this->conversations->updateUserMessage(
+                    $bot->name(),
+                    $event,
+                    create: $this->handles($bot, $event->message()),
+                ),
                 $event instanceof MessageDeleted => $this->conversations->deleteUserMessage($bot->name(), $event),
                 $event instanceof Command => $this->conversations->storeCommand($bot->name(), $event),
                 default => null,
@@ -138,7 +151,7 @@ class ConcurrencyManager
 
     protected function settling(Bot $bot, Thread $thread, int $settled): bool
     {
-        if ($settled >= self::SETTLE_LIMIT) {
+        if ($settled >= static::SETTLE_LIMIT) {
             return false;
         }
 
@@ -158,7 +171,7 @@ class ConcurrencyManager
             return false;
         }
 
-        $this->queue($bot, $thread, new ProcessPendingMessages($bot->name(), $thread, $settled + 1)->delay(self::SETTLE_SECONDS));
+        $this->queue($bot, $thread, new ProcessPendingMessages($bot->name(), $thread, $settled + 1)->delay(static::SETTLE_SECONDS));
 
         return true;
     }
@@ -234,7 +247,7 @@ class ConcurrencyManager
         $this->complete($bot, [...$others, $message]);
 
         rescue(function () use ($bot, $message): void {
-            $this->threadFor($bot, $message)->send(self::FAILURE_MESSAGE);
+            $this->threadFor($bot, $message)->send(static::FAILURE_MESSAGE);
         }, report: false);
     }
 

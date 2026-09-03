@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
@@ -277,3 +279,37 @@ it('protects fenced code in every mrkdwn surface', function (callable $render): 
     'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->withChildren(CardLink::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
     'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->withChildren(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
 ]);
+
+it('skips a card element Slack has no block for', function (): void {
+    $element = new class implements CardElement
+    {
+        public function fallbackText(): string
+        {
+            return 'A custom element';
+        }
+
+        public function validate(): void {}
+    };
+
+    $payload = BlockKitRenderer::render(Card::make()->add($element));
+
+    expect($payload['blocks'])->toBeEmpty()
+        ->and($payload['text'])->toBe('A custom element');
+});
+
+it('skips a card action Slack has no element for', function (): void {
+    $action = new class implements ActionElement
+    {
+        public function fallbackText(): string
+        {
+            return 'A custom action';
+        }
+
+        public function validate(): void {}
+    };
+
+    $payload = BlockKitRenderer::render(Card::make('Deploy')->add(Actions::make($action)));
+
+    expect($payload['blocks'][1]['type'])->toBe('actions')
+        ->and($payload['blocks'][1]['elements'][0])->toBeEmpty();
+});

@@ -21,7 +21,7 @@ class StagingDirectory
 
     public static function forAttachment(Thread $thread, Attachment $attachment): string
     {
-        return self::forThread($thread).'/'.self::hash($attachment->id() ?? $attachment->url() ?? Str::random(40));
+        return static::forThread($thread).'/'.self::hash($attachment->id() ?? $attachment->url() ?? Str::random(40));
     }
 
     private static function hash(string $value): string

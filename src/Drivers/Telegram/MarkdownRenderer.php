@@ -8,7 +8,7 @@ class MarkdownRenderer
 {
     public static function render(string $markdown): string
     {
-        return self::inline($markdown);
+        return static::inline($markdown);
     }
 
     protected static function inline(string $markdown): string
@@ -21,13 +21,13 @@ class MarkdownRenderer
             return $key;
         };
 
-        $markdown = preg_replace_callback('/```([^\n`]*)\n(.*?)```/s', fn (array $match): string => $token('```'.$match[1]."\n".self::escapeCode($match[2]).'```'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/`([^`\n]+)`/', fn (array $match): string => $token('`'.self::escapeCode($match[1]).'`'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/\[([^\]]+)]\(([^)]+)\)/', fn (array $match): string => $token('['.self::inline($match[1]).']('.self::escapeUrl($match[2]).')'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/\*\*(.+?)\*\*/s', fn (array $match): string => $token('*'.self::inline($match[1]).'*'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/~~(.+?)~~/s', fn (array $match): string => $token('~'.self::inline($match[1]).'~'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/(?<!\*)\*([^*\n]+)\*(?!\*)/', fn (array $match): string => $token('_'.self::inline($match[1]).'_'), $markdown) ?? $markdown;
-        $markdown = preg_replace_callback('/(?<!\w)_([^_\n]+)_(?!\w)/', fn (array $match): string => $token('_'.self::inline($match[1]).'_'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/```([^\n`]*)\n(.*?)```/s', fn (array $match): string => $token('```'.$match[1]."\n".static::escapeCode($match[2]).'```'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/`([^`\n]+)`/', fn (array $match): string => $token('`'.static::escapeCode($match[1]).'`'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/\[([^\]]+)]\(([^)]+)\)/', fn (array $match): string => $token('['.static::inline($match[1]).']('.static::escapeUrl($match[2]).')'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/\*\*(.+?)\*\*/s', fn (array $match): string => $token('*'.static::inline($match[1]).'*'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/~~(.+?)~~/s', fn (array $match): string => $token('~'.static::inline($match[1]).'~'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/(?<!\*)\*([^*\n]+)\*(?!\*)/', fn (array $match): string => $token('_'.static::inline($match[1]).'_'), $markdown) ?? $markdown;
+        $markdown = preg_replace_callback('/(?<!\w)_([^_\n]+)_(?!\w)/', fn (array $match): string => $token('_'.static::inline($match[1]).'_'), $markdown) ?? $markdown;
         $markdown = preg_replace('/([_*\[\]()~`>#+\-=|{}.!\\\\])/', '\\\\$1', $markdown) ?? $markdown;
 
         return strtr($markdown, $tokens);

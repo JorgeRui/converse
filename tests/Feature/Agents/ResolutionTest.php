@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
@@ -56,3 +57,19 @@ it('rejects a different agent for an existing bot', function (): void {
     Converse::agent('support', SupportAgent::class);
     Converse::agent('support', MemoryAgent::class);
 })->throws(InvalidBotException::class, 'already been registered with a different handler');
+
+it('rejects an agent attached to an agent bot as its handler', function (): void {
+    Converse::agent('support', SupportAgent::class)->withHandler(MemoryAgent::class);
+})->throws(InvalidBotException::class, 'may not register an agent');
+
+it('throws when the resolver hands back something that is not an agent', function (): void {
+    Converse::agent('support', fn (): object => new stdClass)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+})->throws(AgentException::class, 'did not resolve a Laravel AI agent');

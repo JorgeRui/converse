@@ -46,7 +46,7 @@ it('opens a direct message thread without making an api request', function (): v
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
-    expect($thread->channel())->toBe('12345')
+    expect($thread->channel()->id())->toBe('12345')
         ->and($thread->thread())->toBeNull()
         ->and($thread->isDirectMessage())->toBeTrue();
 
@@ -220,3 +220,40 @@ it('never repeats the bot token back when the transport fails', function (Throwa
         new Request('POST', 'https://api.telegram.org/bottest-token/sendMessage'),
     )],
 ]);
+
+it('edits plain text in place', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
+
+    $this->driver->edit(new SentMessage(new Thread('telegram', '12345'), '9'), 'Resolved.');
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
+        && $request['text'] === 'Resolved.'
+        && $request['message_id'] === 9
+        && ! isset($request['rich_message']));
+});
+
+it('surfaces an edit Telegram refused for its own reasons', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400)]);
+
+    $this->driver->edit(new SentMessage(new Thread('telegram', '12345'), '9'), Card::make('Resolved'));
+})->throws(DriverRequestException::class, 'message to edit not found');
+
+it('surfaces a send Telegram refused for a reason other than markdown', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: chat not found'], 400)]);
+
+    $this->driver->send(new Thread('telegram', '12345'), Markdown::make('**Ship it**'));
+})->throws(DriverRequestException::class, 'chat not found');
+
+it('edits a Telegram card as plain text when rich messages are unsupported', function (): void {
+    Http::fake([
+        'api.telegram.org/*' => Http::sequence()
+            ->push(['ok' => false, 'description' => 'Bad Request: method not found'], 400)
+            ->push(['ok' => true, 'result' => ['message_id' => 9]]),
+    ]);
+
+    $this->driver->edit(new SentMessage(new Thread('telegram', '12345'), '9'), Card::make('Resolved'));
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
+        && ($request['text'] ?? null) === '<b>Resolved</b>'
+        && $request['parse_mode'] === 'HTML');
+});

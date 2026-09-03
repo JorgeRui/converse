@@ -394,19 +394,17 @@ A channel is simply a `Thread` with no thread set. The `forChannel` method retur
 $channel = $thread->forChannel();
 
 $channel->send('Posted outside the thread.');
-
-$info = $channel->info();
-
-$info?->name();
-$info?->memberCount();
 ```
 
-The `channel` method returns the platform's channel identifier, and `withThread` narrows a channel back down to one of its threads:
+The `channel` method returns a `Channel` describing the platform's channel. The identifier is always known, while the name and the member count are read from the platform the first time you ask for one of them, and the lookup is remembered for the lifetime of that thread instance. Everything the platform could not tell you is `null`, including on connections that do not support channel metadata:
 
 ```php
-$thread->channel();
+$channel = $thread->channel();
 
-$channel->withThread($messageId);
+$channel->id();
+$channel->name();
+$channel->memberCount();
+$channel->isDirectMessage();
 ```
 
 ### Direct Messages
@@ -735,7 +733,7 @@ The fake provides several convenient assertion methods:
 
 ```php
 $fake->assertSent('Deployment complete.');
-$fake->assertSent(fn ($content, $thread) => $thread->channel() === 'C0123456789');
+$fake->assertSent(fn ($content, $thread) => $thread->channel()->id() === 'C0123456789');
 $fake->assertNothingSent();
 $fake->assertAttachmentSent('export.csv');
 $fake->assertDirectMessageSent('slack', 'U0000001', 'Your export is ready.');

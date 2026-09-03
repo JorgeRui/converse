@@ -62,7 +62,11 @@ it('stores callback destinations outside platform action payloads', function ():
     $callback = app(CallbackRegistry::class)->resolve(click($token));
 
     expect($callback?->url())->toBe('https://hooks.example.com/approval')
-        ->and($callback?->value())->toBe('order-123');
+        ->and($callback?->value())->toBe('order-123')
+        ->and($callback?->actionId())->toBe('approve')
+        ->and($callback?->bot())->toBeNull()
+        ->and($callback?->isOnce())->toBeFalse()
+        ->and($callback?->channel()->encode())->toBe(threadId()->forChannel()->encode());
 });
 
 it('keeps the original value when the same card is rendered twice', function (): void {

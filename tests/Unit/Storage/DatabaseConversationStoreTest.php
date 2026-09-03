@@ -2,11 +2,19 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
@@ -142,4 +150,117 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
         ->and($pending->unavailable())->toHaveCount(1)
         ->and($pending->unavailable()[0]->unavailable())->toBe('this bot cannot read audio files')
         ->and($pending->toContext())->toContain('unavailable="this bot cannot read audio files"');
+});
+
+it('stores a slash command once however often the platform redelivers it', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $command = new Command($thread, 'deploy', new User('U1'), 'api', id: 'M1');
+
+    $store->storeCommand('demo', $command);
+    $store->storeCommand('demo', $command);
+
+    $messages = $store->messages($thread, 'demo');
+
+    expect($messages)->toHaveCount(1)
+        ->and($messages->first()?->text())->toBe('/deploy api');
+});
+
+it('absorbs a command another worker stored at the same moment', function (): void {
+    $raced = false;
+
+    MessageModel::creating(function (MessageModel $message) use (&$raced): void {
+        if ($raced) {
+            return;
+        }
+
+        $raced = true;
+
+        DB::table('converse_messages')->insert($message->getAttributes());
+    });
+
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    app(ConversationStore::class)->storeCommand('demo', new Command($thread, 'deploy', new User('U1'), id: 'M1'));
+
+    expect($raced)->toBeTrue()
+        ->and(MessageModel::query()->where('external_id', 'M1')->count())->toBe(1);
+});
+
+it('does not store an edit of a message the bot never routed', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1', editedAt: new DateTimeImmutable));
+
+    $store->updateUserMessage('demo', $event, create: false);
+
+    expect($store->messages($thread, 'demo'))->toBeEmpty();
+});
+
+it('does not store an edit the bot made to its own message', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1', isBot: true, isSelf: true), new DateTimeImmutable, id: 'M1'));
+
+    $store->updateUserMessage('demo', $event);
+
+    expect($store->messages($thread, 'demo'))->toBeEmpty();
+});
+
+it('absorbs an edit another worker stored at the same moment', function (): void {
+    $raced = false;
+
+    MessageModel::creating(function (MessageModel $message) use (&$raced): void {
+        if ($raced) {
+            return;
+        }
+
+        $raced = true;
+
+        DB::table('converse_messages')->insert($message->getAttributes());
+    });
+
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1'));
+
+    app(ConversationStore::class)->updateUserMessage('demo', $event);
+
+    expect($raced)->toBeTrue()
+        ->and(MessageModel::query()->where('external_id', 'M1')->count())->toBe(1);
+});
+
+it('has nothing pending for a thread it has never seen', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    expect($store->pendingMessages('demo', $thread))->toBeEmpty()
+        ->and($store->hasPendingMessages('demo', $thread))->toBeFalse();
+});
+
+it('leaves a message that was never stored uncompleted', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $message = new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable, id: 'M1');
+
+    $store->completeUserMessage('demo', $message);
+
+    expect($message->storageId())->toBeNull()
+        ->and(MessageModel::query()->count())->toBe(0);
+});
+
+it('reports a database failure instead of losing the turn', function (): void {
+    Exceptions::fake();
+
+    $store = app(ConversationStore::class);
+    $sent = new SentMessage(new Thread('telegram', 'C1', 'T1'), 'M1');
+
+    $store->storeBotMessage('demo', $sent, 'Deployed.');
+
+    Schema::drop('converse_messages');
+
+    $store->updateBotMessage('demo', $sent, 'Deployed again.');
+    $store->deleteBotMessage('demo', $sent);
+
+    Exceptions::assertReportedCount(2);
+    Exceptions::assertReported(QueryException::class);
 });

@@ -41,7 +41,7 @@ it('records sends for assertions', function (): void {
 
     $this->fake->assertSent('Hello world');
     $this->fake->assertSent('card fallback');
-    $this->fake->assertSent(fn ($content, Thread $thread): bool => $thread->channel() === 'C1');
+    $this->fake->assertSent(fn ($content, Thread $thread): bool => $thread->channel()->id() === 'C1');
 });
 
 it('fails the assertion when nothing matches', function (): void {
@@ -62,7 +62,7 @@ it('posts into a thread without an inbound event', function (): void {
     new Thread('telegram', 'C9', '42')->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, Thread $thread): bool => $content === 'Deploy finished'
-        && $thread->channel() === 'C9'
+        && $thread->channel()->id() === 'C9'
         && $thread->thread() === '42');
 });
 
@@ -70,7 +70,7 @@ it('posts a message through an active channel', function (): void {
     new Thread('telegram', 'C9')->send('Deploy finished');
 
     $this->fake->assertSent(fn ($content, Thread $thread): bool => $content === 'Deploy finished'
-        && $thread->channel() === 'C9'
+        && $thread->channel()->id() === 'C9'
         && $thread->thread() === null);
 });
 

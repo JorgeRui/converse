@@ -72,6 +72,10 @@ it('falls back to the file name when no caption is given', function (): void {
     Converse::incoming('demo', fileMessage());
 
     $this->fake->assertAttachmentSent('notes.txt');
+
+    expect($this->fake->attachments())->toHaveCount(1)
+        ->and($this->fake->attachments()[0]['attachment']->name())->toBe('notes.txt')
+        ->and($this->fake->attachments()[0]['thread']->encode())->toBe($this->thread->encode());
 });
 
 it('reports the file message capability', function (): void {

@@ -25,13 +25,13 @@ class DestinationResolver
 
     public function thread(Bot $bot, Thread $destination): Thread
     {
-        if (str_starts_with($destination->channel(), '@')) {
-            return $this->directMessage($bot, $destination->connection(), $destination->channel());
+        if (str_starts_with($destination->channel()->id(), '@')) {
+            return $this->directMessage($bot, $destination->connection(), $destination->channel()->id());
         }
 
         return $bot->thread(
             $destination->connection(),
-            $this->channel($bot, $destination->connection(), $destination->channel()),
+            $this->channel($bot, $destination->connection(), $destination->channel()->id()),
         );
     }
 
@@ -62,7 +62,7 @@ class DestinationResolver
             $found = $this->find($bot, $connection, $channel);
 
             return $found instanceof Thread
-                ? $found->channel()
+                ? $found->channel()->id()
                 : throw new InvalidBotException("Unable to resolve [{$channel}] on the [{$connection}] connection. A channel name resolves through the channels the bot may look up.");
         });
     }

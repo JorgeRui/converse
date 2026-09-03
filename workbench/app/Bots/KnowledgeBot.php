@@ -314,14 +314,14 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $channel->putMeta('last-command', 'channel');
 
-        $info = $channel->info();
+        $info = $channel->channel();
 
         $channel->send(implode("\n", [
             'Posted at the channel root, outside this thread.',
-            'channel id: '.$channel->channel(),
-            'name: '.($info?->name() ?? 'unavailable'),
-            'members: '.($info?->memberCount() ?? 'unavailable'),
-            'direct message: '.($info?->isDirectMessage() ? 'true' : 'false'),
+            'channel id: '.$info->id(),
+            'name: '.($info->name() ?? 'unavailable'),
+            'members: '.($info->memberCount() ?? 'unavailable'),
+            'direct message: '.($info->isDirectMessage() ? 'true' : 'false'),
             'channel meta is isolated from thread meta: '.json_encode($channel->meta()),
         ]));
     }

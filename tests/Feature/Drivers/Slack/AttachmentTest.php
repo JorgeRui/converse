@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
@@ -168,3 +169,46 @@ it('leaves an id-less file without a shared staging reference', function (): voi
 
     expect($message->attachments()[0]->id())->toBeNull();
 });
+
+it('falls back to the file id when Slack shares no timestamp', function (): void {
+    Http::fake([
+        'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/v1/abc', 'file_id' => 'F999']),
+        'files.slack.com/upload/*' => Http::response('OK'),
+        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F999']]]),
+    ]);
+
+    $sent = $this->driver->sendAttachment(
+        new Thread('slack', 'C123'),
+        Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
+    );
+
+    expect($sent->id())->toBe('F999');
+});
+
+it('shares an upload into a private channel', function (): void {
+    Http::fake([
+        'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/v1/abc', 'file_id' => 'F999']),
+        'files.slack.com/upload/*' => Http::response('OK'),
+        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [[
+            'id' => 'F999',
+            'shares' => ['private' => ['C123' => [['ts' => '1700.9']]]],
+        ]]]),
+    ]);
+
+    $sent = $this->driver->sendAttachment(
+        new Thread('slack', 'C123'),
+        Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
+    );
+
+    expect($sent->id())->toBe('1700.9');
+});
+
+it('surfaces a connection failure while downloading a file', function (): void {
+    Http::fake(fn (): never => throw new ConnectionException('cURL error 28: Operation timed out'));
+
+    $this->driver->download(
+        new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
+        1024,
+        10,
+    );
+})->throws(ConnectionException::class, 'Operation timed out');

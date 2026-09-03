@@ -28,13 +28,13 @@ class KeyboardRenderer
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
-        return self::renderCard($card, false);
+        return static::renderCard($card, false);
     }
 
     /** @return array<string, mixed> */
     public static function renderRich(Card $card): array
     {
-        return self::renderCard($card, true);
+        return static::renderCard($card, true);
     }
 
     /** @return array<string, mixed> */
@@ -51,22 +51,22 @@ class KeyboardRenderer
         $parts = [];
 
         if ($card->title() !== null) {
-            $parts[] = $rich ? '<h1>'.self::escape($card->title()).'</h1>' : '<b>'.self::escape($card->title()).'</b>';
+            $parts[] = $rich ? '<h1>'.static::escape($card->title()).'</h1>' : '<b>'.static::escape($card->title()).'</b>';
         }
 
         if ($card->subtitle() !== null) {
-            $parts[] = $rich ? '<footer>'.self::escape($card->subtitle()).'</footer>' : '<i>'.self::escape($card->subtitle()).'</i>';
+            $parts[] = $rich ? '<footer>'.static::escape($card->subtitle()).'</footer>' : '<i>'.static::escape($card->subtitle()).'</i>';
         }
 
-        $parts = [...$parts, ...collect($card->children())->map(fn (CardElement $child): string => self::element($child, $rich))->filter()];
+        $parts = [...$parts, ...collect($card->children())->map(fn (CardElement $child): string => static::element($child, $rich))->filter()];
 
         $html = implode($rich ? '' : "\n\n", $parts);
 
         if ($html === '') {
-            $html = self::escape($card->fallbackText());
+            $html = static::escape($card->fallbackText());
         }
 
-        $keyboard = self::keyboard($card->children());
+        $keyboard = static::keyboard($card->children());
 
         if ($rich) {
             return ['rich_message' => ['html' => $html], ...($keyboard === null ? [] : ['reply_markup' => $keyboard])];
@@ -84,11 +84,11 @@ class KeyboardRenderer
     protected static function element(CardElement $element, bool $rich): string
     {
         if ($element instanceof Text) {
-            return $rich ? '<p>'.self::format($element->text()).'</p>' : self::format($element->text());
+            return $rich ? '<p>'.static::format($element->text()).'</p>' : static::format($element->text());
         }
 
         if ($element instanceof Image) {
-            return $rich ? '<figure><img src="'.self::escape($element->url()).'"/>'.($element->alt() === null ? '' : '<figcaption>'.self::escape($element->alt()).'</figcaption>').'</figure>' : self::escape($element->fallbackText());
+            return $rich ? '<figure><img src="'.static::escape($element->url()).'"/>'.($element->alt() === null ? '' : '<figcaption>'.static::escape($element->alt()).'</figcaption>').'</figure>' : static::escape($element->fallbackText());
         }
 
         if ($element instanceof Divider) {
@@ -96,29 +96,29 @@ class KeyboardRenderer
         }
 
         if ($element instanceof CardLink) {
-            return '<a href="'.self::escape($element->url()).'">'.self::escape($element->label()).'</a>';
+            return '<a href="'.static::escape($element->url()).'">'.static::escape($element->label()).'</a>';
         }
 
         if ($element instanceof Fields) {
             if ($rich) {
-                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.self::escape($field->label()).'</th><td>'.self::format($field->value()).'</td></tr>', $element->children())).'</table>';
+                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.static::escape($field->label()).'</th><td>'.static::format($field->value()).'</td></tr>', $element->children())).'</table>';
             }
 
-            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.self::escape($field->label())."</b>\n".self::format($field->value()), $element->children()));
+            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.static::escape($field->label())."</b>\n".static::format($field->value()), $element->children()));
         }
 
         if ($element instanceof Table) {
             $rows = [$element->headers(), ...$element->rows()];
 
             if ($rich) {
-                return '<table bordered>'.implode('', array_map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').self::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>', $rows, array_keys($rows))).'</table>';
+                return '<table bordered>'.implode('', array_map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').static::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>', $rows, array_keys($rows))).'</table>';
             }
 
-            return '<pre>'.self::escape($element->fallbackText()).'</pre>';
+            return '<pre>'.static::escape($element->fallbackText()).'</pre>';
         }
 
         if ($element instanceof Section) {
-            return collect($element->children())->map(fn (CardElement $child): string => self::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
+            return collect($element->children())->map(fn (CardElement $child): string => static::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
         }
 
         return '';
@@ -134,7 +134,7 @@ class KeyboardRenderer
 
         foreach ($elements as $element) {
             if ($element instanceof Section) {
-                $nested = self::keyboard($element->children());
+                $nested = static::keyboard($element->children());
                 array_push($buttons, ...($nested['inline_keyboard'] ?? []));
             }
 
@@ -145,12 +145,12 @@ class KeyboardRenderer
             foreach ($element->children() as $action) {
                 if ($action instanceof Select) {
                     foreach ($action->options() as $option) {
-                        $buttons[] = [['text' => $option->label(), 'callback_data' => self::callback($action->id(), $option->value())]];
+                        $buttons[] = [['text' => $option->label(), 'callback_data' => static::callback($action->id(), $option->value())]];
                     }
                 } elseif ($action instanceof LinkButton) {
                     $buttons[] = [['text' => $action->label(), 'url' => $action->url()]];
                 } elseif ($action instanceof Button) {
-                    $buttons[] = [['text' => $action->label(), ...($action->url() === null ? ['callback_data' => self::callback($action->id(), $action->value())] : ['url' => $action->url()])]];
+                    $buttons[] = [['text' => $action->label(), ...($action->url() === null ? ['callback_data' => static::callback($action->id(), $action->value())] : ['url' => $action->url()])]];
                 }
             }
         }
@@ -174,12 +174,12 @@ class KeyboardRenderer
         $code = [];
         $text = preg_replace_callback('/`([^`\n]*)`/', function (array $match) use (&$code): string {
             $token = "\x1D".count($code)."\x1D";
-            $code[$token] = '<code>'.self::escape($match[1]).'</code>';
+            $code[$token] = '<code>'.static::escape($match[1]).'</code>';
 
             return $token;
         }, $text) ?? $text;
 
-        $text = self::escape($text);
+        $text = static::escape($text);
         $text = preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s', '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'], ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'], $text) ?? $text;
 
         return strtr($text, $code);

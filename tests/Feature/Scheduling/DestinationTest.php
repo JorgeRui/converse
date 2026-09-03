@@ -120,7 +120,7 @@ it('opens a direct message channel once and reuses it', function (): void {
     $this->bot->schedule('Nudge them.', 'nudge')->in('slack', '@nunomaduro')->daily();
     $this->bot->schedule('Remind them.', 'remind')->in('slack', '@nunomaduro')->daily();
 
-    $expected = new Thread('slack', $this->fake->openDirectMessage('U1')->channel())->encode();
+    $expected = new Thread('slack', $this->fake->openDirectMessage('U1')->channel()->id())->encode();
 
     fire('nudge');
     fire('remind');
@@ -142,4 +142,18 @@ it('reports every destination for display', function (): void {
         'slack:@nunomaduro',
         'telegram:@nunomaduro',
     ]);
+});
+
+it('delivers a turn for every queued run of one schedule', function (): void {
+    $this->bot->schedule('Summarize yesterday.', 'digest')->in('slack', 'C0123ABC')->daily();
+
+    $registrar = app(ScheduleRegistrar::class);
+    $first = new RunSchedule('support', 'digest');
+    $second = new RunSchedule('support', 'digest');
+
+    $first->handle($registrar);
+    $second->handle($registrar);
+
+    expect($first->token())->not->toBe($second->token())
+        ->and(delivered())->toHaveCount(2);
 });

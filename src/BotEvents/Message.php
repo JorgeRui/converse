@@ -16,7 +16,7 @@ use Laravel\Converse\User;
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable
 {
-    /** @var array<int, self> */
+    /** @var array<int, static> */
     protected array $others = [];
 
     /** @var array<int, Attachment> */
@@ -125,7 +125,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->unavailable;
     }
 
-    /** @return array<int, self> */
+    /** @return array<int, static> */
     public function others(): array
     {
         return $this->others;
@@ -154,7 +154,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->attachments !== [];
     }
 
-    /** @return Collection<int, self> */
+    /** @return Collection<int, static> */
     public function batch(): Collection
     {
         return collect([...$this->others, $this]);
@@ -169,8 +169,10 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             'user' => $this->user->toArray(),
             'is_mention' => $this->isMention,
             'is_direct_message' => $this->isDirectMessage,
+            'is_scheduled' => $this->isScheduled,
             'id' => $this->id,
             'event_id' => $this->eventId,
+            'storage_id' => $this->storageId,
             'sent_at' => $this->sentAt->format(DATE_ATOM),
             'edited_at' => $this->editedAt?->format(DATE_ATOM),
             'meta' => $this->meta,
@@ -186,7 +188,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->toArray();
     }
 
-    /** @param  array<int, self>  $others */
+    /** @param  array<int, static>  $others */
     public function withOthers(array $others): static
     {
         $this->others = $others;

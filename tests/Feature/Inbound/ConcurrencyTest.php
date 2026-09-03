@@ -649,3 +649,13 @@ it('drains a backlog in bounded turns instead of one oversized batch', function 
         ->and($this->others[1])->toBe(['Message 51'])
         ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(52);
 });
+
+it('queues one turn naming the bot and thread it belongs to', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+
+    Bus::assertDispatched(fn (ProcessPendingMessages $job): bool => $job->bot() === 'demo'
+        && $job->thread()->encode() === $this->thread->encode()
+        && $job->settled() === 0);
+});

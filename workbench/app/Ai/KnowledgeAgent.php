@@ -30,7 +30,7 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
 
     public static function docs(): WebClient
     {
-        return Client::web(self::DOCS_SERVER);
+        return Client::web(static::DOCS_SERVER);
     }
 
     public function instructions(): string
@@ -46,10 +46,10 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
 
     public function tools(): iterable
     {
-        $client = self::docs();
+        $client = static::docs();
 
         return [
-            ...array_map(fn (array $payload): Tool => Tool::from($client, $payload), self::discover()),
+            ...array_map(fn (array $payload): Tool => Tool::from($client, $payload), static::discover()),
             ...Converse::tools()->threadContext(),
             new CreateMessage()->withoutApproval(),
             new CreateReaction()->withoutApproval(),
@@ -61,7 +61,7 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
      */
     protected static function discover(): array
     {
-        return Cache::remember(self::CACHE_KEY, now()->addHour(), fn (): array => self::docs()
+        return Cache::remember(static::CACHE_KEY, now()->addHour(), fn (): array => static::docs()
             ->tools()
             ->map(fn (Tool $tool): array => [
                 'name' => $tool->name,

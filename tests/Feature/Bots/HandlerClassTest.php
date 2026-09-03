@@ -25,27 +25,27 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, Ha
 
     public function handleMention(Message $message): void
     {
-        self::$handled[] = 'mention:'.$message->thread()->channel();
+        static::$handled[] = 'mention:'.$message->thread()->channel()->id();
     }
 
     public function handleCommand(Command $command): void
     {
-        self::$handled[] = 'command:'.$command->command();
+        static::$handled[] = 'command:'.$command->command();
     }
 
     public function handleAction(Action $action): void
     {
-        self::$handled[] = 'action:'.$action->actionId();
+        static::$handled[] = 'action:'.$action->actionId();
     }
 
     public function handleReaction(Reaction $reaction): void
     {
-        self::$handled[] = 'reaction:'.$reaction->emoji();
+        static::$handled[] = 'reaction:'.$reaction->emoji();
     }
 
     public function handleFallback(BotEvent $event): void
     {
-        self::$handled[] = 'fallback:'.$event::class;
+        static::$handled[] = 'fallback:'.$event::class;
     }
 }
 
@@ -57,7 +57,7 @@ class BotAwareHandler implements HandlesMentions
 
     public function handleMention(Message $message): void
     {
-        self::$seen = $this->bot->name();
+        static::$seen = $this->bot->name();
     }
 }
 
@@ -147,7 +147,7 @@ it('resolves the thread from an event that was never routed', function (): void 
 
     $message = botMessage();
 
-    expect($message->thread()->channel())->toBe('C1');
+    expect($message->thread()->channel()->id())->toBe('C1');
 });
 
 it('injects the bot into a handler class constructor', function (): void {

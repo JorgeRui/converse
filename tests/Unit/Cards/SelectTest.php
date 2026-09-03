@@ -13,6 +13,19 @@ it('rejects a select without options', function (): void {
     Select::make('priority')->validate();
 })->throws(InvalidCardException::class, 'between 1 and 100 options');
 
+it('reads back the presentation the select was given', function (): void {
+    $select = Select::make('priority')
+        ->withLabel('Priority')
+        ->withPlaceholder('Pick one')
+        ->option('High', 'high', 'Ship today');
+
+    expect($select->id())->toBe('priority')
+        ->and($select->label())->toBe('Priority')
+        ->and($select->placeholder())->toBe('Pick one')
+        ->and($select->options())->toHaveCount(1)
+        ->and($select->options()[0]->description())->toBe('Ship today');
+});
+
 it('falls back to the select label, then a generic prompt', function (): void {
     expect(Select::make('priority')->withLabel('Priority')->fallbackText())->toBe('Priority')
         ->and(Select::make('priority')->fallbackText())->toBe('Choose an option');

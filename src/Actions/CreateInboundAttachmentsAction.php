@@ -114,7 +114,7 @@ class CreateInboundAttachmentsAction
         $storage = Storage::disk($disk);
 
         $storage->put($path, $contents, 'private');
-        $storage->put($directory.'/'.self::MIME_FILE, $mimeType, 'private');
+        $storage->put($directory.'/'.static::MIME_FILE, $mimeType, 'private');
 
         return $this->staged($attachment, $disk, $path, $mimeType, strlen($contents));
     }
@@ -124,13 +124,13 @@ class CreateInboundAttachmentsAction
         $storage = Storage::disk($disk);
 
         $path = collect($storage->files($directory))
-            ->first(fn (string $file): bool => basename($file) !== self::MIME_FILE);
+            ->first(fn (string $file): bool => basename($file) !== static::MIME_FILE);
 
         if ($path === null) {
             return null;
         }
 
-        $mimeType = trim((string) rescue(fn (): ?string => $storage->get($directory.'/'.self::MIME_FILE), null, false));
+        $mimeType = trim((string) rescue(fn (): ?string => $storage->get($directory.'/'.static::MIME_FILE), null, false));
 
         if ($mimeType === '') {
             return null;
@@ -181,7 +181,7 @@ class CreateInboundAttachmentsAction
         }
 
         $name = trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name())));
-        $name = Str::limit($name, self::MAX_NAME_LENGTH, '');
+        $name = Str::limit($name, static::MAX_NAME_LENGTH, '');
 
         return $name === '' ? null : $name;
     }

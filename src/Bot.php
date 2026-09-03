@@ -80,7 +80,7 @@ class Bot
     /**
      * @param  class-string<Agent>|Closure  $agent
      */
-    public static function agent(string $name, Closure|string $agent): self
+    public static function agent(string $name, Closure|string $agent): static
     {
         $bot = new static($name);
 
@@ -176,6 +176,18 @@ class Bot
     public function isAgentBot(): bool
     {
         return $this->agentFirst;
+    }
+
+    public function listensTo(Message $message, Thread $thread): bool
+    {
+        return $message->isScheduled()
+            || $message->isMention()
+            || $message->isDirectMessage()
+            || $this->handlerFor(Message::class) !== null
+            || $this->handlerFor(RoutingSlot::Event) !== null
+            || $this->handlerFor(RoutingSlot::Fallback) !== null
+            || $thread->isSubscribed()
+            || $thread->startedByBot();
     }
 
     public function sendDirectMessage(string $connection, User|string $recipient): Thread

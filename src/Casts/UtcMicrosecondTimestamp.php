@@ -16,7 +16,7 @@ class UtcMicrosecondTimestamp implements CastsAttributes
 
     public static function format(DateTimeInterface|string $value): string
     {
-        return CarbonImmutable::parse($value)->utc()->format(self::FORMAT);
+        return CarbonImmutable::parse($value)->utc()->format(static::FORMAT);
     }
 
     /**
@@ -32,6 +32,6 @@ class UtcMicrosecondTimestamp implements CastsAttributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string
     {
-        return $value instanceof DateTimeInterface || is_string($value) ? self::format($value) : null;
+        return $value instanceof DateTimeInterface || is_string($value) ? static::format($value) : null;
     }
 }

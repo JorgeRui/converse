@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
@@ -210,4 +211,20 @@ it('bounds the inbound job with the configured timeout', function (): void {
     config()->set('converse.processing.timeout', '120');
 
     expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
+});
+
+it('never stages an attachment for a message the bot does not route', function (): void {
+    Http::fake();
+
+    $payload = payload('telegram/message');
+    $payload['message']['chat'] = ['id' => -1001234567890, 'type' => 'supergroup', 'title' => 'Ops'];
+    $payload['message']['text'] = 'deploying now';
+    $payload['message']['photo'] = [['file_id' => 'PHOTO', 'file_size' => 10]];
+
+    HandleInboundEvent::dispatchSync('demo', 'telegram', $payload);
+
+    expect($this->handled)->toBeEmpty()
+        ->and(MessageModel::query()->count())->toBe(0);
+
+    Http::assertNothingSent();
 });

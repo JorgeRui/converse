@@ -14,6 +14,6 @@ class ReactionHandler implements HandlesReactions
 
     public function handleReaction(Reaction $reaction): void
     {
-        self::$handled[] = $reaction;
+        static::$handled[] = $reaction;
     }
 }

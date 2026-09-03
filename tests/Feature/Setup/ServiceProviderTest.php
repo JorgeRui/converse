@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -63,5 +64,20 @@ it('loads bot definitions from routes/bot.php broadcasting-style', function (): 
         expect(Converse::has('from-routes-file'))->toBeTrue();
     } finally {
         File::delete(base_path('routes/bot.php'));
+    }
+});
+
+it('leaves the webhook route to the route cache when the application has one', function (): void {
+    File::ensureDirectoryExists(dirname($this->app->getCachedRoutesPath()));
+    File::put($this->app->getCachedRoutesPath(), '<?php return [];');
+
+    Route::setRoutes(new RouteCollection);
+
+    try {
+        new ConverseServiceProvider($this->app)->boot();
+
+        expect(Route::getRoutes()->getByName('converse.webhook'))->toBeNull();
+    } finally {
+        File::delete($this->app->getCachedRoutesPath());
     }
 });

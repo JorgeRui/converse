@@ -62,18 +62,18 @@ class Toolset extends Collection
      */
     public static function default(): array
     {
-        return [...self::THREAD_CONTEXT, ...self::REACTION, ...self::SUBSCRIPTIONS];
+        return [...static::THREAD_CONTEXT, ...static::REACTION, ...static::SUBSCRIPTIONS];
     }
 
-    public static function everything(): self
+    public static function everything(): static
     {
-        return self::from([...self::THREAD_CONTEXT, ...self::MESSAGING, ...self::REACTION, ...self::SUBSCRIPTIONS]);
+        return static::from([...static::THREAD_CONTEXT, ...static::MESSAGING, ...static::REACTION, ...static::SUBSCRIPTIONS]);
     }
 
     /**
      * @param  array<int, class-string<Tool>>  $tools
      */
-    public static function from(array $tools): self
+    public static function from(array $tools): static
     {
         if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
             return new static;

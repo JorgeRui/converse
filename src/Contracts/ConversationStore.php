@@ -52,7 +52,7 @@ interface ConversationStore
 
     public function isBotMessage(Thread $thread, string $messageId, ?string $bot = null): bool;
 
-    public function updateUserMessage(string $bot, MessageUpdated $event): void;
+    public function updateUserMessage(string $bot, MessageUpdated $event, bool $create = true): void;
 
     public function deleteUserMessage(string $bot, MessageDeleted $event): void;
 

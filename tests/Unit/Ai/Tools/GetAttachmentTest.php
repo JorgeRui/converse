@@ -140,3 +140,10 @@ it('tells the model when the id is unknown', function (): void {
     expect($result)->toContain('No stored attachment [NOPE]')
         ->and($result)->toContain('ListMessages');
 });
+
+it('refuses a document whose bytes exceed the inline limit', function (): void {
+    Storage::disk('attachments')->put('converse/attachments/fake/gg/file.txt', str_repeat('x', 300_000));
+    recordAttachment(toolAttachment('converse/attachments/fake/gg/file.txt', 'text/plain', 12, 'F6'), 'M6');
+
+    expect(readAttachment('F6')['unavailable'])->toContain('larger than');
+});

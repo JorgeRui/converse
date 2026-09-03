@@ -28,13 +28,13 @@ class WebhookSecretCommand extends Command
         if ($config === []) {
             $this->components->error("Converse connection [{$connection}] is not defined.");
 
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         if (($config['driver'] ?? null) === 'slack') {
             $this->components->error('Slack issues its own signing secret. Copy it from your Slack application under Basic Information.');
 
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         $secret = Str::random(64);
@@ -43,17 +43,17 @@ class WebhookSecretCommand extends Command
         if ($this->option('show')) {
             $this->line($secret);
 
-            return self::SUCCESS;
+            return static::SUCCESS;
         }
 
         if ($current !== '' && ! $this->confirmToProceed()) {
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         $variable = $this->variable($connection);
 
         if (! $this->write($variable, $secret)) {
-            return self::FAILURE;
+            return static::FAILURE;
         }
 
         config(["converse.connections.{$connection}.webhook_secret" => $secret]);
@@ -64,7 +64,7 @@ class WebhookSecretCommand extends Command
             $this->components->warn('Register the new secret with the platform before the next webhook delivery.');
         }
 
-        return self::SUCCESS;
+        return static::SUCCESS;
     }
 
     protected function variable(string $connection): string

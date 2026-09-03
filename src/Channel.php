@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse;
+
+use Closure;
+use Illuminate\Contracts\Support\Arrayable;
+use JsonSerializable;
+use Stringable;
+
+/** @implements Arrayable<string, mixed> */
+class Channel implements Arrayable, JsonSerializable, Stringable
+{
+    /**
+     * @param  (Closure(): ?Channel)|null  $resolver
+     */
+    public function __construct(
+        protected string $id,
+        protected ?string $name,
+        protected ?bool $isDirectMessage,
+        protected ?int $memberCount,
+        protected ?Closure $resolver,
+    ) {}
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function name(): ?string
+    {
+        return $this->name ?? $this->resolve()->name;
+    }
+
+    public function isDirectMessage(): ?bool
+    {
+        return $this->isDirectMessage ?? $this->resolve()->isDirectMessage;
+    }
+
+    public function memberCount(): ?int
+    {
+        return $this->memberCount ?? $this->resolve()->memberCount;
+    }
+
+    public function __toString(): string
+    {
+        return $this->id;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
+    }
+
+    protected function resolve(): static
+    {
+        return once(function (): static {
+            $channel = $this->resolver instanceof Closure ? ($this->resolver)() : null;
+
+            if ($channel instanceof static) {
+                $this->name ??= $channel->name;
+                $this->isDirectMessage ??= $channel->isDirectMessage;
+                $this->memberCount ??= $channel->memberCount;
+            }
+
+            return $this;
+        });
+    }
+}

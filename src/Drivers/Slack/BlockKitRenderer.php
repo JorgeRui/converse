@@ -35,13 +35,13 @@ class BlockKitRenderer
 
         Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
-        $fallback = self::escape($card->fallbackText());
+        $fallback = static::escape($card->fallbackText());
 
         if (array_key_exists('slack', $card->raw())) {
             return $card->raw()['slack'] + ['text' => $fallback];
         }
 
-        if (Str::length($card->title() ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle() ?? '')) > 3000 || Str::length($fallback) > 4000) {
+        if (Str::length($card->title() ?? '') > 150 || Str::length(static::mrkdwn($card->subtitle() ?? '')) > 3000 || Str::length($fallback) > 4000) {
             throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
         }
 
@@ -52,10 +52,10 @@ class BlockKitRenderer
         }
 
         if ($card->subtitle() !== null) {
-            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle())]]];
+            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => static::mrkdwn($card->subtitle())]]];
         }
 
-        $blocks = [...$blocks, ...collect($card->children())->flatMap(self::element(...))];
+        $blocks = [...$blocks, ...collect($card->children())->flatMap(static::element(...))];
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -68,7 +68,7 @@ class BlockKitRenderer
     protected static function element(CardElement $element): array
     {
         if ($element instanceof Text) {
-            $text = self::mrkdwn($element->text(), $element->isRaw());
+            $text = static::mrkdwn($element->text(), $element->isRaw());
 
             if (Str::length($text) > 3000) {
                 throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
@@ -86,22 +86,22 @@ class BlockKitRenderer
         }
 
         if ($element instanceof CardLink) {
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::link($element->url(), self::mrkdwn($element->label()))]]];
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => static::link($element->url(), static::mrkdwn($element->label()))]]];
         }
 
         if ($element instanceof Fields) {
             return array_map(fn (array $fields): array => [
                 'type' => 'section',
-                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($field->label())."*\n".self::mrkdwn($field->value())], $fields),
+                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())], $fields),
             ], array_chunk($element->children(), 10));
         }
 
         if ($element instanceof Section) {
-            return collect($element->children())->flatMap(self::element(...))->all();
+            return collect($element->children())->flatMap(static::element(...))->all();
         }
 
         if ($element instanceof Actions) {
-            return [['type' => 'actions', 'elements' => array_map(self::action(...), $element->children())]];
+            return [['type' => 'actions', 'elements' => array_map(static::action(...), $element->children())]];
         }
 
         if ($element instanceof Table) {
@@ -168,7 +168,7 @@ class BlockKitRenderer
 
     protected static function mrkdwn(string $text, bool $raw = false): string
     {
-        $text = $raw ? $text : self::escape($text);
+        $text = $raw ? $text : static::escape($text);
         $code = [];
         $token = function (array $match) use (&$code): string {
             $key = "\x1D".count($code)."\x1D";

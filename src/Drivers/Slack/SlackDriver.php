@@ -21,7 +21,7 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ChannelInfo;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
@@ -200,7 +200,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             return;
         }
 
-        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, self::IGNORED_SUBTYPES, true)) {
+        if (($event['hidden'] ?? false) === true || in_array($event['subtype'] ?? null, static::IGNORED_SUBTYPES, true)) {
             return;
         }
 
@@ -306,7 +306,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return collect((array) ($message['files'] ?? []))
             ->filter(fn (mixed $file): bool => is_array($file)
                 && ($file['url_private'] ?? '') !== ''
-                && ! in_array($file['mode'] ?? null, self::IGNORED_FILE_MODES, true))
+                && ! in_array($file['mode'] ?? null, static::IGNORED_FILE_MODES, true))
             ->map(fn (array $file): Attachment => new Attachment(
                 type: AttachmentType::fromMimeType($mimeType = (string) ($file['mimetype'] ?? Attachment::DEFAULT_MIME_TYPE)),
                 mimeType: $mimeType,
@@ -323,7 +323,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     {
         $url = (string) $attachment->url();
 
-        if (! $this->trusted($url, self::FILE_HOSTS)) {
+        if (! $this->trusted($url, static::FILE_HOSTS)) {
             throw new AttachmentException('Refusing to download a Slack attachment from an untrusted host.');
         }
 
@@ -348,7 +348,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         $uploadUrl = (string) ($upload['upload_url'] ?? '');
 
-        if (! $this->trusted($uploadUrl, self::UPLOAD_HOSTS)) {
+        if (! $this->trusted($uploadUrl, static::UPLOAD_HOSTS)) {
             throw new AttachmentException('Slack returned an untrusted attachment upload URL.');
         }
 
@@ -360,7 +360,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         $result = $this->api('files.completeUploadExternal', Arr::whereNotNull([
             'files' => [['id' => (string) ($upload['file_id'] ?? ''), 'title' => $name]],
-            'channel_id' => $thread->channel(),
+            'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->thread(),
             'initial_comment' => $caption === null ? null : $this->caption($caption),
         ]));
@@ -384,8 +384,8 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     {
         $shares = (array) data_get($result, 'files.0.shares', []);
 
-        $timestamp = (string) (data_get($shares, "public.{$thread->channel()}.0.ts")
-            ?? data_get($shares, "private.{$thread->channel()}.0.ts")
+        $timestamp = (string) (data_get($shares, "public.{$thread->channel()->id()}.0.ts")
+            ?? data_get($shares, "private.{$thread->channel()->id()}.0.ts")
             ?? '');
 
         return $timestamp !== '' ? $timestamp : (string) data_get($result, 'files.0.id', '');
@@ -511,7 +511,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function delete(SentMessage $message): void
     {
         $this->api('chat.delete', [
-            'channel' => $message->thread()->channel(),
+            'channel' => $message->thread()->channel()->id(),
             'ts' => $message->id(),
         ]);
     }
@@ -523,7 +523,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         }
 
         $this->api('assistant.threads.setStatus', [
-            'channel_id' => $thread->channel(),
+            'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->thread(),
             'status' => $status ?? 'is thinking...',
         ]);
@@ -532,7 +532,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function react(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
-            'channel' => $message->thread()->channel(),
+            'channel' => $message->thread()->channel()->id(),
             'timestamp' => $message->id(),
             'name' => Emoji::shortcode($emoji),
         ]);
@@ -541,7 +541,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function removeReaction(SentMessage $message, Emoji|string $emoji): void
     {
         $this->api('reactions.remove', [
-            'channel' => $message->thread()->channel(),
+            'channel' => $message->thread()->channel()->id(),
             'timestamp' => $message->id(),
             'name' => Emoji::shortcode($emoji),
         ]);
@@ -552,14 +552,14 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
      */
     public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable
     {
-        $limit = $limit === null ? self::MAX_MESSAGES : max(1, min($limit, self::MAX_MESSAGES));
+        $limit = $limit === null ? static::MAX_MESSAGES : max(1, min($limit, static::MAX_MESSAGES));
 
         if ($thread->thread() === null) {
             return LazyCollection::make(fn (): Generator => $this->historyPages($thread, $cursor, $limit));
         }
 
         return LazyCollection::make(fn (): Generator => $this->reversedTail(
-            $this->historyPages($thread, $cursor, self::MAX_MESSAGES),
+            $this->historyPages($thread, $cursor, static::MAX_MESSAGES),
             $limit,
         ));
     }
@@ -575,10 +575,10 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         while ($remaining > 0) {
             $result = $this->api($method, Arr::whereNotNull([
-                'channel' => $thread->channel(),
+                'channel' => $thread->channel()->id(),
                 'ts' => $thread->thread(),
                 'latest' => $latest,
-                'limit' => min($remaining, self::PER_PAGE),
+                'limit' => min($remaining, static::PER_PAGE),
                 'cursor' => $cursor,
             ]), asForm: true);
 
@@ -674,20 +674,20 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return $timestamp === '' ? null : $this->timestamp($timestamp);
     }
 
-    public function channelInfo(Thread $thread): ChannelInfo
+    public function channelInfo(Channel $channel): Channel
     {
         $result = $this->api('conversations.info', [
-            'channel' => $thread->channel(),
+            'channel' => $channel->id(),
             'include_num_members' => true,
         ], asForm: true);
-        $channel = (array) ($result['channel'] ?? []);
+        $found = (array) ($result['channel'] ?? []);
 
-        return new ChannelInfo(
-            id: (string) ($channel['id'] ?? $thread->channel()),
-            name: $channel['name'] ?? null,
-            isDirectMessage: (bool) ($channel['is_im'] ?? false),
-            memberCount: isset($channel['num_members']) ? (int) $channel['num_members'] : null,
-            raw: $channel,
+        return new Channel(
+            id: (string) ($found['id'] ?? $channel->id()),
+            name: isset($found['name']) ? (string) $found['name'] : null,
+            isDirectMessage: (bool) ($found['is_im'] ?? false),
+            memberCount: isset($found['num_members']) ? (int) $found['num_members'] : null,
+            resolver: null,
         );
     }
 
@@ -714,7 +714,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         do {
             $result = $this->api('conversations.list', Arr::whereNotNull([
                 'exclude_archived' => true,
-                'limit' => self::PER_PAGE,
+                'limit' => static::PER_PAGE,
                 'types' => $types,
                 'cursor' => $cursor === '' ? null : $cursor,
             ]), asForm: true);
@@ -741,7 +741,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         do {
             $result = $this->api('users.list', Arr::whereNotNull([
-                'limit' => self::PER_PAGE,
+                'limit' => static::PER_PAGE,
                 'cursor' => $cursor === '' ? null : $cursor,
             ]), asForm: true);
 
@@ -830,7 +830,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         };
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);
 
-        return array_replace($payload, ['channel' => $thread->channel()]);
+        return array_replace($payload, ['channel' => $thread->channel()->id()]);
     }
 
     /**

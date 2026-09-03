@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
@@ -84,4 +85,33 @@ function slackApprovalRequest(): string
     Converse::incoming('support', $mention);
 
     return slackApprovalCardToken();
+}
+
+/**
+ * @param  array<int, string>  $skipped
+ * @return array<string, mixed>
+ */
+function eventApi(object $object, array $skipped = []): array
+{
+    return collect(new ReflectionClass($object)->getMethods(ReflectionMethod::IS_PUBLIC))
+        ->reject(fn (ReflectionMethod $method): bool => $method->isStatic()
+            || $method->isConstructor()
+            || $method->getNumberOfRequiredParameters() > 0
+            || str_starts_with($method->getName(), 'with')
+            || in_array($method->getName(), $skipped, true))
+        ->mapWithKeys(fn (ReflectionMethod $method): array => [
+            $method->getName() => normalizeApiValue($object->{$method->getName()}()),
+        ])
+        ->sortKeys()
+        ->all();
+}
+
+function normalizeApiValue(mixed $value): mixed
+{
+    return match (true) {
+        $value instanceof DateTimeInterface => $value->format('Y-m-d H:i:s.u'),
+        $value instanceof Arrayable => normalizeApiValue($value->toArray()),
+        is_array($value) => array_map(normalizeApiValue(...), $value),
+        default => $value,
+    };
 }

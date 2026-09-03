@@ -136,7 +136,7 @@ abstract class Driver implements DriverContract
         $contents = '';
 
         while (! $body->eof()) {
-            $contents .= $body->read(self::DOWNLOAD_CHUNK_BYTES);
+            $contents .= $body->read(static::DOWNLOAD_CHUNK_BYTES);
 
             if (strlen($contents) > $maxBytes) {
                 throw new AttachmentTooLargeException;

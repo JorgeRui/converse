@@ -17,7 +17,7 @@ class UploadPolicy
         protected array $mimeTypes,
     ) {}
 
-    public static function fromConfig(): self
+    public static function fromConfig(): static
     {
         return new static(
             maxBytes: max(0, (int) config('converse.attachments.max_bytes')),

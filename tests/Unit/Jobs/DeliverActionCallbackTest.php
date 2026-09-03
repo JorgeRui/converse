@@ -61,7 +61,10 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
     expect($job->tries())->toBe(4)
         ->and($job->backoff())->toBe([5, 30])
         ->and($job->connection)->toBe('redis')
-        ->and($job->queue)->toBe('callbacks');
+        ->and($job->queue)->toBe('callbacks')
+        ->and($job->url())->toBe('https://example.com')
+        ->and($job->action()->actionId())->toBe('go')
+        ->and($job->deliveryId())->toBe('delivery');
 });
 
 it('keeps callback jobs queueable', function (): void {
@@ -127,4 +130,38 @@ it('does not follow callback redirects into private networks', function (): void
     }
 
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '169.254.169.254'));
+});
+
+it('refuses a callback destination that does not resolve to a public address', function (): void {
+    $action = new Action(new Thread('slack', 'C1'), 'approve', new User('U1'));
+
+    new DeliverActionCallback('https://127.0.0.1/callback', $action, 'delivery')->handle();
+})->throws(InvalidActionCallbackException::class, 'must resolve to a public IP address');
+
+it('gives an action the platform cannot identify a fresh delivery id per click', function (): void {
+    Converse::fake();
+    Bus::fake([DeliverActionCallback::class]);
+
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $card = Card::make('Deploy')->withChildren(
+        Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
+    );
+
+    app(ThreadContext::class)->for($thread, fn () => app(CallbackRegistry::class)->register($card));
+
+    Converse::bot('demo', FallbackHandler::class)->connection('telegram');
+
+    FallbackHandler::$callback = null;
+
+    $value = $card->children()[0]->children()[0]->value();
+    $click = fn (): Action => new Action(thread: $thread, actionId: 'go', user: new User('U1'), value: $value);
+
+    Converse::incoming('demo', $click());
+    Converse::incoming('demo', $click());
+
+    $delivered = Bus::dispatched(DeliverActionCallback::class)
+        ->map(fn (DeliverActionCallback $job): string => $job->deliveryId());
+
+    expect($delivered)->toHaveCount(2)
+        ->and($delivered[0])->not->toBe($delivered[1]);
 });

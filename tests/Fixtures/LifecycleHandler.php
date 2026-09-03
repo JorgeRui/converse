@@ -18,22 +18,22 @@ class LifecycleHandler implements HandlesEvents, HandlesMessageDeletions, Handle
 
     public function handle(BotEvent $event): void
     {
-        if (self::$callback instanceof Closure) {
-            (self::$callback)('event', $event);
+        if (static::$callback instanceof Closure) {
+            (static::$callback)('event', $event);
         }
     }
 
     public function handleMessageUpdate(MessageUpdated $event): void
     {
-        if (self::$callback instanceof Closure) {
-            (self::$callback)('updated', $event);
+        if (static::$callback instanceof Closure) {
+            (static::$callback)('updated', $event);
         }
     }
 
     public function handleMessageDeleted(MessageDeleted $event): void
     {
-        if (self::$callback instanceof Closure) {
-            (self::$callback)('deleted', $event);
+        if (static::$callback instanceof Closure) {
+            (static::$callback)('deleted', $event);
         }
     }
 }

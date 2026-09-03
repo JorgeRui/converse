@@ -10,8 +10,14 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('prefers an explicit fallback over the title', function (): void {
-    expect(Card::make('Order #1234')->withFallback('Order needs review')->fallbackText())
-        ->toBe('Order needs review');
+    $card = Card::make('Order #1234')->withFallback('Order needs review');
+
+    expect($card->fallbackText())->toBe('Order needs review')
+        ->and($card->fallback())->toBe('Order needs review');
+});
+
+it('has no explicit fallback until one is set', function (): void {
+    expect(Card::make('Order #1234')->fallback())->toBeNull();
 });
 
 it('falls back to the title when no fallback is set', function (): void {

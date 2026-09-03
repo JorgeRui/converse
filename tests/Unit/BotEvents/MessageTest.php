@@ -71,6 +71,10 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         'connection' => 'telegram',
         'channel' => '12345',
         'thread' => '9',
+        'user' => null,
+        'direct_message' => false,
+        'bot' => null,
+        'message_id' => null,
     ])->and($array['user']['is_self'])->toBeFalse()
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['meta']['raw'])->toBe(['message_id' => 55])

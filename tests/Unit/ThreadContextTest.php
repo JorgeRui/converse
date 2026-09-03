@@ -51,7 +51,7 @@ it('restores the outer thread of a nested scope', function (): void {
         return $context->thread();
     });
 
-    expect($outer?->channel())->toBe('C1')
+    expect($outer?->channel()->id())->toBe('C1')
         ->and($context->thread())->toBeNull();
 });
 
@@ -74,7 +74,7 @@ it('restores the handled thread once a send scopes another thread', function ():
 
     $context->for($thread, function () use ($context, $thread): void {
         $context->for(threadId(channel: 'C2'), function () use ($context): void {
-            expect($context->thread()?->channel())->toBe('C2');
+            expect($context->thread()?->channel()->id())->toBe('C2');
         });
 
         expect($context->thread())->toBe($thread);

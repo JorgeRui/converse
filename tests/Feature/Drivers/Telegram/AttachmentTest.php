@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 
@@ -110,4 +112,43 @@ it('hands a remote URL straight to telegram', function (): void {
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), '/sendPhoto')
         && $request['photo'] === 'https://example.com/a.png');
+});
+
+it('surfaces a rejected upload without leaking the bot token', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: file is too big'], 400)]);
+
+    try {
+        $this->driver->sendAttachment(
+            new Thread('telegram', '999'),
+            Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
+        );
+    } catch (DriverRequestException $driverRequestException) {
+        expect($driverRequestException->getMessage())->toContain('sendDocument')
+            ->and($driverRequestException->getMessage())->toContain('file is too big')
+            ->and($driverRequestException->getMessage())->not->toContain('secret-bot-token');
+
+        return;
+    }
+
+    $this->fail('The upload should have been rejected.');
+});
+
+it('redacts the bot token from a failed upload connection', function (): void {
+    Http::fake(fn (): never => throw new ConnectionException(
+        'cURL error 28: Operation timed out for https://api.telegram.org/botsecret-bot-token/sendDocument',
+    ));
+
+    try {
+        $this->driver->sendAttachment(
+            new Thread('telegram', '999'),
+            Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
+        );
+    } catch (ConnectionException $connectionException) {
+        expect($connectionException->getMessage())->toContain('[redacted]')
+            ->and($connectionException->getMessage())->not->toContain('secret-bot-token');
+
+        return;
+    }
+
+    $this->fail('The upload should have failed.');
 });

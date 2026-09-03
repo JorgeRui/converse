@@ -25,7 +25,9 @@ it('posts messages into the thread', function (): void {
 
     $sent = $this->driver->send(new Thread('slack', 'C123', '1700.0'), 'Hello');
 
-    expect($sent->id())->toBe('1700.1');
+    expect($sent->id())->toBe('1700.1')
+        ->and($sent->raw())->toBe(['ok' => true, 'ts' => '1700.1'])
+        ->and($sent->thread()->channel()->id())->toBe('C123');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage')
         && $request['channel'] === 'C123'
@@ -38,7 +40,7 @@ it('opens a direct message thread', function (): void {
 
     $thread = Converse::sendDirectMessage('slack', new User('U123'));
 
-    expect($thread->channel())->toBe('D123')
+    expect($thread->channel()->id())->toBe('D123')
         ->and($thread->thread())->toBeNull()
         ->and($thread->isDirectMessage())->toBeTrue();
 
@@ -125,3 +127,9 @@ it('throws when Slack reports an API error', function (): void {
 
     $this->driver->send(new Thread('slack', 'nope'), 'Hello');
 })->throws(DriverException::class, 'channel_not_found');
+
+it('throws when Slack opens a direct message without a channel', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => []])]);
+
+    $this->driver->openDirectMessage('U123');
+})->throws(DriverException::class, 'Unable to resolve a Slack direct message channel.');

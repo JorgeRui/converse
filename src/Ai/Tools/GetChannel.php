@@ -9,7 +9,6 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\ChannelInfo as Info;
 
 #[Strict]
 class GetChannel implements Tool
@@ -18,26 +17,21 @@ class GetChannel implements Tool
 
     public function description(): string
     {
-        return 'Get metadata for the active channel: the platform it belongs to, its id, name, member count, and whether it is a direct message. Name and member count are unavailable on some platforms.';
+        return 'Get metadata for the active channel: the platform it belongs to, its id, its name, its member count, and whether it is a direct message. Name and member count are unavailable on some platforms.';
     }
 
     public function handle(Request $request): string
     {
         $thread = $this->thread();
-        $info = $thread->forChannel()->info();
+        $channel = $thread->channel();
 
-        return json_encode([
+        return json_encode(array_filter([
             'platform' => $thread->platform(),
-            ...$info instanceof Info ? [
-                'id' => $info->id(),
-                'name' => $info->name(),
-                'is_direct_message' => $info->isDirectMessage(),
-                'member_count' => $info->memberCount(),
-            ] : [
-                'id' => $thread->channel(),
-                'is_direct_message' => $thread->isDirectMessage(),
-            ],
-        ], JSON_THROW_ON_ERROR);
+            'id' => $channel->id(),
+            'is_direct_message' => $thread->isDirectMessage(),
+            'name' => $channel->name(),
+            'member_count' => $channel->memberCount(),
+        ], fn (mixed $value): bool => $value !== null), JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array

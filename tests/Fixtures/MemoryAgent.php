@@ -51,29 +51,29 @@ class MemoryAgent implements Agent, RemembersConversationsContract
 
     public function forParticipant(object $participant): static
     {
-        self::$started++;
-        self::$participants[] = $participant;
+        static::$started++;
+        static::$participants[] = $participant;
 
         return $this->rememberParticipant($participant);
     }
 
     public function continue(string $conversationId, ?object $as = null): static
     {
-        self::$continued[] = $conversationId;
-        self::$participants[] = $as;
+        static::$continued[] = $conversationId;
+        static::$participants[] = $as;
 
         return $this->rememberConversation($conversationId, $as);
     }
 
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {
-        self::$attachments[] = $attachments;
+        static::$attachments[] = $attachments;
 
         if (is_string($prompt)) {
-            self::$prompts[] = $prompt;
+            static::$prompts[] = $prompt;
         }
 
-        self::$tools[] = Converse::tools()->threadContext()
+        static::$tools[] = Converse::tools()->threadContext()
             ->map(fn (object $tool): string => class_basename($tool))
             ->all();
 

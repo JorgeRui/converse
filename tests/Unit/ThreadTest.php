@@ -47,7 +47,7 @@ it('falls back to a direct message when ephemeral messages are unsupported', fun
     expect($driver->opened)->toBe(['U1'])
         ->and($driver->sent)->toHaveCount(1)
         ->and($driver->sent[0]['thread']->connection())->toBe('telegram')
-        ->and($driver->sent[0]['thread']->channel())->toBe('direct-U1')
+        ->and($driver->sent[0]['thread']->channel()->id())->toBe('direct-U1')
         ->and($driver->sent[0]['content'])->toBe('Private')
         ->and($message->thread())->toEqual($driver->sent[0]['thread']);
 });
@@ -274,6 +274,10 @@ it('round-trips an address through encode and decode', function (): void {
             'connection' => 'slack',
             'channel' => 'team:general/чат',
             'thread' => 'ветка',
+            'user' => null,
+            'direct_message' => false,
+            'bot' => null,
+            'message_id' => null,
         ])
         ->and(json_decode(json_encode($thread, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR))
         ->toBe($thread->toArray());
@@ -285,7 +289,15 @@ it('round-trips a channel-level address, keeping the empty thread segment', func
     expect($channel->encode())->toBe('telegram:CH1:')
         ->and(Thread::decode($channel->encode()))->toEqual($channel)
         ->and($channel->thread())->toBeNull()
-        ->and($channel->toArray())->toBe(['connection' => 'telegram', 'channel' => 'CH1', 'thread' => null]);
+        ->and($channel->toArray())->toBe([
+            'connection' => 'telegram',
+            'channel' => 'CH1',
+            'thread' => null,
+            'user' => null,
+            'direct_message' => false,
+            'bot' => null,
+            'message_id' => null,
+        ]);
 });
 
 it('rejects a malformed encoded address', function (): void {
@@ -306,7 +318,7 @@ it('narrows to a channel and widens back into a thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
 
     expect($thread->forChannel()->thread())->toBeNull()
-        ->and($thread->forChannel()->channel())->toBe('C1')
+        ->and($thread->forChannel()->channel()->id())->toBe('C1')
         ->and($thread->forChannel()->bot())->toBe('demo')
         ->and($thread->forChannel()->user()?->id())->toBe('U1')
         ->and($thread->withThread('T2')->thread())->toBe('T2')

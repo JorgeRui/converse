@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -9,6 +10,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
@@ -23,7 +25,7 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
 
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->isMention())->toBeTrue()
-        ->and($event->thread()->channel())->toBe('C123')
+        ->and($event->thread()->channel()->id())->toBe('C123')
         ->and($event->thread()->thread())->toBe('1700000000.000100')
         ->and($event->id())->toBe('1700000000.000100')
         ->and($event->eventId())->toBe('Ev0001')
@@ -84,7 +86,9 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->value())->toBe('1042')
         ->and($event->messageId())->toBe('1700000000.000400')
         ->and($event->id())->toBe('1700000001.000000')
-        ->and($event->user()->id())->toBe('U123');
+        ->and($event->user()->id())->toBe('U123')
+        ->and($event->isDirectMessage())->toBeFalse()
+        ->and($event->raw()['type'])->toBe('block_actions');
 });
 
 it('resolves interactivity from the container when the payload has no message', function (): void {
@@ -96,7 +100,7 @@ it('resolves interactivity from the container when the payload has no message', 
         ->and($event->actionId())->toBe('deploy-strategy')
         ->and($event->value())->toBe('canary')
         ->and($event->messageId())->toBe('1700000000.000600')
-        ->and($event->thread()->channel())->toBe('C777')
+        ->and($event->thread()->channel()->id())->toBe('C777')
         ->and($event->thread()->thread())->toBe('1700000000.000500')
         ->and($event->user()->username())->toBe('casey');
 });
@@ -141,7 +145,9 @@ it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
         ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->deletedAt()?->getTimestamp())->toBe(1700000070)
         ->and($event->thread()->thread())->toBe('1700000000.000100')
-        ->and($event->id())->toBe('Ev0005');
+        ->and($event->id())->toBe('Ev0005')
+        ->and($event->isDirectMessage())->toBeFalse()
+        ->and($event->raw()['subtype'])->toBe('message_deleted');
 });
 
 it('ignores malformed Slack message lifecycle events', function (string $fixture, array $forget): void {
@@ -165,7 +171,9 @@ it('normalizes slash commands', function (): void {
     expect($event)->toBeInstanceOf(Command::class)
         ->and($event->command())->toBe('status')
         ->and($event->text())->toBe('production')
-        ->and($event->id())->toBe('13345224609.738474920.8088930838d88f008e1');
+        ->and($event->id())->toBe('13345224609.738474920.8088930838d88f008e1')
+        ->and($event->isDirectMessage())->toBeFalse()
+        ->and($event->raw()['response_url'])->toBe('https://hooks.slack.com/commands/T123/1234/abcd');
 });
 
 it('normalizes reactions', function (): void {
@@ -183,9 +191,11 @@ it('normalizes reactions', function (): void {
     expect($event)->toBeInstanceOf(Reaction::class)
         ->and($event->emoji())->toBe('thumbsup')
         ->and($event->messageId())->toBe('1700000000.000100')
-        ->and($event->thread()->channel())->toBe('C123')
+        ->and($event->thread()->channel()->id())->toBe('C123')
         ->and($event->thread()->thread())->toBe('1700000000.000100')
-        ->and($event->isAdded())->toBeTrue();
+        ->and($event->isAdded())->toBeTrue()
+        ->and($event->isDirectMessage())->toBeFalse()
+        ->and($event->raw()['event_ts'])->toBe('1700000001.000000');
 });
 
 it('leaves a reaction at the channel root when the item carries no timestamp', function (): void {
@@ -219,4 +229,47 @@ it('normalizes removed reactions', function (): void {
     expect($event)->toBeInstanceOf(Reaction::class)
         ->and($event->emoji())->toBe('thumbsup')
         ->and($event->isAdded())->toBeFalse();
+});
+
+it('ignores a Slack event type it does not normalize', function (): void {
+    $payload = payload('slack/channel_message');
+    $payload['event'] = ['type' => 'team_join', 'user' => ['id' => 'U999']];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+});
+
+it('recognizes its own app without asking Slack who it is', function (): void {
+    Http::fake();
+
+    $payload = payload('slack/channel_message');
+    $payload['api_app_id'] = 'A123';
+    $payload['authorizations'] = [];
+    unset($payload['event']['user']);
+    $payload['event']['subtype'] = 'bot_message';
+    $payload['event']['bot_id'] = 'BOTHER';
+    $payload['event']['bot_profile'] = ['app_id' => 'A123'];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->user()->isSelf())->toBeTrue()
+        ->and($event->user()->isBot())->toBeTrue();
+
+    Http::assertNothingSent();
+});
+
+it('reports a failed identity lookup instead of claiming the message', function (): void {
+    Exceptions::fake();
+    Http::fake(['slack.com/api/auth.test' => Http::response(['ok' => false, 'error' => 'invalid_auth'])]);
+
+    $payload = payload('slack/channel_message');
+    $payload['authorizations'] = [];
+    unset($payload['event']['user']);
+    $payload['event']['subtype'] = 'bot_message';
+    $payload['event']['bot_id'] = 'BOTHER';
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->user()->isSelf())->toBeFalse();
+
+    Exceptions::assertReported(DriverException::class);
 });

@@ -45,7 +45,7 @@ class CreateEphemeralMessageAction extends Action
 
         return $this->createMessageAction->handle($thread, $content, new Thread(
             $thread->connection(),
-            $directMessage->channel(),
+            $directMessage->channel()->id(),
             $directMessage->thread(),
         ));
     }

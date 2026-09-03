@@ -265,14 +265,16 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
-    public function updateUserMessage(string $bot, MessageUpdated $event): void
+    public function updateUserMessage(string $bot, MessageUpdated $event, bool $create = true): void
     {
         if ($event->message()->id() === null) {
             return;
         }
 
-        $threadRow = $this->threadRow($event->thread(), $bot, create: true, directMessage: $event->isDirectMessage());
-        $row = $this->messageRow($threadRow, $event->message()->id());
+        $row = $this->messageRow(
+            $this->threadRow($event->thread(), $bot, directMessage: $event->isDirectMessage()),
+            $event->message()->id(),
+        );
 
         if ($row instanceof MessageModel) {
             $row->forceFill([
@@ -285,12 +287,12 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        if ($event->message()->user()->isSelf()) {
+        if (! $create || $event->message()->user()->isSelf()) {
             return;
         }
 
         try {
-            $threadRow->messages()->create([
+            $this->threadRow($event->thread(), $bot, create: true, directMessage: $event->isDirectMessage())->messages()->create([
                 ...$this->userMessageAttributes($event->message()),
                 'status' => MessageStatus::Processed,
             ]);
@@ -321,9 +323,9 @@ class DatabaseConversationStore implements ConversationStore
         return $this->pendingQuery($threadRow)
             ->orderBy('external_sent_at')
             ->orderBy('id')
-            ->limit(self::MAX_PENDING)
+            ->limit(static::MAX_PENDING)
             ->get()
-            ->map(fn (MessageModel $row): Message => $row->toMessage($threadRow))
+            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRow)->toOriginal())
             ->all();
     }
 
@@ -376,7 +378,7 @@ class DatabaseConversationStore implements ConversationStore
         }
 
         $messages = $query->lazyByIdDesc()
-            ->map(fn (MessageModel $row): Message => $row->toMessage($threadRows[$row->thread_id]));
+            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRows[$row->thread_id])->toOriginal());
 
         return $limit === null ? $messages : $messages->take($limit);
     }
