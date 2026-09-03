@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use GuzzleHttp\Exception\TransferException;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -215,7 +215,7 @@ it('never repeats the bot token back when the transport fails', function (Throwa
     $this->fail('The send should have failed.');
 })->with([
     'connection' => [fn (): ConnectionException => new ConnectionException('cURL error 28: Operation timed out for https://api.telegram.org/bottest-token/sendMessage')],
-    'transfer' => [fn (): TransferException => new TransferException(
+    'transport' => [fn (): ConnectException => new ConnectException(
         'cURL error 55: Send failure for https://api.telegram.org/bottest-token/sendMessage',
         new Request('POST', 'https://api.telegram.org/bottest-token/sendMessage'),
     )],
