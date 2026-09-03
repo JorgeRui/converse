@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 interface SupportsGetUsers extends Driver
 {

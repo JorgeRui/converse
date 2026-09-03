@@ -10,22 +10,44 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 class Table implements CardElement
 {
     /** @var array<int, string> */
-    public array $headers = [];
+    protected array $headers = [];
 
     /** @var array<int, array<int, string>> */
-    public array $rows = [];
+    protected array $rows = [];
 
-    public ?string $caption = null;
+    protected ?string $caption = null;
 
-    public ?int $pageSize = null;
+    protected ?int $pageSize = null;
 
     public static function make(): static
     {
         return new static;
     }
 
+    /** @return array<int, string> */
+    public function headers(): array
+    {
+        return $this->headers;
+    }
+
+    /** @return array<int, array<int, string>> */
+    public function rows(): array
+    {
+        return $this->rows;
+    }
+
+    public function caption(): ?string
+    {
+        return $this->caption;
+    }
+
+    public function pageSize(): ?int
+    {
+        return $this->pageSize;
+    }
+
     /** @param  array<int, string>  $headers */
-    public function headers(array $headers): static
+    public function withHeaders(array $headers): static
     {
         $this->headers = array_values($headers);
 
@@ -40,14 +62,14 @@ class Table implements CardElement
         return $this;
     }
 
-    public function caption(string $caption): static
+    public function withCaption(string $caption): static
     {
         $this->caption = $caption;
 
         return $this;
     }
 
-    public function pageSize(int $pageSize): static
+    public function withPageSize(int $pageSize): static
     {
         $this->pageSize = $pageSize;
 

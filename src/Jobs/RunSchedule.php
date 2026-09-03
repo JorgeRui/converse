@@ -20,15 +20,30 @@ class RunSchedule implements ShouldQueue
 
     public int $timeout;
 
-    public string $token;
+    protected string $token;
 
-    public function __construct(public string $bot, public string $schedule)
+    public function __construct(protected string $bot, protected string $schedule)
     {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
 
         $this->timeout = (int) config('converse.processing.timeout');
         $this->token = (string) Str::uuid();
+    }
+
+    public function bot(): string
+    {
+        return $this->bot;
+    }
+
+    public function schedule(): string
+    {
+        return $this->schedule;
+    }
+
+    public function token(): string
+    {
+        return $this->token;
     }
 
     public function handle(ScheduleRegistrar $schedules): void

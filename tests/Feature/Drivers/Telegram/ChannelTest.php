@@ -6,9 +6,8 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
@@ -24,15 +23,15 @@ it('fetches chat information and counts members outside private chats', function
         ->push(['ok' => true, 'result' => ['id' => 12345, 'type' => 'private', 'first_name' => 'Jane']]),
     ]);
 
-    $group = $this->driver->channelInfo(new ChannelId('telegram', '-100'));
-    $private = $this->driver->channelInfo(new ChannelId('telegram', '12345'));
+    $group = $this->driver->channelInfo(new Thread('telegram', '-100'));
+    $private = $this->driver->channelInfo(new Thread('telegram', '12345'));
 
-    expect($group->name)->toBe('Support')
-        ->and($group->isDirectMessage)->toBeFalse()
-        ->and($group->memberCount)->toBe(25)
-        ->and($private->name)->toBe('Jane')
-        ->and($private->isDirectMessage)->toBeTrue()
-        ->and($private->memberCount)->toBeNull();
+    expect($group->name())->toBe('Support')
+        ->and($group->isDirectMessage())->toBeFalse()
+        ->and($group->memberCount())->toBe(25)
+        ->and($private->name())->toBe('Jane')
+        ->and($private->isDirectMessage())->toBeTrue()
+        ->and($private->memberCount())->toBeNull();
 
     Http::assertSentCount(3);
 });
@@ -40,7 +39,7 @@ it('fetches chat information and counts members outside private chats', function
 it('finds a public chat by username', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['id' => -1001234567890, 'type' => 'channel']])]);
 
-    expect($this->driver->findChannel('@laravelnews'))->toEqual(new ChannelId('telegram', '-1001234567890'));
+    expect($this->driver->findChannel('@laravelnews'))->toEqual(new Thread('telegram', '-1001234567890'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'getChat') && $request['chat_id'] === '@laravelnews');
 });
@@ -66,7 +65,7 @@ it('renders Telegram mentions from usernames and falls back to inline links', fu
 it('does not support reading message history', function (): void {
     expect($this->driver)->not->toBeInstanceOf(SupportsListMessages::class);
 
-    $thread = Converse::threadFor(new ThreadId('telegram', '12345'));
+    $thread = new Thread('telegram', '12345');
 
     expect(iterator_to_array($thread->messages()))->toBeEmpty();
 });

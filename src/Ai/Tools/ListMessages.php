@@ -38,7 +38,7 @@ class ListMessages implements Tool
         $cursor = $request->string('before_message_id')->value() ?: null;
 
         $messages = $request->string('scope')->value() === 'channel'
-            ? $thread->channel()->messages($limit + 1, $cursor)
+            ? $thread->forChannel()->messages($limit + 1, $cursor)
             : $thread->messages($limit + 1, $cursor);
 
         return $this->page($messages, $limit, $cursor);
@@ -72,7 +72,7 @@ class ListMessages implements Tool
             return 'No messages are older than that before_message_id. Either the history has no more messages, or that id did not come from a previous result.';
         }
 
-        $next = count($page) > $limit ? $page[$limit - 1]->id : null;
+        $next = count($page) > $limit ? $page[$limit - 1]->id() : null;
         $page = array_slice($page, 0, $limit);
 
         return implode("\n", [

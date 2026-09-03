@@ -9,9 +9,9 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\ValueObjects\Attachment;
 
 #[Strict]
 class GetAttachment implements Tool
@@ -57,11 +57,11 @@ class GetAttachment implements Tool
      */
     protected function contents(Attachment $attachment): array
     {
-        if ($attachment->type !== AttachmentType::Document) {
-            return $this->unavailable('the bytes of an '.$attachment->type->value.' cannot be inspected through a tool result. Ask the sender to post it in a message addressed to you, which delivers it in full.');
+        if ($attachment->type() !== AttachmentType::Document) {
+            return $this->unavailable('the bytes of an '.$attachment->type()->value.' cannot be inspected through a tool result. Ask the sender to post it in a message addressed to you, which delivers it in full.');
         }
 
-        if (($attachment->size ?? 0) > self::MAX_BYTES) {
+        if (($attachment->size() ?? 0) > self::MAX_BYTES) {
             return $this->tooLarge();
         }
 
@@ -106,9 +106,9 @@ class GetAttachment implements Tool
         return json_encode([
             'attachment_id' => $attachment->reference(),
             'name' => $attachment->label(),
-            'type' => $attachment->type->value,
+            'type' => $attachment->type()->value,
             'media_type' => $attachment->mediaType(),
-            'size' => $attachment->size,
+            'size' => $attachment->size(),
             ...$result,
         ], JSON_THROW_ON_ERROR);
     }

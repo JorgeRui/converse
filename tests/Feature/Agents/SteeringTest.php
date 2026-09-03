@@ -8,8 +8,8 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SteerAgent;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -23,13 +23,13 @@ beforeEach(function (): void {
 });
 
 it('steers an in-flight run when a queued message arrives', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', SteerAgent::class)->connection('telegram');
 
-    SteerAgent::$midStream = function () use ($threadId): void {
+    SteerAgent::$midStream = function () use ($thread): void {
         Converse::incoming('support', new Message(
-            $threadId,
+            $thread,
             'actually, cancel that',
             new User('U1'),
             new DateTimeImmutable,
@@ -41,7 +41,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
     };
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'delete the deployment',
         new User('U1'),
         new DateTimeImmutable,
@@ -56,18 +56,18 @@ it('steers an in-flight run when a queued message arrives', function (): void {
 
     $this->converse->assertSent('Part done');
 
-    expect($this->converse->sent)->toHaveCount(1)
+    expect($this->converse->sent())->toHaveCount(1)
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
 it('ignores a duplicate delivery of the message a run is answering', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', SteerAgent::class)->connection('telegram');
 
-    SteerAgent::$midStream = function () use ($threadId): void {
+    SteerAgent::$midStream = function () use ($thread): void {
         Converse::incoming('support', new Message(
-            $threadId,
+            $thread,
             'deploy it',
             new User('U1'),
             new DateTimeImmutable,
@@ -77,7 +77,7 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
     };
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'deploy it',
         new User('U1'),
         new DateTimeImmutable,
@@ -87,20 +87,20 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
 
     expect(SteerAgent::$prompts)->toHaveCount(1)
         ->and(SteerAgent::$prompts[0])->toContain("<content>\ndeploy it\n</content>")
-        ->and($this->converse->sent)->toHaveCount(1)
+        ->and($this->converse->sent())->toHaveCount(1)
         ->and(MessageModel::query()->where('role', 'user')->count())->toBe(1);
 });
 
 it('keeps the agent conversation when a steer lands after the run', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
     $arrived = false;
 
-    Converse::agent('support', function () use ($threadId, &$arrived): MemoryAgent {
+    Converse::agent('support', function () use ($thread, &$arrived): MemoryAgent {
         if (! $arrived) {
             $arrived = true;
 
             Converse::incoming('support', new Message(
-                $threadId,
+                $thread,
                 'and hurry',
                 new User('U1'),
                 new DateTimeImmutable,
@@ -113,7 +113,7 @@ it('keeps the agent conversation when a steer lands after the run', function ():
     })->connection('telegram');
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'ship it',
         new User('U1'),
         new DateTimeImmutable,
@@ -124,17 +124,17 @@ it('keeps the agent conversation when a steer lands after the run', function ():
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
         ->and(end(MemoryAgent::$prompts))->toMatch("/<content>\nship it\n<\/content>.*<content>\nand hurry\n<\/content>/s")
-        ->and($this->converse->sent)->toHaveCount(1);
+        ->and($this->converse->sent())->toHaveCount(1);
 });
 
 it('answers a burst of rapid messages once', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
     $next = 2;
 
-    Converse::agent('support', function () use ($threadId, &$next): SteerAgent {
+    Converse::agent('support', function () use ($thread, &$next): SteerAgent {
         if ($next <= 8) {
             Converse::incoming('support', new Message(
-                $threadId,
+                $thread,
                 (string) $next,
                 new User('U1'),
                 new DateTimeImmutable,
@@ -146,11 +146,11 @@ it('answers a burst of rapid messages once', function (): void {
         return new SteerAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, '1', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($thread, '1', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     $this->converse->assertSent('Part done');
 
-    expect($this->converse->sent)->toHaveCount(1)
+    expect($this->converse->sent())->toHaveCount(1)
         ->and(SteerAgent::$prompts)->toHaveCount(8)
         ->and(end(SteerAgent::$prompts))->toMatch('/'.implode('.*', array_map(fn (int $number): string => "<content>\n{$number}\n<\/content>", range(1, 8))).'/s')
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Processed)->count())->toBe(8)

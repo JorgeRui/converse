@@ -30,10 +30,9 @@ use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\ThreadId;
 use Throwable;
 
 class AgentRunner
@@ -59,9 +58,9 @@ class AgentRunner
     {
         $messages = $message->batch();
 
-        if (($delivery = $this->delivery($bot->name, $message->threadId, $messages)) !== null) {
+        if (($delivery = $this->delivery($bot->name(), $message->thread(), $messages)) !== null) {
             $thread->send(Markdown::make($delivery));
-            $this->conversations->forgetMeta($message->threadId, 'agent_delivery', $bot->name);
+            $this->conversations->forgetMeta($message->thread(), 'agent_delivery', $bot->name());
 
             return;
         }
@@ -71,12 +70,12 @@ class AgentRunner
         $agent = $this->agentFor($bot, $message, $thread);
         $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
-        if ($message->isScheduled) {
+        if ($message->isScheduled()) {
             $prompt .= "\n\n".$this->scheduledInstruction();
         }
 
         if ($agent instanceof RemembersConversations) {
-            $conversationId = $this->conversations->agentConversation($bot->name, $message->threadId);
+            $conversationId = $this->conversations->agentConversation($bot->name(), $message->thread());
 
             if ($conversationId === null) {
                 $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
@@ -90,9 +89,9 @@ class AgentRunner
             $prompt,
             AgentAttachments::for($messages),
             $thread,
-            interrupted: fn (): bool => $this->coordinator->steered($bot->name, $message->threadId),
-            onCompleted: $this->rememberDelivery($bot->name, $message->threadId, $messages),
-            scheduled: $message->isScheduled,
+            interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
+            onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
+            scheduled: $message->isScheduled(),
         );
 
         $this->requestApproval($bot, $message, $thread, $completed);
@@ -101,10 +100,10 @@ class AgentRunner
     public function handleApproval(Bot $bot, Action $action, Thread $thread): void
     {
         $continuation = $this->coordinator->consumeApproval(
-            (string) $action->value,
-            $bot->name,
-            $action->threadId,
-            $action->user->id,
+            (string) $action->value(),
+            $bot->name(),
+            $action->thread(),
+            $action->user()->id(),
         );
 
         if (! $continuation instanceof ApprovalContinuation) {
@@ -113,7 +112,7 @@ class AgentRunner
             return;
         }
 
-        $message = $continuation->message;
+        $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
         if (! $agent instanceof RemembersConversations) {
@@ -122,13 +121,13 @@ class AgentRunner
             return;
         }
 
-        $ids = collect($continuation->approvalIds)
-            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId === self::APPROVE_ACTION])
+        $ids = collect($continuation->approvalIds())
+            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === self::APPROVE_ACTION])
             ->all();
 
         $thread->typing();
 
-        $agent->continue($continuation->conversationId, as: $continuation->participant);
+        $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
         try {
             $completed = $this->run(
@@ -137,20 +136,20 @@ class AgentRunner
                 [],
                 $thread,
                 interrupted: fn (): bool => false,
-                onCompleted: $this->rememberConversation($bot->name, $action->threadId),
-                scheduled: $message->isScheduled,
+                onCompleted: $this->rememberConversation($bot->name(), $action->thread()),
+                scheduled: $message->isScheduled(),
             );
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval((string) $action->value, $continuation);
+            $this->coordinator->putApproval((string) $action->value(), $continuation);
 
             throw $throwable;
         }
 
-        $decision = $action->actionId === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
+        $decision = $action->actionId() === self::APPROVE_ACTION ? 'Approved' : 'Rejected';
         $card = Card::make("{$decision} tool request");
 
         $thread->supports(Capability::UpdateMessage)
-            ? $thread->edit($continuation->card, $card)
+            ? $thread->edit($continuation->card(), $card)
             : $thread->send($card);
 
         $this->requestApproval($bot, $message, $thread, $completed);
@@ -158,7 +157,7 @@ class AgentRunner
 
     public function handlesApproval(Action $action): bool
     {
-        return in_array($action->actionId, [self::APPROVE_ACTION, self::REJECT_ACTION], true);
+        return in_array($action->actionId(), [self::APPROVE_ACTION, self::REJECT_ACTION], true);
     }
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
@@ -167,10 +166,10 @@ class AgentRunner
 
         $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
             ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name}] has no agent.")));
+            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name()}] has no agent.")));
 
         if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$bot->name}] did not resolve a Laravel AI agent.");
+            throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
         }
 
         return $this->withConverseTools($agent, $bot);
@@ -211,9 +210,9 @@ class AgentRunner
     /**
      * @param  Collection<int, Message>  $messages
      */
-    protected function delivery(string $bot, ThreadId $threadId, Collection $messages): ?string
+    protected function delivery(string $bot, Thread $thread, Collection $messages): ?string
     {
-        $delivery = data_get($this->conversations->meta($threadId, $bot), 'agent_delivery');
+        $delivery = data_get($this->conversations->meta($thread, $bot), 'agent_delivery');
 
         if (! is_array($delivery)
             || ! is_array($delivery['messages'] ?? null)
@@ -232,7 +231,7 @@ class AgentRunner
     protected function messageKeys(Collection $messages): array
     {
         return $messages
-            ->map(fn (Message $message): string => $message->id ?? "storage:{$message->storageId}")
+            ->map(fn (Message $message): string => $message->id() ?? "storage:{$message->storageId()}")
             ->sort()
             ->values()
             ->all();
@@ -241,11 +240,11 @@ class AgentRunner
     /**
      * @return Closure(StreamedAgentResponse, string): void
      */
-    protected function rememberConversation(string $bot, ThreadId $threadId): Closure
+    protected function rememberConversation(string $bot, Thread $thread): Closure
     {
-        return function (StreamedAgentResponse $response, string $text) use ($bot, $threadId): void {
+        return function (StreamedAgentResponse $response, string $text) use ($bot, $thread): void {
             if ($response->conversationId !== null) {
-                $this->conversations->putAgentConversation($bot, $threadId, $response->conversationId);
+                $this->conversations->putAgentConversation($bot, $thread, $response->conversationId);
             }
         };
     }
@@ -254,15 +253,15 @@ class AgentRunner
      * @param  Collection<int, Message>  $messages
      * @return Closure(StreamedAgentResponse, string): void
      */
-    protected function rememberDelivery(string $bot, ThreadId $threadId, Collection $messages): Closure
+    protected function rememberDelivery(string $bot, Thread $thread, Collection $messages): Closure
     {
-        $remember = $this->rememberConversation($bot, $threadId);
+        $remember = $this->rememberConversation($bot, $thread);
 
-        return function (StreamedAgentResponse $response, string $text) use ($remember, $bot, $threadId, $messages): void {
+        return function (StreamedAgentResponse $response, string $text) use ($remember, $bot, $thread, $messages): void {
             $remember($response, $text);
 
             if (trim($text) !== '') {
-                $this->conversations->putMeta($threadId, 'agent_delivery', [
+                $this->conversations->putMeta($thread, 'agent_delivery', [
                     'messages' => $this->messageKeys($messages),
                     'text' => $text,
                 ], $bot);
@@ -287,19 +286,19 @@ class AgentRunner
 
         $card = $thread->send(
             Card::make('Approval required')
-                ->children(
+                ->withChildren(
                     Text::make("The agent wants to use: {$tools}"),
                     Actions::make(
-                        Button::make(self::APPROVE_ACTION)->label('Approve')->value($token)->primary(),
-                        Button::make(self::REJECT_ACTION)->label('Reject')->value($token)->danger(),
+                        Button::make(self::APPROVE_ACTION)->withLabel('Approve')->withValue($token)->primary(),
+                        Button::make(self::REJECT_ACTION)->withLabel('Reject')->withValue($token)->danger(),
                     ),
                 ),
         );
 
         $this->coordinator->putApproval($token, new ApprovalContinuation(
-            $bot->name,
-            $message->threadId->encode(),
-            $message->isScheduled ? null : $message->user->id,
+            $bot->name(),
+            $message->thread()->encode(),
+            $message->isScheduled() ? null : $message->user()->id(),
             $message,
             $response->conversationId,
             $response->pendingApprovals->pluck('id')->all(),
@@ -373,7 +372,7 @@ class AgentRunner
             return $agent;
         }
 
-        $name = $bot->name;
+        $name = $bot->name();
 
         $agent->withTools(static function (array $declared) use ($name): array {
             $names = array_map(

@@ -12,14 +12,14 @@ class UploadPolicy
      * @param  array<int, string>  $mimeTypes
      */
     public function __construct(
-        public int $maxBytes,
-        public int $maxFiles,
-        public array $mimeTypes,
+        protected int $maxBytes,
+        protected int $maxFiles,
+        protected array $mimeTypes,
     ) {}
 
     public static function fromConfig(): self
     {
-        return new self(
+        return new static(
             maxBytes: max(0, (int) config('converse.attachments.max_bytes')),
             maxFiles: max(0, (int) config('converse.attachments.max_files')),
             mimeTypes: array_values(array_filter(
@@ -27,6 +27,24 @@ class UploadPolicy
                 is_string(...),
             )),
         );
+    }
+
+    public function maxBytes(): int
+    {
+        return $this->maxBytes;
+    }
+
+    public function maxFiles(): int
+    {
+        return $this->maxFiles;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function mimeTypes(): array
+    {
+        return $this->mimeTypes;
     }
 
     public function disabled(): bool

@@ -76,10 +76,10 @@ class Toolset extends Collection
     public static function from(array $tools): self
     {
         if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
-            return new self;
+            return new static;
         }
 
-        return new self(array_map(static function (string $tool): Tool {
+        return new static(array_map(static function (string $tool): Tool {
             $tool = new $tool;
 
             return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;

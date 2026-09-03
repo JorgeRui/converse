@@ -44,21 +44,21 @@ class KeyboardRenderer
 
         Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
-        if (isset($card->raw['telegram'])) {
-            return $card->raw['telegram'];
+        if (array_key_exists('telegram', $card->raw())) {
+            return $card->raw()['telegram'];
         }
 
         $parts = [];
 
-        if ($card->title !== null) {
-            $parts[] = $rich ? '<h1>'.self::escape($card->title).'</h1>' : '<b>'.self::escape($card->title).'</b>';
+        if ($card->title() !== null) {
+            $parts[] = $rich ? '<h1>'.self::escape($card->title()).'</h1>' : '<b>'.self::escape($card->title()).'</b>';
         }
 
-        if ($card->subtitle !== null) {
-            $parts[] = $rich ? '<footer>'.self::escape($card->subtitle).'</footer>' : '<i>'.self::escape($card->subtitle).'</i>';
+        if ($card->subtitle() !== null) {
+            $parts[] = $rich ? '<footer>'.self::escape($card->subtitle()).'</footer>' : '<i>'.self::escape($card->subtitle()).'</i>';
         }
 
-        $parts = [...$parts, ...collect($card->children)->map(fn (CardElement $child): string => self::element($child, $rich))->filter()];
+        $parts = [...$parts, ...collect($card->children())->map(fn (CardElement $child): string => self::element($child, $rich))->filter()];
 
         $html = implode($rich ? '' : "\n\n", $parts);
 
@@ -66,7 +66,7 @@ class KeyboardRenderer
             $html = self::escape($card->fallbackText());
         }
 
-        $keyboard = self::keyboard($card->children);
+        $keyboard = self::keyboard($card->children());
 
         if ($rich) {
             return ['rich_message' => ['html' => $html], ...($keyboard === null ? [] : ['reply_markup' => $keyboard])];
@@ -84,11 +84,11 @@ class KeyboardRenderer
     protected static function element(CardElement $element, bool $rich): string
     {
         if ($element instanceof Text) {
-            return $rich ? '<p>'.self::format($element->text).'</p>' : self::format($element->text);
+            return $rich ? '<p>'.self::format($element->text()).'</p>' : self::format($element->text());
         }
 
         if ($element instanceof Image) {
-            return $rich ? '<figure><img src="'.self::escape($element->url).'"/>'.($element->alt === null ? '' : '<figcaption>'.self::escape($element->alt).'</figcaption>').'</figure>' : self::escape($element->fallbackText());
+            return $rich ? '<figure><img src="'.self::escape($element->url()).'"/>'.($element->alt() === null ? '' : '<figcaption>'.self::escape($element->alt()).'</figcaption>').'</figure>' : self::escape($element->fallbackText());
         }
 
         if ($element instanceof Divider) {
@@ -96,19 +96,19 @@ class KeyboardRenderer
         }
 
         if ($element instanceof CardLink) {
-            return '<a href="'.self::escape($element->url).'">'.self::escape($element->label).'</a>';
+            return '<a href="'.self::escape($element->url()).'">'.self::escape($element->label()).'</a>';
         }
 
         if ($element instanceof Fields) {
             if ($rich) {
-                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.self::escape($field->label).'</th><td>'.self::format($field->value).'</td></tr>', $element->children)).'</table>';
+                return '<table bordered>'.implode('', array_map(fn (Field $field): string => '<tr><th>'.self::escape($field->label()).'</th><td>'.self::format($field->value()).'</td></tr>', $element->children())).'</table>';
             }
 
-            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.self::escape($field->label)."</b>\n".self::format($field->value), $element->children));
+            return implode("\n\n", array_map(fn (Field $field): string => '<b>'.self::escape($field->label())."</b>\n".self::format($field->value()), $element->children()));
         }
 
         if ($element instanceof Table) {
-            $rows = [$element->headers, ...$element->rows];
+            $rows = [$element->headers(), ...$element->rows()];
 
             if ($rich) {
                 return '<table bordered>'.implode('', array_map(fn (array $row, int $index): string => '<tr>'.implode('', array_map(fn (string $cell): string => ($index === 0 ? '<th>' : '<td>').self::escape($cell).($index === 0 ? '</th>' : '</td>'), $row)).'</tr>', $rows, array_keys($rows))).'</table>';
@@ -118,7 +118,7 @@ class KeyboardRenderer
         }
 
         if ($element instanceof Section) {
-            return collect($element->children)->map(fn (CardElement $child): string => self::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
+            return collect($element->children())->map(fn (CardElement $child): string => self::element($child, $rich))->filter()->implode($rich ? '' : "\n\n");
         }
 
         return '';
@@ -134,7 +134,7 @@ class KeyboardRenderer
 
         foreach ($elements as $element) {
             if ($element instanceof Section) {
-                $nested = self::keyboard($element->children);
+                $nested = self::keyboard($element->children());
                 array_push($buttons, ...($nested['inline_keyboard'] ?? []));
             }
 
@@ -142,15 +142,15 @@ class KeyboardRenderer
                 continue;
             }
 
-            foreach ($element->children as $action) {
+            foreach ($element->children() as $action) {
                 if ($action instanceof Select) {
-                    foreach ($action->options as $option) {
-                        $buttons[] = [['text' => $option->label, 'callback_data' => self::callback($action->id, $option->value)]];
+                    foreach ($action->options() as $option) {
+                        $buttons[] = [['text' => $option->label(), 'callback_data' => self::callback($action->id(), $option->value())]];
                     }
                 } elseif ($action instanceof LinkButton) {
-                    $buttons[] = [['text' => $action->label, 'url' => $action->url]];
+                    $buttons[] = [['text' => $action->label(), 'url' => $action->url()]];
                 } elseif ($action instanceof Button) {
-                    $buttons[] = [['text' => $action->label, ...($action->url === null ? ['callback_data' => self::callback($action->id, $action->value)] : ['url' => $action->url])]];
+                    $buttons[] = [['text' => $action->label(), ...($action->url() === null ? ['callback_data' => self::callback($action->id(), $action->value())] : ['url' => $action->url()])]];
                 }
             }
         }

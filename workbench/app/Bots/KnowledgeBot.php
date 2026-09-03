@@ -28,9 +28,9 @@ use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\User;
 use Workbench\App\Ai\KnowledgeAgent;
 
 class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -39,7 +39,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $command->thread();
 
-        match ($command->command) {
+        match ($command->command()) {
             'start', 'help' => $thread->send($this->help()),
             'ping' => $thread->send('pong'),
             'docs' => $this->docs($command),
@@ -58,7 +58,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'ephemeral' => $thread->sendEphemeral('Only you can see this. Telegram falls back to a direct message.'),
             'dm' => $this->directMessage($command),
             'event' => $this->event($command),
-            default => $thread->send("Unknown command [/{$command->command}]. Try /help."),
+            default => $thread->send("Unknown command [/{$command->command()}]. Try /help."),
         };
     }
 
@@ -66,20 +66,20 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $action->thread();
 
-        match ($action->actionId) {
-            'demo-approve' => $thread->send("Approved. The button carried the value [{$action->value}], and the card was message [{$action->messageId}]."),
+        match ($action->actionId()) {
+            'demo-approve' => $thread->send("Approved. The button carried the value [{$action->value()}], and the card was message [{$action->messageId()}]."),
             'demo-deny' => $thread->send('Denied. Buttons may omit a value entirely.'),
-            default => $thread->send("Unhandled action [{$action->actionId}]."),
+            default => $thread->send("Unhandled action [{$action->actionId()}]."),
         };
     }
 
     public function handleReaction(Reaction $reaction): void
     {
-        $description = $reaction->added ? 'added' : 'removed';
+        $description = $reaction->isAdded() ? 'added' : 'removed';
 
         $reaction->thread()->send($reaction->is(Emoji::ThumbsUp)
             ? "You {$description} a thumbs up, matched across platform emoji formats."
-            : "You {$description} [{$reaction->emoji}] on message [{$reaction->messageId}].");
+            : "You {$description} [{$reaction->emoji()}] on message [{$reaction->messageId()}].");
     }
 
     public function handleMention(Message $message): void
@@ -88,7 +88,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $thread->subscribe();
 
-        $thread->send("You mentioned me, so this thread is now subscribed. Say anything to continue, or send /unsubscribe.\n\nYou said: {$message->text}");
+        $thread->send("You mentioned me, so this thread is now subscribed. Say anything to continue, or send /unsubscribe.\n\nYou said: {$message->text()}");
     }
 
     public function handleSubscribedMessage(Message $message): void
@@ -103,7 +103,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     public function handleMessage(Message $message): void
     {
-        if (! str_starts_with(mb_strtolower($message->text), 'converse')) {
+        if (! str_starts_with(mb_strtolower($message->text()), 'converse')) {
             return;
         }
 
@@ -143,7 +143,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function docs(Command $command): void
     {
         $thread = $command->thread();
-        $query = trim($command->text);
+        $query = trim($command->text());
 
         if ($query === '') {
             $thread->send('Search the Laravel documentation with `/docs queue retries`.');
@@ -165,8 +165,8 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread->send(
             Card::make('Refund request')
-                ->subtitle('Review required')
-                ->children(
+                ->withSubtitle('Review required')
+                ->withChildren(
                     Image::make('https://laravel.com/img/logomark.min.svg', 'Laravel logomark'),
                     Text::make('**Order #1042** - $49.00 on the _Pro_ plan'),
                     Fields::make(
@@ -175,11 +175,11 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
                         Field::make('Platform', $thread->platform()),
                     ),
                     Actions::make(
-                        Button::make('demo-approve')->label('Approve')->value('1042')->primary(),
-                        Button::make('demo-deny')->label('Deny')->danger(),
+                        Button::make('demo-approve')->withLabel('Approve')->withValue('1042')->primary(),
+                        Button::make('demo-deny')->withLabel('Deny')->danger(),
                     ),
                 )
-                ->fallback('Refund request for order #1042'),
+                ->withFallback('Refund request for order #1042'),
         );
     }
 
@@ -187,9 +187,9 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread->send(
             Card::make('Raw payload')
-                ->children(Text::make('Slack receives a raw Block Kit payload. Every other platform renders this portable card.'))
-                ->fallback('Raw payload demo')
-                ->raw('slack', ['blocks' => [
+                ->withChildren(Text::make('Slack receives a raw Block Kit payload. Every other platform renders this portable card.'))
+                ->withFallback('Raw payload demo')
+                ->withRaw('slack', ['blocks' => [
                     ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Raw Block Kit* bypasses portable rendering.']],
                 ]]),
         );
@@ -228,7 +228,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $thread->send(sprintf(
             'That message was %s on this platform. Its platform id was [%s].',
             implode(', ', $steps),
-            $sent->id,
+            $sent->id(),
         ));
     }
 
@@ -295,14 +295,14 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function whoami(Command $command): void
     {
         $thread = $command->thread();
-        $user = $command->user;
+        $user = $command->user();
 
         $thread->send(implode("\n", [
-            'id: '.$user->id,
-            'name: '.($user->name ?? 'unknown'),
-            'username: '.($user->username ?? 'unknown'),
-            'isBot: '.($user->isBot ? 'true' : 'false'),
-            'isSelf: '.($user->isSelf ? 'true' : 'false'),
+            'id: '.$user->id(),
+            'name: '.($user->name() ?? 'unknown'),
+            'username: '.($user->username() ?? 'unknown'),
+            'isBot: '.($user->isBot() ? 'true' : 'false'),
+            'isSelf: '.($user->isSelf() ? 'true' : 'false'),
             'mention: '.$thread->mention($user),
             'direct message: '.($thread->isDirectMessage() ? 'true' : 'false'),
         ]));
@@ -310,7 +310,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     protected function channel(Thread $thread): void
     {
-        $channel = $thread->channel();
+        $channel = $thread->forChannel();
 
         $channel->putMeta('last-command', 'channel');
 
@@ -318,10 +318,10 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $channel->send(implode("\n", [
             'Posted at the channel root, outside this thread.',
-            'channel id: '.$channel->channelId()->channel,
-            'name: '.($info?->name ?? 'unavailable'),
-            'members: '.($info?->memberCount ?? 'unavailable'),
-            'direct message: '.($info?->isDirectMessage ? 'true' : 'false'),
+            'channel id: '.$channel->channel(),
+            'name: '.($info?->name() ?? 'unavailable'),
+            'members: '.($info?->memberCount() ?? 'unavailable'),
+            'direct message: '.($info?->isDirectMessage() ? 'true' : 'false'),
             'channel meta is isolated from thread meta: '.json_encode($channel->meta()),
         ]));
     }
@@ -329,10 +329,10 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     protected function history(Thread $thread): void
     {
         $recent = LazyCollection::make($thread->messages())->take(5)->map(
-            fn (Message $message): string => "- {$message->user->id}: {$message->text}",
+            fn (Message $message): string => "- {$message->user()->id()}: {$message->text()}",
         )->implode("\n");
 
-        $users = collect($thread->users())->pluck('id')->implode(', ');
+        $users = collect($thread->users())->map(fn (User $user): string => $user->id())->implode(', ');
 
         $thread->send("Five most recent messages:\n{$recent}\n\nUsers: {$users}");
     }
@@ -348,19 +348,19 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         }
 
         Converse::bot('knowledge')
-            ->sendDirectMessage($command->threadId->connection, $command->user)
+            ->sendDirectMessage($command->thread()->connection(), $command->user())
             ->send('This arrived as a direct message opened from your user record.');
     }
 
     protected function event(Command $command): void
     {
         $command->thread()->send(sprintf(
-            "command: %s\ntext: %s\nid: %s\nthreadId: %s\nrestored: %s",
-            $command->command,
-            $command->text === '' ? '(none)' : $command->text,
-            $command->id ?? 'none',
-            (string) $command->threadId,
-            (string) ThreadId::decode((string) $command->threadId),
+            "command: %s\ntext: %s\nid: %s\nthread: %s\nrestored: %s",
+            $command->command(),
+            $command->text() === '' ? '(none)' : $command->text(),
+            $command->id() ?? 'none',
+            (string) $command->thread(),
+            (string) Thread::decode((string) $command->thread()),
         ));
     }
 
@@ -370,12 +370,12 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $lines = [
             "Routed through the {$route} handler.",
-            'text: '.$message->text,
-            'edited: '.($message->isEdited() ? 'yes, at '.$message->editedAt?->format('c') : 'no'),
+            'text: '.$message->text(),
+            'edited: '.($message->isEdited() ? 'yes, at '.$message->editedAt()?->format('c') : 'no'),
         ];
 
         if ($batch->count() > 1) {
-            $lines[] = sprintf('Queued %d messages into this turn: %s', $batch->count(), $batch->pluck('text')->implode(' | '));
+            $lines[] = sprintf('Queued %d messages into this turn: %s', $batch->count(), $batch->map(fn (Message $queued): string => $queued->text())->implode(' | '));
         }
 
         return implode("\n", $lines);

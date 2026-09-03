@@ -6,6 +6,7 @@ namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
+use Laravel\Converse\ActionCallback;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
@@ -15,7 +16,6 @@ use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ActionCallback;
 use Ramsey\Uuid\Uuid;
 
 class EventRouter
@@ -29,13 +29,13 @@ class EventRouter
     {
         $event->withThread($thread);
 
-        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->user->isSelf) {
+        if (($event instanceof Message || $event instanceof MessageUpdated) && $event->user()->isSelf()) {
             return;
         }
 
-        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name)) instanceof ActionCallback) {
-            $event->value = $callback->value;
-            DeliverActionCallback::dispatch($callback->url, $event, $this->deliveryId($event));
+        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name())) instanceof ActionCallback) {
+            $event->withValue($callback->value());
+            DeliverActionCallback::dispatch($callback->url(), $event, $this->deliveryId($event));
         }
 
         if ($event instanceof Message) {
@@ -67,9 +67,9 @@ class EventRouter
 
     protected function deliveryId(Action $event): string
     {
-        return $event->id === null
+        return $event->id() === null
             ? (string) Str::uuid()
-            : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->threadId->encode(), $event->actionId, $event->id]))->toString();
+            : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->thread()->encode(), $event->actionId(), $event->id()]))->toString();
     }
 
     /** @param  array{class-string, string}  $handler */
@@ -84,11 +84,11 @@ class EventRouter
             return false;
         }
 
-        if ($message->isScheduled) {
+        if ($message->isScheduled()) {
             return true;
         }
 
-        if ($message->isMention) {
+        if ($message->isMention()) {
             if ($bot->subscribesToMentions()) {
                 $thread->subscribe();
             }
@@ -96,17 +96,17 @@ class EventRouter
             return true;
         }
 
-        return $message->isDirectMessage || $thread->isSubscribed() || $thread->startedByBot();
+        return $message->isDirectMessage() || $thread->isSubscribed() || $thread->startedByBot();
     }
 
     /** @return array{class-string, string}|null */
     protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
-        if ($message->isScheduled) {
+        if ($message->isScheduled()) {
             return null;
         }
 
-        if ($message->isDirectMessage && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) !== null) {
+        if ($message->isDirectMessage() && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) !== null) {
             return $handler;
         }
 
@@ -114,7 +114,7 @@ class EventRouter
             return $handler;
         }
 
-        if ($message->isMention && ($handler = $bot->handlerFor(RoutingSlot::Mention)) !== null) {
+        if ($message->isMention() && ($handler = $bot->handlerFor(RoutingSlot::Mention)) !== null) {
             return $handler;
         }
 

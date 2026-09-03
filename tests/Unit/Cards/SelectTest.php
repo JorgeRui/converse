@@ -14,6 +14,6 @@ it('rejects a select without options', function (): void {
 })->throws(InvalidCardException::class, 'between 1 and 100 options');
 
 it('falls back to the select label, then a generic prompt', function (): void {
-    expect(Select::make('priority')->label('Priority')->fallbackText())->toBe('Priority')
+    expect(Select::make('priority')->withLabel('Priority')->fallbackText())->toBe('Priority')
         ->and(Select::make('priority')->fallbackText())->toBe('Choose an option');
 });

@@ -20,14 +20,14 @@ use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     Converse::fake();
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+    $thread = new Thread('fake', 'channel-1', 'thread-1');
 
     $this->withinConverse = fn (Closure $callback): mixed => $context->for($thread, $callback);
 });
@@ -40,7 +40,7 @@ it('registers no tools outside a converse agent run', function (): void {
 
 it('keeps the outer context active after a nested run', function (): void {
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1', 'thread-1'));
+    $thread = new Thread('fake', 'channel-1', 'thread-1');
 
     $context->for($thread, function () use ($context, $thread): void {
         $context->for($thread, fn (): true => true);

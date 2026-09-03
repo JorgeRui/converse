@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\ValueObjects;
+namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
@@ -14,10 +14,28 @@ class SentMessage implements Arrayable, JsonSerializable
      * @param  array<string, mixed>  $raw
      */
     public function __construct(
-        public ThreadId $threadId,
-        public string $id,
-        public array $raw = [],
+        protected Thread $thread,
+        protected string $id,
+        protected array $raw = [],
     ) {}
+
+    public function thread(): Thread
+    {
+        return $this->thread;
+    }
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function raw(): array
+    {
+        return $this->raw;
+    }
 
     /**
      * @return array<string, mixed>
@@ -25,7 +43,7 @@ class SentMessage implements Arrayable, JsonSerializable
     public function toArray(): array
     {
         return [
-            'thread_id' => $this->threadId->toArray(),
+            'thread_id' => $this->thread->toArray(),
             'id' => $this->id,
             'raw' => $this->raw,
         ];

@@ -12,7 +12,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\SentMessage;
 
 #[Strict]
 class DeleteReaction implements Approvable, Tool
@@ -39,7 +39,7 @@ class DeleteReaction implements Approvable, Tool
         }
 
         $thread->removeReaction(
-            new SentMessage($thread->threadId(), $request->string('message_id')->value()),
+            new SentMessage($thread, $request->string('message_id')->value()),
             $request->string('emoji')->value(),
         );
 

@@ -5,15 +5,15 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\GetAttachment;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     Storage::fake('attachments');
@@ -23,13 +23,13 @@ beforeEach(function (): void {
     Converse::fake();
     Converse::bot('demo', DirectMessageHandler::class)->connection('fake');
 
-    $this->threadId = new ThreadId('fake', 'C1', 'T1');
+    $this->thread = new Thread('fake', 'C1', 'T1');
 });
 
 function recordAttachment(Attachment $attachment, string $externalId = 'M1'): void
 {
     $message = new Message(
-        threadId: new ThreadId('fake', 'C1', 'T1'),
+        thread: new Thread('fake', 'C1', 'T1'),
         text: '',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -55,7 +55,7 @@ function toolAttachment(string $path, string $mimeType, ?int $size = null, strin
 
 function readAttachment(string $id): array
 {
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1'), false, 'demo');
+    $thread = new Thread('fake', 'C1', 'T1', new User('U1'), false, 'demo');
 
     return app(ThreadContext::class)->for($thread, fn (): array => json_decode(
         new GetAttachment()->handle(new Request(['attachment_id' => $id])),
@@ -115,7 +115,7 @@ it('never serves an attachment belonging to another thread', function (): void {
     Storage::disk('attachments')->put('converse/attachments/fake/ff/file.txt', 'other thread');
 
     $message = new Message(
-        threadId: new ThreadId('fake', 'C9', 'T9'),
+        thread: new Thread('fake', 'C9', 'T9'),
         text: '',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -125,7 +125,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 
     app(ConversationStore::class)->appendUserMessage('demo', $message);
 
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1'), false, 'demo');
+    $thread = new Thread('fake', 'C1', 'T1', new User('U1'), false, 'demo');
 
     $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'F9'])));
 
@@ -133,7 +133,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 });
 
 it('tells the model when the id is unknown', function (): void {
-    $thread = Converse::threadFor($this->threadId, new User('U1'), false, 'demo');
+    $thread = $this->thread->forBot('demo', new User('U1'), false);
 
     $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
 

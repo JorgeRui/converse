@@ -20,17 +20,36 @@ class DeliverActionCallback implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
-    public int $tries;
-
-    /** @var array<int, int> */
-    public array $backoff;
-
-    public function __construct(public string $url, public Action $action, public string $deliveryId)
+    public function __construct(protected string $url, protected Action $action, protected string $deliveryId)
     {
-        $this->tries = config()->integer('converse.callbacks.tries', 3);
-        $this->backoff = array_map(intval(...), config()->array('converse.callbacks.backoff', [10, 60, 300]));
         $this->onConnection(config('converse.callbacks.queue.connection', config('converse.queue.connection')));
         $this->onQueue(config('converse.callbacks.queue.name', config('converse.queue.name')));
+    }
+
+    public function url(): string
+    {
+        return $this->url;
+    }
+
+    public function action(): Action
+    {
+        return $this->action;
+    }
+
+    public function deliveryId(): string
+    {
+        return $this->deliveryId;
+    }
+
+    public function tries(): int
+    {
+        return config()->integer('converse.callbacks.tries', 3);
+    }
+
+    /** @return array<int, int> */
+    public function backoff(): array
+    {
+        return array_map(intval(...), config()->array('converse.callbacks.backoff', [10, 60, 300]));
     }
 
     public function handle(): void
@@ -39,11 +58,11 @@ class DeliverActionCallback implements ShouldQueue
 
         $payload = [
             'type' => 'action',
-            'actionId' => $this->action->actionId,
-            'value' => $this->action->value,
-            'user' => ['id' => $this->action->user->id, 'name' => $this->action->user->name],
-            'threadId' => $this->action->threadId->encode(),
-            'messageId' => $this->action->messageId,
+            'actionId' => $this->action->actionId(),
+            'value' => $this->action->value(),
+            'user' => ['id' => $this->action->user()->id(), 'name' => $this->action->user()->name()],
+            'threadId' => $this->action->thread()->encode(),
+            'messageId' => $this->action->messageId(),
             'deliveryId' => $this->deliveryId,
         ];
         $body = json_encode($payload, JSON_THROW_ON_ERROR);

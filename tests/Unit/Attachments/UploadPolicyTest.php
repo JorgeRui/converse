@@ -58,7 +58,7 @@ it('reads its defaults from the configuration', function (): void {
 
     $policy = UploadPolicy::fromConfig();
 
-    expect($policy->maxBytes)->toBe(42)
-        ->and($policy->maxFiles)->toBe(3)
-        ->and($policy->mimeTypes)->toBe(['text/plain']);
+    expect($policy->maxBytes())->toBe(42)
+        ->and($policy->maxFiles())->toBe(3)
+        ->and($policy->mimeTypes())->toBe(['text/plain']);
 });

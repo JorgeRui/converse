@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 it('serializes to an array and to JSON', function (): void {
     $user = new User('U1', 'Taylor', 'taylor');

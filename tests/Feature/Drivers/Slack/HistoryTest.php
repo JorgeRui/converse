@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
-use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ThreadId;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -23,14 +22,14 @@ it('fetches thread history from conversations.replies', function (): void {
         ['ts' => '1700.1', 'bot_id' => 'B1', 'text' => 'answer'],
     ]])]);
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(2)
-        ->and($messages[0]->text)->toBe('answer')
-        ->and($messages[0]->user->isBot)->toBeTrue()
-        ->and($messages[1]->text)->toBe('question')
-        ->and($messages[1]->id)->toBe('1700.0')
-        ->and($messages[1]->sentAt->getTimestamp())->toBe(1700);
+        ->and($messages[0]->text())->toBe('answer')
+        ->and($messages[0]->user()->isBot())->toBeTrue()
+        ->and($messages[1]->text())->toBe('question')
+        ->and($messages[1]->id())->toBe('1700.0')
+        ->and($messages[1]->sentAt()->getTimestamp())->toBe(1700);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.replies')
         && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'
@@ -51,11 +50,11 @@ it('recognizes current bot history before callbacks with one identity lookup', f
         ]),
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
 
-    expect($messages[2]->user->isSelf)->toBeTrue()
-        ->and($messages[1]->user->isSelf)->toBeTrue()
-        ->and($messages[0]->user->isSelf)->toBeFalse();
+    expect($messages[2]->user()->isSelf())->toBeTrue()
+        ->and($messages[1]->user()->isSelf())->toBeTrue()
+        ->and($messages[0]->user()->isSelf())->toBeFalse();
 
     Http::assertSentCount(2);
 });
@@ -68,7 +67,7 @@ it('keeps callback authorization authoritative after history identity resolution
         'slack.com/api/auth.test' => Http::response(['ok' => true, 'user_id' => 'USTALE', 'bot_id' => 'BSELF']),
     ]);
 
-    iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+    iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
     $payload = payload('slack/channel_message');
     $payload['authorizations'][0]['user_id'] = 'UCURRENT';
     $payload['event']['user'] = 'USTALE';
@@ -76,8 +75,8 @@ it('keeps callback authorization authoritative after history identity resolution
     $payload['event']['user'] = 'UCURRENT';
     [$current] = iterator_to_array($this->driver->events($payload));
 
-    expect($external->user->isSelf)->toBeFalse()
-        ->and($current->user->isSelf)->toBeTrue();
+    expect($external->user()->isSelf())->toBeFalse()
+        ->and($current->user()->isSelf())->toBeTrue();
 
     Http::assertSentCount(2);
 });
@@ -97,9 +96,9 @@ it('paginates Slack channel history with the response cursor', function (): void
         ]);
     });
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123')));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123')));
 
-    expect(array_column($messages, 'text'))->toBe(['newest', 'oldest']);
+    expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe(['newest', 'oldest']);
 
     Http::assertSentCount(3);
 });
@@ -120,9 +119,10 @@ it('stops paginating Slack channel history once the reader has enough messages',
         },
     ]);
 
-    $thread = new Thread(new ThreadId('slack', 'C123'), $this->driver, app(ConversationStore::class));
+    bindConnection($this->driver, 'slack');
+    $thread = new Thread('slack', 'C123');
 
-    $read = LazyCollection::make($thread->messages())->take(1)->pluck('text')->all();
+    $read = LazyCollection::make($thread->messages())->take(1)->map(fn (Message $message): string => $message->text())->all();
 
     expect($read)->toBe(['page 1'])
         ->and($page)->toBe(1);
@@ -148,7 +148,7 @@ it('stops paginating Slack thread history at the message ceiling', function (): 
         },
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0')));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0')));
 
     expect($messages)->toHaveCount(SupportsListMessages::MAX_MESSAGES)
         ->and($page)->toBe(3);
@@ -174,9 +174,9 @@ it('asks Slack for channel messages older than a cursor in one request', functio
         ]]),
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123'), 2, '1700.5'));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123'), 2, '1700.5'));
 
-    expect(array_column($messages, 'text'))->toBe(['fourth', 'third']);
+    expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe(['fourth', 'third']);
 
     Http::assertSentCount(2);
     Http::assertSent(fn ($request): bool => $request->data() === [
@@ -205,9 +205,9 @@ it('bounds a thread read to the newest messages when Slack pages against the gra
         },
     ]);
 
-    $messages = iterator_to_array($this->driver->messages(new ThreadId('slack', 'C123', '1700.0'), 3, '1700.999'));
+    $messages = iterator_to_array($this->driver->messages(new Thread('slack', 'C123', '1700.0'), 3, '1700.999'));
 
-    expect(array_column($messages, 'text'))->toBe([
+    expect(array_map(fn (Message $message): string => $message->text(), $messages))->toBe([
         'page 3 message 100',
         'page 3 message 99',
         'page 3 message 98',

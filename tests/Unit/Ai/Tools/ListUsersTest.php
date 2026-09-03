@@ -6,19 +6,19 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 it('lists the non-bot users of the active thread and completes nameless profiles from the platform', function (): void {
     Converse::fake()->withUserInfo(new User('U3', 'Sam Smith', 'samsmith'));
     Converse::bot('demo')->connection('fake');
-    $threadId = new ThreadId('fake', 'C1', 'T1');
+    $thread = new Thread('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($threadId, 'Hi', new User('U1', 'Jane', 'janedoe'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
-    Converse::incoming('demo', new Message($threadId, 'Hey', new User('U2', 'Taylor'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
-    Converse::incoming('demo', new Message($threadId, 'Hello', new User('U3'), new DateTimeImmutable, isDirectMessage: true, id: '3'));
+    Converse::incoming('demo', new Message($thread, 'Hi', new User('U1', 'Jane', 'janedoe'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($thread, 'Hey', new User('U2', 'Taylor'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+    Converse::incoming('demo', new Message($thread, 'Hello', new User('U3'), new DateTimeImmutable, isDirectMessage: true, id: '3'));
     $thread->send('Welcome');
 
     $context = app(ThreadContext::class);
@@ -34,11 +34,11 @@ it('lists the non-bot users of the active thread and completes nameless profiles
 it('caps the listed users at the most recent speakers', function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');
-    $threadId = new ThreadId('fake', 'C1', 'T1');
+    $thread = new Thread('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
     foreach (range(1, 30) as $index) {
-        Converse::incoming('demo', new Message($threadId, "Hi {$index}", new User("U{$index}"), new DateTimeImmutable, isDirectMessage: true, id: (string) $index));
+        Converse::incoming('demo', new Message($thread, "Hi {$index}", new User("U{$index}"), new DateTimeImmutable, isDirectMessage: true, id: (string) $index));
     }
 
     app(ThreadContext::class)->for($thread, function (): void {

@@ -9,7 +9,7 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 #[Strict]
 class ListUsers implements Tool
@@ -44,10 +44,10 @@ class ListUsers implements Tool
     protected function profile(User $user): array
     {
         return [
-            'id' => $user->id,
-            'name' => $user->name,
-            'username' => $user->username,
-            'is_bot' => $user->isBot,
+            'id' => $user->id(),
+            'name' => $user->name(),
+            'username' => $user->username(),
+            'is_bot' => $user->isBot(),
         ];
     }
 }

@@ -7,7 +7,7 @@ namespace Laravel\Converse\Casts;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Casts\Json;
 use Illuminate\Database\Eloquent\Model;
-use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\Attachment;
 
 /** @implements CastsAttributes<array<int, Attachment>, array<int, Attachment|array<string, mixed>>> */
 class AsAttachment implements CastsAttributes

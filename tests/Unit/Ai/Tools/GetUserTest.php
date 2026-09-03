@@ -6,18 +6,15 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 it('describes the sender driving the current turn by default', function (): void {
     Converse::fake();
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(
-        new ThreadId('fake', 'C1', 'T1'),
-        new User('U1', 'Jane', 'janedoe'),
-    );
+    $thread = new Thread('fake', 'C1', 'T1', new User('U1', 'Jane', 'janedoe'));
 
     $context->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request), true))->toBe([
@@ -33,7 +30,7 @@ it('completes the sender from the platform profile', function (): void {
     Converse::fake()->withUserInfo(new User('U9', 'Sam Smith', 'samsmith'));
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U9'));
+    $thread = new Thread('fake', 'C1', 'T1', new User('U9'));
 
     $context->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request), true))->toBe([
@@ -49,7 +46,7 @@ it('reports when the active thread has no known sender', function (): void {
     Converse::fake();
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'));
+    $thread = new Thread('fake', 'C1', 'T1');
 
     $context->for($thread, function (): void {
         expect(new GetUser()->handle(new Request))
@@ -60,10 +57,10 @@ it('reports when the active thread has no known sender', function (): void {
 it('describes another user seen in the active thread by id', function (): void {
     Converse::fake()->withUserInfo(new User('U7', 'Ada Lovelace', 'ada'));
     Converse::bot('demo')->connection('fake');
-    $threadId = new ThreadId('fake', 'C1', 'T1');
+    $thread = new Thread('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($threadId, 'Hi', new User('U7'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', new Message($thread, 'Hi', new User('U7'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     app(ThreadContext::class)->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U7'])), true))->toBe([
@@ -79,7 +76,7 @@ it('describes the sender by id even before they have spoken in the thread', func
     Converse::fake();
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane', 'janedoe'));
+    $thread = new Thread('fake', 'C1', 'T1', new User('U1', 'Jane', 'janedoe'));
 
     $context->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U1'])), true))->toBe([
@@ -95,7 +92,7 @@ it('refuses to look up a user that has not been seen in the active thread', func
     Converse::fake()->withUserInfo(new User('U7', 'Ada Lovelace', 'ada'));
 
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), new User('U1', 'Jane'));
+    $thread = new Thread('fake', 'C1', 'T1', new User('U1', 'Jane'));
 
     $context->for($thread, function (): void {
         expect(new GetUser()->handle(new Request(['user_id' => 'U7'])))

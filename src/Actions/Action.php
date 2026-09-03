@@ -8,8 +8,8 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Markdown;
 
 abstract class Action
 {
@@ -43,7 +43,7 @@ abstract class Action
     {
         return new UnsupportedCapabilityException(sprintf(
             'The [%s] connection does not support %s.',
-            $thread->threadId()->connection,
+            $thread->connection(),
             collect($capabilities)->map->label()->implode(' or '),
         ));
     }

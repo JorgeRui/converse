@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\ValueObjects;
+namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
@@ -19,29 +19,29 @@ class Attachment implements Arrayable, JsonSerializable
     public const string DEFAULT_MIME_TYPE = 'application/octet-stream';
 
     public function __construct(
-        public AttachmentType $type,
-        public string $mimeType = self::DEFAULT_MIME_TYPE,
-        public ?string $name = null,
-        public ?int $size = null,
-        public ?string $id = null,
-        public ?string $url = null,
-        public ?string $disk = null,
-        public ?string $path = null,
-        public ?string $contents = null,
-        public ?string $unavailable = null,
+        protected AttachmentType $type,
+        protected string $mimeType = self::DEFAULT_MIME_TYPE,
+        protected ?string $name = null,
+        protected ?int $size = null,
+        protected ?string $id = null,
+        protected ?string $url = null,
+        protected ?string $disk = null,
+        protected ?string $path = null,
+        protected ?string $contents = null,
+        protected ?string $unavailable = null,
     ) {}
 
-    public static function disk(): string
+    public static function defaultDisk(): string
     {
         return (string) (config('converse.attachments.disk') ?? config('filesystems.default'));
     }
 
     public static function fromStorage(string $path, ?string $disk = null, ?string $name = null): self
     {
-        $disk ??= self::disk();
+        $disk ??= self::defaultDisk();
         $mimeType = rescue(fn (): string => Storage::disk($disk)->mimeType($path) ?: self::DEFAULT_MIME_TYPE, self::DEFAULT_MIME_TYPE, false);
 
-        return new self(
+        return new static(
             type: AttachmentType::fromMimeType($mimeType),
             mimeType: $mimeType,
             name: $name ?? basename($path),
@@ -60,7 +60,7 @@ class Attachment implements Arrayable, JsonSerializable
     {
         $mimeType ??= self::DEFAULT_MIME_TYPE;
 
-        return new self(
+        return new static(
             type: AttachmentType::fromMimeType($mimeType),
             mimeType: $mimeType,
             name: $name,
@@ -73,7 +73,7 @@ class Attachment implements Arrayable, JsonSerializable
     {
         $mimeType ??= self::DEFAULT_MIME_TYPE;
 
-        return new self(
+        return new static(
             type: AttachmentType::fromMimeType($mimeType),
             mimeType: $mimeType,
             name: $name,
@@ -87,9 +87,9 @@ class Attachment implements Arrayable, JsonSerializable
     public static function fromStoredArray(array $data): self
     {
         $disk = Arr::get($data, 'disk');
-        $stored = is_string($disk) && $disk === self::disk();
+        $stored = is_string($disk) && $disk === self::defaultDisk();
 
-        return new self(
+        return new static(
             type: AttachmentType::tryFrom((string) Arr::get($data, 'type', '')) ?? AttachmentType::Document,
             mimeType: (string) (Arr::get($data, 'mime_type') ?: self::DEFAULT_MIME_TYPE),
             name: Arr::get($data, 'name'),
@@ -102,6 +102,58 @@ class Attachment implements Arrayable, JsonSerializable
         );
     }
 
+    public function type(): AttachmentType
+    {
+        return $this->type;
+    }
+
+    public function mimeType(): string
+    {
+        return $this->mimeType;
+    }
+
+    public function name(): ?string
+    {
+        return $this->name;
+    }
+
+    public function size(): ?int
+    {
+        return $this->size;
+    }
+
+    public function id(): ?string
+    {
+        return $this->id;
+    }
+
+    public function url(): ?string
+    {
+        return $this->url;
+    }
+
+    public function disk(): ?string
+    {
+        return $this->disk;
+    }
+
+    public function path(): ?string
+    {
+        return $this->path;
+    }
+
+    public function unavailable(): ?string
+    {
+        return $this->unavailable;
+    }
+
+    public function withUnavailable(?string $unavailable): static
+    {
+        $this->unavailable = $unavailable;
+
+        return $this;
+    }
+
     /**
      * @phpstan-assert-if-true string $this->disk
      * @phpstan-assert-if-true string $this->path
@@ -109,6 +161,11 @@ class Attachment implements Arrayable, JsonSerializable
     public function isStored(): bool
     {
         return $this->disk !== null && $this->path !== null;
+    }
+
+    public function hasContents(): bool
+    {
+        return $this->contents !== null;
     }
 
     public function contents(): string

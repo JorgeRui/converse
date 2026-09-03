@@ -15,5 +15,5 @@ it('generates a bot handler class', function (): void {
         ->toContain('namespace App\Bots;')
         ->toContain('class SupportBot implements HandlesMentions')
         ->toContain('public function handleMention(Message $message): void')
-        ->toContain('$message->user->name');
+        ->toContain('$message->user()->name()');
 });

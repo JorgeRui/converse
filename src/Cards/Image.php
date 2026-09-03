@@ -10,7 +10,7 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Image implements CardElement
 {
-    public function __construct(public string $url, public ?string $alt = null)
+    public function __construct(protected string $url, protected ?string $alt = null)
     {
         $this->validate();
     }
@@ -18,6 +18,16 @@ class Image implements CardElement
     public static function make(string $url, ?string $alt = null): static
     {
         return new static($url, $alt);
+    }
+
+    public function url(): string
+    {
+        return $this->url;
+    }
+
+    public function alt(): ?string
+    {
+        return $this->alt;
     }
 
     public function fallbackText(): string

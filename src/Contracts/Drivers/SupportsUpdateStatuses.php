@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 interface SupportsUpdateStatuses extends Driver
 {
-    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void;
+    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void;
 }

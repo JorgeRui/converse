@@ -9,11 +9,11 @@ use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 it('opens a direct message thread for a platform user', function (): void {
     $fake = Converse::fake();
@@ -22,8 +22,8 @@ it('opens a direct message thread for a platform user', function (): void {
 
     expect($thread->connection())->toBe('telegram')
         ->and($thread->isDirectMessage())->toBeTrue()
-        ->and($thread->user()?->id)->toBe('12345')
-        ->and($thread->user()?->name)->toBe('Jane');
+        ->and($thread->user()?->id())->toBe('12345')
+        ->and($thread->user()?->name())->toBe('Jane');
 
     $fake->assertNothingSent();
 
@@ -37,7 +37,7 @@ it('creates a user for string recipients', function (): void {
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
-    expect($thread->user()?->id)->toBe('12345');
+    expect($thread->user()?->id())->toBe('12345');
 });
 
 it('marks inbound direct message threads as direct', function (): void {
@@ -50,7 +50,7 @@ it('marks inbound direct message threads as direct', function (): void {
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', '12345'),
+        new Thread('telegram', '12345'),
         'hello',
         new User('12345'),
         new DateTimeImmutable,
@@ -85,8 +85,8 @@ class UnsupportedDirectMessageDriver extends Driver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        return new SentMessage($threadId, '1');
+        return new SentMessage($thread, '1');
     }
 }

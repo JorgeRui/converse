@@ -6,8 +6,8 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Tests\Fixtures\ScheduleAgent;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     ScheduleAgent::$prompts = [];
@@ -29,8 +29,8 @@ function fire(string $name = 'digest'): void
 function delivered(): array
 {
     return array_map(
-        fn (array $record): string => $record['threadId']->encode(),
-        test()->fake->sent,
+        fn (array $record): string => $record['thread']->encode(),
+        test()->fake->sent(),
     );
 }
 
@@ -120,7 +120,7 @@ it('opens a direct message channel once and reuses it', function (): void {
     $this->bot->schedule('Nudge them.', 'nudge')->in('slack', '@nunomaduro')->daily();
     $this->bot->schedule('Remind them.', 'remind')->in('slack', '@nunomaduro')->daily();
 
-    $expected = new ThreadId('slack', $this->fake->openDirectMessage('U1')->channel)->encode();
+    $expected = new Thread('slack', $this->fake->openDirectMessage('U1')->channel())->encode();
 
     fire('nudge');
     fire('remind');

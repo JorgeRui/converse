@@ -7,6 +7,7 @@ namespace Laravel\Converse\Routing;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Str;
+use Laravel\Converse\ActionCallback;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\Actions;
@@ -15,9 +16,8 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ActionCallback;
-use Laravel\Converse\ValueObjects\ChannelId;
 
 class CallbackRegistry
 {
@@ -27,12 +27,12 @@ class CallbackRegistry
 
     public function register(Card $card): void
     {
-        $this->registerElements($card->children, $this->context->threadId()?->channelId(), $this->context->bot());
+        $this->registerElements($card->children(), $this->context->thread()?->forChannel(), $this->context->bot());
     }
 
     public function resolve(Action $action, ?string $bot = null): ?ActionCallback
     {
-        $token = $this->token($action->value);
+        $token = $this->token($action->value());
 
         if ($token === null) {
             return null;
@@ -44,7 +44,7 @@ class CallbackRegistry
             return null;
         }
 
-        if ($callback->once) {
+        if ($callback->isOnce()) {
             $this->cache()->forget($this->key($token));
         }
 
@@ -65,38 +65,38 @@ class CallbackRegistry
 
     protected function get(string $token): ?ActionCallback
     {
-        $callback = $this->cache()->get($this->key($token));
+        $callback = rescue(fn (): mixed => $this->cache()->get($this->key($token)), report: false);
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
 
     /** @param  array<int, CardElement>  $elements */
-    protected function registerElements(array $elements, ?ChannelId $channelId, ?string $bot): void
+    protected function registerElements(array $elements, ?Thread $channel, ?string $bot): void
     {
         foreach ($elements as $element) {
             if ($element instanceof Section) {
-                $this->registerElements($element->children, $channelId, $bot);
+                $this->registerElements($element->children(), $channel, $bot);
             }
 
             if ($element instanceof Actions) {
-                collect($element->children)->each(fn (ActionElement $action) => $this->registerAction($action, $channelId, $bot));
+                collect($element->children())->each(fn (ActionElement $action) => $this->registerAction($action, $channel, $bot));
             }
         }
     }
 
-    protected function registerAction(ActionElement $action, ?ChannelId $channelId, ?string $bot): void
+    protected function registerAction(ActionElement $action, ?Thread $channel, ?string $bot): void
     {
-        if (! $action instanceof Button || $action->callbackUrl === null) {
+        if (! $action instanceof Button || $action->callbackUrl() === null) {
             return;
         }
 
-        if (! $channelId instanceof ChannelId) {
+        if (! $channel instanceof Thread) {
             throw new InvalidActionCallbackException('A portable card callback button may only be rendered while sending to a thread.');
         }
 
-        $registered = $this->find($action->value);
+        $registered = $this->find($action->value());
 
-        if ($registered instanceof ActionCallback && $registered->channelId->encode() === $channelId->encode() && $registered->bot === $bot) {
+        if ($registered instanceof ActionCallback && $registered->channel()->encode() === $channel->encode() && $registered->bot() === $bot) {
             return;
         }
 
@@ -104,20 +104,20 @@ class CallbackRegistry
 
         $this->cache()->put(
             $this->key($token),
-            new ActionCallback($action->callbackUrl, $this->value($action, $registered), $channelId, $action->id, $bot, $action->once),
+            new ActionCallback($action->callbackUrl(), $this->value($action, $registered), $channel, $action->id(), $bot, $action->isOnce()),
             config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
         );
 
-        $action->value = self::PREFIX.$token;
+        $action->withValue(self::PREFIX.$token);
     }
 
     protected function value(Button $action, ?ActionCallback $registered): ?string
     {
         if ($registered instanceof ActionCallback) {
-            return $registered->value;
+            return $registered->value();
         }
 
-        return $action->value !== null && Str::startsWith($action->value, self::PREFIX) ? null : $action->value;
+        return $action->value() !== null && Str::startsWith($action->value(), self::PREFIX) ? null : $action->value();
     }
 
     protected function key(string $token): string

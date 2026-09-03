@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\Attachment;
 
 interface SupportsGetAttachments extends Driver
 {

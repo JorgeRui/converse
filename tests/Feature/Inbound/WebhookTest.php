@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Bus;
 use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\BotRegistrar;
@@ -42,9 +43,9 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job): bool => $job->bot === 'demo'
-            && $job->chatConnection === 'telegram'
-            && $job->payload['update_id'] === 100001,
+        fn (HandleInboundEvent $job): bool => $job->bot() === 'demo'
+            && $job->chatConnection() === 'telegram'
+            && $job->payload()['update_id'] === 100001,
     );
 });
 
@@ -120,7 +121,7 @@ it('routes each platform of a multi-driver bot through its own webhook URL', fun
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job): bool => $job->chatConnection === 'telegram',
+        fn (HandleInboundEvent $job): bool => $job->chatConnection() === 'telegram',
     );
 });
 
@@ -139,7 +140,7 @@ it('routes two connections of the same platform through their own webhook URLs',
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job): bool => $job->chatConnection === 'telegram-hr',
+        fn (HandleInboundEvent $job): bool => $job->chatConnection() === 'telegram-hr',
     );
 });
 
@@ -193,7 +194,7 @@ it('queues only the signed request body, ignoring query string keys', function (
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job): bool => ! isset($job->payload['command'], $job->payload['text']),
+        fn (HandleInboundEvent $job): bool => ! Arr::hasAny($job->payload(), ['command', 'text']),
     );
 });
 
@@ -213,6 +214,6 @@ it('queues Slack slash commands posted as form data', function (): void {
 
     Bus::assertDispatched(
         HandleInboundEvent::class,
-        fn (HandleInboundEvent $job): bool => $job->payload['command'] === '/status',
+        fn (HandleInboundEvent $job): bool => $job->payload()['command'] === '/status',
     );
 });

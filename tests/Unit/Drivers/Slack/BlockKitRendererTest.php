@@ -21,14 +21,14 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('renders ordered portable elements as Slack blocks', function (): void {
     $card = Card::make('Order #1234')
-        ->subtitle('Awaiting review')
-        ->children(
+        ->withSubtitle('Awaiting review')
+        ->withChildren(
             Text::make('Please review this order.'),
             Fields::make(Field::make('Customer', 'Jane'), Field::make('Total', '$120')),
             Divider::make(),
-            Actions::make(Button::make('approve')->label('Approve')->primary()),
+            Actions::make(Button::make('approve')->withLabel('Approve')->primary()),
         )
-        ->fallback('Order #1234 requires review');
+        ->withFallback('Order #1234 requires review');
 
     $payload = BlockKitRenderer::render($card);
 
@@ -40,8 +40,8 @@ it('renders ordered portable elements as Slack blocks', function (): void {
 });
 
 it('renders selects and radio selects natively', function (): void {
-    $card = Card::make('Update')->children(Actions::make(
-        Select::make('priority')->label('Priority')->placeholder('Choose priority')->option('High', 'high')->option('Low', 'low'),
+    $card = Card::make('Update')->withChildren(Actions::make(
+        Select::make('priority')->withLabel('Priority')->withPlaceholder('Choose priority')->option('High', 'high')->option('Low', 'low'),
         RadioSelect::make('status')->option('Open', 'open')->option('Done', 'done'),
     ));
     $actions = BlockKitRenderer::render($card)['blocks'][1]['elements'];
@@ -53,19 +53,19 @@ it('renders selects and radio selects natively', function (): void {
 });
 
 it('renders tables as a native data table', function (): void {
-    $card = Card::make('Payments')->children(Table::make()
-        ->headers(['Name', 'Status', 'Amount'])
+    $card = Card::make('Payments')->withChildren(Table::make()
+        ->withHeaders(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
         ->row(['Bob', 'Pending', '$75'])
-        ->caption('Invoices')
-        ->pageSize(10));
+        ->withCaption('Invoices')
+        ->withPageSize(10));
 
     expect(BlockKitRenderer::render($card)['blocks'][1])
         ->toMatchArray(['type' => 'data_table', 'title' => 'Invoices', 'page_size' => 10]);
 });
 
 it('preserves nested section ordering and links', function (): void {
-    $card = Card::make('Invoice')->children(Section::make(
+    $card = Card::make('Invoice')->withChildren(Section::make(
         Text::make('Invoice is ready.'),
         CardLink::make('View invoice', 'https://example.com/invoices/123'),
         Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
@@ -76,9 +76,9 @@ it('preserves nested section ordering and links', function (): void {
 });
 
 it('keeps a button value that collides with the default style name', function (): void {
-    $elements = BlockKitRenderer::render(Card::make()->children(Actions::make(
-        Button::make('go')->value('default'),
-        Button::make('stop')->value('yes')->danger(),
+    $elements = BlockKitRenderer::render(Card::make()->withChildren(Actions::make(
+        Button::make('go')->withValue('default'),
+        Button::make('stop')->withValue('yes')->danger(),
     )))['blocks'][0]['elements'];
 
     expect($elements[0])->not->toHaveKey('style')
@@ -88,12 +88,12 @@ it('keeps a button value that collides with the default style name', function ()
 });
 
 it('lets raw payloads bypass the renderer', function (): void {
-    expect(BlockKitRenderer::render(Card::make('Portable')->raw('slack', ['blocks' => []])))
+    expect(BlockKitRenderer::render(Card::make('Portable')->withRaw('slack', ['blocks' => []])))
         ->toBe(['blocks' => [], 'text' => 'Portable']);
 });
 
 it('renders images and inline code', function (): void {
-    $card = Card::make()->children(
+    $card = Card::make()->withChildren(
         Image::make('https://example.com/photo.jpg', 'A photo'),
         Text::make('Run `composer test` first.'),
     );
@@ -109,7 +109,7 @@ it('rejects a card that exceeds a Block Kit limit', function (): void {
 })->throws(InvalidCardException::class, 'exceeds a Block Kit limit');
 
 it('rejects card text beyond the Slack section limit', function (): void {
-    BlockKitRenderer::render(Card::make()->fallback('Long')->children(Text::make(str_repeat('a', 3001))));
+    BlockKitRenderer::render(Card::make()->withFallback('Long')->withChildren(Text::make(str_repeat('a', 3001))));
 })->throws(InvalidCardException::class, 'exceeds the 3000 character limit');
 
 it('rejects a card without visible content or actions', function (): void {
@@ -117,7 +117,7 @@ it('rejects a card without visible content or actions', function (): void {
 })->throws(InvalidCardException::class, 'must contain visible content or actions');
 
 it('keeps a card link parseable when the label carries link delimiters', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->children(CardLink::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('<https://x.test|Compare a &gt; b>')
         ->and(substr_count($text, '<'))->toBe(1)
@@ -125,14 +125,14 @@ it('keeps a card link parseable when the label carries link delimiters', functio
 });
 
 it('keeps a card link parseable when the url carries link delimiters', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->children(CardLink::make('Report', 'https://x.test/a>b')))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Report', 'https://x.test/a>b')))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('<https://x.test/a%3Eb|Report>')
         ->and(substr_count($text, '>'))->toBe(1);
 });
 
 it('escapes link delimiters in a card link label', function (string $label, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make($label, 'https://x.test')))['blocks'][0]['text']['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make($label, 'https://x.test')))['blocks'][0]['text']['text'])
         ->toBe('<https://x.test|'.$expected.'>');
 })->with([
     'greater than closes the link early' => ['Compare a > b', 'Compare a &gt; b'],
@@ -158,7 +158,7 @@ it('escapes link delimiters in a card link label', function (string $label, stri
 ]);
 
 it('percent-encodes link delimiters in a card link url', function (string $url, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make('Report', $url)))['blocks'][0]['text']['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Report', $url)))['blocks'][0]['text']['text'])
         ->toBe('<'.$expected.'|Report>');
 })->with([
     'greater than' => ['https://x.test/a>b', 'https://x.test/a%3Eb'],
@@ -172,13 +172,13 @@ it('percent-encodes link delimiters in a card link url', function (string $url, 
 ]);
 
 it('escapes card links nested inside a section', function (): void {
-    $card = Card::make('Invoice')->children(Section::make(CardLink::make('Totals > Tax', 'https://x.test/a|b')));
+    $card = Card::make('Invoice')->withChildren(Section::make(CardLink::make('Totals > Tax', 'https://x.test/a|b')));
 
     expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])->toBe('<https://x.test/a%7Cb|Totals &gt; Tax>');
 });
 
 it('escapes mrkdwn control sequences in card text', function (string $text, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->children(Text::make($text)))['blocks'][0]['text']['text'])->toBe($expected);
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make($text)))['blocks'][0]['text']['text'])->toBe($expected);
 })->with([
     'user mention' => ['Ping <@U0001> about this', 'Ping &lt;@U0001&gt; about this'],
     'channel broadcast' => ['Ping <!channel> now', 'Ping &lt;!channel&gt; now'],
@@ -191,34 +191,34 @@ it('escapes mrkdwn control sequences in card text', function (string $text, stri
 
 it('escapes mrkdwn control sequences in card subtitles and fields', function (): void {
     $blocks = BlockKitRenderer::render(Card::make('Invoice')
-        ->subtitle('<!channel> totals')
-        ->children(Fields::make(Field::make('A & B', '<@U0001>'))))['blocks'];
+        ->withSubtitle('<!channel> totals')
+        ->withChildren(Fields::make(Field::make('A & B', '<@U0001>'))))['blocks'];
 
     expect($blocks[1]['elements'][0]['text'])->toBe('&lt;!channel&gt; totals')
         ->and($blocks[2]['fields'][0]['text'])->toBe("*A &amp; B*\n&lt;@U0001&gt;");
 });
 
 it('renders card text verbatim once it opts into raw mrkdwn', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->children(Text::make('Ping <@U0001> about **this**')->raw()))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(Text::make('Ping <@U0001> about **this**')->raw()))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('Ping <@U0001> about *this*');
 });
 
 it('escapes link labels in the plain-text fallback', function (): void {
-    expect(BlockKitRenderer::render(Card::make()->children(CardLink::make('Totals > Tax', 'https://x.test')))['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Totals > Tax', 'https://x.test')))['text'])
         ->toBe('Totals &gt; Tax: https://x.test');
 });
 
 it('escapes the plain-text fallback of a raw slack card', function (): void {
-    $card = Card::make()->fallback('Ping <!channel>')->raw('slack', ['blocks' => []]);
+    $card = Card::make()->withFallback('Ping <!channel>')->withRaw('slack', ['blocks' => []]);
 
     expect(BlockKitRenderer::render($card)['text'])->toBe('Ping &lt;!channel&gt;');
 });
 
 it('leaves plain-text button labels unescaped', function (): void {
-    $elements = BlockKitRenderer::render(Card::make()->children(Actions::make(
+    $elements = BlockKitRenderer::render(Card::make()->withChildren(Actions::make(
         LinkButton::make('Compare a > b', 'https://x.test/a>b'),
-        Button::make('go')->label('a < b'),
+        Button::make('go')->withLabel('a < b'),
     )))['blocks'][0]['elements'];
 
     expect($elements[0]['text']['text'])->toBe('Compare a > b')
@@ -227,13 +227,13 @@ it('leaves plain-text button labels unescaped', function (): void {
 });
 
 it('leaves markdown inside a fenced code block untouched', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->children(Text::make("```\n**not bold** here\n```")))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(Text::make("```\n**not bold** here\n```")))['blocks'][0]['text']['text'];
 
     expect($text)->toBe("```\n**not bold** here\n```");
 });
 
 it('preserves the source of fenced and inline code spans', function (string $markdown, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->children(Text::make($markdown)))['blocks'][0]['text']['text'])->toBe($expected);
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make($markdown)))['blocks'][0]['text']['text'])->toBe($expected);
 })->with([
     'bold markers inside a fence' => ["```\n**not bold**\n```", "```\n**not bold**\n```"],
     'strikethrough markers inside a fence' => ["```\n~~not struck~~\n```", "```\n~~not struck~~\n```"],
@@ -264,16 +264,16 @@ it('preserves the source of fenced and inline code spans', function (string $mar
 it('rewrites markdown outside code while preserving code order', function (): void {
     $markdown = "**one** `**two**` **three**\n```\n**four**\n```\n~~five~~";
 
-    expect(BlockKitRenderer::render(Card::make()->children(Text::make($markdown)))['blocks'][0]['text']['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make($markdown)))['blocks'][0]['text']['text'])
         ->toBe("*one* `**two**` *three*\n```\n**four**\n```\n~five~");
 });
 
 it('protects fenced code in every mrkdwn surface', function (callable $render): void {
     expect($render("```\n**a**\n```"))->toBe("```\n**a**\n```");
 })->with([
-    'subtitle' => [fn (string $fence): string => BlockKitRenderer::render(Card::make('Title')->subtitle($fence))['blocks'][1]['elements'][0]['text']],
-    'text' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->children(Text::make($fence)))['blocks'][0]['text']['text']],
-    'section child' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->children(Section::make(Text::make($fence))))['blocks'][0]['text']['text']],
-    'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->children(CardLink::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
-    'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->children(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
+    'subtitle' => [fn (string $fence): string => BlockKitRenderer::render(Card::make('Title')->withSubtitle($fence))['blocks'][1]['elements'][0]['text']],
+    'text' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->withChildren(Text::make($fence)))['blocks'][0]['text']['text']],
+    'section child' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->withChildren(Section::make(Text::make($fence))))['blocks'][0]['text']['text']],
+    'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->withChildren(CardLink::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
+    'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->withChildren(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
 ]);

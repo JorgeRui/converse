@@ -7,6 +7,7 @@ namespace Laravel\Converse\Actions;
 use finfo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\BotEvents\Message;
@@ -15,8 +16,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
@@ -43,8 +43,8 @@ class CreateInboundAttachmentsAction
         $staged = [];
         $unavailable = [];
 
-        foreach ($message->attachments as $attachment) {
-            if (count($staged) >= $policy->maxFiles) {
+        foreach ($message->attachments() as $attachment) {
+            if (count($staged) >= $policy->maxFiles()) {
                 $unavailable[] = $this->rejected($attachment, 'too many files on one message');
 
                 continue;
@@ -57,7 +57,7 @@ class CreateInboundAttachmentsAction
             }
 
             try {
-                $stored = $this->store($driver, $message->threadId, $attachment, $policy, $this->timeout($deadline));
+                $stored = $this->store($driver, $message->thread(), $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
                 $stored = $this->rejected($attachment, 'the file is too large');
             } catch (Throwable $throwable) {
@@ -74,30 +74,30 @@ class CreateInboundAttachmentsAction
         $message->withAttachments($staged, $unavailable);
     }
 
-    protected function store(Driver&SupportsGetAttachments $driver, ThreadId $threadId, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
+    protected function store(Driver&SupportsGetAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
     {
-        if (! $policy->allows($attachment->mimeType)) {
+        if (! $policy->allows($attachment->mimeType())) {
             return $this->rejected($attachment, $this->unsupported($attachment));
         }
 
-        if ($attachment->size !== null && ! $policy->permits($attachment->size)) {
+        if ($attachment->size() !== null && ! $policy->permits($attachment->size())) {
             return $this->rejected($attachment, 'the file is too large');
         }
 
-        $disk = Attachment::disk();
+        $disk = Attachment::defaultDisk();
 
         if (! $this->privateDisk($disk)) {
             return $this->failed($attachment, new AttachmentException("The [{$disk}] attachment disk is publicly reachable."));
         }
 
-        $directory = StagingDirectory::forAttachment($threadId, $attachment);
+        $directory = StagingDirectory::forAttachment($thread, $attachment);
         $reused = $this->reuse($attachment, $disk, $directory, $policy);
 
         if ($reused instanceof Attachment) {
             return $reused;
         }
 
-        $contents = $driver->download($attachment, $policy->maxBytes, $timeout);
+        $contents = $driver->download($attachment, $policy->maxBytes(), $timeout);
 
         if (! $policy->permits(strlen($contents))) {
             return $this->rejected($attachment, 'the file is too large');
@@ -168,7 +168,7 @@ class CreateInboundAttachmentsAction
             mimeType: $mimeType,
             name: $this->name($attachment),
             size: $size,
-            id: $attachment->id,
+            id: $attachment->id(),
             disk: $disk,
             path: $path,
         );
@@ -176,11 +176,11 @@ class CreateInboundAttachmentsAction
 
     protected function name(Attachment $attachment): ?string
     {
-        if ($attachment->name === null) {
+        if ($attachment->name() === null) {
             return null;
         }
 
-        $name = trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name)));
+        $name = trim(basename((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $attachment->name())));
         $name = Str::limit($name, self::MAX_NAME_LENGTH, '');
 
         return $name === '' ? null : $name;
@@ -194,7 +194,7 @@ class CreateInboundAttachmentsAction
 
     protected function rejected(Attachment $attachment, string $summary): Attachment
     {
-        $attachment->unavailable = $summary;
+        $attachment->withUnavailable($summary);
 
         return $attachment;
     }
@@ -208,6 +208,6 @@ class CreateInboundAttachmentsAction
 
     protected function unsupported(Attachment $attachment): string
     {
-        return "this bot cannot read {$attachment->type->value} files";
+        return "this bot cannot read {$attachment->type()->value} files";
     }
 }

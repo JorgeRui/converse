@@ -10,25 +10,25 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 function deployCard(): Card
 {
-    return Card::make('Deploy')->children(Actions::make(
-        Button::make('go')->callbackUrl('https://hooks.example.com/deploy'),
+    return Card::make('Deploy')->withChildren(Actions::make(
+        Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy'),
     ));
 }
 
 it('releases the thread once the scope returns', function (): void {
     $context = app(ThreadContext::class);
 
-    $inside = $context->for(threadId(), fn (): ?ThreadId => $context->threadId());
+    $inside = $context->for(threadId(), fn (): ?Thread => $context->thread());
 
     expect($inside?->encode())->toBe(threadId()->encode())
-        ->and($context->threadId())->toBeNull();
+        ->and($context->thread())->toBeNull();
 });
 
 it('releases the thread when the scope throws', function (): void {
@@ -39,45 +39,42 @@ it('releases the thread when the scope throws', function (): void {
     } catch (RuntimeException) {
     }
 
-    expect($context->threadId())->toBeNull();
+    expect($context->thread())->toBeNull();
 });
 
 it('restores the outer thread of a nested scope', function (): void {
     $context = app(ThreadContext::class);
 
-    $outer = $context->for(threadId(), function () use ($context): ?ThreadId {
+    $outer = $context->for(threadId(), function () use ($context): ?Thread {
         $context->for(threadId(channel: 'C2'), fn (): null => null);
 
-        return $context->threadId();
+        return $context->thread();
     });
 
-    expect($outer?->channel)->toBe('C1')
-        ->and($context->threadId())->toBeNull();
+    expect($outer?->channel())->toBe('C1')
+        ->and($context->thread())->toBeNull();
 });
 
 it('exposes the thread id of a scoped thread', function (): void {
     Converse::fake();
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1'));
+    $thread = new Thread('fake', 'channel-1');
 
     $context->for($thread, function () use ($context, $thread): void {
-        expect($context->thread())->toBe($thread)
-            ->and($context->threadId())->toEqual($thread->threadId());
+        expect($context->thread())->toBe($thread);
     });
 
-    expect($context->thread())->toBeNull()
-        ->and($context->threadId())->toBeNull();
+    expect($context->thread())->toBeNull();
 });
 
 it('restores the handled thread once a send scopes another thread', function (): void {
     Converse::fake();
     $context = app(ThreadContext::class);
-    $thread = Converse::threadFor(new ThreadId('fake', 'channel-1'));
+    $thread = new Thread('fake', 'channel-1');
 
     $context->for($thread, function () use ($context, $thread): void {
         $context->for(threadId(channel: 'C2'), function () use ($context): void {
-            expect($context->threadId()?->channel)->toBe('C2')
-                ->and($context->thread())->toBeNull();
+            expect($context->thread()?->channel())->toBe('C2');
         });
 
         expect($context->thread())->toBe($thread);
@@ -90,7 +87,7 @@ it('releases the thread after answering back to it', function (): void {
 
     Converse::connection('slack')->send(threadId(), deployCard());
 
-    expect(app(ThreadContext::class)->threadId())->toBeNull();
+    expect(app(ThreadContext::class)->thread())->toBeNull();
 });
 
 it('binds a card callback to the bot that answered back', function (): void {
@@ -98,13 +95,13 @@ it('binds a card callback to the bot that answered back', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
     Converse::bot('support')->connection('slack');
-    Converse::threadFor(threadId(), bot: 'support')->send(deployCard());
+    threadId()->forBot('support')->send(deployCard());
 
     $action = new Action(threadId(), 'go', new User('U1'), value: slackApprovalCardToken());
     $registry = app(CallbackRegistry::class);
 
     expect($registry->resolve($action, 'sales'))->toBeNull()
-        ->and($registry->resolve($action, 'support')?->url)->toBe('https://hooks.example.com/deploy');
+        ->and($registry->resolve($action, 'support')?->url())->toBe('https://hooks.example.com/deploy');
 });
 
 it('releases the thread when answering back fails', function (): void {
@@ -114,5 +111,5 @@ it('releases the thread when answering back fails', function (): void {
 
     expect(fn (): SentMessage => Converse::connection('telegram')->send(threadId('telegram'), deployCard()))
         ->toThrow(DriverRequestException::class)
-        ->and(app(ThreadContext::class)->threadId())->toBeNull();
+        ->and(app(ThreadContext::class)->thread())->toBeNull();
 });

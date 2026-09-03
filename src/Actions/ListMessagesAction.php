@@ -31,7 +31,7 @@ class ListMessagesAction extends Action
         return LazyCollection::make(function () use ($driver, $thread, $limit, $cursor): Generator {
             $delivered = false;
 
-            foreach ($driver->messages($thread->threadId(), $limit, $cursor) as $message) {
+            foreach ($driver->messages($thread, $limit, $cursor) as $message) {
                 $delivered = true;
 
                 yield $message;
@@ -48,6 +48,6 @@ class ListMessagesAction extends Action
      */
     protected function stored(Thread $thread, int $limit, ?string $cursor): LazyCollection
     {
-        return $this->conversations->messages($thread->threadId(), $thread->bot(), $limit, $cursor);
+        return $this->conversations->messages($thread, $thread->bot(), $limit, $cursor);
     }
 }

@@ -15,9 +15,9 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
@@ -29,11 +29,11 @@ beforeEach(function (): void {
 it('sends plain strings without a Telegram parse mode', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 
-    $threadId = new ThreadId('telegram', '12345');
+    $thread = new Thread('telegram', '12345');
 
-    $sent = $this->driver->send($threadId, 'Hello there.');
+    $sent = $this->driver->send($thread, 'Hello there.');
 
-    expect($sent->id)->toBe('7');
+    expect($sent->id())->toBe('7');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'bottest-token/sendMessage')
         && $request['chat_id'] === '12345'
@@ -46,8 +46,8 @@ it('opens a direct message thread without making an api request', function (): v
 
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
-    expect($thread->threadId()->channel)->toBe('12345')
-        ->and($thread->threadId()->thread)->toBeNull()
+    expect($thread->channel())->toBe('12345')
+        ->and($thread->thread())->toBeNull()
         ->and($thread->isDirectMessage())->toBeTrue();
 
     Http::assertNothingSent();
@@ -59,7 +59,7 @@ it('does not retry unrelated Telegram API errors as plain text', function (): vo
         'description' => 'Too Many Requests: retry after 5',
     ], 429)]);
 
-    expect(fn () => $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Busy')))
+    expect(fn () => $this->driver->send(new Thread('telegram', '12345'), Card::make('Busy')))
         ->toThrow(DriverRequestException::class);
 
     Http::assertSentCount(1);
@@ -72,9 +72,9 @@ it('falls back to plain text when Telegram rejects formatted content', function 
             ->push(['ok' => true, 'result' => ['message_id' => 8]]),
     ]);
 
-    $sent = $this->driver->send(new ThreadId('telegram', '12345'), Markdown::make('broken **markdown**'));
+    $sent = $this->driver->send(new Thread('telegram', '12345'), Markdown::make('broken **markdown**'));
 
-    expect($sent->id)->toBe('8');
+    expect($sent->id())->toBe('8');
 
     Http::assertSent(fn ($request): bool => $request['text'] === 'broken *markdown*'
         && $request['parse_mode'] === 'MarkdownV2');
@@ -86,8 +86,8 @@ it('renders cards as inline keyboards', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
 
     $this->driver->send(
-        new ThreadId('telegram', '12345'),
-        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
+        new Thread('telegram', '12345'),
+        Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
@@ -103,11 +103,11 @@ it('falls back to regular Telegram cards when rich messages are unavailable', fu
     ]);
 
     $sent = $this->driver->send(
-        new ThreadId('telegram', '12345'),
-        Card::make('Hi')->children(Actions::make(Button::make('go')->label('Go'))),
+        new Thread('telegram', '12345'),
+        Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
 
-    expect($sent->id)->toBe('9');
+    expect($sent->id())->toBe('9');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage'));
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendMessage')
@@ -118,7 +118,7 @@ it('falls back to regular Telegram cards when rich messages are unavailable', fu
 
 it('edits Telegram cards as rich messages', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
-    $message = new SentMessage(new ThreadId('telegram', '12345'), '9');
+    $message = new SentMessage(new Thread('telegram', '12345'), '9');
 
     $this->driver->edit($message, Card::make('Resolved'));
 
@@ -131,8 +131,8 @@ it('escapes dynamic Telegram card content', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
 
     $this->driver->send(
-        new ThreadId('telegram', '12345'),
-        Card::make('R&D <review>')->children(Fields::make(Field::make('Owner', 'Jane & John'))),
+        new Thread('telegram', '12345'),
+        Card::make('R&D <review>')->withChildren(Fields::make(Field::make('Owner', 'Jane & John'))),
     );
 
     Http::assertSent(fn ($request): bool => $request['rich_message']['html'] === '<h1>R&amp;D &lt;review&gt;</h1><table bordered><tr><th>Owner</th><td>Jane &amp; John</td></tr></table>');
@@ -146,7 +146,7 @@ it('falls back from Telegram card HTML without exposing tags', function (): void
             ->push(['ok' => true, 'result' => ['message_id' => 11]]),
     ]);
 
-    $this->driver->send(new ThreadId('telegram', '12345'), Card::make('Review')->children(Text::make('**Important**')));
+    $this->driver->send(new Thread('telegram', '12345'), Card::make('Review')->withChildren(Text::make('**Important**')));
 
     Http::assertSent(fn ($request): bool => isset($request['text'])
         && $request['text'] === "Review\n\nImportant"
@@ -155,13 +155,13 @@ it('falls back from Telegram card HTML without exposing tags', function (): void
 
 it('does not let raw Telegram cards override transport routing', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 12]])]);
-    $card = Card::make('Safe')->raw('telegram', [
+    $card = Card::make('Safe')->withRaw('telegram', [
         'text' => 'Safe',
         'chat_id' => 'other',
         'message_thread_id' => 99,
     ]);
 
-    $this->driver->send(new ThreadId('telegram', '12345'), $card);
+    $this->driver->send(new Thread('telegram', '12345'), $card);
 
     Http::assertSent(fn ($request): bool => $request['chat_id'] === '12345'
         && ! isset($request['message_thread_id']));
@@ -170,7 +170,7 @@ it('does not let raw Telegram cards override transport routing', function (): vo
 it('reacts with unicode emoji', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
-    $this->driver->react(new SentMessage(new ThreadId('telegram', '99'), '5'), Emoji::ThumbsUp);
+    $this->driver->react(new SentMessage(new Thread('telegram', '99'), '5'), Emoji::ThumbsUp);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'setMessageReaction')
         && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
@@ -178,7 +178,7 @@ it('reacts with unicode emoji', function (): void {
 
 it('deletes messages and removes Telegram reactions', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
-    $message = new SentMessage(new ThreadId('telegram', '99'), '5');
+    $message = new SentMessage(new Thread('telegram', '99'), '5');
 
     $this->driver->delete($message);
     $this->driver->removeReaction($message, Emoji::ThumbsUp);
@@ -193,7 +193,7 @@ it('deletes messages and removes Telegram reactions', function (): void {
 it('sends typing activity to the active forum topic', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
-    $this->driver->typing(new ThreadId('telegram', '-100123', '42'));
+    $this->driver->typing(new Thread('telegram', '-100123', '42'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'sendChatAction')
         && $request['message_thread_id'] === 42);
@@ -203,7 +203,7 @@ it('never repeats the bot token back when the transport fails', function (Throwa
     Http::fake(fn (): never => throw $failure);
 
     try {
-        Converse::connection('telegram')->send(new ThreadId('telegram', '999'), 'hi');
+        Converse::connection('telegram')->send(new Thread('telegram', '999'), 'hi');
     } catch (Throwable $throwable) {
         expect($throwable->getMessage())->not->toContain('test-token')
             ->and($throwable->getMessage())->toContain('[redacted]')

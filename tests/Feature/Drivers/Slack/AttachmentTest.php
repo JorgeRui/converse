@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -33,12 +33,12 @@ it('normalizes shared files into attachments', function (): void {
         'url_private' => 'https://files.slack.com/files-pri/T1-F123/quarter.pdf',
     ]])));
 
-    expect($message->attachments)->toHaveCount(1)
-        ->and($message->attachments[0]->type)->toBe(AttachmentType::Document)
-        ->and($message->attachments[0]->id)->toBe('F123')
-        ->and($message->attachments[0]->name)->toBe('quarter.pdf')
-        ->and($message->attachments[0]->mimeType)->toBe('application/pdf')
-        ->and($message->attachments[0]->size)->toBe(2048);
+    expect($message->attachments())->toHaveCount(1)
+        ->and($message->attachments()[0]->type())->toBe(AttachmentType::Document)
+        ->and($message->attachments()[0]->id())->toBe('F123')
+        ->and($message->attachments()[0]->name())->toBe('quarter.pdf')
+        ->and($message->attachments()[0]->mimeType())->toBe('application/pdf')
+        ->and($message->attachments()[0]->size())->toBe(2048);
 });
 
 it('skips files that carry no downloadable URL', function (): void {
@@ -47,7 +47,7 @@ it('skips files that carry no downloadable URL', function (): void {
         ['id' => 'F2', 'mimetype' => 'image/png', 'mode' => 'tombstone', 'url_private' => 'https://files.slack.com/f2'],
     ])));
 
-    expect($message->attachments)->toBeEmpty();
+    expect($message->attachments())->toBeEmpty();
 });
 
 it('downloads a file with the bot token', function (): void {
@@ -116,12 +116,12 @@ it('uploads a file through the external upload flow', function (): void {
     ]);
 
     $sent = $this->driver->sendAttachment(
-        new ThreadId('slack', 'C123', '1700.0'),
+        new Thread('slack', 'C123', '1700.0'),
         Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
         'Latest numbers',
     );
 
-    expect($sent->id)->toBe('1700.5');
+    expect($sent->id())->toBe('1700.5');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'files.completeUploadExternal')
         && $request['channel_id'] === 'C123'
@@ -134,7 +134,7 @@ it('refuses an upload URL that is not on a Slack host', function (): void {
         'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://evil.test/upload', 'file_id' => 'F999']),
     ]);
 
-    $this->driver->sendAttachment(new ThreadId('slack', 'C123'), Attachment::fromContents('x', 'a.txt', 'text/plain'));
+    $this->driver->sendAttachment(new Thread('slack', 'C123'), Attachment::fromContents('x', 'a.txt', 'text/plain'));
 })->throws(AttachmentException::class, 'untrusted attachment upload URL');
 
 it('keeps a text file whose first bytes look like markup', function (): void {
@@ -166,5 +166,5 @@ it('leaves an id-less file without a shared staging reference', function (): voi
         'url_private' => 'https://files.slack.com/files-pri/T1/a.png',
     ]])));
 
-    expect($message->attachments[0]->id)->toBeNull();
+    expect($message->attachments()[0]->id())->toBeNull();
 });

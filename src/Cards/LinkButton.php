@@ -10,7 +10,7 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class LinkButton implements ActionElement
 {
-    public function __construct(public string $label, public string $url)
+    public function __construct(protected string $label, protected string $url)
     {
         $this->validate();
     }
@@ -18,6 +18,16 @@ class LinkButton implements ActionElement
     public static function make(string $label, string $url): static
     {
         return new static($label, $url);
+    }
+
+    public function label(): string
+    {
+        return $this->label;
+    }
+
+    public function url(): string
+    {
+        return $this->url;
     }
 
     public function fallbackText(): string

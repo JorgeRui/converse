@@ -37,25 +37,25 @@ class BlockKitRenderer
 
         $fallback = self::escape($card->fallbackText());
 
-        if (isset($card->raw['slack'])) {
-            return $card->raw['slack'] + ['text' => $fallback];
+        if (array_key_exists('slack', $card->raw())) {
+            return $card->raw()['slack'] + ['text' => $fallback];
         }
 
-        if (Str::length($card->title ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle ?? '')) > 3000 || Str::length($fallback) > 4000) {
+        if (Str::length($card->title() ?? '') > 150 || Str::length(self::mrkdwn($card->subtitle() ?? '')) > 3000 || Str::length($fallback) > 4000) {
             throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
         }
 
         $blocks = [];
 
-        if ($card->title !== null) {
-            $blocks[] = ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title, 'emoji' => true]];
+        if ($card->title() !== null) {
+            $blocks[] = ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title(), 'emoji' => true]];
         }
 
-        if ($card->subtitle !== null) {
-            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle)]]];
+        if ($card->subtitle() !== null) {
+            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => self::mrkdwn($card->subtitle())]]];
         }
 
-        $blocks = [...$blocks, ...collect($card->children)->flatMap(self::element(...))];
+        $blocks = [...$blocks, ...collect($card->children())->flatMap(self::element(...))];
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -68,7 +68,7 @@ class BlockKitRenderer
     protected static function element(CardElement $element): array
     {
         if ($element instanceof Text) {
-            $text = self::mrkdwn($element->text, $element->raw);
+            $text = self::mrkdwn($element->text(), $element->isRaw());
 
             if (Str::length($text) > 3000) {
                 throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
@@ -78,7 +78,7 @@ class BlockKitRenderer
         }
 
         if ($element instanceof Image) {
-            return [['type' => 'image', 'image_url' => $element->url, 'alt_text' => $element->alt ?? 'Card image']];
+            return [['type' => 'image', 'image_url' => $element->url(), 'alt_text' => $element->alt() ?? 'Card image']];
         }
 
         if ($element instanceof Divider) {
@@ -86,34 +86,34 @@ class BlockKitRenderer
         }
 
         if ($element instanceof CardLink) {
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::link($element->url, self::mrkdwn($element->label))]]];
+            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => self::link($element->url(), self::mrkdwn($element->label()))]]];
         }
 
         if ($element instanceof Fields) {
             return array_map(fn (array $fields): array => [
                 'type' => 'section',
-                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($field->label)."*\n".self::mrkdwn($field->value)], $fields),
-            ], array_chunk($element->children, 10));
+                'fields' => array_map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.self::mrkdwn($field->label())."*\n".self::mrkdwn($field->value())], $fields),
+            ], array_chunk($element->children(), 10));
         }
 
         if ($element instanceof Section) {
-            return collect($element->children)->flatMap(self::element(...))->all();
+            return collect($element->children())->flatMap(self::element(...))->all();
         }
 
         if ($element instanceof Actions) {
-            return [['type' => 'actions', 'elements' => array_map(self::action(...), $element->children)]];
+            return [['type' => 'actions', 'elements' => array_map(self::action(...), $element->children())]];
         }
 
         if ($element instanceof Table) {
-            $rows = array_map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row), [$element->headers, ...$element->rows]);
-            $block = ['type' => $element->rows === [] ? 'table' : 'data_table', 'rows' => $rows];
+            $rows = array_map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row), [$element->headers(), ...$element->rows()]);
+            $block = ['type' => $element->rows() === [] ? 'table' : 'data_table', 'rows' => $rows];
 
-            if ($element->caption !== null) {
-                $block['title'] = $element->caption;
+            if ($element->caption() !== null) {
+                $block['title'] = $element->caption();
             }
 
-            if ($element->pageSize !== null) {
-                $block['page_size'] = $element->pageSize;
+            if ($element->pageSize() !== null) {
+                $block['page_size'] = $element->pageSize();
             }
 
             return [$block];
@@ -126,19 +126,19 @@ class BlockKitRenderer
     protected static function action(ActionElement $action): array
     {
         if ($action instanceof LinkButton) {
-            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true], 'url' => $action->url];
+            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url()), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true], 'url' => $action->url()];
         }
 
         if ($action instanceof Select) {
             return [
                 'type' => $action instanceof RadioSelect ? 'radio_buttons' : 'static_select',
-                'action_id' => $action->id,
-                ...($action->placeholder === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder, 'emoji' => true]]),
+                'action_id' => $action->id(),
+                ...($action->placeholder() === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder(), 'emoji' => true]]),
                 'options' => array_map(fn (Option $option): array => [
-                    'text' => ['type' => 'plain_text', 'text' => $option->label, 'emoji' => true],
-                    'value' => $option->value,
-                    ...($option->description === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description, 'emoji' => true]]),
-                ], $action->options),
+                    'text' => ['type' => 'plain_text', 'text' => $option->label(), 'emoji' => true],
+                    'value' => $option->value(),
+                    ...($option->description() === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description(), 'emoji' => true]]),
+                ], $action->options()),
             ];
         }
 
@@ -148,11 +148,11 @@ class BlockKitRenderer
 
         return [
             'type' => 'button',
-            'action_id' => $action->id,
-            'text' => ['type' => 'plain_text', 'text' => $action->label, 'emoji' => true],
-            ...($action->url === null ? [] : ['url' => $action->url]),
-            ...($action->value === null ? [] : ['value' => $action->value]),
-            ...($action->style === 'default' ? [] : ['style' => $action->style]),
+            'action_id' => $action->id(),
+            'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true],
+            ...($action->url() === null ? [] : ['url' => $action->url()]),
+            ...($action->value() === null ? [] : ['value' => $action->value()]),
+            ...($action->style() === 'default' ? [] : ['style' => $action->style()]),
         ];
     }
 

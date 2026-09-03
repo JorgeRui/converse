@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 use Throwable;
 
 class ProcessPendingMessages implements ShouldQueue
@@ -21,7 +21,7 @@ class ProcessPendingMessages implements ShouldQueue
 
     public int $timeout;
 
-    public function __construct(public string $bot, public ThreadId $threadId, public int $settled = 0)
+    public function __construct(protected string $bot, protected Thread $thread, protected int $settled = 0)
     {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
@@ -29,13 +29,28 @@ class ProcessPendingMessages implements ShouldQueue
         $this->timeout = (int) config('converse.processing.timeout');
     }
 
+    public function bot(): string
+    {
+        return $this->bot;
+    }
+
+    public function thread(): Thread
+    {
+        return $this->thread;
+    }
+
+    public function settled(): int
+    {
+        return $this->settled;
+    }
+
     public function handle(ConcurrencyManager $concurrency): void
     {
-        $concurrency->processPending($this->bot, $this->threadId, $this->settled);
+        $concurrency->processPending($this->bot, $this->thread, $this->settled);
     }
 
     public function failed(?Throwable $exception): void
     {
-        Container::getInstance()->make(ConcurrencyManager::class)->release($this->bot, $this->threadId);
+        Container::getInstance()->make(ConcurrencyManager::class)->release($this->bot, $this->thread);
     }
 }

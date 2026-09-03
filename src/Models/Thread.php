@@ -11,18 +11,17 @@ use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
-use Laravel\Converse\Casts\AsThreadId;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread as ConverseThread;
 
 /**
  * @property int $id
  * @property string $bot
  * @property string $connection
- * @property ThreadId $external_id
+ * @property string $external_id
  * @property ThreadType $type
  * @property string|null $agent_conversation_id
  * @property CarbonImmutable|null $subscribed_at
@@ -48,7 +47,6 @@ class Thread extends Model
     protected function casts(): array
     {
         return [
-            'external_id' => AsThreadId::class,
             'type' => ThreadType::class,
             'meta' => 'array',
             'subscribed_at' => 'immutable_datetime',
@@ -60,7 +58,7 @@ class Thread extends Model
      */
     public function messages(): HasMany
     {
-        return $this->hasMany(ConverseManager::$messageModel, 'thread_id');
+        return $this->hasMany(ConverseManager::messageModel(), 'thread_id');
     }
 
     /**
@@ -78,13 +76,13 @@ class Thread extends Model
 
     protected function pruning(): void
     {
-        rescue(fn (): bool => Storage::disk(Attachment::disk())
-            ->deleteDirectory(StagingDirectory::forThread($this->threadId())));
+        rescue(fn (): bool => Storage::disk(Attachment::defaultDisk())
+            ->deleteDirectory(StagingDirectory::forThread($this->toThread())));
     }
 
-    public function threadId(): ThreadId
+    public function toThread(): ConverseThread
     {
-        return $this->external_id;
+        return ConverseThread::fromExternalId((string) $this->getAttribute('connection'), $this->external_id, bot: $this->bot ?: null);
     }
 
     public function isDirectMessage(): bool

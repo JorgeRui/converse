@@ -19,7 +19,7 @@ use Laravel\Converse\Drivers\Telegram\KeyboardRenderer;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('falls selects back to normalized callbacks', function (): void {
-    $card = Card::make('Priority')->children(Actions::make(
+    $card = Card::make('Priority')->withChildren(Actions::make(
         Select::make('priority')->option('High', 'high')->option('Low', 'low'),
     ));
     $keyboard = KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'];
@@ -31,19 +31,19 @@ it('falls selects back to normalized callbacks', function (): void {
 });
 
 it('renders tables as HTML in rich messages', function (): void {
-    $card = Card::make('Payments')->children(Table::make()
-        ->headers(['Name', 'Status', 'Amount'])
+    $card = Card::make('Payments')->withChildren(Table::make()
+        ->withHeaders(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
         ->row(['Bob', 'Pending', '$75'])
-        ->caption('Invoices')
-        ->pageSize(10));
+        ->withCaption('Invoices')
+        ->withPageSize(10));
 
     expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])
         ->toContain('<table bordered>', '<th>Name</th>', '<td>Alice</td>');
 });
 
 it('preserves nested section ordering and links', function (): void {
-    $card = Card::make('Invoice')->children(Section::make(
+    $card = Card::make('Invoice')->withChildren(Section::make(
         Text::make('Invoice is ready.'),
         CardLink::make('View invoice', 'https://example.com/invoices/123'),
         Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
@@ -54,24 +54,24 @@ it('preserves nested section ordering and links', function (): void {
 });
 
 it('renders image elements in rich cards', function (): void {
-    $card = Card::make()->children(Image::make('https://example.com/photo.jpg', 'A photo'));
+    $card = Card::make()->withChildren(Image::make('https://example.com/photo.jpg', 'A photo'));
 
     expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])
         ->toBe('<figure><img src="https://example.com/photo.jpg"/><figcaption>A photo</figcaption></figure>');
 });
 
 it('lets raw payloads bypass the renderer', function (): void {
-    expect(KeyboardRenderer::render(Card::make('Portable')->raw('telegram', ['text' => 'Native'])))
+    expect(KeyboardRenderer::render(Card::make('Portable')->withRaw('telegram', ['text' => 'Native'])))
         ->toBe(['text' => 'Native']);
 });
 
 it('renders subtitles, dividers, fields, and tables as plain text', function (): void {
     $card = Card::make('Invoice')
-        ->subtitle('Awaiting review')
-        ->children(
+        ->withSubtitle('Awaiting review')
+        ->withChildren(
             Divider::make(),
             Fields::make(Field::make('Customer', 'Jane')),
-            Table::make()->headers(['Name'])->row(['Alice']),
+            Table::make()->withHeaders(['Name'])->row(['Alice']),
         );
 
     expect(KeyboardRenderer::render($card)['text'])
@@ -79,23 +79,23 @@ it('renders subtitles, dividers, fields, and tables as plain text', function ():
 });
 
 it('falls back to the card fallback text when only actions render', function (): void {
-    $card = Card::make()->fallback('Nothing to show')->children(Actions::make(Button::make('go')->label('Go')));
+    $card = Card::make()->withFallback('Nothing to show')->withChildren(Actions::make(Button::make('go')->withLabel('Go')));
 
     expect(KeyboardRenderer::render($card)['text'])->toBe('Nothing to show');
 });
 
 it('rejects card text beyond the Telegram length limit', function (): void {
-    KeyboardRenderer::render(Card::make()->children(Text::make(str_repeat('a', 4097))));
+    KeyboardRenderer::render(Card::make()->withChildren(Text::make(str_repeat('a', 4097))));
 })->throws(InvalidCardException::class, 'between 1 and 4096 characters');
 
 it('rejects callback data beyond the Telegram byte limit', function (): void {
-    KeyboardRenderer::render(Card::make('Priority')->children(Actions::make(
+    KeyboardRenderer::render(Card::make('Priority')->withChildren(Actions::make(
         Select::make(str_repeat('p', 60))->option('High', 'high'),
     )));
 })->throws(InvalidCardException::class, 'exceeds the 64 byte callback data limit');
 
 it('protects code spans from inline emphasis', function (string $text, string $expected): void {
-    expect(KeyboardRenderer::render(Card::make()->children(Text::make($text)))['text'])->toBe($expected);
+    expect(KeyboardRenderer::render(Card::make()->withChildren(Text::make($text)))['text'])->toBe($expected);
 })->with([
     'bold markers inside code' => ['Run `git commit **-m**` now', 'Run <code>git commit **-m**</code> now'],
     'italic markers inside code' => ['Use `a _b_ c` please', 'Use <code>a _b_ c</code> please'],
@@ -118,13 +118,13 @@ it('protects code spans from inline emphasis', function (string $text, string $e
 ]);
 
 it('protects code spans in rich messages', function (): void {
-    $card = Card::make()->children(Text::make('Run `a **b**` now'));
+    $card = Card::make()->withChildren(Text::make('Run `a **b**` now'));
 
     expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])->toBe('<p>Run <code>a **b**</code> now</p>');
 });
 
 it('protects code spans in field values', function (): void {
-    $card = Card::make()->children(Fields::make(Field::make('Command', 'Run `git **push**`')));
+    $card = Card::make()->withChildren(Fields::make(Field::make('Command', 'Run `git **push**`')));
 
     expect(KeyboardRenderer::render($card)['text'])->toBe("<b>Command</b>\nRun <code>git **push**</code>");
 });

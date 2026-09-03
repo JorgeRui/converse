@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Factory;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -10,30 +13,30 @@ use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 function approvalCard(): Card
 {
-    return Card::make('Approval')->children(Actions::make(
-        Button::make('approve')->value('order-123')->callbackUrl('https://hooks.example.com/approval'),
+    return Card::make('Approval')->withChildren(Actions::make(
+        Button::make('approve')->withValue('order-123')->withCallbackUrl('https://hooks.example.com/approval'),
     ));
 }
 
-function renderApproval(?Card $card = null, ?ThreadId $threadId = null): string
+function renderApproval(?Card $card = null, ?Thread $thread = null): string
 {
     $payload = app(ThreadContext::class)->for(
-        $threadId ?? threadId(),
+        $thread ?? threadId(),
         fn (): array => BlockKitRenderer::render($card ?? approvalCard()),
     );
 
     return (string) $payload['blocks'][1]['elements'][0]['value'];
 }
 
-function click(string $token, string $actionId = 'approve', ?ThreadId $threadId = null): Action
+function click(string $token, string $actionId = 'approve', ?Thread $thread = null): Action
 {
-    return new Action($threadId ?? threadId(), $actionId, new User('U1'), value: $token);
+    return new Action($thread ?? threadId(), $actionId, new User('U1'), value: $token);
 }
 
 function renderApprovalForBot(string $bot, ?Card $card = null): string
@@ -43,7 +46,7 @@ function renderApprovalForBot(string $bot, ?Card $card = null): string
     Converse::bot($bot)->connection('slack');
 
     $payload = app(ThreadContext::class)->for(
-        Converse::threadFor(threadId(), bot: $bot),
+        threadId()->forBot($bot),
         fn (): array => BlockKitRenderer::render($card ?? approvalCard()),
     );
 
@@ -58,8 +61,8 @@ it('stores callback destinations outside platform action payloads', function ():
 
     $callback = app(CallbackRegistry::class)->resolve(click($token));
 
-    expect($callback?->url)->toBe('https://hooks.example.com/approval')
-        ->and($callback?->value)->toBe('order-123');
+    expect($callback?->url())->toBe('https://hooks.example.com/approval')
+        ->and($callback?->value())->toBe('order-123');
 });
 
 it('keeps the original value when the same card is rendered twice', function (): void {
@@ -72,20 +75,20 @@ it('keeps the original value when the same card is rendered twice', function ():
 
     $callback = app(CallbackRegistry::class)->resolve(click($second));
 
-    expect($callback?->url)->toBe('https://hooks.example.com/approval')
-        ->and($callback?->value)->toBe('order-123');
+    expect($callback?->url())->toBe('https://hooks.example.com/approval')
+        ->and($callback?->value())->toBe('order-123');
 });
 
 it('does not resolve a token replayed from another channel', function (): void {
     $token = renderApproval();
 
-    expect(app(CallbackRegistry::class)->resolve(click($token, threadId: threadId(channel: 'C2'))))->toBeNull();
+    expect(app(CallbackRegistry::class)->resolve(click($token, thread: threadId(channel: 'C2'))))->toBeNull();
 });
 
 it('does not resolve a token replayed from another connection', function (): void {
     $token = renderApproval();
 
-    expect(app(CallbackRegistry::class)->resolve(click($token, threadId: threadId('telegram'))))->toBeNull();
+    expect(app(CallbackRegistry::class)->resolve(click($token, thread: threadId('telegram'))))->toBeNull();
 });
 
 it('does not resolve a token replayed under another action', function (): void {
@@ -97,9 +100,9 @@ it('does not resolve a token replayed under another action', function (): void {
 it('resolves a token from any thread within the bound channel', function (): void {
     $token = renderApproval();
 
-    $callback = app(CallbackRegistry::class)->resolve(click($token, threadId: threadId(thread: '1700000000.000100')));
+    $callback = app(CallbackRegistry::class)->resolve(click($token, thread: threadId(thread: '1700000000.000100')));
 
-    expect($callback?->value)->toBe('order-123');
+    expect($callback?->value())->toBe('order-123');
 });
 
 it('issues a fresh token when the same card is rendered into another channel', function (): void {
@@ -112,8 +115,8 @@ it('issues a fresh token when the same card is rendered into another channel', f
 
     $registry = app(CallbackRegistry::class);
 
-    expect($registry->resolve(click($second, threadId: threadId(channel: 'C2')))?->value)->toBe('order-123')
-        ->and($registry->resolve(click($first))?->value)->toBe('order-123');
+    expect($registry->resolve(click($second, thread: threadId(channel: 'C2')))?->value())->toBe('order-123')
+        ->and($registry->resolve(click($first))?->value())->toBe('order-123');
 });
 
 it('does not resolve a token registered by another bot', function (): void {
@@ -122,7 +125,7 @@ it('does not resolve a token registered by another bot', function (): void {
     $registry = app(CallbackRegistry::class);
 
     expect($registry->resolve(click($token), 'sales'))->toBeNull()
-        ->and($registry->resolve(click($token), 'support')?->value)->toBe('order-123');
+        ->and($registry->resolve(click($token), 'support')?->value())->toBe('order-123');
 });
 
 it('issues a fresh token when another bot renders the same card', function (): void {
@@ -137,21 +140,41 @@ it('issues a fresh token when another bot renders the same card', function (): v
 it('resolves a token registered outside of a bot for any bot', function (): void {
     $token = renderApproval();
 
-    expect(app(CallbackRegistry::class)->resolve(click($token), 'support')?->value)->toBe('order-123');
+    expect(app(CallbackRegistry::class)->resolve(click($token), 'support')?->value())->toBe('order-123');
 });
 
 it('consumes a single use token once it has been resolved', function (): void {
-    $card = Card::make('Approval')->children(Actions::make(
-        Button::make('approve')->value('order-123')->callbackUrl('https://hooks.example.com/approval')->once(),
+    $card = Card::make('Approval')->withChildren(Actions::make(
+        Button::make('approve')->withValue('order-123')->withCallbackUrl('https://hooks.example.com/approval')->once(),
     ));
 
     $token = renderApproval($card);
     $registry = app(CallbackRegistry::class);
 
-    expect($registry->resolve(click($token))?->value)->toBe('order-123')
+    expect($registry->resolve(click($token))?->value())->toBe('order-123')
         ->and($registry->resolve(click($token)))->toBeNull();
 });
 
 it('refuses to render a callback button outside of a thread', function (): void {
     BlockKitRenderer::render(approvalCard());
 })->throws(InvalidActionCallbackException::class);
+
+it('discards a cached callback that can no longer be unserialized', function (): void {
+    $factory = new class implements Factory
+    {
+        public function store($name = null): Repository
+        {
+            return new Repository(new class extends ArrayStore
+            {
+                public function get($key): never
+                {
+                    throw new TypeError('Cannot assign __PHP_Incomplete_Class to property');
+                }
+            });
+        }
+    };
+
+    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+
+    expect($registry->resolve(click('__cb:stale-token')))->toBeNull();
+});

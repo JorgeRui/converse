@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 interface SupportsCreateEphemeralMessages extends Driver
 {
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage;
+    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage;
 }

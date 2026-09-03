@@ -8,7 +8,7 @@ use Laravel\Converse\Thread;
 
 interface BotEvent
 {
-    public function withThread(Thread $thread): static;
-
     public function thread(): Thread;
+
+    public function withThread(Thread $thread): static;
 }

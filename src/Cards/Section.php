@@ -8,7 +8,7 @@ namespace Laravel\Converse\Cards;
 class Section implements CardElement
 {
     /** @var array<int, CardElement> */
-    public array $children;
+    protected array $children;
 
     public function __construct(CardElement ...$children)
     {
@@ -18,6 +18,12 @@ class Section implements CardElement
     public static function make(CardElement ...$children): static
     {
         return new static(...$children);
+    }
+
+    /** @return array<int, CardElement> */
+    public function children(): array
+    {
+        return $this->children;
     }
 
     public function add(CardElement $child): static

@@ -7,11 +7,10 @@ namespace Laravel\Converse\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
 
 class CreateMessageAction extends Action
 {
@@ -20,12 +19,12 @@ class CreateMessageAction extends Action
         protected ThreadContext $context,
     ) {}
 
-    public function handle(Thread $thread, Card|Markdown|string $content, ?ThreadId $to = null): SentMessage
+    public function handle(Thread $thread, Card|Markdown|string $content, ?Thread $to = null): SentMessage
     {
         $driver = $this->driverFor($thread, Driver::class);
-        $threadId = $to ?? $thread->threadId();
+        $target = $to ?? $thread;
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->send($threadId, $content));
+        $sent = $this->context->for($thread, fn (): SentMessage => $driver->send($target, $content));
 
         $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($content));
 

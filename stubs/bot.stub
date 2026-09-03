@@ -12,6 +12,6 @@ class {{ class }} implements HandlesMentions
      */
     public function handleMention(Message $message): void
     {
-        $message->thread()->send('Hello, '.($message->user->name ?? 'there').'!');
+        $message->thread()->send('Hello, '.($message->user()->name() ?? 'there').'!');
     }
 }

@@ -10,9 +10,9 @@ use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
 
 it('resolves each built-in connection from the manager by name', function (): void {
     expect(Converse::connection('slack'))->toBeInstanceOf(SlackDriver::class)
@@ -72,9 +72,9 @@ class FakeMatrixDriver extends BaseDriver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        return new SentMessage($threadId, '1');
+        return new SentMessage($thread, '1');
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage

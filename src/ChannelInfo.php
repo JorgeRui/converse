@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\ValueObjects;
+namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
@@ -14,12 +14,40 @@ class ChannelInfo implements Arrayable, JsonSerializable
      * @param  array<string, mixed>  $raw
      */
     public function __construct(
-        public string $id,
-        public ?string $name,
-        public bool $isDirectMessage,
-        public ?int $memberCount = null,
-        public array $raw = [],
+        protected string $id,
+        protected ?string $name,
+        protected bool $isDirectMessage,
+        protected ?int $memberCount = null,
+        protected array $raw = [],
     ) {}
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function name(): ?string
+    {
+        return $this->name;
+    }
+
+    public function isDirectMessage(): bool
+    {
+        return $this->isDirectMessage;
+    }
+
+    public function memberCount(): ?int
+    {
+        return $this->memberCount;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function raw(): array
+    {
+        return $this->raw;
+    }
 
     /**
      * @return array<string, mixed>

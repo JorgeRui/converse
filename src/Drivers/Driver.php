@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 use Throwable;
 
 abstract class Driver implements DriverContract
@@ -50,9 +50,9 @@ abstract class Driver implements DriverContract
      * @param  Closure(): TReturn  $callback
      * @return TReturn
      */
-    protected function forThread(ThreadId $threadId, Closure $callback): mixed
+    protected function forThread(Thread $thread, Closure $callback): mixed
     {
-        return Container::getInstance()->make(ThreadContext::class)->for($threadId, $callback);
+        return Container::getInstance()->make(ThreadContext::class)->for($thread, $callback);
     }
 
     protected function handler(): CurlHandler
@@ -67,7 +67,7 @@ abstract class Driver implements DriverContract
 
     protected function userId(User|string $user): string
     {
-        return $user instanceof User ? $user->id : $user;
+        return $user instanceof User ? $user->id() : $user;
     }
 
     /**

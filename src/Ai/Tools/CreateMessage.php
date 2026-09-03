@@ -11,7 +11,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\Markdown;
 
 #[Strict]
 class CreateMessage implements Approvable, Tool
@@ -30,7 +30,7 @@ class CreateMessage implements Approvable, Tool
 
         $message = $this->thread()->send(Markdown::make($request->string('text')->value()));
 
-        return "Message [{$message->id}] sent.";
+        return "Message [{$message->id()}] sent.";
     }
 
     public function schema(JsonSchema $schema): array

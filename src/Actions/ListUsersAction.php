@@ -6,7 +6,7 @@ namespace Laravel\Converse\Actions;
 
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 class ListUsersAction extends Action
 {
@@ -18,9 +18,9 @@ class ListUsersAction extends Action
     public function handle(Thread $thread): array
     {
         return collect($this->listMessagesAction->handle($thread))
-            ->reject(fn (Message $message): bool => $message->user->isBot || $message->user->id === '')
-            ->map(fn (Message $message): User => $message->user)
-            ->unique(fn (User $user): string => $user->id)
+            ->reject(fn (Message $message): bool => $message->user()->isBot() || $message->user()->id() === '')
+            ->map(fn (Message $message): User => $message->user())
+            ->unique(fn (User $user): string => $user->id())
             ->values()
             ->all();
     }

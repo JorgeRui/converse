@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -23,11 +23,11 @@ it('fetches channel information including the member count', function (): void {
         'num_members' => 42,
     ]])]);
 
-    $info = $this->driver->channelInfo(new ChannelId('slack', 'C123'));
+    $info = $this->driver->channelInfo(new Thread('slack', 'C123'));
 
-    expect($info->name)->toBe('general')
-        ->and($info->isDirectMessage)->toBeFalse()
-        ->and($info->memberCount)->toBe(42);
+    expect($info->name())->toBe('general')
+        ->and($info->isDirectMessage())->toBeFalse()
+        ->and($info->memberCount())->toBe(42);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.info')
         && $request->header('Content-Type')[0] === 'application/x-www-form-urlencoded'
@@ -41,7 +41,7 @@ it('finds a channel by name across every page of the conversation list', functio
         ->push(['ok' => true, 'channels' => [['id' => 'C2', 'name' => 'incidents']], 'response_metadata' => ['next_cursor' => '']]),
     ]);
 
-    expect($this->driver->findChannel('#incidents'))->toEqual(new ChannelId('slack', 'C2'));
+    expect($this->driver->findChannel('#incidents'))->toEqual(new Thread('slack', 'C2'));
 
     Http::assertSentCount(2);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.list')
@@ -60,7 +60,7 @@ it('falls back to public channels when the private channel scope is missing', fu
         ->push(['ok' => true, 'channels' => [['id' => 'C2', 'name' => 'incidents']]]),
     ]);
 
-    expect($this->driver->findChannel('#incidents'))->toEqual(new ChannelId('slack', 'C2'));
+    expect($this->driver->findChannel('#incidents'))->toEqual(new Thread('slack', 'C2'));
 
     Http::assertSentCount(2);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.list')

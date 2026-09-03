@@ -8,9 +8,24 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 
 class Option
 {
-    public function __construct(public string $label, public string $value, public ?string $description = null)
+    public function __construct(protected string $label, protected string $value, protected ?string $description = null)
     {
         $this->validate();
+    }
+
+    public function label(): string
+    {
+        return $this->label;
+    }
+
+    public function value(): string
+    {
+        return $this->value;
+    }
+
+    public function description(): ?string
+    {
+        return $this->description;
     }
 
     public function validate(): void

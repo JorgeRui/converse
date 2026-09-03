@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 interface SupportsCreateDirectMessages extends Driver
 {
-    public function openDirectMessage(string $recipient): ThreadId;
+    public function openDirectMessage(string $recipient): Thread;
 }

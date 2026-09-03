@@ -13,8 +13,8 @@ use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -29,14 +29,14 @@ it('starts memory with an opaque user and continues the conversation mapped to t
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'again',
         new User('U1'),
         new DateTimeImmutable,
@@ -48,17 +48,17 @@ it('starts memory with an opaque user and continues the conversation mapped to t
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[0]->id)->not->toBeEmpty()
         ->and(MemoryAgent::$participants[1])->toBeNull()
-        ->and(app(ConversationStore::class)->agentConversation('support', new ThreadId('telegram', 'C1', 'T1')))->toBe('conversation-one');
+        ->and(app(ConversationStore::class)->agentConversation('support', new Thread('telegram', 'C1', 'T1')))->toBe('conversation-one');
 });
 
 it('persists an opaque integer user through the Laravel AI conversation store', function (): void {
     PersistentMemoryAgent::fake(['Remembered']);
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'hello',
         new User('U1'),
         new DateTimeImmutable,
@@ -66,7 +66,7 @@ it('persists an opaque integer user through the Laravel AI conversation store', 
         id: 'M1',
     ));
 
-    $conversationId = app(ConversationStore::class)->agentConversation('support', $threadId);
+    $conversationId = app(ConversationStore::class)->agentConversation('support', $thread);
     $conversation = DB::table('agent_conversations')->sole();
 
     expect($conversationId)->toBe($conversation->id)
@@ -76,13 +76,13 @@ it('persists an opaque integer user through the Laravel AI conversation store', 
 });
 
 it('prompts remembered agents with plain message text and no history payload', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', MemoryAgent::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T2'),
+        new Thread('telegram', 'C1', 'T2'),
         'This belongs to another topic.',
         new User('U3', name: 'Sam'),
         new DateTimeImmutable,
@@ -90,7 +90,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     ));
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'The deployment failed in production.',
         new User('U2', name: 'Taylor'),
         new DateTimeImmutable,
@@ -98,7 +98,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     ));
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         '@support can you help?',
         new User('U1', name: 'Alex'),
         new DateTimeImmutable,
@@ -107,7 +107,7 @@ it('prompts remembered agents with plain message text and no history payload', f
     ));
 
     Converse::incoming('support', new Message(
-        $threadId,
+        $thread,
         'It is still failing.',
         new User('U1', name: 'Alex'),
         new DateTimeImmutable,
@@ -123,12 +123,12 @@ it('prompts remembered agents with plain message text and no history payload', f
 it('retains every user in the first queued memory turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
     $bot = Converse::agent('support', MemoryAgent::class)->connection('telegram');
     $manager = app(ConcurrencyManager::class);
 
     $manager->enqueue($bot, new Message(
-        $threadId,
+        $thread,
         'First report',
         new User('U1', name: 'Alex'),
         new DateTimeImmutable,
@@ -136,7 +136,7 @@ it('retains every user in the first queued memory turn', function (): void {
         id: 'M1',
     ));
     $manager->enqueue($bot, new Message(
-        $threadId,
+        $thread,
         'Second report',
         new User('U2', name: 'Taylor'),
         new DateTimeImmutable,
@@ -144,8 +144,8 @@ it('retains every user in the first queued memory turn', function (): void {
         id: 'M2',
     ));
 
-    new ProcessPendingMessages('support', $threadId)->handle($manager);
-    new ProcessPendingMessages('support', $threadId, 1)->handle($manager);
+    new ProcessPendingMessages('support', $thread)->handle($manager);
+    new ProcessPendingMessages('support', $thread, 1)->handle($manager);
 
     expect(MemoryAgent::$prompts[0])->toBe(<<<'TEXT'
     <message>
@@ -170,7 +170,7 @@ it('resolves converse tools only while converse runs the agent', function (): vo
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
@@ -191,7 +191,7 @@ it('resolves converse tools while constructing the agent', function (): void {
     })->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
@@ -202,21 +202,21 @@ it('resolves converse tools while constructing the agent', function (): void {
 });
 
 it('replays a remembered delivery instead of running the agent twice', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
 
-    new ProcessPendingMessages('support', $threadId)->handle(app(ConcurrencyManager::class));
+    new ProcessPendingMessages('support', $thread)->handle(app(ConcurrencyManager::class));
 
     expect(MemoryAgent::$prompts)->toHaveCount(1)
         ->and(MemoryAgent::$prompts[0])->toContain("<content>\nhello\n</content>")
         ->and(MemoryAgent::$started)->toBe(1)
-        ->and($this->converse->sent)->toHaveCount(2)
-        ->and((string) $this->converse->sent[1]['content'])->toBe('Remembered')
-        ->and(app(ConversationStore::class)->meta($threadId, 'support'))->not->toHaveKey('agent_delivery')
+        ->and($this->converse->sent())->toHaveCount(2)
+        ->and((string) $this->converse->sent()[1]['content'])->toBe('Remembered')
+        ->and(app(ConversationStore::class)->meta($thread, 'support'))->not->toHaveKey('agent_delivery')
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });

@@ -14,15 +14,15 @@ use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\LifecycleHandler;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
 
     $this->handled = [];
     DirectMessageHandler::$callback = function (Message $message): void {
-        $this->handled[] = $message->text;
+        $this->handled[] = $message->text();
     };
 
     Converse::bot('demo', DirectMessageHandler::class)
@@ -71,7 +71,7 @@ it('does not collapse fake events from different connections', function (): void
     $bot = Converse::bot('demo');
 
     $manager->dispatch($bot, new Message(
-        new ThreadId('slack', 'C1'),
+        new Thread('slack', 'C1'),
         'Slack',
         new User('1'),
         new DateTimeImmutable,
@@ -79,7 +79,7 @@ it('does not collapse fake events from different connections', function (): void
         id: 'same',
     ));
     $manager->dispatch($bot, new Message(
-        new ThreadId('telegram', 'C1'),
+        new Thread('telegram', 'C1'),
         'Telegram',
         new User('1'),
         new DateTimeImmutable,
@@ -108,7 +108,7 @@ it('routes Slack lifecycle fixtures end to end and deduplicates redeliveries', f
     config()->set('converse.connections.slack.bot_token', 'test-token');
     $handled = [];
     LifecycleHandler::$callback = function (string $route, MessageUpdated|MessageDeleted $event) use (&$handled): void {
-        $handled[] = [$route, $event::class, $event->thread()->threadId()->thread];
+        $handled[] = [$route, $event::class, $event->thread()->thread()];
     };
     Converse::bot('lifecycle', LifecycleHandler::class)->connection('slack');
 
@@ -131,7 +131,7 @@ it('marks an event processed only after its handler succeeds', function (): void
         ->toThrow(RuntimeException::class, 'failed');
 
     DirectMessageHandler::$callback = function (Message $message): void {
-        $this->handled[] = $message->text;
+        $this->handled[] = $message->text();
     };
 
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
@@ -142,7 +142,7 @@ it('marks an event processed only after its handler succeeds', function (): void
 it('keeps handling messages for other bots sharing the thread', function (): void {
     Converse::bot('sales', DirectMessageHandler::class)->connection('telegram');
 
-    $lock = app(ThreadCoordinator::class)->lock('demo', new ThreadId('telegram', '12345'));
+    $lock = app(ThreadCoordinator::class)->lock('demo', new Thread('telegram', '12345'));
     $lock->get();
 
     HandleInboundEvent::dispatchSync('sales', 'telegram', payload('telegram/message'));
@@ -153,19 +153,19 @@ it('keeps handling messages for other bots sharing the thread', function (): voi
 });
 
 it('handles messages that arrive while a handler is running', function (): void {
-    $threadId = new ThreadId('telegram', '12345');
+    $thread = new Thread('telegram', '12345');
     $manager = app(ConcurrencyManager::class);
     $bot = Converse::bot('demo');
 
-    DirectMessageHandler::$callback = function (Message $message) use ($bot, $manager, $threadId): void {
-        $this->handled[] = $message->text;
+    DirectMessageHandler::$callback = function (Message $message) use ($bot, $manager, $thread): void {
+        $this->handled[] = $message->text();
 
-        if ($message->text === 'First') {
-            $manager->dispatch($bot, new Message($threadId, 'Second', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+        if ($message->text() === 'First') {
+            $manager->dispatch($bot, new Message($thread, 'Second', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
         }
     };
 
-    $manager->dispatch($bot, new Message($threadId, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    $manager->dispatch($bot, new Message($thread, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Processed)
@@ -186,14 +186,14 @@ it('releases the thread lock after a handler fails', function (): void {
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
         ->toThrow(RuntimeException::class, 'failed')
-        ->and(app(ThreadCoordinator::class)->lock('demo', new ThreadId('telegram', '12345'))->get())->toBeTrue();
+        ->and(app(ThreadCoordinator::class)->lock('demo', new Thread('telegram', '12345'))->get())->toBeTrue();
 });
 
 it('waits for the thread lock instead of dropping other events', function (): void {
     config()->set('converse.processing.lock_wait', 0);
 
     [$action] = iterator_to_array(Converse::connection('telegram')->events(payload('telegram/callback_query')));
-    $lock = app(ThreadCoordinator::class)->lock('demo', $action->threadId);
+    $lock = app(ThreadCoordinator::class)->lock('demo', $action->thread());
     $lock->get();
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/callback_query')))

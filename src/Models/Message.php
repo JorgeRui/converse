@@ -8,14 +8,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\Casts\AsAttachment;
 use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 /**
  * @property int $id
@@ -67,13 +67,13 @@ class Message extends Model
      */
     public function thread(): BelongsTo
     {
-        return $this->belongsTo(ConverseManager::$threadModel, 'thread_id');
+        return $this->belongsTo(ConverseManager::threadModel(), 'thread_id');
     }
 
     public function toMessage(Thread $thread): MessageEvent
     {
         $message = new MessageEvent(
-            threadId: $thread->threadId(),
+            thread: $thread->toThread(),
             text: $this->text,
             user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : new User(''),
             sentAt: $this->external_sent_at,
@@ -88,11 +88,11 @@ class Message extends Model
         $attachments = collect($this->attachments);
 
         $message->withAttachments(
-            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable === null)->values()->all(),
-            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable !== null)->values()->all(),
+            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() === null)->values()->all(),
+            $attachments->filter(fn (Attachment $attachment): bool => $attachment->unavailable() !== null)->values()->all(),
         );
 
-        $message->storageId = (int) $this->getKey();
+        $message->withStorageId((int) $this->getKey());
 
         return $message;
     }

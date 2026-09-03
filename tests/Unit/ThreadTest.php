@@ -15,55 +15,59 @@ use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 it('sends native ephemeral messages to the thread user', function (): void {
     $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
-    $thread = new Thread(new ThreadId('slack', 'C1', 'T1'), $driver, app(ConversationStore::class), new User('U1'));
+    bindConnection($driver, 'slack');
+    $thread = new Thread('slack', 'C1', 'T1', new User('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
-    expect($message->id)->toBe('ephemeral-1')
+    expect($message->id())->toBe('ephemeral-1')
         ->and($driver->ephemeral)->toHaveCount(1)
-        ->and($driver->ephemeral[0]['to']->id)->toBe('U1')
+        ->and($driver->ephemeral[0]['to']->id())->toBe('U1')
         ->and($driver->opened)->toBeEmpty()
         ->and($driver->sent)->toBeEmpty();
 });
 
 it('falls back to a direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'C1', 'T1'), $driver, app(ConversationStore::class), new User('U1'));
+    bindConnection($driver, 'telegram');
+    $thread = new Thread('telegram', 'C1', 'T1', new User('U1'));
 
     $message = $thread->sendEphemeral('Private');
 
     expect($driver->opened)->toBe(['U1'])
         ->and($driver->sent)->toHaveCount(1)
-        ->and($driver->sent[0]['threadId']->connection)->toBe('telegram')
-        ->and($driver->sent[0]['threadId']->channel)->toBe('direct-U1')
+        ->and($driver->sent[0]['thread']->connection())->toBe('telegram')
+        ->and($driver->sent[0]['thread']->channel())->toBe('direct-U1')
         ->and($driver->sent[0]['content'])->toBe('Private')
-        ->and($message->threadId)->toEqual($driver->sent[0]['threadId']);
+        ->and($message->thread())->toEqual($driver->sent[0]['thread']);
 });
 
 it('uses the current direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'U1'), $driver, app(ConversationStore::class), directMessage: true);
+    bindConnection($driver, 'telegram');
+    $thread = new Thread('telegram', 'U1', directMessage: true);
 
     $thread->sendEphemeral('Private');
 
     expect($driver->opened)->toBeEmpty()
         ->and($driver->sent)->toHaveCount(1)
-        ->and($driver->sent[0]['threadId'])->toEqual($thread->threadId());
+        ->and($driver->sent[0]['thread'])->toEqual($thread);
 });
 
 it('requires an user when an ephemeral message must open a direct message', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
-    $thread = new Thread(new ThreadId('telegram', 'C1'), $driver, app(ConversationStore::class));
+    bindConnection($driver, 'telegram');
+    $thread = new Thread('telegram', 'C1');
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
         ->toThrow(UnsupportedCapabilityException::class, 'Unable to send an ephemeral message without a recipient.')
@@ -73,7 +77,8 @@ it('requires an user when an ephemeral message must open a direct message', func
 
 it('throws rather than posting publicly when direct messages are unsupported', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class), new User('U1'));
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1', user: new User('U1'));
 
     expect(fn (): SentMessage => $thread->sendEphemeral('Private'))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support ephemeral messages or direct messages.')
@@ -82,8 +87,9 @@ it('throws rather than posting publicly when direct messages are unsupported', f
 
 it('deletes messages and removes reactions through supported drivers', function (): void {
     $driver = new MutableThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
-    $message = new SentMessage($thread->threadId(), 'M1');
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
+    $message = new SentMessage($thread, 'M1');
 
     $thread->delete($message);
     $thread->removeReaction($message, Emoji::ThumbsUp);
@@ -94,8 +100,9 @@ it('deletes messages and removes reactions through supported drivers', function 
 
 it('rejects unavailable message mutations', function (): void {
     $driver = new ThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
-    $message = new SentMessage($thread->threadId(), 'M1');
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
+    $message = new SentMessage($thread, 'M1');
 
     expect(fn () => $thread->delete($message))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support deleting messages.')
@@ -106,12 +113,13 @@ it('rejects unavailable message mutations', function (): void {
 });
 
 it('reports the capabilities of the active driver', function (): void {
-    $threadId = new ThreadId('custom', 'C1');
-    $store = app(ConversationStore::class);
-    $bare = new Thread($threadId, new ThreadDriver(['name' => 'custom']), $store);
-    $mutable = new Thread($threadId, new MutableThreadDriver(['name' => 'custom']), $store);
-    $ephemeral = new Thread($threadId, new NativeEphemeralThreadDriver(['name' => 'slack']), $store);
-    $fake = new Thread($threadId, Converse::fake(), $store);
+    bindConnection(new ThreadDriver(['name' => 'bare']), 'bare');
+    bindConnection(new MutableThreadDriver(['name' => 'mutable']), 'mutable');
+    bindConnection(new NativeEphemeralThreadDriver(['name' => 'ephemeral']), 'ephemeral');
+
+    $bare = new Thread('bare', 'C1');
+    $mutable = new Thread('mutable', 'C1');
+    $ephemeral = new Thread('ephemeral', 'C1');
 
     expect(array_filter(Capability::cases(), $bare->supports(...)))->toBeEmpty()
         ->and($mutable->supports(Capability::DeleteMessage))->toBeTrue()
@@ -119,35 +127,56 @@ it('reports the capabilities of the active driver', function (): void {
         ->and($mutable->supports(Capability::DeleteReaction))->toBeTrue()
         ->and($mutable->supports(Capability::UpdateMessage))->toBeFalse()
         ->and($ephemeral->supports(Capability::CreateEphemeralMessage))->toBeTrue()
-        ->and($ephemeral->supports(Capability::CreateDirectMessage))->toBeTrue()
-        ->and($fake->supports(Capability::UpdateMessage))->toBeTrue()
+        ->and($ephemeral->supports(Capability::CreateDirectMessage))->toBeTrue();
+});
+
+it('reports the capabilities of the fake driver', function (): void {
+    Converse::fake();
+
+    $fake = new Thread('fake', 'C1');
+
+    expect($fake->supports(Capability::UpdateMessage))->toBeTrue()
         ->and($fake->supports(Capability::GetUser))->toBeTrue()
         ->and($fake->supports(Capability::ListMessages))->toBeFalse();
 });
 
 it('collects deduplicated human users from the thread history', function (): void {
     $driver = new HistoryThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
 
-    expect(array_column($thread->users(), 'id'))->toBe(['U2', 'U1']);
+    expect(array_map(fn (User $user): string => $user->id(), $thread->users()))->toBe(['U2', 'U1']);
 });
 
 it('falls back to the stored transcript when the driver has no history', function (): void {
-    $threadId = new ThreadId('custom', 'C1', 'T1');
-    $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    bindConnection(new EmptyHistoryThreadDriver(['name' => 'custom']), 'custom');
+    Converse::bot('demo')->connection('custom');
+    $thread = new Thread('custom', 'C1', 'T1');
+    app(ConversationStore::class)->appendUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
-    $thread = new Thread($threadId, new EmptyHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
+    $thread = $thread->forBot('demo');
 
-    expect(collect($thread->messages())->pluck('text')->all())->toBe(['Stored']);
+    expect(collect($thread->messages())->map(fn (Message $message): string => $message->text())->all())->toBe(['Stored']);
+});
+
+it('resolves the driver for a stored message on a thread with no bot', function (): void {
+    bindConnection(new EmptyHistoryThreadDriver(['name' => 'custom']), 'custom');
+    $thread = new Thread('custom', 'C1', 'T1');
+    app(ConversationStore::class)->storeBotMessage(null, new SentMessage($thread, 'M1'), 'Stored');
+
+    $message = collect($thread->messages())->first();
+
+    expect($message?->thread()->bot())->toBeNull()
+        ->and($message?->thread()->platform())->toBe('custom');
 });
 
 it('surfaces a history failure instead of falling back to a partial transcript', function (): void {
-    $threadId = new ThreadId('custom', 'C1', 'T1');
-    $store = app(ConversationStore::class);
-    $store->appendUserMessage('demo', new Message($threadId, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    bindConnection(new FailingHistoryThreadDriver(['name' => 'custom']), 'custom');
+    Converse::bot('demo')->connection('custom');
+    $thread = new Thread('custom', 'C1', 'T1');
+    app(ConversationStore::class)->appendUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
-    $thread = new Thread($threadId, new FailingHistoryThreadDriver(['name' => 'custom']), $store, bot: 'demo');
+    $thread = $thread->forBot('demo');
 
     expect(fn (): array => iterator_to_array($thread->messages()))
         ->toThrow(RuntimeException::class, 'history unavailable');
@@ -155,29 +184,29 @@ it('surfaces a history failure instead of falling back to a partial transcript',
 
 it('reads driver history once when the messages are iterated more than once', function (): void {
     $driver = new HistoryThreadDriver(['name' => 'custom']);
-    $thread = new Thread(new ThreadId('custom', 'C1'), $driver, app(ConversationStore::class));
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
 
     $messages = $thread->messages();
 
-    expect(collect($messages)->pluck('text')->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
-        ->and(collect($messages)->pluck('text')->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
+    expect(collect($messages)->map(fn (Message $message): string => $message->text())->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
+        ->and(collect($messages)->map(fn (Message $message): string => $message->text())->all())->toBe(['anonymous', 'me too', 'again', 'hello', 'hi'])
         ->and($driver->reads)->toBe(1);
 });
 
 it('falls back to the plain user id when a driver has no mention syntax', function (): void {
-    $thread = new Thread(new ThreadId('custom', 'C1'), new ThreadDriver(['name' => 'custom']), app(ConversationStore::class));
+    bindConnection(new ThreadDriver(['name' => 'custom']), 'custom');
+    $thread = new Thread('custom', 'C1');
 
     expect($thread->mention(new User('U1')))->toBe('U1')
         ->and($thread->mention('U2'))->toBe('U2');
 });
 
 it('isolates meta for bot-bound threads while preserving botless meta', function (): void {
-    $threadId = new ThreadId('custom', 'C1');
-    $driver = new ThreadDriver(['name' => 'custom']);
-    $store = app(ConversationStore::class);
-    $legacy = new Thread($threadId, $driver, $store);
-    $support = new Thread($threadId, $driver, $store, bot: 'support');
-    $sales = new Thread($threadId, $driver, $store, bot: 'sales');
+    $thread = new Thread('custom', 'C1');
+    $legacy = $thread;
+    $support = $thread->forBot('support');
+    $sales = $thread->forBot('sales');
 
     $legacy->putMeta('shared', true);
     $support->putMeta('owner', 'support');
@@ -192,35 +221,35 @@ it('reports whether the bot sent a message in the thread', function (): void {
     $fake = Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+    $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
     $sent = $thread->send('Working on it...');
 
-    expect($thread->hasSent($sent->id))->toBeTrue()
+    expect($thread->hasSent($sent->id()))->toBeTrue()
         ->and($thread->hasSent('never-sent'))->toBeFalse()
-        ->and($fake->sent)->toHaveCount(1);
+        ->and($fake->sent())->toHaveCount(1);
 });
 
 it('reports whether the bot started the thread', function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    $root = Converse::threadFor(new ThreadId('fake', 'C1'), bot: 'demo');
+    $root = new Thread('fake', 'C1', bot: 'demo');
     $sent = $root->send('I opened this thread.');
 
-    expect(Converse::threadFor(new ThreadId('fake', 'C1', $sent->id), bot: 'demo')->startedByBot())->toBeTrue()
-        ->and(Converse::threadFor(new ThreadId('fake', 'C1', 'someone-else'), bot: 'demo')->startedByBot())->toBeFalse()
+    expect(new Thread('fake', 'C1', $sent->id(), bot: 'demo')->startedByBot())->toBeTrue()
+        ->and(new Thread('fake', 'C1', 'someone-else', bot: 'demo')->startedByBot())->toBeFalse()
         ->and($root->startedByBot())->toBeFalse()
-        ->and(Converse::threadFor(new ThreadId('fake', 'C1', $sent->id))->startedByBot())->toBeFalse();
+        ->and(new Thread('fake', 'C1', $sent->id())->startedByBot())->toBeFalse();
 });
 
 it('resolves user info through the driver and falls back to null', function (): void {
     Converse::fake()->withUserInfo(new User('U1', 'Nuno'));
     Converse::bot('demo')->connection('fake');
 
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+    $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
-    expect($thread->userInfo('U1')?->name)->toBe('Nuno')
-        ->and($thread->userInfo(new User('U1'))?->name)->toBe('Nuno')
+    expect($thread->userInfo('U1')?->name())->toBe('Nuno')
+        ->and($thread->userInfo(new User('U1'))?->name())->toBe('Nuno')
         ->and($thread->userInfo('U404'))->toBeNull()
         ->and($thread->userInfo(''))->toBeNull();
 });
@@ -229,15 +258,88 @@ it('lists only stored attachments from the thread transcript', function (): void
     Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    $thread = Converse::threadFor(new ThreadId('fake', 'C1', 'T1'), bot: 'demo');
+    $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
     expect($thread->attachments())->toBeEmpty()
         ->and($thread->attachments(5))->toBeEmpty();
 });
 
+it('round-trips an address through encode and decode', function (): void {
+    $thread = new Thread('slack', 'team:general/чат', 'ветка');
+    $decoded = Thread::decode($thread->encode());
+
+    expect($decoded)->toEqual($thread)
+        ->and((string) $thread)->toBe($thread->encode())
+        ->and($thread->toArray())->toBe([
+            'connection' => 'slack',
+            'channel' => 'team:general/чат',
+            'thread' => 'ветка',
+        ])
+        ->and(json_decode(json_encode($thread, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR))
+        ->toBe($thread->toArray());
+});
+
+it('round-trips a channel-level address, keeping the empty thread segment', function (): void {
+    $channel = new Thread('telegram', 'CH1');
+
+    expect($channel->encode())->toBe('telegram:CH1:')
+        ->and(Thread::decode($channel->encode()))->toEqual($channel)
+        ->and($channel->thread())->toBeNull()
+        ->and($channel->toArray())->toBe(['connection' => 'telegram', 'channel' => 'CH1', 'thread' => null]);
+});
+
+it('rejects a malformed encoded address', function (): void {
+    Thread::decode('not-a-key');
+})->throws(InvalidIdentifierException::class, 'Invalid thread ID [not-a-key].');
+
+it('exposes the database form of an address', function (): void {
+    $channel = new Thread('slack', 'team:general');
+
+    expect($channel->externalId())->toBe('team%3Ageneral')
+        ->and($channel->externalIdPrefix())->toBe('team%3Ageneral:')
+        ->and($channel->withThread('th:read')->externalId())->toBe('team%3Ageneral:th%3Aread')
+        ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th%3Aread'))
+        ->toEqual(new Thread('slack', 'team:general', 'th:read'));
+});
+
+it('narrows to a channel and widens back into a thread', function (): void {
+    $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
+
+    expect($thread->forChannel()->thread())->toBeNull()
+        ->and($thread->forChannel()->channel())->toBe('C1')
+        ->and($thread->forChannel()->bot())->toBe('demo')
+        ->and($thread->forChannel()->user()?->id())->toBe('U1')
+        ->and($thread->withThread('T2')->thread())->toBe('T2')
+        ->and($thread->thread())->toBe('T1');
+});
+
+it('rebinds an address to another bot and actor', function (): void {
+    $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo', messageId: 'M1');
+    $rebound = $thread->forBot('support', new User('U2'), directMessage: true, messageId: 'M2');
+
+    expect($rebound->bot())->toBe('support')
+        ->and($rebound->user()?->id())->toBe('U2')
+        ->and($rebound->isDirectMessage())->toBeTrue()
+        ->and($rebound->messageId())->toBe('M2')
+        ->and($rebound->encode())->toBe($thread->encode())
+        ->and($thread->bot())->toBe('demo');
+});
+
+it('sends an ephemeral message to an explicit recipient', function (): void {
+    $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
+    bindConnection($driver, 'slack');
+
+    new Thread('slack', 'C1')->sendEphemeral('Private', 'U9');
+    new Thread('slack', 'C1')->sendEphemeral('Private', new User('U8'));
+
+    expect($driver->ephemeral)->toHaveCount(2)
+        ->and($driver->ephemeral[0]['to']->id())->toBe('U9')
+        ->and($driver->ephemeral[1]['to']->id())->toBe('U8');
+});
+
 class ThreadDriver extends Driver
 {
-    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}> */
+    /** @var array<int, array{thread: Thread, content: Card|Markdown|string}> */
     public array $sent = [];
 
     public function verify(Request $request): bool
@@ -251,11 +353,11 @@ class ThreadDriver extends Driver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        $this->sent[] = ['threadId' => $threadId, 'content' => $content];
+        $this->sent[] = ['thread' => $thread, 'content' => $content];
 
-        return new SentMessage($threadId, 'sent-'.count($this->sent));
+        return new SentMessage($thread, 'sent-'.count($this->sent));
     }
 }
 
@@ -264,24 +366,24 @@ class DirectMessageThreadDriver extends ThreadDriver implements SupportsCreateDi
     /** @var array<int, string> */
     public array $opened = [];
 
-    public function openDirectMessage(string $recipient): ThreadId
+    public function openDirectMessage(string $recipient): Thread
     {
         $this->opened[] = $recipient;
 
-        return new ThreadId('driver-connection', 'direct-'.$recipient);
+        return new Thread('driver-connection', 'direct-'.$recipient);
     }
 }
 
 class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsCreateEphemeralMessages
 {
-    /** @var array<int, array{threadId: ThreadId, content: Card|Markdown|string, to: User}> */
+    /** @var array<int, array{thread: Thread, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
-        $this->ephemeral[] = ['threadId' => $threadId, 'content' => $content, 'to' => $to];
+        $this->ephemeral[] = ['thread' => $thread, 'content' => $content, 'to' => $to];
 
-        return new SentMessage($threadId, 'ephemeral-'.count($this->ephemeral));
+        return new SentMessage($thread, 'ephemeral-'.count($this->ephemeral));
     }
 }
 
@@ -290,15 +392,15 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
     public int $reads = 0;
 
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
+    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
         $this->reads++;
 
-        yield new Message($threadId, 'anonymous', new User(''), new DateTimeImmutable);
-        yield new Message($threadId, 'me too', new User('U2'), new DateTimeImmutable);
-        yield new Message($threadId, 'again', new User('U1'), new DateTimeImmutable);
-        yield new Message($threadId, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
-        yield new Message($threadId, 'hi', new User('U1'), new DateTimeImmutable);
+        yield new Message($thread, 'anonymous', new User(''), new DateTimeImmutable);
+        yield new Message($thread, 'me too', new User('U2'), new DateTimeImmutable);
+        yield new Message($thread, 'again', new User('U1'), new DateTimeImmutable);
+        yield new Message($thread, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
+        yield new Message($thread, 'hi', new User('U1'), new DateTimeImmutable);
     }
 }
 
@@ -326,7 +428,7 @@ class MutableThreadDriver extends ThreadDriver implements SupportsCreateReaction
 class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
+    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
         return [];
     }
@@ -335,9 +437,9 @@ class EmptyHistoryThreadDriver extends ThreadDriver implements SupportsListMessa
 class FailingHistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 {
     /** @return iterable<int, Message> */
-    public function messages(ThreadId $threadId, ?int $limit = null, ?string $before = null): iterable
+    public function messages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
-        yield new Message($threadId, 'partial', new User('U1'), new DateTimeImmutable);
+        yield new Message($thread, 'partial', new User('U1'), new DateTimeImmutable);
 
         throw new RuntimeException('history unavailable');
     }

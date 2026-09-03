@@ -15,8 +15,8 @@ use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, HandlesMentions, HandlesReactions
 {
@@ -25,22 +25,22 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, Ha
 
     public function handleMention(Message $message): void
     {
-        self::$handled[] = 'mention:'.$message->thread()->threadId()->channel;
+        self::$handled[] = 'mention:'.$message->thread()->channel();
     }
 
     public function handleCommand(Command $command): void
     {
-        self::$handled[] = 'command:'.$command->command;
+        self::$handled[] = 'command:'.$command->command();
     }
 
     public function handleAction(Action $action): void
     {
-        self::$handled[] = 'action:'.$action->actionId;
+        self::$handled[] = 'action:'.$action->actionId();
     }
 
     public function handleReaction(Reaction $reaction): void
     {
-        self::$handled[] = 'reaction:'.$reaction->emoji;
+        self::$handled[] = 'reaction:'.$reaction->emoji();
     }
 
     public function handleFallback(BotEvent $event): void
@@ -57,7 +57,7 @@ class BotAwareHandler implements HandlesMentions
 
     public function handleMention(Message $message): void
     {
-        self::$seen = $this->bot->name;
+        self::$seen = $this->bot->name();
     }
 }
 
@@ -65,14 +65,14 @@ class ActionHandler implements HandlesActions
 {
     public function handleAction(Action $action): void
     {
-        SupportBot::$handled[] = 'separate-action:'.$action->actionId;
+        SupportBot::$handled[] = 'separate-action:'.$action->actionId();
     }
 }
 
 function botMessage(array $overrides = []): Message
 {
     return new Message(
-        threadId: new ThreadId('telegram', 'C1', 'T1'),
+        thread: new Thread('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -107,7 +107,7 @@ it('rejects a different handler for an existing bot', function (): void {
 it('composes handlers that own different routing slots', function (): void {
     Converse::bot('composed', BotAwareHandler::class, ActionHandler::class)->connection('telegram');
 
-    Converse::incoming('composed', new Action(new ThreadId('telegram', 'C1', 'T1'), 'approve', new User('U1')));
+    Converse::incoming('composed', new Action(new Thread('telegram', 'C1', 'T1'), 'approve', new User('U1')));
 
     expect(SupportBot::$handled)->toBe(['separate-action:approve']);
 });
@@ -118,9 +118,9 @@ it('rejects handlers that own the same routing slot', function (): void {
 
 it('routes each event to the contract method the handler implements', function (): void {
     Converse::incoming('support', botMessage(['isMention' => true]));
-    Converse::incoming('support', new Command(new ThreadId('telegram', 'C1', 'T1'), 'status', new User('U1')));
-    Converse::incoming('support', new Action(new ThreadId('telegram', 'C1', 'T1'), 'approve', new User('U1')));
-    Converse::incoming('support', new Reaction(new ThreadId('telegram', 'C1', 'T1'), '👍', new User('U1')));
+    Converse::incoming('support', new Command(new Thread('telegram', 'C1', 'T1'), 'status', new User('U1')));
+    Converse::incoming('support', new Action(new Thread('telegram', 'C1', 'T1'), 'approve', new User('U1')));
+    Converse::incoming('support', new Reaction(new Thread('telegram', 'C1', 'T1'), '👍', new User('U1')));
 
     expect(SupportBot::$handled)->toBe([
         'mention:C1',
@@ -131,7 +131,7 @@ it('routes each event to the contract method the handler implements', function (
 });
 
 it('routes any command to the catch-all rather than requiring registration by name', function (): void {
-    Converse::incoming('support', new Command(new ThreadId('telegram', 'C1', 'T1'), 'anything', new User('U1')));
+    Converse::incoming('support', new Command(new Thread('telegram', 'C1', 'T1'), 'anything', new User('U1')));
 
     expect(SupportBot::$handled)->toBe(['command:anything']);
 });
@@ -147,7 +147,7 @@ it('resolves the thread from an event that was never routed', function (): void 
 
     $message = botMessage();
 
-    expect($message->thread()->threadId()->channel)->toBe('C1');
+    expect($message->thread()->channel())->toBe('C1');
 });
 
 it('injects the bot into a handler class constructor', function (): void {

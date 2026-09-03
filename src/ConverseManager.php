@@ -14,10 +14,34 @@ use Laravel\Converse\Models\Thread;
 class ConverseManager extends MultipleInstanceManager
 {
     /** @var class-string<Thread> */
-    public static string $threadModel = Thread::class;
+    protected static string $threadModel = Thread::class;
 
     /** @var class-string<Message> */
-    public static string $messageModel = Message::class;
+    protected static string $messageModel = Message::class;
+
+    /** @return class-string<Thread> */
+    public static function threadModel(): string
+    {
+        return static::$threadModel;
+    }
+
+    /** @param  class-string<Thread>  $model */
+    public static function useThreadModel(string $model): void
+    {
+        static::$threadModel = $model;
+    }
+
+    /** @return class-string<Message> */
+    public static function messageModel(): string
+    {
+        return static::$messageModel;
+    }
+
+    /** @param  class-string<Message>  $model */
+    public static function useMessageModel(string $model): void
+    {
+        static::$messageModel = $model;
+    }
 
     public function getDefaultInstance(): never
     {

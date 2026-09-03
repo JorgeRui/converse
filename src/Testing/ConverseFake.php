@@ -7,6 +7,7 @@ namespace Laravel\Converse\Testing;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
@@ -23,12 +24,10 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 use PHPUnit\Framework\Assert;
 
 class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
@@ -40,22 +39,22 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     protected array $channels = [];
 
     /**
-     * @var array<int, array{threadId: ThreadId, content: Card|Markdown|string}>
+     * @var array<int, array{thread: Thread, content: Card|Markdown|string}>
      */
-    public array $sent = [];
+    protected array $sent = [];
 
     /**
      * @var array<int, array{message: SentMessage, content: Card|Markdown|string}>
      */
-    public array $edited = [];
+    protected array $edited = [];
 
     /** @var array<int, SentMessage> */
-    public array $deleted = [];
+    protected array $deleted = [];
 
     /**
-     * @var array<int, array{threadId: ThreadId, attachment: Attachment, content: Card|Markdown|string}>
+     * @var array<int, array{thread: Thread, attachment: Attachment, content: Card|Markdown|string}>
      */
-    public array $attachments = [];
+    protected array $attachments = [];
 
     /** @var array<string, string> */
     protected array $downloads = [];
@@ -63,17 +62,17 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     /**
      * @var array<int, array{message: SentMessage, emoji: string}>
      */
-    public array $reactions = [];
+    protected array $reactions = [];
 
     /**
      * @var array<int, array{message: SentMessage, emoji: string}>
      */
-    public array $removedReactions = [];
+    protected array $removedReactions = [];
 
     /**
-     * @var array<int, array{threadId: ThreadId, status: string|null}>
+     * @var array<int, array{thread: Thread, status: string|null}>
      */
-    public array $typings = [];
+    protected array $typings = [];
 
     /**
      * @var array<string, string>
@@ -100,7 +99,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     public function withUserInfo(User ...$users): static
     {
         foreach ($users as $user) {
-            $this->userInfo[$user->id] = $user;
+            $this->userInfo[$user->id()] = $user;
         }
 
         return $this;
@@ -121,11 +120,11 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this;
     }
 
-    public function findChannel(string $name): ?ChannelId
+    public function findChannel(string $name): ?Thread
     {
         $id = $this->channels[$name] ?? null;
 
-        return $id === null ? null : new ChannelId($this->connection(), $id);
+        return $id === null ? null : new Thread($this->connection(), $id);
     }
 
     public function findUser(string $username): ?User
@@ -133,7 +132,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $username = ltrim($username, '@');
 
         foreach ($this->userInfo as $user) {
-            if ($user->username === $username) {
+            if ($user->username() === $username) {
                 return $user;
             }
         }
@@ -150,11 +149,11 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        $this->sent[] = ['threadId' => $threadId, 'content' => $content];
+        $this->sent[] = ['thread' => $thread, 'content' => $content];
 
-        return new SentMessage($threadId, 'fake-'.++$this->nextId);
+        return new SentMessage($thread, 'fake-'.++$this->nextId);
     }
 
     public function withAttachmentContents(string $id, string $contents): static
@@ -166,7 +165,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
 
     public function download(Attachment $attachment, int $maxBytes, int $timeout): string
     {
-        $contents = $this->downloads[(string) $attachment->id] ?? 'fake-attachment-contents';
+        $contents = $this->downloads[(string) $attachment->id()] ?? 'fake-attachment-contents';
 
         if (strlen($contents) > $maxBytes) {
             throw new AttachmentTooLargeException;
@@ -175,30 +174,30 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $contents;
     }
 
-    public function sendAttachment(ThreadId $threadId, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $this->attachments[] = [
-            'threadId' => $threadId,
+            'thread' => $thread,
             'attachment' => $attachment,
             'content' => $caption ?? $attachment->label(),
         ];
 
-        return new SentMessage($threadId, 'fake-'.++$this->nextId);
+        return new SentMessage($thread, 'fake-'.++$this->nextId);
     }
 
-    public function openDirectMessage(string $recipient): ThreadId
+    public function openDirectMessage(string $recipient): Thread
     {
-        return new ThreadId($this->connection(), 'direct-'.hash('sha256', $recipient));
+        return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient));
     }
 
-    public function recordDirectMessage(ThreadId $threadId, string $recipient): void
+    public function recordDirectMessage(Thread $thread, string $recipient): void
     {
-        $this->directMessageRecipients[$threadId->encode()] = $recipient;
+        $this->directMessageRecipients[$thread->encode()] = $recipient;
     }
 
-    public function sendEphemeral(ThreadId $threadId, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeral(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
-        return $this->send($threadId, $content);
+        return $this->send($thread, $content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
@@ -223,18 +222,72 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->removedReactions[] = ['message' => $message, 'emoji' => Emoji::unicode($emoji)];
     }
 
-    public function typing(ThreadId $threadId, ?string $messageId = null, ?string $status = null): void
+    public function typing(Thread $thread, ?string $messageId = null, ?string $status = null): void
     {
-        $this->typings[] = ['threadId' => $threadId, 'status' => $status];
+        $this->typings[] = ['thread' => $thread, 'status' => $status];
     }
 
     public function mention(User|string $user): string
     {
-        return '<@'.($user instanceof User ? $user->id : $user).'>';
+        return '<@'.($user instanceof User ? $user->id() : $user).'>';
     }
 
     /**
-     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
+     * @return array<int, array{thread: Thread, content: Card|Markdown|string}>
+     */
+    public function sent(): array
+    {
+        return $this->sent;
+    }
+
+    /**
+     * @return array<int, array{message: SentMessage, content: Card|Markdown|string}>
+     */
+    public function edited(): array
+    {
+        return $this->edited;
+    }
+
+    /** @return array<int, SentMessage> */
+    public function deleted(): array
+    {
+        return $this->deleted;
+    }
+
+    /**
+     * @return array<int, array{thread: Thread, attachment: Attachment, content: Card|Markdown|string}>
+     */
+    public function attachments(): array
+    {
+        return $this->attachments;
+    }
+
+    /**
+     * @return array<int, array{message: SentMessage, emoji: string}>
+     */
+    public function reactions(): array
+    {
+        return $this->reactions;
+    }
+
+    /**
+     * @return array<int, array{message: SentMessage, emoji: string}>
+     */
+    public function removedReactions(): array
+    {
+        return $this->removedReactions;
+    }
+
+    /**
+     * @return array<int, array{thread: Thread, status: string|null}>
+     */
+    public function typings(): array
+    {
+        return $this->typings;
+    }
+
+    /**
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
      */
     public function assertSent(Closure|string|null $expected = null): void
     {
@@ -245,7 +298,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
      */
     public function assertAttachmentSent(Closure|string|null $expected = null): void
     {
@@ -261,15 +314,15 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @param  Closure(Card|Markdown|string, ThreadId): bool|string|null  $expected
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
      */
     public function assertDirectMessageSent(string $connection, User|string $recipient, Closure|string|null $expected = null): void
     {
-        $recipient = $recipient instanceof User ? $recipient->id : $recipient;
+        $recipient = $recipient instanceof User ? $recipient->id() : $recipient;
         $records = array_filter(
             $this->sent,
-            fn (array $record): bool => $record['threadId']->connection === $connection
-                && ($this->directMessageRecipients[$record['threadId']->encode()] ?? null) === $recipient,
+            fn (array $record): bool => $record['thread']->connection() === $connection
+                && ($this->directMessageRecipients[$record['thread']->encode()] ?? null) === $recipient,
         );
 
         Assert::assertTrue(
@@ -291,7 +344,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
             $value = $record[$field];
 
             return $expected instanceof Closure
-                ? $expected($value, $record['threadId'])
+                ? $expected($value, $record['thread'])
                 : Str::contains($value instanceof Card ? $value->fallbackText() : (string) $value, $expected);
         });
     }

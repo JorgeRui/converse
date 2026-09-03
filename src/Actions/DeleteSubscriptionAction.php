@@ -13,6 +13,6 @@ class DeleteSubscriptionAction extends Action
 
     public function handle(Thread $thread): void
     {
-        $this->conversations->unsubscribe($thread->threadId(), $thread->bot());
+        $this->conversations->unsubscribe($thread, $thread->bot());
     }
 }

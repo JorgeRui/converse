@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\Attachment;
 
 arch()->preset()->php();
 

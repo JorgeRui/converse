@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'secret-bot-token');
@@ -27,9 +27,9 @@ function telegramMessageWith(array $media): array
 it('normalizes each media kind into an attachment', function (array $media, AttachmentType $type, string $mimeType): void {
     [$message] = iterator_to_array($this->driver->events(telegramMessageWith($media)));
 
-    expect($message->attachments)->toHaveCount(1)
-        ->and($message->attachments[0]->type)->toBe($type)
-        ->and($message->attachments[0]->mimeType)->toBe($mimeType);
+    expect($message->attachments())->toHaveCount(1)
+        ->and($message->attachments()[0]->type())->toBe($type)
+        ->and($message->attachments()[0]->mimeType())->toBe($mimeType);
 })->with([
     'photo' => [['photo' => [['file_id' => 'SMALL', 'file_size' => 10], ['file_id' => 'LARGE', 'file_size' => 900]]], AttachmentType::Image, 'image/jpeg'],
     'document' => [['document' => ['file_id' => 'D1', 'file_name' => 'a.pdf', 'mime_type' => 'application/pdf']], AttachmentType::Document, 'application/pdf'],
@@ -43,8 +43,8 @@ it('picks the largest photo size', function (): void {
         'photo' => [['file_id' => 'SMALL', 'file_size' => 10], ['file_id' => 'LARGE', 'file_size' => 900]],
     ])));
 
-    expect($message->attachments[0]->id)->toBe('LARGE')
-        ->and($message->attachments[0]->size)->toBe(900);
+    expect($message->attachments()[0]->id())->toBe('LARGE')
+        ->and($message->attachments()[0]->size())->toBe(900);
 });
 
 it('downloads a file through the file endpoint', function (): void {
@@ -91,12 +91,12 @@ it('sends a stored file as multipart with a caption', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 42]])]);
 
     $sent = $this->driver->sendAttachment(
-        new ThreadId('telegram', '999'),
+        new Thread('telegram', '999'),
         Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
         'Latest numbers',
     );
 
-    expect($sent->id)->toBe('42');
+    expect($sent->id())->toBe('42');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), '/sendDocument')
         && $request->isMultipart()
@@ -106,7 +106,7 @@ it('sends a stored file as multipart with a caption', function (): void {
 it('hands a remote URL straight to telegram', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 
-    $this->driver->sendAttachment(new ThreadId('telegram', '999'), Attachment::fromUrl('https://example.com/a.png', 'a.png', 'image/png'));
+    $this->driver->sendAttachment(new Thread('telegram', '999'), Attachment::fromUrl('https://example.com/a.png', 'a.png', 'image/png'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), '/sendPhoto')
         && $request['photo'] === 'https://example.com/a.png');

@@ -14,15 +14,15 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Tests\Fixtures\FallbackHandler;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 it('signs queued action callback requests with replay and idempotency metadata', function (): void {
     config()->set('converse.callbacks.signing_secret', 'callback-secret');
     Http::fake(['203.0.113.10/*' => Http::response(status: 204)]);
     $action = new Action(
-        new ThreadId('slack', 'C1', 'T1'),
+        new Thread('slack', 'C1', 'T1'),
         'approve',
         new User('U123', 'Alice'),
         'order-123',
@@ -46,7 +46,7 @@ it('signs queued action callback requests with replay and idempotency metadata',
 });
 
 it('rejects insecure production callback destinations', function (): void {
-    $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
+    $action = new Action(new Thread('slack', 'C1'), 'approve', new User('U1'));
 
     new DeliverActionCallback('http://127.0.0.1/callback', $action, 'delivery')->handle();
 })->throws(InvalidActionCallbackException::class, 'HTTPS');
@@ -56,17 +56,17 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
     config()->set('converse.callbacks.backoff', [5, 30]);
     config()->set('converse.callbacks.queue.connection', 'redis');
     config()->set('converse.callbacks.queue.name', 'callbacks');
-    $job = new DeliverActionCallback('https://example.com', new Action(new ThreadId('slack', 'C1'), 'go', new User('U1')), 'delivery');
+    $job = new DeliverActionCallback('https://example.com', new Action(new Thread('slack', 'C1'), 'go', new User('U1')), 'delivery');
 
-    expect($job->tries)->toBe(4)
-        ->and($job->backoff)->toBe([5, 30])
+    expect($job->tries())->toBe(4)
+        ->and($job->backoff())->toBe([5, 30])
         ->and($job->connection)->toBe('redis')
         ->and($job->queue)->toBe('callbacks');
 });
 
 it('keeps callback jobs queueable', function (): void {
     Bus::fake();
-    $action = new Action(new ThreadId('slack', 'C1'), 'go', new User('U1'));
+    $action = new Action(new Thread('slack', 'C1'), 'go', new User('U1'));
 
     DeliverActionCallback::dispatch('https://example.com', $action, 'delivery');
 
@@ -77,16 +77,16 @@ it('reuses one delivery id when a failed action is routed again', function (): v
     Converse::fake();
     Bus::fake([DeliverActionCallback::class]);
 
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
-    $card = Card::make('Deploy')->children(
-        Actions::make(Button::make('go')->callbackUrl('https://hooks.example.com/deploy')),
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $card = Card::make('Deploy')->withChildren(
+        Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
     );
 
-    app(ThreadContext::class)->for($threadId, fn () => app(CallbackRegistry::class)->register($card));
+    app(ThreadContext::class)->for($thread, fn () => app(CallbackRegistry::class)->register($card));
 
-    $value = $card->children[0]->children[0]->value;
+    $value = $card->children()[0]->children()[0]->value();
     $click = fn (string $id): Action => new Action(
-        threadId: $threadId,
+        thread: $thread,
         actionId: 'go',
         user: new User('U1'),
         value: $value,
@@ -107,7 +107,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
     }
 
     $delivered = Bus::dispatched(DeliverActionCallback::class)
-        ->map(fn (DeliverActionCallback $job): string => $job->deliveryId);
+        ->map(fn (DeliverActionCallback $job): string => $job->deliveryId());
 
     expect($delivered)->toHaveCount(3)
         ->and($delivered[0])->toBe($delivered[1])
@@ -119,7 +119,7 @@ it('does not follow callback redirects into private networks', function (): void
         '203.0.113.10/*' => Http::response(status: 302, headers: ['Location' => 'http://169.254.169.254/latest/meta-data/']),
         '169.254.169.254/*' => Http::response(status: 200),
     ]);
-    $action = new Action(new ThreadId('slack', 'C1'), 'approve', new User('U1'));
+    $action = new Action(new Thread('slack', 'C1'), 'approve', new User('U1'));
 
     try {
         new DeliverActionCallback('https://203.0.113.10/approval', $action, 'delivery')->handle();

@@ -8,45 +8,142 @@ use DateTimeImmutable;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Collection;
 use JsonSerializable;
-use Laravel\Converse\BotEvents\Concerns\InteractsWithThread;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable
 {
-    use InteractsWithThread;
-
     /** @var array<int, self> */
-    public array $others = [];
+    protected array $others = [];
 
     /** @var array<int, Attachment> */
-    public array $unavailable = [];
+    protected array $unavailable = [];
 
-    public ?int $storageId = null;
+    protected ?int $storageId = null;
 
     /**
      * @param  array<string, mixed>  $meta
      * @param  array<int, Attachment>  $attachments
      */
     public function __construct(
-        public ThreadId $threadId,
-        public string $text,
-        public User $user,
-        public DateTimeImmutable $sentAt,
-        public bool $isMention = false,
-        public bool $isDirectMessage = false,
-        public bool $isScheduled = false,
-        public ?string $id = null,
-        public array $meta = [],
-        public ?string $eventId = null,
-        public ?DateTimeImmutable $editedAt = null,
-        public array $attachments = [],
+        protected Thread $thread,
+        protected string $text,
+        protected User $user,
+        protected DateTimeImmutable $sentAt,
+        protected bool $isMention = false,
+        protected bool $isDirectMessage = false,
+        protected bool $isScheduled = false,
+        protected ?string $id = null,
+        protected array $meta = [],
+        protected ?string $eventId = null,
+        protected ?DateTimeImmutable $editedAt = null,
+        protected array $attachments = [],
     ) {}
 
-    /** @phpstan-assert-if-true DateTimeImmutable $this->editedAt */
+    public function thread(): Thread
+    {
+        return $this->thread;
+    }
+
+    public function withThread(Thread $thread): static
+    {
+        $this->thread = $thread;
+
+        return $this;
+    }
+
+    public function text(): string
+    {
+        return $this->text;
+    }
+
+    public function withText(string $text): static
+    {
+        $this->text = $text;
+
+        return $this;
+    }
+
+    public function user(): User
+    {
+        return $this->user;
+    }
+
+    public function sentAt(): DateTimeImmutable
+    {
+        return $this->sentAt;
+    }
+
+    public function isMention(): bool
+    {
+        return $this->isMention;
+    }
+
+    public function isDirectMessage(): bool
+    {
+        return $this->isDirectMessage;
+    }
+
+    public function isScheduled(): bool
+    {
+        return $this->isScheduled;
+    }
+
+    public function id(): ?string
+    {
+        return $this->id;
+    }
+
+    /** @return array<string, mixed> */
+    public function meta(): array
+    {
+        return $this->meta;
+    }
+
+    public function eventId(): ?string
+    {
+        return $this->eventId;
+    }
+
+    public function editedAt(): ?DateTimeImmutable
+    {
+        return $this->editedAt;
+    }
+
+    /** @return array<int, Attachment> */
+    public function attachments(): array
+    {
+        return $this->attachments;
+    }
+
+    /** @return array<int, Attachment> */
+    public function unavailable(): array
+    {
+        return $this->unavailable;
+    }
+
+    /** @return array<int, self> */
+    public function others(): array
+    {
+        return $this->others;
+    }
+
+    public function storageId(): ?int
+    {
+        return $this->storageId;
+    }
+
+    public function withStorageId(?int $storageId): static
+    {
+        $this->storageId = $storageId;
+
+        return $this;
+    }
+
+    /** @phpstan-assert-if-true DateTimeImmutable $this->editedAt() */
     public function isEdited(): bool
     {
         return $this->editedAt instanceof DateTimeImmutable;
@@ -67,7 +164,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     public function toArray(): array
     {
         return [
-            'thread_id' => $this->threadId->toArray(),
+            'thread_id' => $this->thread->toArray(),
             'text' => $this->text,
             'user' => $this->user->toArray(),
             'is_mention' => $this->isMention,
@@ -155,9 +252,9 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             '<attachment%s name="%s" type="%s" media_type="%s"%s />',
             $reference === null ? '' : " attachment_id=\"{$reference}\"",
             $this->neutralize($attachment->label()),
-            $attachment->type->value,
+            $attachment->type()->value,
             $attachment->mediaType(),
-            $attachment->unavailable === null ? '' : ' unavailable="'.$this->neutralize($attachment->unavailable).'"',
+            $attachment->unavailable() === null ? '' : ' unavailable="'.$this->neutralize($attachment->unavailable()).'"',
         );
     }
 

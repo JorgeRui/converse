@@ -6,15 +6,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\TestCase;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 pest()->extend(TestCase::class)->in('Feature', 'Unit');
 
-function threadId(string $connection = 'slack', string $channel = 'C1', ?string $thread = null): ThreadId
+function threadId(string $connection = 'slack', string $channel = 'C1', ?string $thread = null): Thread
 {
-    return new ThreadId($connection, $channel, $thread);
+    return new Thread($connection, $channel, $thread);
+}
+
+function bindConnection(Driver $driver, string $connection): void
+{
+    config()->set("converse.connections.{$connection}", ['driver' => $connection]);
+
+    Converse::extend($connection, fn (): Driver => $driver);
 }
 
 /**

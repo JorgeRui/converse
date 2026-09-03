@@ -19,14 +19,14 @@ it('normalizes a private message into a direct message event', function (): void
     [$event] = iterator_to_array($this->driver->events(payload('telegram/message')));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->text)->toBe('Hello there')
-        ->and($event->isDirectMessage)->toBeTrue()
-        ->and($event->user->name)->toBe('Jane Doe')
-        ->and($event->user->username)->toBe('janedoe')
-        ->and($event->threadId->channel)->toBe('12345')
-        ->and($event->id)->toBe('12345:55')
-        ->and($event->eventId)->toBe('100001')
-        ->and($event->sentAt->getTimestamp())->toBe(1700000000);
+        ->and($event->text())->toBe('Hello there')
+        ->and($event->isDirectMessage())->toBeTrue()
+        ->and($event->user()->name())->toBe('Jane Doe')
+        ->and($event->user()->username())->toBe('janedoe')
+        ->and($event->thread()->channel())->toBe('12345')
+        ->and($event->id())->toBe('12345:55')
+        ->and($event->eventId())->toBe('100001')
+        ->and($event->sentAt()->getTimestamp())->toBe(1700000000);
 });
 
 it('detects messages that mention the configured bot username', function (): void {
@@ -36,7 +36,7 @@ it('detects messages that mention the configured bot username', function (): voi
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->isMention)->toBeTrue();
+        ->and($event->isMention())->toBeTrue();
 });
 
 it('matches Telegram mentions case-insensitively with a username boundary', function (): void {
@@ -45,22 +45,22 @@ it('matches Telegram mentions case-insensitively with a username boundary', func
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->isMention)->toBeTrue();
+    expect($event->isMention())->toBeTrue();
 
     $payload['message']['text'] = 'Hello @converse_bot-dev';
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->isMention)->toBeFalse();
+    expect($event->isMention())->toBeFalse();
 });
 
 it('normalizes a bot command into a command event', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('telegram/command')));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command)->toBe('status')
-        ->and($event->text)->toBe('production')
-        ->and($event->isDirectMessage)->toBeTrue();
+        ->and($event->command())->toBe('status')
+        ->and($event->text())->toBe('production')
+        ->and($event->isDirectMessage())->toBeTrue();
 });
 
 it('normalizes bot commands in media captions', function (): void {
@@ -72,8 +72,8 @@ it('normalizes bot commands in media captions', function (): void {
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command)->toBe('inspect')
-        ->and($event->text)->toBe('photo');
+        ->and($event->command())->toBe('inspect')
+        ->and($event->text())->toBe('photo');
 });
 
 it('leaves commands addressed to another bot as messages', function (): void {
@@ -83,7 +83,7 @@ it('leaves commands addressed to another bot as messages', function (): void {
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->text)->toBe('/status@other_bot production');
+        ->and($event->text())->toBe('/status@other_bot production');
 });
 
 it('normalizes channel posts with their sender chat', function (): void {
@@ -96,9 +96,9 @@ it('normalizes channel posts with their sender chat', function (): void {
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->threadId->channel)->toBe('-100123')
-        ->and($event->user->id)->toBe('-100123')
-        ->and($event->user->name)->toBe('News');
+        ->and($event->thread()->channel())->toBe('-100123')
+        ->and($event->user()->id())->toBe('-100123')
+        ->and($event->user()->name())->toBe('News');
 });
 
 it('normalizes a callback query into an action and answers it', function (): void {
@@ -107,11 +107,11 @@ it('normalizes a callback query into an action and answers it', function (): voi
     [$event] = iterator_to_array($this->driver->events(payload('telegram/callback_query')));
 
     expect($event)->toBeInstanceOf(Action::class)
-        ->and($event->actionId)->toBe('approve-refund')
-        ->and($event->value)->toBe('1042')
-        ->and($event->threadId->channel)->toBe('-1002001')
-        ->and($event->messageId)->toBe('60')
-        ->and($event->isDirectMessage)->toBeFalse();
+        ->and($event->actionId())->toBe('approve-refund')
+        ->and($event->value())->toBe('1042')
+        ->and($event->thread()->channel())->toBe('-1002001')
+        ->and($event->messageId())->toBe('60')
+        ->and($event->isDirectMessage())->toBeFalse();
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'answerCallbackQuery')
         && $request['callback_query_id'] === '4382bfdwdsb323b2d9');
@@ -123,7 +123,7 @@ it('dispatches callback actions when Telegram acknowledgement fails', function (
     [$event] = iterator_to_array($this->driver->events(payload('telegram/callback_query')));
 
     expect($event)->toBeInstanceOf(Action::class)
-        ->and($event->actionId)->toBe('approve-refund');
+        ->and($event->actionId())->toBe('approve-refund');
 });
 
 it('normalizes edited messages', function (): void {
@@ -137,11 +137,11 @@ it('normalizes edited messages', function (): void {
 
     [$edited] = iterator_to_array($this->driver->events($payload));
 
-    expect($edited->id)->toBe('12345:55')
-        ->and($edited->eventId)->toBe('100002')
-        ->and($edited->text)->toBe('Hello again')
+    expect($edited->id())->toBe('12345:55')
+        ->and($edited->eventId())->toBe('100002')
+        ->and($edited->text())->toBe('Hello again')
         ->and($edited->isEdited())->toBeTrue()
-        ->and($edited->editedAt?->getTimestamp())->toBe(1700000060);
+        ->and($edited->editedAt()?->getTimestamp())->toBe(1700000060);
 });
 
 it('emits added and removed reactions from a single update', function (): void {
@@ -157,14 +157,14 @@ it('emits added and removed reactions from a single update', function (): void {
     ]));
 
     expect($events)->toHaveCount(2)
-        ->and($events[0]->emoji)->toBe('🎉')
-        ->and($events[0]->added)->toBeTrue()
-        ->and($events[0]->messageId)->toBe('7')
-        ->and($events[0]->isDirectMessage)->toBeTrue()
-        ->and($events[0]->id)->not->toBe($events[1]->id)
-        ->and($events[1]->emoji)->toBe('👍')
-        ->and($events[1]->added)->toBeFalse()
-        ->and($events[1]->isDirectMessage)->toBeTrue();
+        ->and($events[0]->emoji())->toBe('🎉')
+        ->and($events[0]->isAdded())->toBeTrue()
+        ->and($events[0]->messageId())->toBe('7')
+        ->and($events[0]->isDirectMessage())->toBeTrue()
+        ->and($events[0]->id())->not->toBe($events[1]->id())
+        ->and($events[1]->emoji())->toBe('👍')
+        ->and($events[1]->isAdded())->toBeFalse()
+        ->and($events[1]->isDirectMessage())->toBeTrue();
 });
 
 it('normalizes custom reactions from an anonymous actor chat', function (): void {
@@ -179,7 +179,7 @@ it('normalizes custom reactions from an anonymous actor chat', function (): void
         ],
     ]));
 
-    expect($event->emoji)->toBe('custom_emoji:custom-1')
-        ->and($event->user->id)->toBe('-100456')
-        ->and($event->user->name)->toBe('Moderators');
+    expect($event->emoji())->toBe('custom_emoji:custom-1')
+        ->and($event->user()->id())->toBe('-100456')
+        ->and($event->user()->name())->toBe('Moderators');
 });

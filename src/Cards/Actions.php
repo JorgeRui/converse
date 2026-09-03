@@ -10,7 +10,7 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 class Actions implements CardElement
 {
     /** @var array<int, ActionElement> */
-    public array $children;
+    protected array $children;
 
     public function __construct(ActionElement ...$children)
     {
@@ -21,6 +21,12 @@ class Actions implements CardElement
     public static function make(ActionElement ...$children): static
     {
         return new static(...$children);
+    }
+
+    /** @return array<int, ActionElement> */
+    public function children(): array
+    {
+        return $this->children;
     }
 
     public function fallbackText(): string

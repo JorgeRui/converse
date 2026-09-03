@@ -17,14 +17,13 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ChannelId;
 
 class Schedule
 {
     use ManagesAttributes;
     use ManagesFrequencies;
 
-    /** @var array<int, ChannelId> */
+    /** @var array<int, Thread> */
     protected array $destinations = [];
 
     /** @var array<int, array{string, array<int|string, mixed>}> */
@@ -32,11 +31,21 @@ class Schedule
 
     protected bool $timezoneWasSet = false;
 
-    public function __construct(public Bot $bot, public string $name, protected string $prompt)
+    public function __construct(protected Bot $bot, protected string $name, protected string $prompt)
     {
         if (! $bot->isAgentBot()) {
-            throw new InvalidBotException("Schedule [{$name}] on bot [{$bot->name}] is a prompt, which needs an agent. Define the bot with [Converse::agent()].");
+            throw new InvalidBotException("Schedule [{$name}] on bot [{$bot->name()}] is a prompt, which needs an agent. Define the bot with [Converse::agent()].");
         }
+    }
+
+    public function bot(): Bot
+    {
+        return $this->bot;
+    }
+
+    public function scheduleName(): string
+    {
+        return $this->name;
     }
 
     public function prompt(): string
@@ -46,7 +55,7 @@ class Schedule
 
     public function in(string $connection, string $target): static
     {
-        $this->destinations[] = new ChannelId($this->addressable($connection), $target);
+        $this->destinations[] = new Thread($this->addressable($connection), $target);
 
         return $this;
     }
@@ -54,7 +63,7 @@ class Schedule
     public function validate(): void
     {
         if ($this->destinations === []) {
-            throw new InvalidBotException("Schedule [{$this->name}] on bot [{$this->bot->name}] has no destination. Call [in()] when defining it.");
+            throw new InvalidBotException("Schedule [{$this->name}] on bot [{$this->bot->name()}] has no destination. Call [in()] when defining it.");
         }
     }
 
@@ -62,7 +71,7 @@ class Schedule
     {
         $this->validate();
 
-        $this->description ??= "converse:{$this->bot->name}:{$this->name}";
+        $this->description ??= "converse:{$this->bot->name()}:{$this->name}";
 
         $configured = config('converse.schedules.timezone');
 
@@ -74,7 +83,7 @@ class Schedule
             $this->withoutOverlapping();
         }
 
-        $event = $schedule->job(new RunSchedule($this->bot->name, $this->name));
+        $event = $schedule->job(new RunSchedule($this->bot->name(), $this->name));
 
         $this->mergeAttributes($event);
 
@@ -99,7 +108,7 @@ class Schedule
     {
         $resolver = Container::getInstance()->make(DestinationResolver::class);
 
-        return array_map(fn (ChannelId $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
+        return array_map(fn (Thread $destination): Thread => $resolver->thread($this->bot, $destination), $this->destinations);
     }
 
     /**
@@ -108,7 +117,7 @@ class Schedule
     public function destinations(): array
     {
         return array_map(
-            fn (ChannelId $destination): string => $destination->connection.':'.$destination->channel,
+            fn (Thread $destination): string => $destination->connection().':'.$destination->channel(),
             $this->destinations,
         );
     }
@@ -203,7 +212,7 @@ class Schedule
     protected function addressable(string $connection): string
     {
         if (! $this->bot->hasConnection($connection)) {
-            throw new InvalidBotException("Bot [{$this->bot->name}] is not bound to the [{$connection}] connection.");
+            throw new InvalidBotException("Bot [{$this->bot->name()}] is not bound to the [{$connection}] connection.");
         }
 
         return $connection;

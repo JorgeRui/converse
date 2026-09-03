@@ -5,15 +5,15 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     Storage::fake('attachments');
@@ -23,7 +23,7 @@ beforeEach(function (): void {
     config()->set('converse.storage.retention', 30);
 
     $this->fake = Converse::fake();
-    $this->threadId = new ThreadId('fake', 'C1', 'T1');
+    $this->thread = new Thread('fake', 'C1', 'T1');
 
     DirectMessageHandler::$callback = null;
 
@@ -32,13 +32,13 @@ beforeEach(function (): void {
 
 function inboundText(): Message
 {
-    return new Message(test()->threadId, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10');
+    return new Message(test()->thread, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10');
 }
 
 function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
 {
     $message = new Message(
-        threadId: new ThreadId('fake', $channel, 'T1'),
+        thread: new Thread('fake', $channel, 'T1'),
         text: 'Here you go',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -75,7 +75,7 @@ it('prunes an idle thread with its transcript and its staged files', function ()
 
     Converse::incoming('demo', inboundFile());
 
-    $path = (string) MessageModel::query()->sole()->attachments[0]->path;
+    $path = (string) MessageModel::query()->sole()->attachments[0]->path();
 
     expect(Storage::disk('attachments')->exists($path))->toBeTrue();
 
@@ -98,7 +98,7 @@ it('leaves the staged files of another thread holding the same file alone', func
 
     Converse::incoming('demo', inboundFile(channel: 'C2'));
 
-    $paths = MessageModel::query()->get()->map(fn (MessageModel $message): string => (string) $message->attachments[0]->path);
+    $paths = MessageModel::query()->get()->map(fn (MessageModel $message): string => (string) $message->attachments[0]->path());
 
     expect($paths->unique())->toHaveCount(2);
 
@@ -114,7 +114,7 @@ it('keeps a thread that was active within the retention period', function (): vo
 
     Converse::incoming('demo', inboundFile());
 
-    $path = (string) MessageModel::query()->sole()->attachments[0]->path;
+    $path = (string) MessageModel::query()->sole()->attachments[0]->path();
 
     age(10);
     prune();
@@ -154,7 +154,7 @@ it('prunes a thread whose attachments were never staged', function (): void {
 
     Converse::incoming('demo', inboundFile());
 
-    expect(MessageModel::query()->sole()->attachments[0]->unavailable)->not->toBeNull();
+    expect(MessageModel::query()->sole()->attachments[0]->unavailable())->not->toBeNull();
 
     age(60);
     prune();
@@ -180,7 +180,7 @@ it('keeps an old thread whose last message is recent', function (): void {
 
     age(400);
 
-    Converse::incoming('demo', new Message($this->threadId, 'Still here', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '11'));
+    Converse::incoming('demo', new Message($this->thread, 'Still here', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '11'));
 
     prune();
 

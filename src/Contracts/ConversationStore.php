@@ -5,36 +5,36 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts;
 
 use Illuminate\Support\LazyCollection;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
 
 interface ConversationStore
 {
-    public function subscribe(ThreadId $threadId, ?string $bot = null): void;
+    public function subscribe(Thread $thread, ?string $bot = null): void;
 
-    public function unsubscribe(ThreadId $threadId, ?string $bot = null): void;
+    public function unsubscribe(Thread $thread, ?string $bot = null): void;
 
-    public function isSubscribed(ThreadId $threadId, ?string $bot = null): bool;
+    public function isSubscribed(Thread $thread, ?string $bot = null): bool;
 
-    public function startedThread(string $bot, ThreadId $threadId): bool;
+    public function startedThread(string $bot, Thread $thread): bool;
 
     /**
      * @return array<string, mixed>
      */
-    public function meta(ThreadId $threadId, ?string $bot = null): array;
+    public function meta(Thread $thread, ?string $bot = null): array;
 
-    public function putMeta(ThreadId $threadId, string $name, mixed $value, ?string $bot = null): void;
+    public function putMeta(Thread $thread, string $name, mixed $value, ?string $bot = null): void;
 
-    public function forgetMeta(ThreadId $threadId, string $name, ?string $bot = null): void;
+    public function forgetMeta(Thread $thread, string $name, ?string $bot = null): void;
 
-    public function agentConversation(string $bot, ThreadId $threadId): ?string;
+    public function agentConversation(string $bot, Thread $thread): ?string;
 
-    public function putAgentConversation(string $bot, ThreadId $threadId, string $conversationId): void;
+    public function putAgentConversation(string $bot, Thread $thread, string $conversationId): void;
 
     public function appendUserMessage(string $bot, Message $message): bool;
 
@@ -50,7 +50,7 @@ interface ConversationStore
 
     public function deleteBotMessage(?string $bot, SentMessage $sent): void;
 
-    public function isBotMessage(ThreadId $threadId, string $messageId, ?string $bot = null): bool;
+    public function isBotMessage(Thread $thread, string $messageId, ?string $bot = null): bool;
 
     public function updateUserMessage(string $bot, MessageUpdated $event): void;
 
@@ -59,14 +59,14 @@ interface ConversationStore
     /**
      * @return array<int, Message>
      */
-    public function pendingMessages(string $bot, ThreadId $threadId): array;
+    public function pendingMessages(string $bot, Thread $thread): array;
 
-    public function hasPendingMessages(string $bot, ThreadId $threadId): bool;
+    public function hasPendingMessages(string $bot, Thread $thread): bool;
 
     public function completeUserMessage(string $bot, Message $message): void;
 
     /**
      * @return LazyCollection<int, Message>
      */
-    public function messages(ThreadId $threadId, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection;
+    public function messages(Thread $thread, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection;
 }

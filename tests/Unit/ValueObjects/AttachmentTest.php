@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
-use Laravel\Converse\ValueObjects\Attachment;
 
 beforeEach(function (): void {
     config()->set('converse.attachments.disk', 'attachments');
@@ -25,16 +25,16 @@ it('derives the type from the media type', function (string $mimeType, Attachmen
 ]);
 
 it('falls back to an opaque media type when the platform declares none', function (): void {
-    expect(new Attachment(AttachmentType::Document)->mimeType)->toBe('application/octet-stream')
-        ->and(Attachment::fromUrl('https://example.com/a')->mimeType)->toBe('application/octet-stream')
-        ->and(Attachment::fromStoredArray(['type' => 'document'])->mimeType)->toBe('application/octet-stream');
+    expect(new Attachment(AttachmentType::Document)->mimeType())->toBe('application/octet-stream')
+        ->and(Attachment::fromUrl('https://example.com/a')->mimeType())->toBe('application/octet-stream')
+        ->and(Attachment::fromStoredArray(['type' => 'document'])->mimeType())->toBe('application/octet-stream');
 });
 
 it('reads contents held in memory', function (): void {
     $attachment = Attachment::fromContents('report', 'report.txt', 'text/plain');
 
     expect($attachment->contents())->toBe('report')
-        ->and($attachment->size)->toBe(6)
+        ->and($attachment->size())->toBe(6)
         ->and($attachment->isStored())->toBeFalse();
 });
 
@@ -70,10 +70,10 @@ it('rehydrates an attachment staged on the configured disk', function (): void {
         'path' => 'converse/shot.png',
     ]);
 
-    expect($attachment->type)->toBe(AttachmentType::Image)
+    expect($attachment->type())->toBe(AttachmentType::Image)
         ->and($attachment->isStored())->toBeTrue()
-        ->and($attachment->path)->toBe('converse/shot.png')
-        ->and($attachment->size)->toBe(12);
+        ->and($attachment->path())->toBe('converse/shot.png')
+        ->and($attachment->size())->toBe(12);
 });
 
 it('refuses to rehydrate a location on a disk it does not own', function (): void {
@@ -85,9 +85,9 @@ it('refuses to rehydrate a location on a disk it does not own', function (): voi
     ]);
 
     expect($attachment->isStored())->toBeFalse()
-        ->and($attachment->disk)->toBeNull()
-        ->and($attachment->path)->toBeNull()
-        ->and($attachment->name)->toBe('secrets.env');
+        ->and($attachment->disk())->toBeNull()
+        ->and($attachment->path())->toBeNull()
+        ->and($attachment->name())->toBe('secrets.env');
 });
 
 it('sanitizes and truncates the display label', function (): void {
@@ -113,8 +113,8 @@ it('reads a file from the local filesystem', function (): void {
     $attachment = Attachment::fromPath($path);
 
     expect($attachment->contents())->toBe('from disk')
-        ->and($attachment->name)->toBe('converse-attachment-test.txt')
-        ->and($attachment->mimeType)->toBe('text/plain');
+        ->and($attachment->name())->toBe('converse-attachment-test.txt')
+        ->and($attachment->mimeType())->toBe('text/plain');
 
     unlink($path);
 });
@@ -131,7 +131,7 @@ it('stages on the application default disk when none is configured', function ()
 
     Storage::disk('elsewhere')->put('converse/file.txt', 'default disk');
 
-    expect(Attachment::disk())->toBe('elsewhere')
+    expect(Attachment::defaultDisk())->toBe('elsewhere')
         ->and(Attachment::fromStorage('converse/file.txt')->contents())->toBe('default disk');
 });
 
@@ -147,5 +147,5 @@ it('rehydrates against the resolved default disk', function (): void {
     ]);
 
     expect($attachment->isStored())->toBeTrue()
-        ->and($attachment->disk)->toBe('attachments');
+        ->and($attachment->disk())->toBe('attachments');
 });

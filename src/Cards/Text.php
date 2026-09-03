@@ -9,7 +9,7 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Text implements CardElement
 {
-    public function __construct(public string $text, public bool $raw = false)
+    public function __construct(protected string $text, protected bool $raw = false)
     {
         $this->validate();
     }
@@ -17,6 +17,16 @@ class Text implements CardElement
     public static function make(string $text): static
     {
         return new static($text);
+    }
+
+    public function text(): string
+    {
+        return $this->text;
+    }
+
+    public function isRaw(): bool
+    {
+        return $this->raw;
     }
 
     public function raw(bool $raw = true): static

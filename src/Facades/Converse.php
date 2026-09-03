@@ -16,13 +16,10 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)
@@ -33,9 +30,9 @@ use Laravel\Converse\ValueObjects\User;
  * @method static Toolset tools()
  * @method static Driver connection(string $name)
  * @method static Driver connectionFor(string $bot, string $name)
+ * @method static Driver driverFor(?string $bot, string $connection)
+ * @method static void assertBound(string $bot, string $connection)
  * @method static void extend(string $driver, Closure $callback)
- * @method static Thread threadFor(ThreadId $threadId, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null)
- * @method static Channel channelFor(ChannelId $channelId, ?User $user = null, bool $directMessage = false, ?string $bot = null)
  * @method static Thread sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null)
  * @method static ConverseFake fake()
  * @method static void incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event)

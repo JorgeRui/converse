@@ -32,9 +32,6 @@ use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
 
 class Bot
 {
@@ -53,7 +50,7 @@ class Bot
     protected Closure|string|null $agent = null;
 
     /** @var array<int, class-string|Closure> */
-    public array $registered;
+    protected array $registered;
 
     protected bool $subscribeToMentions = true;
 
@@ -67,7 +64,7 @@ class Bot
     /**
      * @param  class-string|Closure  ...$handlers
      */
-    public function __construct(public string $name, string|Closure ...$handlers)
+    public function __construct(protected string $name, string|Closure ...$handlers)
     {
         $this->registered = array_values($handlers);
 
@@ -85,7 +82,7 @@ class Bot
      */
     public static function agent(string $name, Closure|string $agent): self
     {
-        $bot = new self($name);
+        $bot = new static($name);
 
         $bot->agentFirst = true;
         $bot->registered = [$agent];
@@ -93,6 +90,19 @@ class Bot
         $bot->tools = Toolset::default();
 
         return $bot;
+    }
+
+    public function name(): string
+    {
+        return $this->name;
+    }
+
+    /**
+     * @return array<int, class-string|Closure>
+     */
+    public function registered(): array
+    {
+        return $this->registered;
     }
 
     /**
@@ -103,9 +113,11 @@ class Bot
         return $this->agent;
     }
 
-    public function channel(string $connection, string $channel): Channel
+    public function channel(string $connection, string $channel): Thread
     {
-        return $this->registrar()->channelFor(new ChannelId($connection, $channel), bot: $this->name);
+        $this->registrar()->assertBound($this->name, $connection);
+
+        return new Thread($connection, $channel, bot: $this->name);
     }
 
     /**
@@ -213,7 +225,9 @@ class Bot
 
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
     {
-        return $this->registrar()->threadFor(new ThreadId($connection, $channel, $thread), bot: $this->name);
+        $this->registrar()->assertBound($this->name, $connection);
+
+        return new Thread($connection, $channel, $thread, bot: $this->name);
     }
 
     public function toolset(): Toolset

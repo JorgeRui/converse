@@ -25,12 +25,12 @@ it('fetches a user profile and caches it', function (): void {
     $user = $this->driver->userInfo('U123');
     $coordinator = app(ThreadCoordinator::class);
 
-    expect($user->id)->toBe('U123')
-        ->and($user->name)->toBe('Jane')
-        ->and($user->username)->toBe('janedoe')
-        ->and($user->isBot)->toBeFalse()
+    expect($user->id())->toBe('U123')
+        ->and($user->name())->toBe('Jane')
+        ->and($user->username())->toBe('janedoe')
+        ->and($user->isBot())->toBeFalse()
         ->and($coordinator->store()->get($coordinator->cacheKey('user-info', 'slack', 'U123')))->not->toContain('jane@example.com')
-        ->and($this->driver->userInfo('U123')->name)->toBe('Jane');
+        ->and($this->driver->userInfo('U123')->name())->toBe('Jane');
 
     Http::assertSentCount(1);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'users.info')
@@ -44,6 +44,6 @@ it('falls back to the real name and returns null for unknown users', function ()
             ->push(['ok' => false, 'error' => 'user_not_found']),
     ]);
 
-    expect($this->driver->userInfo('U124')->name)->toBe('Sam Smith')
+    expect($this->driver->userInfo('U124')->name())->toBe('Sam Smith')
         ->and($this->driver->userInfo('U999'))->toBeNull();
 });

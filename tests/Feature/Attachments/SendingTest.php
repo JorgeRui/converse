@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -11,9 +12,8 @@ use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     Storage::fake('attachments');
@@ -21,17 +21,23 @@ beforeEach(function (): void {
     config()->set('converse.attachments.disk', 'attachments');
 
     $this->fake = Converse::fake();
-    $this->threadId = new ThreadId('fake', 'C1', 'T1');
+    $this->thread = new Thread('fake', 'C1', 'T1');
 });
 
-function fileMessage(): Message
+/**
+ * @param  array<int, Attachment>  $attachments
+ */
+function fileMessage(?string $id = null, string $text = 'Send me the report', ?DateTimeImmutable $editedAt = null, array $attachments = []): Message
 {
     return new Message(
-        threadId: new ThreadId('fake', 'C1', 'T1'),
-        text: 'Send me the report',
+        thread: new Thread('fake', 'C1', 'T1'),
+        text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
         isDirectMessage: true,
+        id: $id,
+        editedAt: $editedAt,
+        attachments: $attachments,
     );
 }
 
@@ -52,9 +58,9 @@ it('sends a file through the thread and records it in the transcript', function 
 
     expect($row->text)->toBe('Here it is')
         ->and($row->attachments)->toHaveCount(1)
-        ->and($row->attachments[0]->name)->toBe('report.pdf')
-        ->and($row->attachments[0]->mimeType)->toBe('application/pdf')
-        ->and($row->attachments[0]->contents)->toBeNull();
+        ->and($row->attachments[0]->name())->toBe('report.pdf')
+        ->and($row->attachments[0]->mimeType())->toBe('application/pdf')
+        ->and($row->attachments[0]->hasContents())->toBeFalse();
 });
 
 it('falls back to the file name when no caption is given', function (): void {
@@ -82,9 +88,7 @@ it('round-trips a staged attachment through the transcript', function (): void {
     Storage::disk('attachments')->put('converse/attachments/fake/abc/file.txt', 'staged bytes');
 
     $store = app(ConversationStore::class);
-    $message = fileMessage();
-    $message->id = 'M1';
-    $message->attachments = [new Attachment(
+    $message = fileMessage(id: 'M1', attachments: [new Attachment(
         type: AttachmentType::Document,
         mimeType: 'text/plain',
         name: 'notes.txt',
@@ -92,68 +96,66 @@ it('round-trips a staged attachment through the transcript', function (): void {
         id: 'F1',
         disk: 'attachments',
         path: 'converse/attachments/fake/abc/file.txt',
-    )];
+    )]);
 
     $store->appendUserMessage('demo', $message);
 
-    $restored = $store->messages($this->threadId, 'demo')->first();
+    $restored = $store->messages($this->thread, 'demo')->first();
 
-    expect($restored->attachments)->toHaveCount(1)
-        ->and($restored->attachments[0]->id)->toBe('F1')
-        ->and($restored->attachments[0]->name)->toBe('notes.txt')
-        ->and($restored->attachments[0]->isStored())->toBeTrue()
-        ->and($restored->attachments[0]->contents())->toBe('staged bytes');
+    expect($restored->attachments())->toHaveCount(1)
+        ->and($restored->attachments()[0]->id())->toBe('F1')
+        ->and($restored->attachments()[0]->name())->toBe('notes.txt')
+        ->and($restored->attachments()[0]->isStored())->toBeTrue()
+        ->and($restored->attachments()[0]->contents())->toBe('staged bytes');
 });
 
 it('drops a staged location that no longer matches the configured disk', function (): void {
     $store = app(ConversationStore::class);
-    $message = fileMessage();
-    $message->id = 'M2';
-    $message->attachments = [new Attachment(
+    $message = fileMessage(id: 'M2', attachments: [new Attachment(
         type: AttachmentType::Document,
         name: 'notes.txt',
         disk: 'attachments',
         path: 'converse/attachments/fake/abc/file.txt',
-    )];
+    )]);
 
     $store->appendUserMessage('demo', $message);
 
     config()->set('converse.attachments.disk', 'somewhere-else');
 
-    $restored = $store->messages($this->threadId, 'demo')->first();
+    $restored = $store->messages($this->thread, 'demo')->first();
 
-    expect($restored->attachments[0]->isStored())->toBeFalse()
-        ->and($restored->attachments[0]->name)->toBe('notes.txt');
+    expect($restored->attachments()[0]->isStored())->toBeFalse()
+        ->and($restored->attachments()[0]->name())->toBe('notes.txt');
 });
 
 it('keeps attachments in step when a message is edited', function (): void {
     Storage::disk('attachments')->put('converse/attachments/fake/abc/file.txt', 'staged bytes');
 
     $store = app(ConversationStore::class);
-    $message = fileMessage();
-    $message->id = 'M3';
+    $message = fileMessage(id: 'M3');
 
     $store->appendUserMessage('demo', $message);
 
-    $edited = fileMessage();
-    $edited->id = 'M3';
-    $edited->text = 'Send me the report please';
-    $edited->editedAt = new DateTimeImmutable;
-    $edited->attachments = [new Attachment(
-        type: AttachmentType::Document,
-        mimeType: 'text/plain',
-        name: 'added.txt',
-        id: 'F9',
-        disk: 'attachments',
-        path: 'converse/attachments/fake/abc/file.txt',
-    )];
+    $edited = fileMessage(
+        id: 'M3',
+        text: 'Send me the report please',
+        editedAt: new DateTimeImmutable,
+        attachments: [new Attachment(
+            type: AttachmentType::Document,
+            mimeType: 'text/plain',
+            name: 'added.txt',
+            id: 'F9',
+            disk: 'attachments',
+            path: 'converse/attachments/fake/abc/file.txt',
+        )],
+    );
 
     $store->updateUserMessage('demo', new MessageUpdated($edited, $message));
 
-    $restored = $store->messages($this->threadId, 'demo')->first();
+    $restored = $store->messages($this->thread, 'demo')->first();
 
-    expect($restored->text)->toBe('Send me the report please')
-        ->and($restored->attachments)->toHaveCount(1)
-        ->and($restored->attachments[0]->name)->toBe('added.txt')
-        ->and($restored->attachments[0]->contents())->toBe('staged bytes');
+    expect($restored->text())->toBe('Send me the report please')
+        ->and($restored->attachments())->toHaveCount(1)
+        ->and($restored->attachments()[0]->name())->toBe('added.txt')
+        ->and($restored->attachments()[0]->contents())->toBe('staged bytes');
 });

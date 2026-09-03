@@ -29,7 +29,7 @@ it('carries a tool approval through Slack', function (): void {
         slackAction('converse-approve-tools', $token),
     ));
 
-    expect($approval->threadId->encode())->toBe('slack:C123:1700000000.000100');
+    expect($approval->thread()->encode())->toBe('slack:C123:1700000000.000100');
 
     Converse::incoming('support', $approval);
 

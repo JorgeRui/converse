@@ -6,13 +6,13 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Files\Image;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     Storage::fake('attachments');
@@ -50,7 +50,7 @@ function staged(AttachmentType $type, string $path, string $name, string $mimeTy
 function agentMessage(string $text, Attachment ...$attachments): Message
 {
     return new Message(
-        threadId: new ThreadId('telegram', 'C1', 'T1'),
+        thread: new Thread('telegram', 'C1', 'T1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,

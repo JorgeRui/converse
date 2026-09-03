@@ -10,19 +10,19 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Button implements ActionElement
 {
-    public string $label;
+    protected string $label;
 
-    public ?string $value = null;
+    protected ?string $value = null;
 
-    public ?string $url = null;
+    protected ?string $url = null;
 
-    public ?string $callbackUrl = null;
+    protected ?string $callbackUrl = null;
 
-    public string $style = 'default';
+    protected string $style = 'default';
 
-    public bool $once = false;
+    protected bool $once = false;
 
-    public function __construct(public string $id)
+    public function __construct(protected string $id)
     {
         $this->label = $id;
         $this->validate();
@@ -33,21 +33,56 @@ class Button implements ActionElement
         return new static($id);
     }
 
-    public function label(string $label): static
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function label(): string
+    {
+        return $this->label;
+    }
+
+    public function value(): ?string
+    {
+        return $this->value;
+    }
+
+    public function url(): ?string
+    {
+        return $this->url;
+    }
+
+    public function callbackUrl(): ?string
+    {
+        return $this->callbackUrl;
+    }
+
+    public function style(): string
+    {
+        return $this->style;
+    }
+
+    public function isOnce(): bool
+    {
+        return $this->once;
+    }
+
+    public function withLabel(string $label): static
     {
         $this->label = $label;
 
         return $this;
     }
 
-    public function value(string|int $value): static
+    public function withValue(string|int $value): static
     {
         $this->value = (string) $value;
 
         return $this;
     }
 
-    public function url(string $url): static
+    public function withUrl(string $url): static
     {
         $this->url = $url;
         $this->validate();
@@ -55,7 +90,7 @@ class Button implements ActionElement
         return $this;
     }
 
-    public function callbackUrl(string $url): static
+    public function withCallbackUrl(string $url): static
     {
         $this->callbackUrl = $url;
         $this->validate();

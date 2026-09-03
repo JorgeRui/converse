@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
 
 it('serializes to an array and to JSON', function (): void {
-    $threadId = new ThreadId('slack', 'C123', '1700000000.000100');
-    $sent = new SentMessage($threadId, '1700000000.000500', ['ok' => true]);
+    $thread = new Thread('slack', 'C123', '1700000000.000100');
+    $sent = new SentMessage($thread, '1700000000.000500', ['ok' => true]);
 
     expect($sent->toArray())->toBe([
-        'thread_id' => $threadId->toArray(),
+        'thread_id' => $thread->toArray(),
         'id' => '1700000000.000500',
         'raw' => ['ok' => true],
     ])

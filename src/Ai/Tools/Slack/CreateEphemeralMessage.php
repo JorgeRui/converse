@@ -12,7 +12,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 #[Strict]
 class CreateEphemeralMessage implements Approvable, Tool
@@ -41,7 +41,7 @@ class CreateEphemeralMessage implements Approvable, Tool
 
         $message = $thread->sendEphemeral($request->string('text')->value());
 
-        return "Ephemeral message [{$message->id}] sent.";
+        return "Ephemeral message [{$message->id()}] sent.";
     }
 
     public function schema(JsonSchema $schema): array

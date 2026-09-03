@@ -21,8 +21,8 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
 {
@@ -46,22 +46,22 @@ class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMe
 
     public function handleMessage(Message $message): void
     {
-        self::$handled[] = 'message:'.$message->text;
+        self::$handled[] = 'message:'.$message->text();
     }
 
     public function handleAction(Action $action): void
     {
-        self::$handled[] = 'action:'.$action->actionId;
+        self::$handled[] = 'action:'.$action->actionId();
     }
 
     public function handleReaction(Reaction $reaction): void
     {
-        self::$handled[] = 'reaction:'.$reaction->emoji;
+        self::$handled[] = 'reaction:'.$reaction->emoji();
     }
 
     public function handleCommand(Command $command): void
     {
-        self::$handled[] = 'command:'.$command->command;
+        self::$handled[] = 'command:'.$command->command();
     }
 }
 
@@ -127,7 +127,7 @@ class GlobalFallbackRoutingHandler implements HandlesEvents, HandlesFallback
 function message(array $overrides = []): Message
 {
     return new Message(
-        threadId: $overrides['threadId'] ?? new ThreadId('telegram', 'C1', 'T1'),
+        thread: $overrides['thread'] ?? new Thread('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         user: $overrides['user'] ?? new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -156,17 +156,17 @@ it('routes direct messages ahead of everything else', function (): void {
 });
 
 it('routes subscribed threads ahead of mentions', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
-    app(ConversationStore::class)->subscribe($threadId, 'support');
+    $thread = new Thread('telegram', 'C1', 'T1');
+    app(ConversationStore::class)->subscribe($thread, 'support');
 
-    Converse::incoming('support', message(['threadId' => $threadId, 'isMention' => true]));
+    Converse::incoming('support', message(['threadId' => $thread, 'isMention' => true]));
 
     expect(RoutingHandler::$handled)->toBe(['subscribed']);
 });
 
 it('routes agent approval action names for bots without agents', function (): void {
     Converse::incoming('support', new Action(
-        new ThreadId('telegram', 'C1'),
+        new Thread('telegram', 'C1'),
         AgentRunner::APPROVE_ACTION,
         new User('U1'),
     ));
@@ -187,11 +187,11 @@ it('routes general messages to the message handler', function (): void {
 });
 
 it('routes event categories to their handler methods', function (): void {
-    $threadId = new ThreadId('telegram', 'C1');
+    $thread = new Thread('telegram', 'C1');
 
-    Converse::incoming('support', new Action($threadId, 'approve-refund', new User('U1')));
-    Converse::incoming('support', new Reaction($threadId, 'thumbs_up', new User('U1')));
-    Converse::incoming('support', new Command($threadId, 'status', new User('U1')));
+    Converse::incoming('support', new Action($thread, 'approve-refund', new User('U1')));
+    Converse::incoming('support', new Reaction($thread, 'thumbs_up', new User('U1')));
+    Converse::incoming('support', new Command($thread, 'status', new User('U1')));
 
     expect(RoutingHandler::$handled)->toBe([
         'action:approve-refund',
@@ -205,9 +205,9 @@ it('routes events without a category handler to the fallback', function (): void
         ->connection('telegram');
 
     Converse::incoming('fallback', message());
-    Converse::incoming('fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
-    Converse::incoming('fallback', new Reaction(new ThreadId('telegram', 'C1'), 'wave', new User('U1')));
-    Converse::incoming('fallback', new Command(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
+    Converse::incoming('fallback', new Action(new Thread('telegram', 'C1'), 'unknown', new User('U1')));
+    Converse::incoming('fallback', new Reaction(new Thread('telegram', 'C1'), 'wave', new User('U1')));
+    Converse::incoming('fallback', new Command(new Thread('telegram', 'C1'), 'unknown', new User('U1')));
 
     expect(FallbackRoutingHandler::$handled)->toBe([
         Message::class,
@@ -222,7 +222,7 @@ it('prefers category handlers over the fallback handler', function (): void {
         ->connection('telegram');
 
     Converse::incoming('fallback', new Action(
-        threadId: new ThreadId('telegram', 'C1'),
+        thread: new Thread('telegram', 'C1'),
         actionId: 'approve-refund',
         user: new User('U1'),
     ));
@@ -259,7 +259,7 @@ it('does not run the global handler when specialized routing handles the event',
 it('routes events without specialized handlers to the global handler', function (): void {
     Converse::bot('global', GlobalRoutingHandler::class)->connection('telegram');
     $updated = new MessageUpdated(message(['text' => 'updated']));
-    $deleted = new MessageDeleted(new ThreadId('telegram', 'C1', 'T1'), '42', new User('U1'));
+    $deleted = new MessageDeleted(new Thread('telegram', 'C1', 'T1'), '42', new User('U1'));
 
     Converse::incoming('global', $updated);
     Converse::incoming('global', $deleted);
@@ -273,7 +273,7 @@ it('routes events without specialized handlers to the global handler', function 
 it('prefers the global handler over the final fallback', function (): void {
     Converse::bot('global-fallback', GlobalFallbackRoutingHandler::class)->connection('telegram');
 
-    Converse::incoming('global-fallback', new Action(new ThreadId('telegram', 'C1'), 'unknown', new User('U1')));
+    Converse::incoming('global-fallback', new Action(new Thread('telegram', 'C1'), 'unknown', new User('U1')));
 
     expect(GlobalFallbackRoutingHandler::$handled)->toBe(['event']);
 });

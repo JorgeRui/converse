@@ -11,13 +11,13 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunSchedule;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Scheduling\Schedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ScheduleAgent;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 function support(): Bot
 {
@@ -43,7 +43,7 @@ it('registers a schedule under its name and returns the builder', function (): v
 it('derives a schedule name from the agent name', function (): void {
     $schedule = support()->schedule('Any important issues on the logs since yesterday morning worth flagging?');
 
-    expect($schedule->name)->toBe('support')
+    expect($schedule->scheduleName())->toBe('support')
         ->and(Converse::registered('support')->schedules())->toBe(['support' => $schedule]);
 });
 
@@ -229,8 +229,8 @@ it('enqueues the schedule job when the cron ticks', function (): void {
 
     Bus::assertDispatched(
         RunSchedule::class,
-        fn (RunSchedule $job): bool => $job->bot === 'support'
-            && $job->schedule === 'digest'
+        fn (RunSchedule $job): bool => $job->bot() === 'support'
+            && $job->schedule() === 'digest'
             && $job->displayName() === 'converse:support:digest',
     );
 });
@@ -309,8 +309,8 @@ class NoUserLookupDriver extends Driver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        return new SentMessage($threadId, '1');
+        return new SentMessage($thread, '1');
     }
 }

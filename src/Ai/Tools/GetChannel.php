@@ -9,7 +9,7 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\ValueObjects\ChannelInfo as Info;
+use Laravel\Converse\ChannelInfo as Info;
 
 #[Strict]
 class GetChannel implements Tool
@@ -24,17 +24,17 @@ class GetChannel implements Tool
     public function handle(Request $request): string
     {
         $thread = $this->thread();
-        $info = $thread->channel()->info();
+        $info = $thread->forChannel()->info();
 
         return json_encode([
             'platform' => $thread->platform(),
             ...$info instanceof Info ? [
-                'id' => $info->id,
-                'name' => $info->name,
-                'is_direct_message' => $info->isDirectMessage,
-                'member_count' => $info->memberCount,
+                'id' => $info->id(),
+                'name' => $info->name(),
+                'is_direct_message' => $info->isDirectMessage(),
+                'member_count' => $info->memberCount(),
             ] : [
-                'id' => $thread->threadId()->channel,
+                'id' => $thread->channel(),
                 'is_direct_message' => $thread->isDirectMessage(),
             ],
         ], JSON_THROW_ON_ERROR);

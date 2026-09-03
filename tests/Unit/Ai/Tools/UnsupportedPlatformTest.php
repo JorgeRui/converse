@@ -12,17 +12,16 @@ use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
 
 it('reports unsupported platform capabilities instead of throwing', function (string $tool, array $arguments, string $expected): void {
     $context = app(ThreadContext::class);
-    $thread = new Thread(new ThreadId('bare', 'C1', 'T1'), new BareToolDriver(['name' => 'bare']), app(ConversationStore::class));
+    bindConnection(new BareToolDriver(['name' => 'bare']), 'bare');
+    $thread = new Thread('bare', 'C1', 'T1');
 
     $context->for($thread, function () use ($tool, $arguments, $expected): void {
         expect(new $tool()->handle(new Request($arguments)))->toBe($expected);
@@ -50,8 +49,8 @@ class BareToolDriver extends Driver
         return [];
     }
 
-    public function send(ThreadId $threadId, Card|Markdown|string $content): SentMessage
+    public function send(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        return new SentMessage($threadId, 'M1');
+        return new SentMessage($thread, 'M1');
     }
 }

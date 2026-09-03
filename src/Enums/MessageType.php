@@ -19,8 +19,8 @@ enum MessageType: string
     public static function fromMessage(Message $message): self
     {
         return match (true) {
-            $message->isScheduled => self::Scheduled,
-            $message->isMention => self::Mention,
+            $message->isScheduled() => self::Scheduled,
+            $message->isMention() => self::Mention,
             default => self::Message,
         };
     }

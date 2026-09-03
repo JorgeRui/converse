@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Thread;
 
 interface SupportsListMessages extends Driver
 {
@@ -14,5 +14,5 @@ interface SupportsListMessages extends Driver
     /**
      * @return iterable<int, Message>
      */
-    public function messages(ThreadId $threadId, ?int $limit = null, ?string $cursor = null): iterable;
+    public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable;
 }

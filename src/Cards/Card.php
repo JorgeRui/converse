@@ -10,30 +10,57 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 class Card
 {
     /** @var array<int, CardElement> */
-    public array $children = [];
+    protected array $children = [];
 
-    public ?string $subtitle = null;
+    protected ?string $subtitle = null;
 
-    public ?string $fallback = null;
+    protected ?string $fallback = null;
 
     /** @var array<string, array<string, mixed>> */
-    public array $raw = [];
+    protected array $raw = [];
 
-    public function __construct(public ?string $title = null) {}
+    public function __construct(protected ?string $title = null) {}
 
     public static function make(?string $title = null): static
     {
         return new static($title);
     }
 
-    public function subtitle(string $subtitle): static
+    public function title(): ?string
+    {
+        return $this->title;
+    }
+
+    public function subtitle(): ?string
+    {
+        return $this->subtitle;
+    }
+
+    /** @return array<int, CardElement> */
+    public function children(): array
+    {
+        return $this->children;
+    }
+
+    public function fallback(): ?string
+    {
+        return $this->fallback;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function raw(): array
+    {
+        return $this->raw;
+    }
+
+    public function withSubtitle(string $subtitle): static
     {
         $this->subtitle = $subtitle;
 
         return $this;
     }
 
-    public function children(CardElement ...$children): static
+    public function withChildren(CardElement ...$children): static
     {
         $this->children = array_values($children);
 
@@ -47,7 +74,7 @@ class Card
         return $this;
     }
 
-    public function fallback(string $fallback): static
+    public function withFallback(string $fallback): static
     {
         $this->fallback = $fallback;
 
@@ -55,7 +82,7 @@ class Card
     }
 
     /** @param  array<string, mixed>  $payload */
-    public function raw(string $driver, array $payload): static
+    public function withRaw(string $driver, array $payload): static
     {
         $this->raw[$driver] = $payload;
 

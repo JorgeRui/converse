@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
+use JsonSerializable;
 use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
 use Laravel\Converse\Actions\CreateIncomingMessageAction;
@@ -15,6 +17,7 @@ use Laravel\Converse\Actions\CreateSubscriptionAction;
 use Laravel\Converse\Actions\DeleteMessageAction;
 use Laravel\Converse\Actions\DeleteReactionAction;
 use Laravel\Converse\Actions\DeleteSubscriptionAction;
+use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
@@ -27,32 +30,35 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\Markdown;
-use Laravel\Converse\ValueObjects\SentMessage;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
+use Stringable;
 
-class Thread
+/** @implements Arrayable<string, string|null> */
+class Thread implements Arrayable, JsonSerializable, Stringable
 {
     public function __construct(
-        protected ThreadId $threadId,
-        protected Driver $driver,
-        protected ConversationStore $conversations,
+        protected string $connection,
+        protected string $channel,
+        protected ?string $thread = null,
         protected ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
         protected ?string $messageId = null,
     ) {}
 
-    public function threadId(): ThreadId
+    public function connection(): string
     {
-        return $this->threadId;
+        return $this->connection;
     }
 
-    public function driver(): Driver
+    public function channel(): string
     {
-        return $this->driver;
+        return $this->channel;
+    }
+
+    public function thread(): ?string
+    {
+        return $this->thread;
     }
 
     public function user(): ?User
@@ -60,14 +66,9 @@ class Thread
         return $this->user;
     }
 
-    public function messageId(): ?string
+    public function isDirectMessage(): bool
     {
-        return $this->messageId;
-    }
-
-    public function connection(): string
-    {
-        return $this->threadId->connection;
+        return $this->directMessage;
     }
 
     public function bot(): ?string
@@ -75,19 +76,89 @@ class Thread
         return $this->bot;
     }
 
-    public function platform(): string
+    public function messageId(): ?string
     {
-        return $this->driver->platform();
+        return $this->messageId;
     }
 
-    public function isDirectMessage(): bool
+    public function encode(): string
     {
-        return $this->directMessage;
+        return $this->connection.':'.$this->externalIdPrefix().rawurlencode($this->thread ?? '');
+    }
+
+    public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): self
+    {
+        $segments = explode(':', $encoded, 3);
+
+        if (count($segments) !== 3) {
+            throw new InvalidIdentifierException("Invalid thread ID [{$encoded}].");
+        }
+
+        $thread = rawurldecode($segments[2]);
+
+        return new static($segments[0], rawurldecode($segments[1]), $thread === '' ? null : $thread, $user, $directMessage, $bot, $messageId);
+    }
+
+    public function externalId(): string
+    {
+        return $this->thread === null
+            ? rawurlencode($this->channel)
+            : $this->externalIdPrefix().rawurlencode($this->thread);
+    }
+
+    public function externalIdPrefix(): string
+    {
+        return rawurlencode($this->channel).':';
+    }
+
+    public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): self
+    {
+        [$channel, $thread] = array_pad(explode(':', $externalId, 2), 2, '');
+
+        return new static($connection, rawurldecode($channel), $thread === '' ? null : rawurldecode($thread), $user, $directMessage, $bot, $messageId);
+    }
+
+    public function forChannel(): self
+    {
+        return $this->withThread(null);
+    }
+
+    public function withThread(?string $thread): self
+    {
+        return new static($this->connection, $this->channel, $thread, $this->user, $this->directMessage, $this->bot, $this->messageId);
+    }
+
+    public function withUser(User|string|null $user): self
+    {
+        return new static(
+            $this->connection,
+            $this->channel,
+            $this->thread,
+            is_string($user) ? new User($user) : $user,
+            $this->directMessage,
+            $this->bot,
+            $this->messageId,
+        );
+    }
+
+    public function forBot(?string $bot, ?User $user = null, bool $directMessage = false, ?string $messageId = null): self
+    {
+        return new static($this->connection, $this->channel, $this->thread, $user, $directMessage, $bot, $messageId);
+    }
+
+    public function driver(): Driver
+    {
+        return Container::getInstance()->make(BotRegistrar::class)->driverFor($this->bot, $this->connection);
+    }
+
+    public function platform(): string
+    {
+        return $this->driver()->platform();
     }
 
     public function supports(Capability $capability): bool
     {
-        return $capability->supportedBy($this->driver);
+        return $capability->supportedBy($this->driver());
     }
 
     public function send(Card|Markdown|string $content): SentMessage
@@ -105,9 +176,11 @@ class Thread
         return Container::getInstance()->make(CreateAttachmentAction::class)->handle($this, $attachment, $caption);
     }
 
-    public function sendEphemeral(Card|Markdown|string $content): SentMessage
+    public function sendEphemeral(Card|Markdown|string $content, User|string|null $to = null): SentMessage
     {
-        return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($this, $content);
+        $thread = $to === null ? $this : $this->withUser($to);
+
+        return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($thread, $content);
     }
 
     public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
@@ -122,7 +195,7 @@ class Thread
 
     public function hasSent(string $messageId): bool
     {
-        return $this->conversations->isBotMessage($this->threadId, $messageId, $this->bot);
+        return $this->conversations()->isBotMessage($this, $messageId, $this->bot);
     }
 
     public function subscribe(): void
@@ -137,27 +210,32 @@ class Thread
 
     public function isSubscribed(): bool
     {
-        return $this->conversations->isSubscribed($this->threadId, $this->bot);
+        return $this->conversations()->isSubscribed($this, $this->bot);
     }
 
     public function startedByBot(): bool
     {
-        return $this->bot !== null && $this->conversations->startedThread($this->bot, $this->threadId);
+        return $this->bot !== null && $this->conversations()->startedThread($this->bot, $this);
+    }
+
+    public function info(): ?ChannelInfo
+    {
+        return Container::getInstance()->make(GetChannelAction::class)->handle($this);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed
     {
-        return Arr::get($this->conversations->meta($this->threadId, $this->bot), $name, $default);
+        return Arr::get($this->conversations()->meta($this, $this->bot), $name, $default);
     }
 
     public function putMeta(string $name, mixed $value): void
     {
-        $this->conversations->putMeta($this->threadId, $name, $value, $this->bot);
+        $this->conversations()->putMeta($this, $name, $value, $this->bot);
     }
 
     public function forgetMeta(string $name): void
     {
-        $this->conversations->forgetMeta($this->threadId, $name, $this->bot);
+        $this->conversations()->forgetMeta($this, $name, $this->bot);
     }
 
     public function typing(?string $status = null): void
@@ -199,25 +277,43 @@ class Thread
         return Container::getInstance()->make(ListUsersAction::class)->handle($this);
     }
 
-    public function channel(): Channel
-    {
-        return new Channel(
-            $this->threadId->channelId(),
-            $this->driver,
-            $this->conversations,
-            $this->user,
-            $this->directMessage,
-            $this->bot,
-        );
-    }
-
     public function mention(User|string $user): string
     {
-        return $this->driver->mention($user);
+        return $this->driver()->mention($user);
     }
 
     public function userInfo(User|string $user): ?User
     {
         return Container::getInstance()->make(GetUserAction::class)->handle($this, $user);
+    }
+
+    public function __toString(): string
+    {
+        return $this->encode();
+    }
+
+    /**
+     * @return array{connection: string, channel: string, thread: string|null}
+     */
+    public function toArray(): array
+    {
+        return [
+            'connection' => $this->connection,
+            'channel' => $this->channel,
+            'thread' => $this->thread,
+        ];
+    }
+
+    /**
+     * @return array{connection: string, channel: string, thread: string|null}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
+    }
+
+    protected function conversations(): ConversationStore
+    {
+        return Container::getInstance()->make(ConversationStore::class);
     }
 }

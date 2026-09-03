@@ -5,23 +5,23 @@ declare(strict_types=1);
 namespace Laravel\Converse\Attachments;
 
 use Illuminate\Support\Str;
-use Laravel\Converse\ValueObjects\Attachment;
-use Laravel\Converse\ValueObjects\ThreadId;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Thread;
 
 class StagingDirectory
 {
-    public static function forThread(ThreadId $threadId): string
+    public static function forThread(Thread $thread): string
     {
         return implode('/', [
             trim(config()->string('converse.attachments.path'), '/'),
-            Str::slug($threadId->connection) ?: 'connection',
-            self::hash($threadId->encode()),
+            Str::slug($thread->connection()) ?: 'connection',
+            self::hash($thread->encode()),
         ]);
     }
 
-    public static function forAttachment(ThreadId $threadId, Attachment $attachment): string
+    public static function forAttachment(Thread $thread, Attachment $attachment): string
     {
-        return self::forThread($threadId).'/'.self::hash($attachment->id ?? $attachment->url ?? Str::random(40));
+        return self::forThread($thread).'/'.self::hash($attachment->id() ?? $attachment->url() ?? Str::random(40));
     }
 
     private static function hash(string $value): string

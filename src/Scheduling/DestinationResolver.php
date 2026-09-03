@@ -14,9 +14,7 @@ use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 class DestinationResolver
 {
@@ -25,31 +23,31 @@ class DestinationResolver
         protected ThreadCoordinator $coordinator,
     ) {}
 
-    public function thread(Bot $bot, ChannelId $destination): Thread
+    public function thread(Bot $bot, Thread $destination): Thread
     {
-        if (str_starts_with($destination->channel, '@')) {
-            return $this->directMessage($bot, $destination->connection, $destination->channel);
+        if (str_starts_with($destination->channel(), '@')) {
+            return $this->directMessage($bot, $destination->connection(), $destination->channel());
         }
 
         return $bot->thread(
-            $destination->connection,
-            $this->channel($bot, $destination->connection, $destination->channel),
+            $destination->connection(),
+            $this->channel($bot, $destination->connection(), $destination->channel()),
         );
     }
 
     protected function directMessage(Bot $bot, string $connection, string $username): Thread
     {
         $user = new User($this->user($bot, $connection, $username));
-        $key = $this->coordinator->cacheKey('schedule-conversation', $connection, $user->id);
+        $key = $this->coordinator->cacheKey('schedule-conversation', $connection, $user->id());
         $cached = $this->coordinator->store()->get($key);
 
         if (is_string($cached) && $cached !== '') {
-            return $this->registrar->threadFor(ThreadId::decode($cached), $user, directMessage: true, bot: $bot->name);
+            return Thread::decode($cached, $user, directMessage: true, bot: $bot->name());
         }
 
         $thread = $bot->sendDirectMessage($connection, $user);
 
-        $this->coordinator->store()->put($key, $thread->threadId()->encode(), $this->seconds());
+        $this->coordinator->store()->put($key, $thread->encode(), $this->seconds());
 
         return $thread;
     }
@@ -63,8 +61,8 @@ class DestinationResolver
         return $this->remember('schedule-channel', $connection, $channel, function () use ($bot, $connection, $channel): string {
             $found = $this->find($bot, $connection, $channel);
 
-            return $found instanceof ChannelId
-                ? $found->channel
+            return $found instanceof Thread
+                ? $found->channel()
                 : throw new InvalidBotException("Unable to resolve [{$channel}] on the [{$connection}] connection. A channel name resolves through the channels the bot may look up.");
         });
     }
@@ -78,22 +76,22 @@ class DestinationResolver
         return $this->remember('schedule-user', $connection, $username, function () use ($bot, $connection, $username): string {
             $found = $this->findUser($bot, $connection, $username);
 
-            return $found instanceof User && $found->id !== ''
-                ? $found->id
+            return $found instanceof User && $found->id() !== ''
+                ? $found->id()
                 : throw new InvalidBotException("Unable to resolve [{$username}] on the [{$connection}] connection. A username resolves through the people the bot may look up.");
         });
     }
 
-    protected function find(Bot $bot, string $connection, string $name): ?ChannelId
+    protected function find(Bot $bot, string $connection, string $name): ?Thread
     {
-        $driver = $this->registrar->connectionFor($bot->name, $connection);
+        $driver = $this->registrar->connectionFor($bot->name(), $connection);
 
         return $driver instanceof SupportsFindChannels ? $driver->findChannel($name) : null;
     }
 
     protected function findUser(Bot $bot, string $connection, string $username): ?User
     {
-        $driver = $this->registrar->connectionFor($bot->name, $connection);
+        $driver = $this->registrar->connectionFor($bot->name(), $connection);
 
         if (! $driver instanceof SupportsFindUsers) {
             throw new UnsupportedCapabilityException(sprintf(

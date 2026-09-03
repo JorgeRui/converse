@@ -155,7 +155,7 @@ class SupportBot implements HandlesMentions
 {
     public function handleMention(Message $message): void
     {
-        $message->thread()->send('Hello, '.($message->user->name ?? 'there').'!');
+        $message->thread()->send('Hello, '.($message->user()->name() ?? 'there').'!');
     }
 }
 ```
@@ -228,21 +228,21 @@ Converse::bot('support', SupportBot::class)
 
 ### Messages
 
-The `Laravel\Converse\BotEvents\Message` event describes an inbound message. It exposes the message text, the sending user, attachments, and edit metadata:
+The `Laravel\Converse\BotEvents\Message` event describes an inbound message. Every value is read through a method, and it exposes the message text, the sending user, attachments, and edit metadata:
 
 ```php
 public function handleDirectMessage(Message $message): void
 {
-    $message->text;
-    $message->user->id;
-    $message->user->name;
-    $message->sentAt;
-    $message->isMention;
-    $message->isDirectMessage;
-    $message->attachments;
+    $message->text();
+    $message->user()->id();
+    $message->user()->name();
+    $message->sentAt();
+    $message->isMention();
+    $message->isDirectMessage();
+    $message->attachments();
 
     if ($message->isEdited()) {
-        $message->editedAt;
+        $message->editedAt();
     }
 }
 ```
@@ -251,17 +251,17 @@ Every event provides a `thread` method returning the [`Thread`](#interacting-wit
 
 ### Commands
 
-Slash commands reach the `handleCommand` method as a `Command` event. The `command` property contains the command name without its leading slash, while `text` contains everything typed after it:
+Slash commands reach the `handleCommand` method as a `Command` event. The `command` method returns the command name without its leading slash, while `text` returns everything typed after it:
 
 ```php
 use Laravel\Converse\BotEvents\Command;
 
 public function handleCommand(Command $command): void
 {
-    match ($command->command) {
+    match ($command->command()) {
         'ping' => $command->thread()->send('pong'),
         'help' => $command->thread()->send($this->help()),
-        default => $command->thread()->send("Unknown command [/{$command->command}]."),
+        default => $command->thread()->send("Unknown command [/{$command->command()}]."),
     };
 }
 ```
@@ -275,16 +275,16 @@ use Laravel\Converse\BotEvents\Action;
 
 public function handleAction(Action $action): void
 {
-    match ($action->actionId) {
-        'approve-refund' => $this->approve($action->value),
-        'deny-refund' => $this->deny($action->value),
+    match ($action->actionId()) {
+        'approve-refund' => $this->approve($action->value()),
+        'deny-refund' => $this->deny($action->value()),
     };
 }
 ```
 
 ### Reactions
 
-Emoji reactions reach the `handleReaction` method as a `Reaction` event. The `added` property indicates whether the reaction was added or removed, and the `is` method compares emoji across platform formats:
+Emoji reactions reach the `handleReaction` method as a `Reaction` event. The `isAdded` method indicates whether the reaction was added or removed, and the `is` method compares emoji across platform formats:
 
 ```php
 use Laravel\Converse\BotEvents\Reaction;
@@ -292,7 +292,7 @@ use Laravel\Converse\Enums\Emoji;
 
 public function handleReaction(Reaction $reaction): void
 {
-    if ($reaction->is(Emoji::ThumbsUp) && $reaction->added) {
+    if ($reaction->is(Emoji::ThumbsUp) && $reaction->isAdded()) {
         $reaction->thread()->send('Glad you liked it!');
     }
 }
@@ -319,7 +319,7 @@ $sent = $thread->send('Deployment complete.');
 To send formatted text, wrap standard Markdown in the `Markdown` value object. Each driver renders it using the platform's own formatting syntax:
 
 ```php
-use Laravel\Converse\ValueObjects\Markdown;
+use Laravel\Converse\Markdown;
 
 $thread->send(Markdown::make('**Deployment complete** - see the [release notes](https://example.com).'));
 ```
@@ -388,17 +388,25 @@ The `users` method returns the human participants of the thread, and the `attach
 
 ### Channels
 
-The `channel` method returns a `Channel` object representing the thread's parent channel, allowing you to post at the channel root, read channel metadata, and keep channel-level meta isolated from thread meta:
+A channel is simply a `Thread` with no thread set. The `forChannel` method returns the parent channel of a thread, allowing you to post at the channel root, read channel metadata, and keep channel-level meta isolated from thread meta:
 
 ```php
-$channel = $thread->channel();
+$channel = $thread->forChannel();
 
 $channel->send('Posted outside the thread.');
 
 $info = $channel->info();
 
-$info?->name;
-$info?->memberCount;
+$info?->name();
+$info?->memberCount();
+```
+
+The `channel` method returns the platform's channel identifier, and `withThread` narrows a channel back down to one of its threads:
+
+```php
+$thread->channel();
+
+$channel->withThread($messageId);
 ```
 
 ### Direct Messages
@@ -428,7 +436,7 @@ if ($thread->supports(Capability::UpdateMessage)) {
 The `mention` method renders a user mention in the platform's syntax, ready to embed in message text:
 
 ```php
-$thread->send('Reviewed by '.$thread->mention($message->user));
+$thread->send('Reviewed by '.$thread->mention($message->user()));
 ```
 
 ## Cards
@@ -445,19 +453,19 @@ use Laravel\Converse\Cards\Text;
 
 $thread->send(
     Card::make('Refund request')
-        ->subtitle('Review required')
-        ->children(
+        ->withSubtitle('Review required')
+        ->withChildren(
             Text::make('**Order #1042** - $49.00 on the _Pro_ plan'),
             Fields::make(
                 Field::make('Customer', 'Jane Doe'),
                 Field::make('Amount', '$49.00'),
             ),
             Actions::make(
-                Button::make('approve-refund')->label('Approve')->value('1042')->primary(),
-                Button::make('deny-refund')->label('Deny')->danger(),
+                Button::make('approve-refund')->withLabel('Approve')->withValue('1042')->primary(),
+                Button::make('deny-refund')->withLabel('Deny')->danger(),
             ),
         )
-        ->fallback('Refund request for order #1042'),
+        ->withFallback('Refund request for order #1042'),
 );
 ```
 
@@ -486,8 +494,8 @@ Each `Button` carries an action ID and an optional value. When clicked, the butt
 
 ```php
 Button::make('approve-refund')
-    ->label('Approve')
-    ->value('1042')
+    ->withLabel('Approve')
+    ->withValue('1042')
     ->once()
     ->primary();
 ```
@@ -498,8 +506,8 @@ Instead of handling a button inside your bot, you may deliver the click to an ex
 
 ```php
 Button::make('approve-refund')
-    ->label('Approve')
-    ->callbackUrl('https://example.com/webhooks/refunds');
+    ->withLabel('Approve')
+    ->withCallbackUrl('https://example.com/webhooks/refunds');
 ```
 
 A button may open a URL or deliver a callback, but not both.
@@ -510,8 +518,8 @@ When a platform offers functionality the portable card elements do not cover, th
 
 ```php
 Card::make('Release notes')
-    ->children(Text::make('Version 2.0 has shipped.'))
-    ->raw('slack', ['blocks' => [
+    ->withChildren(Text::make('Version 2.0 has shipped.'))
+    ->withRaw('slack', ['blocks' => [
         ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Version 2.0* has shipped.']],
     ]]);
 ```
@@ -523,12 +531,12 @@ Card::make('Release notes')
 Files arriving on a message are downloaded once and staged on a filesystem disk before any handler runs. The message's `attachments` property contains an `Attachment` value object for each staged file:
 
 ```php
-foreach ($message->attachments as $attachment) {
-    $attachment->name;
-    $attachment->mimeType;
+foreach ($message->attachments() as $attachment) {
+    $attachment->name();
+    $attachment->mimeType();
     $attachment->contents();
 
-    $attachment->store('exports/'.$attachment->name);
+    $attachment->store('exports/'.$attachment->name());
 }
 ```
 
@@ -539,7 +547,7 @@ The staging disk, size limits, and MIME type allow-list are configured under the
 To send a file, build an `Attachment` from a storage disk, a local path, a URL, or raw contents, then pass it to the `sendAttachment` method with an optional caption:
 
 ```php
-use Laravel\Converse\ValueObjects\Attachment;
+use Laravel\Converse\Attachment;
 
 $thread->sendAttachment(
     Attachment::fromStorage('reports/summary.pdf'),
@@ -580,7 +588,7 @@ Converse::agent('support', SupportAgent::class)
 You may also resolve the agent per message using a closure, which receives the triggering `Message` and its `Thread`:
 
 ```php
-Converse::agent('support', fn (Message $message) => $message->isDirectMessage
+Converse::agent('support', fn (Message $message) => $message->isDirectMessage()
     ? new ConciergeAgent
     : new SupportAgent
 )->connection('slack');
@@ -705,14 +713,14 @@ The `Converse::fake` method swaps every connection for a fake driver that record
 ```php
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 test('the bot replies to a mention', function () {
     $fake = Converse::fake();
 
     Converse::incoming('support', new Message(
-        threadId: new ThreadId('slack', 'C0123456789'),
+        thread: new Thread('slack', 'C0123456789'),
         text: 'Hello @support',
         user: new User('U0000001', name: 'Jane'),
         sentAt: new DateTimeImmutable,
@@ -727,7 +735,7 @@ The fake provides several convenient assertion methods:
 
 ```php
 $fake->assertSent('Deployment complete.');
-$fake->assertSent(fn ($content, $threadId) => $threadId->channel === 'C0123456789');
+$fake->assertSent(fn ($content, $thread) => $thread->channel() === 'C0123456789');
 $fake->assertNothingSent();
 $fake->assertAttachmentSent('export.csv');
 $fake->assertDirectMessageSent('slack', 'U0000001', 'Your export is ready.');

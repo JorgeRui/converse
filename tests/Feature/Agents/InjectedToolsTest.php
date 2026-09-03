@@ -9,8 +9,8 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ShadowedListMessages;
 use Laravel\Converse\Tests\Fixtures\ToolAgent;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     ToolAgent::$declared = [];
@@ -20,7 +20,7 @@ beforeEach(function (): void {
 
     $this->mention = function (): void {
         Converse::incoming('support', new Message(
-            new ThreadId('telegram', 'C1', 'T1'),
+            new Thread('telegram', 'C1', 'T1'),
             'hello',
             new User('U1'),
             new DateTimeImmutable,

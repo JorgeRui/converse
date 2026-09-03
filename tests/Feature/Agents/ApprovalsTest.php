@@ -16,8 +16,8 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     MemoryAgent::$started = 0;
@@ -32,32 +32,32 @@ it('requests approval and resumes it for the original user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
-    $card = $this->converse->sent[0]['content'];
+    $card = $this->converse->sent()[0]['content'];
 
     expect($card)->toBeInstanceOf(Card::class);
-    $actions = $card->children[1];
+    $actions = $card->children()[1];
 
     expect($actions)->toBeInstanceOf(Actions::class);
 
     Converse::incoming('support', new Action(
-        threadId: new ThreadId('telegram', 'C1', 'T1'),
+        thread: new Thread('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
         user: new User('U1'),
-        value: $actions->children[0]->value,
+        value: $actions->children()[0]->value(),
     ));
 
     $this->converse->assertSent('Deployment deleted.');
 
-    expect($this->converse->edited)->toHaveCount(1)
-        ->and($this->converse->edited[0]['content'])->toBeInstanceOf(Card::class)
-        ->and($this->converse->edited[0]['content']->title)->toBe('Approved tool request')
+    expect($this->converse->edited())->toHaveCount(1)
+        ->and($this->converse->edited()[0]['content'])->toBeInstanceOf(Card::class)
+        ->and($this->converse->edited()[0]['content']->title())->toBe('Approved tool request')
         ->and(MemoryAgent::$participants)->toHaveCount(2)
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
@@ -67,25 +67,25 @@ it('refuses an approval resumed by another user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     Converse::incoming('support', new Message(
-        new ThreadId('telegram', 'C1', 'T1'),
+        new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
         isDirectMessage: true,
     ));
 
-    $card = $this->converse->sent[0]['content'];
+    $card = $this->converse->sent()[0]['content'];
 
     Converse::incoming('support', new Action(
-        threadId: new ThreadId('telegram', 'C1', 'T1'),
+        thread: new Thread('telegram', 'C1', 'T1'),
         actionId: AgentRunner::APPROVE_ACTION,
         user: new User('U2'),
-        value: $card->children[1]->children[0]->value,
+        value: $card->children()[1]->children()[0]->value(),
     ));
 
     $this->converse->assertSent('This approval request is invalid or has expired.');
 
-    expect($this->converse->sent)->toHaveCount(2);
+    expect($this->converse->sent())->toHaveCount(2);
 });
 
 it('lets anyone answer an approval that a schedule started', function (): void {
@@ -93,33 +93,33 @@ it('lets anyone answer an approval that a schedule started', function (): void {
 
     Converse::registered('support')->thread('slack', 'C1')->ask('Clean up the old deployments.');
 
-    $card = $this->converse->sent[0]['content'];
+    $card = $this->converse->sent()[0]['content'];
 
     Converse::incoming('support', new Action(
-        threadId: new ThreadId('slack', 'C1'),
+        thread: new Thread('slack', 'C1'),
         actionId: AgentRunner::APPROVE_ACTION,
         user: new User('U9'),
-        value: $card->children[1]->children[0]->value,
+        value: $card->children()[1]->children()[0]->value(),
     ));
 
     $this->converse->assertSent('Deployment deleted.');
 });
 
 it('keeps the approval usable when the resumed run fails', function (): void {
-    $threadId = new ThreadId('telegram', 'C1', 'T1');
+    $thread = new Thread('telegram', 'C1', 'T1');
     $failing = true;
 
     Converse::agent('support', function () use (&$failing): ApprovalAgent {
         return $failing ? new UnavailableApprovalAgent : new ApprovalAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($threadId, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
 
     $approval = new Action(
-        threadId: $threadId,
+        thread: $thread,
         actionId: AgentRunner::APPROVE_ACTION,
         user: new User('U1'),
-        value: $this->converse->sent[0]['content']->children[1]->children[0]->value,
+        value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
         id: 'A1',
     );
 
@@ -132,7 +132,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
 
     $this->converse->assertSent('Deployment deleted.');
 
-    expect($this->converse->sent)->toHaveCount(2);
+    expect($this->converse->sent())->toHaveCount(2);
 });
 
 class UnavailableApprovalAgent extends ApprovalAgent

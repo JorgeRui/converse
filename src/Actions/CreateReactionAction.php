@@ -7,8 +7,8 @@ namespace Laravel\Converse\Actions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\SentMessage;
 
 class CreateReactionAction extends Action
 {

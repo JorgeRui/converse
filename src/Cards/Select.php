@@ -9,14 +9,14 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Select implements ActionElement
 {
-    public ?string $label = null;
+    protected ?string $label = null;
 
-    public ?string $placeholder = null;
+    protected ?string $placeholder = null;
 
     /** @var array<int, Option> */
-    public array $options = [];
+    protected array $options = [];
 
-    public function __construct(public string $id)
+    public function __construct(protected string $id)
     {
         $this->validateId();
     }
@@ -26,14 +26,35 @@ class Select implements ActionElement
         return new static($id);
     }
 
-    public function label(string $label): static
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function label(): ?string
+    {
+        return $this->label;
+    }
+
+    public function placeholder(): ?string
+    {
+        return $this->placeholder;
+    }
+
+    /** @return array<int, Option> */
+    public function options(): array
+    {
+        return $this->options;
+    }
+
+    public function withLabel(string $label): static
     {
         $this->label = $label;
 
         return $this;
     }
 
-    public function placeholder(string $placeholder): static
+    public function withPlaceholder(string $placeholder): static
     {
         $this->placeholder = $placeholder;
 

@@ -22,12 +22,12 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
     [$event] = iterator_to_array($this->driver->events(payload('slack/app_mention')));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->isMention)->toBeTrue()
-        ->and($event->threadId->channel)->toBe('C123')
-        ->and($event->threadId->thread)->toBe('1700000000.000100')
-        ->and($event->id)->toBe('1700000000.000100')
-        ->and($event->eventId)->toBe('Ev0001')
-        ->and($event->sentAt->getTimestamp())->toBe(1700000000);
+        ->and($event->isMention())->toBeTrue()
+        ->and($event->thread()->channel())->toBe('C123')
+        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->id())->toBe('1700000000.000100')
+        ->and($event->eventId())->toBe('Ev0001')
+        ->and($event->sentAt()->getTimestamp())->toBe(1700000000);
 });
 
 it('distinguishes the current Slack bot from other bots', function (): void {
@@ -42,9 +42,9 @@ it('distinguishes the current Slack bot from other bots', function (): void {
     $payload['event']['bot_id'] = 'BSELF';
     [$self] = iterator_to_array($this->driver->events($payload));
 
-    expect($external->user->isBot)->toBeTrue()
-        ->and($external->user->isSelf)->toBeFalse()
-        ->and($self->user->isSelf)->toBeTrue();
+    expect($external->user()->isBot())->toBeTrue()
+        ->and($external->user()->isSelf())->toBeFalse()
+        ->and($self->user()->isSelf())->toBeTrue();
 
     Http::assertSentCount(1);
 });
@@ -52,8 +52,8 @@ it('distinguishes the current Slack bot from other bots', function (): void {
 it('normalizes an im message into a direct message', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/direct_message')));
 
-    expect($event->isDirectMessage)->toBeTrue()
-        ->and($event->isMention)->toBeFalse();
+    expect($event->isDirectMessage())->toBeTrue()
+        ->and($event->isMention())->toBeFalse();
 });
 
 it('normalizes channel message mentions when app_mention is not subscribed', function (): void {
@@ -63,15 +63,15 @@ it('normalizes channel message mentions when app_mention is not subscribed', fun
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->isMention)->toBeTrue();
+    expect($event->isMention())->toBeTrue();
 });
 
 it('normalizes plain channel messages for subscribed and pattern routing', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/channel_message')));
 
-    expect($event->text)->toBe('deploy api to production')
-        ->and($event->isMention)->toBeFalse()
-        ->and($event->threadId->thread)->toBe('1700000000.000100');
+    expect($event->text())->toBe('deploy api to production')
+        ->and($event->isMention())->toBeFalse()
+        ->and($event->thread()->thread())->toBe('1700000000.000100');
 });
 
 it('normalizes block_actions interactivity payloads into actions', function (): void {
@@ -80,11 +80,11 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Action::class)
-        ->and($event->actionId)->toBe('approve-refund')
-        ->and($event->value)->toBe('1042')
-        ->and($event->messageId)->toBe('1700000000.000400')
-        ->and($event->id)->toBe('1700000001.000000')
-        ->and($event->user->id)->toBe('U123');
+        ->and($event->actionId())->toBe('approve-refund')
+        ->and($event->value())->toBe('1042')
+        ->and($event->messageId())->toBe('1700000000.000400')
+        ->and($event->id())->toBe('1700000001.000000')
+        ->and($event->user()->id())->toBe('U123');
 });
 
 it('resolves interactivity from the container when the payload has no message', function (): void {
@@ -93,12 +93,12 @@ it('resolves interactivity from the container when the payload has no message', 
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Action::class)
-        ->and($event->actionId)->toBe('deploy-strategy')
-        ->and($event->value)->toBe('canary')
-        ->and($event->messageId)->toBe('1700000000.000600')
-        ->and($event->threadId->channel)->toBe('C777')
-        ->and($event->threadId->thread)->toBe('1700000000.000500')
-        ->and($event->user->username)->toBe('casey');
+        ->and($event->actionId())->toBe('deploy-strategy')
+        ->and($event->value())->toBe('canary')
+        ->and($event->messageId())->toBe('1700000000.000600')
+        ->and($event->thread()->channel())->toBe('C777')
+        ->and($event->thread()->thread())->toBe('1700000000.000500')
+        ->and($event->user()->username())->toBe('casey');
 });
 
 it('ignores Slack system message subtypes', function (): void {
@@ -126,22 +126,22 @@ it('normalizes the Chat SDK Slack message update fixture', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/message_changed')));
 
     expect($event)->toBeInstanceOf(MessageUpdated::class)
-        ->and($event->message->text)->toBe('deploy web to production')
-        ->and($event->message->id)->toBe('1700000000.000300')
-        ->and($event->message->eventId)->toBe('Ev0004')
-        ->and($event->message->editedAt?->getTimestamp())->toBe(1700000060)
-        ->and($event->threadId->thread)->toBe('1700000000.000100')
-        ->and($event->id)->toBe('Ev0004');
+        ->and($event->message()->text())->toBe('deploy web to production')
+        ->and($event->message()->id())->toBe('1700000000.000300')
+        ->and($event->message()->eventId())->toBe('Ev0004')
+        ->and($event->message()->editedAt()?->getTimestamp())->toBe(1700000060)
+        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->id())->toBe('Ev0004');
 });
 
 it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/message_deleted')));
 
     expect($event)->toBeInstanceOf(MessageDeleted::class)
-        ->and($event->messageId)->toBe('1700000000.000300')
-        ->and($event->deletedAt?->getTimestamp())->toBe(1700000070)
-        ->and($event->threadId->thread)->toBe('1700000000.000100')
-        ->and($event->id)->toBe('Ev0005');
+        ->and($event->messageId())->toBe('1700000000.000300')
+        ->and($event->deletedAt()?->getTimestamp())->toBe(1700000070)
+        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->id())->toBe('Ev0005');
 });
 
 it('ignores malformed Slack message lifecycle events', function (string $fixture, array $forget): void {
@@ -163,9 +163,9 @@ it('normalizes slash commands', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/slash_command')));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command)->toBe('status')
-        ->and($event->text)->toBe('production')
-        ->and($event->id)->toBe('13345224609.738474920.8088930838d88f008e1');
+        ->and($event->command())->toBe('status')
+        ->and($event->text())->toBe('production')
+        ->and($event->id())->toBe('13345224609.738474920.8088930838d88f008e1');
 });
 
 it('normalizes reactions', function (): void {
@@ -181,11 +181,11 @@ it('normalizes reactions', function (): void {
     ]));
 
     expect($event)->toBeInstanceOf(Reaction::class)
-        ->and($event->emoji)->toBe('thumbsup')
-        ->and($event->messageId)->toBe('1700000000.000100')
-        ->and($event->threadId->channel)->toBe('C123')
-        ->and($event->threadId->thread)->toBe('1700000000.000100')
-        ->and($event->added)->toBeTrue();
+        ->and($event->emoji())->toBe('thumbsup')
+        ->and($event->messageId())->toBe('1700000000.000100')
+        ->and($event->thread()->channel())->toBe('C123')
+        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->isAdded())->toBeTrue();
 });
 
 it('leaves a reaction at the channel root when the item carries no timestamp', function (): void {
@@ -200,8 +200,8 @@ it('leaves a reaction at the channel root when the item carries no timestamp', f
         ],
     ]));
 
-    expect($event->threadId->thread)->toBeNull()
-        ->and($event->messageId)->toBeNull();
+    expect($event->thread()->thread())->toBeNull()
+        ->and($event->messageId())->toBeNull();
 });
 
 it('normalizes removed reactions', function (): void {
@@ -217,6 +217,6 @@ it('normalizes removed reactions', function (): void {
     ]));
 
     expect($event)->toBeInstanceOf(Reaction::class)
-        ->and($event->emoji)->toBe('thumbsup')
-        ->and($event->added)->toBeFalse();
+        ->and($event->emoji())->toBe('thumbsup')
+        ->and($event->isAdded())->toBeFalse();
 });

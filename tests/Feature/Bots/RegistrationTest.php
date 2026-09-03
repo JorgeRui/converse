@@ -8,9 +8,9 @@ use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\ValueObjects\ChannelId;
-use Laravel\Converse\ValueObjects\ThreadId;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 it('requires bots to declare a connection', function (): void {
     Converse::bot('lost')->connectionNames();
@@ -69,7 +69,7 @@ it('requires incoming events to use a connection bound to a registered bot', fun
     Converse::bot('slack-only')->connection('slack');
 
     Converse::incoming('slack-only', new Message(
-        threadId: new ThreadId('telegram', 'C1'),
+        thread: new Thread('telegram', 'C1'),
         text: 'hi',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -80,7 +80,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
     $registrar = app(BotRegistrar::class);
 
     expect(fn () => Converse::incoming('missing', new Message(
-        threadId: new ThreadId('telegram', 'C1'),
+        thread: new Thread('telegram', 'C1'),
         text: 'hi',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
@@ -94,9 +94,9 @@ it('opens channels and threads from a bot bound to the connection', function ():
     $channel = $bot->channel('slack', 'C123');
     $thread = $bot->thread('slack', 'C123', '1700000000.000100');
 
-    expect($channel->channelId()->channel)->toBe('C123')
-        ->and($thread->threadId()->thread)->toBe('1700000000.000100')
-        ->and($thread->threadId()->connection)->toBe('slack');
+    expect($channel->forChannel()->channel())->toBe('C123')
+        ->and($thread->thread())->toBe('1700000000.000100')
+        ->and($thread->connection())->toBe('slack');
 });
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
@@ -106,8 +106,8 @@ it('refuses to open a channel on a connection the bot is not bound to', function
 it('validates bot bindings in registrar conversation factories', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
-    expect(fn () => Converse::threadFor(new ThreadId('telegram', 'C123'), bot: 'slack-only'))
+    expect(fn (): SentMessage => new Thread('telegram', 'C123', bot: 'slack-only')->send('hi'))
         ->toThrow(InvalidBotException::class, 'not bound to the [telegram] connection')
-        ->and(fn () => Converse::channelFor(new ChannelId('telegram', 'C123'), bot: 'missing'))
+        ->and(fn (): SentMessage => new Thread('telegram', 'C123', bot: 'missing')->send('hi'))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered');
 });

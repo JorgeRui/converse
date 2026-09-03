@@ -11,7 +11,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 #[Strict]
 class GetUser implements Tool
@@ -62,20 +62,20 @@ class GetUser implements Tool
 
     protected function participant(Thread $thread, string $id): ?User
     {
-        if ($thread->user() instanceof User && $thread->user()->id === $id) {
+        if ($thread->user() instanceof User && $thread->user()->id() === $id) {
             return $thread->user();
         }
 
-        return collect($thread->users())->first(fn (User $user): bool => $user->id === $id);
+        return collect($thread->users())->first(fn (User $user): bool => $user->id() === $id);
     }
 
     protected function profile(User $user): string
     {
         return json_encode([
-            'id' => $user->id,
-            'name' => $user->name,
-            'username' => $user->username,
-            'is_bot' => $user->isBot,
+            'id' => $user->id(),
+            'name' => $user->name(),
+            'username' => $user->username(),
+            'is_bot' => $user->isBot(),
         ], JSON_THROW_ON_ERROR);
     }
 }

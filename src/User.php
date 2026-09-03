@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\ValueObjects;
+namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
@@ -12,12 +12,37 @@ use JsonSerializable;
 class User implements Arrayable, JsonSerializable
 {
     public function __construct(
-        public string $id,
-        public ?string $name = null,
-        public ?string $username = null,
-        public bool $isBot = false,
-        public bool $isSelf = false,
+        protected string $id,
+        protected ?string $name = null,
+        protected ?string $username = null,
+        protected bool $isBot = false,
+        protected bool $isSelf = false,
     ) {}
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function name(): ?string
+    {
+        return $this->name;
+    }
+
+    public function username(): ?string
+    {
+        return $this->username;
+    }
+
+    public function isBot(): bool
+    {
+        return $this->isBot;
+    }
+
+    public function isSelf(): bool
+    {
+        return $this->isSelf;
+    }
 
     /**
      * @return array<string, mixed>
@@ -38,7 +63,7 @@ class User implements Arrayable, JsonSerializable
      */
     public static function fromStoredArray(array $data): self
     {
-        return new self(
+        return new static(
             id: (string) Arr::get($data, 'id', ''),
             name: Arr::get($data, 'name'),
             username: Arr::get($data, 'username'),

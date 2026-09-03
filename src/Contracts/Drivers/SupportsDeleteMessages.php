@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\ValueObjects\SentMessage;
+use Laravel\Converse\SentMessage;
 
 interface SupportsDeleteMessages extends Driver
 {

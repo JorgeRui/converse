@@ -26,12 +26,30 @@ class HandleInboundEvent implements ShouldQueue
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function __construct(public string $bot, public string $chatConnection, public array $payload)
+    public function __construct(protected string $bot, protected string $chatConnection, protected array $payload)
     {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
 
         $this->timeout = (int) config('converse.processing.timeout');
+    }
+
+    public function bot(): string
+    {
+        return $this->bot;
+    }
+
+    public function chatConnection(): string
+    {
+        return $this->chatConnection;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function payload(): array
+    {
+        return $this->payload;
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, CreateInboundAttachmentsAction $action): void
@@ -53,7 +71,7 @@ class HandleInboundEvent implements ShouldQueue
     {
         match (true) {
             $event instanceof Message => $action->handle($driver, $event, $deadline),
-            $event instanceof MessageUpdated => $action->handle($driver, $event->message, $deadline),
+            $event instanceof MessageUpdated => $action->handle($driver, $event->message(), $deadline),
             default => null,
         };
     }

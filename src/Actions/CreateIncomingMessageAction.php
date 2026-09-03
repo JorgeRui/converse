@@ -9,7 +9,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ValueObjects\User;
+use Laravel\Converse\User;
 
 class CreateIncomingMessageAction
 {
@@ -24,7 +24,7 @@ class CreateIncomingMessageAction
         }
 
         $this->registrar->incoming($bot, new Message(
-            threadId: $thread->threadId(),
+            thread: $thread,
             text: $prompt,
             user: new User(''),
             sentAt: Date::now()->toDateTimeImmutable(),
