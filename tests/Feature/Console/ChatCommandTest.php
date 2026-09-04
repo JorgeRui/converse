@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Artisan;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -57,18 +58,18 @@ it('sends what the user types to the bot and prints the reply', function (): voi
         ->assertSuccessful();
 });
 
-it('leaves the conversation when the input stream closes', function (): void {
-    $this->artisan('converse:chat support')
-        ->expectsQuestion('You', null)
-        ->assertSuccessful();
+it('refuses to open a conversation when nothing can be typed into it', function (): void {
+    $this->artisan('converse:chat support --no-interaction')
+        ->expectsOutputToContain('Pass a prompt to preview a single message')
+        ->assertFailed();
 });
 
 it('dispatches the control the user picks from the last card', function (): void {
     $this->artisan('converse:chat support')
         ->expectsQuestion('You', 'card')
-        ->expectsQuestion('Choose an action, or press enter to keep talking', '1')
+        ->expectsQuestion('Choose an action', '0')
         ->expectsQuestion('You', 'exit')
-        ->expectsOutputToContain('[1] Approve')
+        ->expectsOutputToContain(' 1  Approve')
         ->expectsOutputToContain('Handled approve with yes.')
         ->assertSuccessful();
 });
@@ -76,7 +77,7 @@ it('dispatches the control the user picks from the last card', function (): void
 it('keeps talking when no control is picked', function (): void {
     $this->artisan('converse:chat support')
         ->expectsQuestion('You', 'card')
-        ->expectsQuestion('Choose an action, or press enter to keep talking', '')
+        ->expectsQuestion('Choose an action', '-1')
         ->expectsQuestion('You', 'exit')
         ->assertSuccessful();
 });
@@ -84,7 +85,7 @@ it('keeps talking when no control is picked', function (): void {
 it('prints the destination of a control that only opens a link', function (): void {
     $this->artisan('converse:chat support')
         ->expectsQuestion('You', 'card')
-        ->expectsQuestion('Choose an action, or press enter to keep talking', '2')
+        ->expectsQuestion('Choose an action', '1')
         ->expectsQuestion('You', 'exit')
         ->expectsOutputToContain('That button opens https://laravel.com/docs.')
         ->assertSuccessful();
@@ -136,4 +137,32 @@ it('fails when the connection does not use the terminal driver', function (): vo
     $this->artisan('converse:chat sales --connection=slack')
         ->expectsOutputToContain('Connection [slack] does not use the [terminal] driver.')
         ->assertFailed();
+});
+
+it('opens with a header naming the bot, its kind, and its connections', function (): void {
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('handler · slack, terminal')
+        ->assertSuccessful();
+});
+
+it('sends a single prompt, prints the reply, and leaves', function (): void {
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'Hello there']))->toBe(0)
+        ->and(Artisan::output())
+        ->toContain('support', 'handler · slack, terminal')
+        ->toContain('Previewing a single message.')
+        ->toContain('you', 'Hello there')
+        ->toContain('You said: Hello there');
+});
+
+it('previews a card, controls and all, without waiting for a choice', function (): void {
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'card']))->toBe(0)
+        ->and(Artisan::output())->toContain('Approval required', ' 1  Approve', ' 2  Docs');
+});
+
+it('names an agent bot as an agent in the header', function (): void {
+    Converse::agent('concierge', fn (): TerminalBot => new TerminalBot);
+
+    expect(Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Hello']))->toBe(0)
+        ->and(Artisan::output())->toContain('agent · terminal');
 });

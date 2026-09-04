@@ -15,29 +15,42 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Drivers\Terminal\CardRenderer;
 use Laravel\Converse\Drivers\Terminal\TerminalAction;
-use Laravel\Converse\Drivers\Terminal\TextRenderer;
+use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Markdown;
+use Symfony\Component\Console\Output\BufferedOutput;
 
-it('renders plain text and markdown untouched', function (): void {
-    expect(TextRenderer::render('Hello there'))->toBe('Hello there')
-        ->and(TextRenderer::render(Markdown::make('**Hello** there')))->toBe('**Hello** there');
+function rendered(Card|Markdown|string $content, int $width = 60): string
+{
+    $buffer = new BufferedOutput;
+
+    new TerminalOutput($buffer)->render(CardRenderer::render($content, $width));
+
+    return (string) preg_replace('/ +$/m', '', str_replace("\u{a0}", ' ', $buffer->fetch()));
+}
+
+it('indents plain text and markdown beneath the bot that sent it', function (): void {
+    expect(rendered('Hello there'))->toBe("  Hello there\n")
+        ->and(rendered(Markdown::make('**Hello** there')))->toBe("  **Hello** there\n");
+});
+
+it('wraps long lines at the width it is given', function (): void {
+    expect(rendered('one two three four five', 9))->toBe("  one two\n  three\n  four five\n");
+});
+
+it('keeps blank lines and indentation inside a message', function (): void {
+    expect(rendered("First\n\n    Indented"))->toBe("  First\n\n      Indented\n");
 });
 
 it('escapes console formatting tags in message text', function (): void {
-    expect(TextRenderer::render('Run <info>php artisan</info>'))
-        ->toBe('Run \\<info\\>php artisan\\</info\\>');
+    expect(rendered('Run <info>php artisan</info>'))->toBe("  Run <info>php artisan</info>\n");
 });
 
 it('renders a card title above its subtitle', function (): void {
     $card = Card::make('Deployment')->withSubtitle('production')->add(Text::make('Shipped.'));
 
-    expect(TextRenderer::render($card))->toBe(implode("\n", [
-        '<options=bold>Deployment</>',
-        '<fg=gray>production</>',
-        '',
-        'Shipped.',
-    ]));
+    expect(rendered($card))->toBe("  Deployment\n  production\n\n  Shipped.\n");
 });
 
 it('renders every card element', function (): void {
@@ -46,16 +59,17 @@ it('renders every card element', function (): void {
         Divider::make(),
         Image::make('https://laravel.com/logo.png', 'The logo'),
         CardLink::make('Docs', 'https://laravel.com/docs'),
-        Fields::make(Field::make('Status', 'Passing')),
+        Fields::make(Field::make('Status', 'Passing'), Field::make('Owner', 'nuno')),
         Section::make(Text::make('Nested.'), Divider::make()),
     );
 
-    expect(TextRenderer::render($card))
+    expect(rendered($card))
         ->toContain('All good.')
-        ->toContain(str_repeat('─', 40))
-        ->toContain('[image]', 'The logo')
+        ->toContain(str_repeat('─', 20))
+        ->toContain('image', 'The logo')
         ->toContain('Docs', 'https://laravel.com/docs')
-        ->toContain('Status', 'Passing')
+        ->toContain('  Status  Passing')
+        ->toContain('  Owner   nuno')
         ->toContain('Nested.');
 });
 
@@ -66,11 +80,13 @@ it('aligns table columns and prints the caption last', function (): void {
         ->row(['prune', 'done'])
         ->withCaption('Two jobs');
 
-    expect(TextRenderer::render(Card::make()->add($table)))->toBe(implode("\n", [
-        '<options=bold>Job     State</>',
-        'deploy  queued',
-        'prune   done',
-        '<fg=gray>Two jobs</>',
+    expect(rendered(Card::make()->add($table)))->toBe(implode("\n", [
+        '  Job      State',
+        '  ──────   ──────',
+        '  deploy   queued',
+        '  prune    done',
+        '  Two jobs',
+        '',
     ]));
 });
 
@@ -80,13 +96,11 @@ it('numbers every control below the card body', function (): void {
         Actions::make(
             Button::make('approve')->withLabel('Approve')->withValue('yes'),
             Button::make('reject')->withLabel('Reject'),
+            LinkButton::make('Docs', 'https://laravel.com/docs'),
         ),
     );
 
-    expect(TextRenderer::render($card))->toContain(
-        '<fg=yellow>[1]</> Approve',
-        '<fg=yellow>[2]</> Reject',
-    );
+    expect(rendered($card))->toContain(' 1  Approve', ' 2  Reject', ' 3  Docs https://laravel.com/docs');
 });
 
 it('collects buttons, link buttons, and select options in render order', function (): void {
@@ -100,11 +114,11 @@ it('collects buttons, link buttons, and select options in render order', functio
         Text::make('Ignored.'),
     );
 
-    $actions = TextRenderer::actions($card);
+    $actions = CardRenderer::actions($card);
 
     expect($actions)->toHaveCount(4)
         ->and($actions->map(fn (TerminalAction $action): string => $action->label())->all())
-        ->toBe(['Approve', 'Docs: https://laravel.com/docs', 'Size: Large', 'Pro'])
+        ->toBe(['Approve', 'Docs', 'Size: Large', 'Pro'])
         ->and($actions->map(fn (TerminalAction $action): ?string => $action->id())->all())
         ->toBe(['approve', null, 'size', 'plan'])
         ->and($actions->map(fn (TerminalAction $action): ?string => $action->value())->all())
@@ -116,9 +130,9 @@ it('collects buttons, link buttons, and select options in render order', functio
 it('keeps the url of a button that opens a link', function (): void {
     $card = Card::make()->add(Actions::make(Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com')));
 
-    expect(TextRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
+    expect(CardRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
 });
 
 it('falls back to the card text when the card renders nothing', function (): void {
-    expect(TextRenderer::render(Card::make()->withFallback('Nothing to show')))->toBe('Nothing to show');
+    expect(rendered(Card::make()->withFallback('Nothing to show')))->toBe("  Nothing to show\n");
 });

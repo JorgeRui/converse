@@ -21,7 +21,6 @@ use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 
 class TerminalDriver extends Driver implements SupportsUpdateStatuses
 {
@@ -109,9 +108,9 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             $content = $content instanceof Card ? $this->register($content) : $content;
 
-            $this->actions = $content instanceof Card ? TextRenderer::actions($content) : collect();
+            $this->actions = $content instanceof Card ? CardRenderer::actions($content) : collect();
 
-            $this->write($thread->bot() ?? $this->connection(), TextRenderer::render($content));
+            $this->write($thread->bot() ?? $this->connection(), $content);
 
             return new SentMessage($thread, (string) Str::uuid());
         });
@@ -125,7 +124,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
             return;
         }
 
-        $this->output()->write('  <fg=gray>'.OutputFormatter::escape($label).'</>');
+        $this->output()->render(Screen::status($label));
     }
 
     /** @return Collection<int, TerminalAction> */
@@ -144,16 +143,11 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         return Container::getInstance()->make(CallbackRegistry::class)->register($card);
     }
 
-    protected function write(string $label, string $body): void
+    protected function write(string $label, Card|Markdown|string $content): void
     {
-        $lines = collect(explode("\n", $body))
-            ->map(fn (string $line): string => $line === '' ? '' : '  '.$line);
+        $output = $this->output();
 
-        $this->output()->write(collect([''])
-            ->push('  <fg=cyan;options=bold>'.OutputFormatter::escape($label).'</>')
-            ->concat($lines)
-            ->push('')
-            ->implode("\n"));
+        $output->render(Screen::turn($label, 'text-cyan', CardRenderer::render($content, $output->width()), $output->width()));
     }
 
     protected function output(): TerminalOutput

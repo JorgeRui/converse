@@ -35,6 +35,8 @@
         "illuminate/queue": "^13.26.1",
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",
+        "laravel/prompts": "^0.3.24",
+        "nunomaduro/termwind": "^2.4.0",
         "ramsey/uuid": "^4.9.3",
         "symfony/mime": "^7.4.0 || ^8.1.6"
     },

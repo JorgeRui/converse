@@ -137,7 +137,7 @@ it('prints card controls and remembers them until they are used', function (): v
         ),
     ));
 
-    expect($buffer->fetch())->toContain('Approval required', '[1] Approve', '[2] Reject')
+    expect($buffer->fetch())->toContain('Approval required', ' 1  Approve', ' 2  Reject')
         ->and($driver->actions())->toHaveCount(2);
 
     $driver->forgetActions();
