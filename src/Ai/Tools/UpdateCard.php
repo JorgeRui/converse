@@ -14,7 +14,6 @@ use Laravel\Converse\Ai\Tools\Concerns\BuildsCards;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\SentMessage;
 
 #[Strict]
 class UpdateCard implements Approvable, Tool
@@ -50,7 +49,7 @@ class UpdateCard implements Approvable, Tool
             return 'That message was not posted by this bot, so it cannot be edited.';
         }
 
-        $message = $thread->edit(new SentMessage($thread, $messageId), $card);
+        $message = $thread->edit($messageId, $card);
 
         return "Card [{$message->id()}] edited.";
     }

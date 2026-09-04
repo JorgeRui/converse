@@ -21,7 +21,8 @@ it('replaces a message this bot posted with a card', function (): void {
     ])));
 
     expect($result)->toBe("Card [{$sent->id()}] edited.")
-        ->and($fake->edited()[0]['message']->thread())->toEqual($thread)
+        ->and($fake->edited()[0]['thread'])->toEqual($thread)
+        ->and($fake->edited()[0]['message_id'])->toBe($sent->id())
         ->and($fake->edited()[0]['content'])->toBeInstanceOf(Card::class)
         ->and($fake->edited()[0]['content']->title())->toBe('Done');
 });

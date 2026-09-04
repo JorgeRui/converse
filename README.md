@@ -439,7 +439,7 @@ $sent->edit('All done!');
 $sent->delete();
 ```
 
-Editing replaces the message text. On a message returned by `sendAttachment`, that text is the caption; the file itself is never replaced. To change the file, delete the message and send it again.
+Editing replaces the whole message, so a card may become plain text or Markdown and vice versa. On a message returned by `sendAttachment`, that text is the caption; the file itself is never replaced. To change the file, delete the message and send it again. Slack never shows its "(edited)" label on messages posted by a bot, so a successful edit is only visible through the new content.
 
 ### Ephemeral Messages
 
