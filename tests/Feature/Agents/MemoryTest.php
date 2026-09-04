@@ -13,6 +13,7 @@ use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
+use Laravel\Converse\Tests\Fixtures\TraitMemoryAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -73,6 +74,29 @@ it('persists an opaque integer user through the Laravel AI conversation store', 
         ->and($conversation->participant_type)->toBe(AgentParticipant::class)
         ->and($conversation->participant_id)->toBeInt()->toBeGreaterThan(0)
         ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(2);
+});
+
+it('persists conversations for agents that only use the RemembersConversations trait', function (): void {
+    TraitMemoryAgent::fake(['Remembered', 'Still here']);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    Converse::agent('support', TraitMemoryAgent::class)->connection('telegram');
+
+    foreach (['hello', 'again'] as $index => $text) {
+        Converse::incoming('support', new Message(
+            $thread,
+            $text,
+            new User('U1'),
+            new DateTimeImmutable,
+            isDirectMessage: true,
+            id: 'M'.$index,
+        ));
+    }
+
+    $conversationId = app(ConversationStore::class)->agentConversation('support', $thread);
+
+    expect(DB::table('agent_conversations')->sole()->id)->toBe($conversationId)
+        ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(4);
 });
 
 it('prompts remembered agents with plain message text and no history payload', function (): void {
