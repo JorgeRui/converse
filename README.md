@@ -115,7 +115,7 @@ features:
     always_online: true
   slash_commands:
     - command: /support
-      url: https://your-app.test/converse/support/slack
+      url: {APP_URL}/converse/support/slack
       description: Talk to the support bot
       usage_hint: help
       should_escape: false
@@ -144,7 +144,7 @@ oauth_config:
   pkce_enabled: false
 settings:
   event_subscriptions:
-    request_url: https://your-app.test/converse/support/slack
+    request_url: {APP_URL}/converse/support/slack
     bot_events:
       - app_mention
       - message.channels
@@ -155,14 +155,14 @@ settings:
       - reaction_removed
   interactivity:
     is_enabled: true
-    request_url: https://your-app.test/converse/support/slack
+    request_url: {APP_URL}/converse/support/slack
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
   is_mcp_enabled: false
 ```
 
-Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. During local development, you may expose your application using [Expose](https://expose.dev), [ngrok](https://ngrok.com), or `php artisan serve` behind a tunnel of your choice.
+Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Replace `{APP_URL}` with your application's `APP_URL`, which must be the publicly reachable HTTPS URL of your application. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. During local development, you may expose your application using [Expose](https://expose.dev), [ngrok](https://ngrok.com), or `php artisan serve` behind a tunnel of your choice.
 
 Next, from your Slack application's **Install App** page, install the application into your workspace and copy the "Bot User OAuth Token" — it begins with `xoxb-` — into the `SLACK_BOT_TOKEN` environment variable. Then, from the **Basic Information** page, copy the "Signing Secret" into the `SLACK_WEBHOOK_SECRET` environment variable. Slack signs every webhook with that secret and Converse rejects any request that does not match it:
 
@@ -198,14 +198,16 @@ Unlike Slack, Telegram lets you choose your own webhook secret. You may generate
 php artisan converse:webhook-secret telegram
 ```
 
-Next, register your [webhook URL](#webhooks) with Telegram, passing the same secret and the updates Converse understands:
+Next, register your [webhook URL](#webhooks) with Telegram, passing the same secret and the updates Converse understands. The URL is your application's `APP_URL` followed by `/converse/{bot}/{connection}`, so build it from your environment rather than typing it by hand:
 
 ```shell
 curl -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-    -d "url=https://your-app.test/converse/support/telegram" \
+    -d "url=${APP_URL}/converse/support/telegram" \
     -d "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
     -d "allowed_updates=[\"message\",\"edited_message\",\"channel_post\",\"edited_channel_post\",\"callback_query\",\"message_reaction\"]"
 ```
+
+`APP_URL` must be the publicly reachable HTTPS URL of your application; a mismatched URL is the most common reason Telegram silently stops delivering updates. You may confirm what Telegram currently has registered by calling the `getWebhookInfo` API.
 
 Telegram delivers the secret in the `X-Telegram-Bot-Api-Secret-Token` header of every webhook and Converse rejects any request that does not match it.
 
@@ -221,10 +223,10 @@ status - Check the status of your ticket
 Converse registers a single webhook route for every bot and connection pair:
 
 ```text
-https://your-app.test/converse/{bot}/{connection}
+{APP_URL}/converse/{bot}/{connection}
 ```
 
-For example, a bot named `support` on the `telegram` connection receives its webhooks at `/converse/support/telegram`. You should register this URL with each platform: as the "Request URL" of your Slack application's event subscriptions and interactivity settings, or via Telegram's `setWebhook` API.
+For example, a bot named `support` on the `telegram` connection receives its webhooks at `{APP_URL}/converse/support/telegram`, where `APP_URL` is the value from your application's environment. You should register this URL with each platform: as the "Request URL" of your Slack application's event subscriptions and interactivity settings, or via Telegram's `setWebhook` API.
 
 Webhook requests are verified and acknowledged immediately; the real work happens in a queued `HandleInboundEvent` job. You may choose the queue connection and queue name used for that work via the `queue` options in your `converse` configuration file. Nothing inbound is discarded — a message arriving while the bot is busy on the same thread is collected into the next turn.
 
