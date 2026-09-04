@@ -7,12 +7,16 @@ namespace Laravel\Converse;
 use Illuminate\Support\MultipleInstanceManager;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
 use Laravel\Converse\Models\Thread;
 
 class ConverseManager extends MultipleInstanceManager
 {
+    /** @var array<string, string> */
+    protected const array TERMINAL = ['driver' => 'terminal'];
+
     /** @var class-string<Thread> */
     protected static string $threadModel = Thread::class;
 
@@ -62,7 +66,7 @@ class ConverseManager extends MultipleInstanceManager
      */
     public function getInstanceConfig($name): array
     {
-        $config = $this->config->get("converse.connections.{$name}");
+        $config = $this->config->get("converse.connections.{$name}", $name === TerminalDriver::CONNECTION ? static::TERMINAL : null);
 
         if (! is_array($config)) {
             throw new InvalidConnectionException("Converse connection [{$name}] is not defined.");
@@ -85,5 +89,13 @@ class ConverseManager extends MultipleInstanceManager
     protected function createTelegramDriver(array $config): TelegramDriver
     {
         return new TelegramDriver($config);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createTerminalDriver(array $config): TerminalDriver
+    {
+        return new TerminalDriver($config);
     }
 }

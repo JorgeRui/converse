@@ -8,15 +8,19 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
+use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
+use Symfony\Component\Console\Output\ConsoleOutput;
 
 class ConverseServiceProvider extends ServiceProvider
 {
@@ -33,6 +37,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(ThreadContext::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
+        $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
     }
 
     public function boot(): void
@@ -92,7 +97,9 @@ class ConverseServiceProvider extends ServiceProvider
     protected function registerCommands(): void
     {
         $this->commands([
+            BotListCommand::class,
             BotMakeCommand::class,
+            ChatCommand::class,
             ScheduleListCommand::class,
             ScheduleRunCommand::class,
             WebhookSecretCommand::class,

@@ -12,6 +12,8 @@
     - [Message Routing](#message-routing)
     - [Subscriptions](#subscriptions)
     - [Debouncing](#debouncing)
+    - [Listing Bots](#listing-bots)
+- [Talking From the Terminal](#talking-from-the-terminal)
 - [Bot Events](#bot-events)
     - [Messages](#messages)
     - [Commands](#commands)
@@ -52,7 +54,7 @@ Laravel Converse provides an expressive, unified API for building chat bots on S
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai), allowing you to attach an AI agent to a bot in a single line. Converse manages the agent's conversation memory, streams platform typing indicators while the agent works, exposes thread-aware tools to the agent, and asks the user for approval before the agent runs sensitive tools.
 
-Additional platforms may be added via Socialite-style [custom drivers](#custom-drivers).
+Every bot may also be run [straight from your terminal](#talking-from-the-terminal), so you can talk to it while you build it without registering a webhook. Additional platforms may be added via Socialite-style [custom drivers](#custom-drivers).
 
 ## Installation
 
@@ -325,6 +327,24 @@ Converse::bot('support', SupportBot::class)
     ->connection('slack')
     ->debounce(3);
 ```
+
+### Listing Bots
+
+To review every bot your application has registered, along with its handlers, connections, debounce, and schedules, run the `converse:list` Artisan command:
+
+```shell
+php artisan converse:list
+```
+
+## Talking From the Terminal
+
+Every bot may be run from your terminal, without Slack, Telegram, or a tunnel. To start a conversation, run the `converse:chat` Artisan command:
+
+```shell
+php artisan converse:chat support
+```
+
+Whatever you type reaches your bot as a direct message, and the bot's replies are printed as they are sent, including its typing status and the name of each tool an [agent](#ai-agents) runs. A line beginning with a slash arrives as a [command](#commands) instead, so `/help` reaches your `handleCommand` method. Type `exit` to leave.
 
 ## Bot Events
 

@@ -111,7 +111,7 @@ class BotRegistrar
 
     public function assertBound(string $bot, string $connection): void
     {
-        if (! $this->registered($bot)->connectionNames()->contains($connection)) {
+        if (! $this->registered($bot)->hasConnection($connection)) {
             throw new InvalidBotException("Bot [{$bot}] is not bound to the [{$connection}] connection.");
         }
     }

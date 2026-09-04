@@ -29,6 +29,7 @@ use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
+use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -173,7 +174,15 @@ class Bot
 
     public function hasConnection(string $name): bool
     {
-        return $this->connections->contains($name);
+        return $this->connections()->contains($name);
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    public function connections(): Collection
+    {
+        return $this->connections->collect()->push(TerminalDriver::CONNECTION)->unique()->values();
     }
 
     public function isAgentBot(): bool

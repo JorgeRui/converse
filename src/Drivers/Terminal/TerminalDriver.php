@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Drivers\Terminal;
+
+use Illuminate\Container\Container;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\ThreadStatus;
+use Laravel\Converse\Markdown;
+use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+
+class TerminalDriver extends Driver implements SupportsUpdateStatuses
+{
+    public const string CONNECTION = 'terminal';
+
+    public const string CHANNEL = 'terminal';
+
+    public const string USER = 'you';
+
+    /** @var Collection<int, TerminalAction> */
+    protected Collection $actions;
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    public function __construct(array $config)
+    {
+        parent::__construct($config);
+
+        $this->actions = collect();
+    }
+
+    public function verify(Request $request): bool
+    {
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return iterable<int, Message|Action|Command>
+     */
+    public function events(array $payload): iterable
+    {
+        $thread = new Thread($this->connection(), (string) data_get($payload, 'channel', static::CHANNEL), directMessage: true);
+        $user = new User((string) data_get($payload, 'user', static::USER));
+
+        if (data_get($payload, 'action.id') !== null) {
+            yield new Action(
+                thread: $thread,
+                actionId: (string) data_get($payload, 'action.id'),
+                user: $user,
+                value: data_get($payload, 'action.value') === null ? null : (string) data_get($payload, 'action.value'),
+                isDirectMessage: true,
+            );
+
+            return;
+        }
+
+        $text = (string) data_get($payload, 'text', '');
+
+        [$command, $arguments] = $this->command($text);
+
+        if ($command !== '') {
+            yield new Command($thread, $command, $user, $arguments, isDirectMessage: true);
+
+            return;
+        }
+
+        yield new Message(
+            thread: $thread,
+            text: $text,
+            user: $user,
+            sentAt: Date::now()->toDateTimeImmutable(),
+            isDirectMessage: true,
+            id: (string) data_get($payload, 'id', (string) Str::uuid()),
+        );
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    protected function command(string $text): array
+    {
+        if (! Str::startsWith($text, '/')) {
+            return ['', ''];
+        }
+
+        $length = strcspn($text, " \t");
+
+        return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
+    }
+
+    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    {
+        return $this->forThread($thread, function () use ($thread, $content): SentMessage {
+            $content = $content instanceof Card ? $this->register($content) : $content;
+
+            $this->actions = $content instanceof Card ? TextRenderer::actions($content) : collect();
+
+            $this->write($thread->bot() ?? $this->connection(), TextRenderer::render($content));
+
+            return new SentMessage($thread, (string) Str::uuid());
+        });
+    }
+
+    public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
+    {
+        $label = $status instanceof ThreadStatus ? $status->value : $status ?? ThreadStatus::Thinking->value;
+
+        if ($label === '') {
+            return;
+        }
+
+        $this->output()->write('  <fg=gray>'.OutputFormatter::escape($label).'</>');
+    }
+
+    /** @return Collection<int, TerminalAction> */
+    public function actions(): Collection
+    {
+        return $this->actions->collect();
+    }
+
+    public function forgetActions(): void
+    {
+        $this->actions = collect();
+    }
+
+    protected function register(Card $card): Card
+    {
+        return Container::getInstance()->make(CallbackRegistry::class)->register($card);
+    }
+
+    protected function write(string $label, string $body): void
+    {
+        $lines = collect(explode("\n", $body))
+            ->map(fn (string $line): string => $line === '' ? '' : '  '.$line);
+
+        $this->output()->write(collect([''])
+            ->push('  <fg=cyan;options=bold>'.OutputFormatter::escape($label).'</>')
+            ->concat($lines)
+            ->push('')
+            ->implode("\n"));
+    }
+
+    protected function output(): TerminalOutput
+    {
+        return Container::getInstance()->make(TerminalOutput::class);
+    }
+}
