@@ -6,6 +6,7 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
@@ -211,4 +212,31 @@ it('updates the typing status while running', function (): void {
 
     expect($this->converse->typings())->not->toBeEmpty()
         ->and($this->converse->typings()[0]['status'])->toBeNull();
+});
+
+it('clears the typing status once the run is over', function (): void {
+    Converse::agent('support', SupportAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+
+    expect($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+});
+
+it('clears the typing status when the run throws', function (): void {
+    Converse::agent('support', fn (): never => throw new RuntimeException('provider unavailable'))->connection('telegram');
+
+    expect(fn () => Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    )))->toThrow(RuntimeException::class, 'provider unavailable')
+        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
 });

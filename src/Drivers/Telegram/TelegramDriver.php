@@ -33,6 +33,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
@@ -408,8 +409,12 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
     {
+        if ($status === ThreadStatus::Idle) {
+            return;
+        }
+
         $this->api('sendChatAction', [...$this->target($thread), 'action' => 'typing']);
     }
 

@@ -12,6 +12,7 @@ use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Thread;
@@ -33,7 +34,7 @@ it('tells the thread which tool the agent is running', function (): void {
     ));
 
     expect(collect($this->converse->typings())->pluck('status')->all())
-        ->toBe([null, 'Running deleteDeployment...']);
+        ->toBe([null, 'Running deleteDeployment...', ThreadStatus::Idle]);
 
     $this->converse->assertSent('Deployment deleted.');
 });

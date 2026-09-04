@@ -457,10 +457,12 @@ $thread->react($sent, Emoji::Rocket);
 $thread->removeReaction($sent, Emoji::Rocket);
 ```
 
-The `typing` method shows the platform's typing indicator while your bot prepares a reply:
+The `typing` method shows the platform's typing indicator while your bot prepares a reply, and `stopTyping` clears it again:
 
 ```php
 $thread->typing();
+
+$thread->stopTyping();
 ```
 
 ### Thread Meta

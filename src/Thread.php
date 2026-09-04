@@ -31,6 +31,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
 
@@ -242,9 +243,14 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         $this->conversations()->forgetMeta($this, $name, $this->bot);
     }
 
-    public function typing(?string $status = null): void
+    public function typing(ThreadStatus|string|null $status = null): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, $status);
+    }
+
+    public function stopTyping(): void
+    {
+        Container::getInstance()->make(UpdateStatusAction::class)->handle($this, ThreadStatus::Idle);
     }
 
     public function react(SentMessage $message, Emoji|string $emoji): void

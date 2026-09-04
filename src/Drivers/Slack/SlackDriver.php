@@ -42,6 +42,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
@@ -521,16 +522,18 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
     {
         if ($thread->thread() === null) {
             return;
         }
 
+        $status ??= ThreadStatus::Thinking;
+
         $this->api('assistant.threads.setStatus', [
             'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->thread(),
-            'status' => $status ?? 'is thinking...',
+            'status' => $status instanceof ThreadStatus ? $status->value : $status,
         ]);
     }
 

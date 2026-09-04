@@ -24,6 +24,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -71,7 +72,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     protected Collection $removedReactions;
 
     /**
-     * @var Collection<int, array{thread: Thread, status: string|null}>
+     * @var Collection<int, array{thread: Thread, status: ThreadStatus|string|null}>
      */
     protected Collection $typings;
 
@@ -229,7 +230,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->removedReactions->push(['message' => $message, 'emoji' => Emoji::unicode($emoji)]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ?string $status = null): void
+    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
     {
         $this->typings->push(['thread' => $thread, 'status' => $status]);
     }
@@ -286,7 +287,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @return Collection<int, array{thread: Thread, status: string|null}>
+     * @return Collection<int, array{thread: Thread, status: ThreadStatus|string|null}>
      */
     public function typings(): Collection
     {

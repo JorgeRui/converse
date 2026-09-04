@@ -7,6 +7,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
@@ -118,6 +119,15 @@ it('sets an assistant status while typing in a thread', function (): void {
         && $request['channel_id'] === 'C123'
         && $request['thread_ts'] === '1700.0'
         && $request['status'] === 'is thinking...');
+});
+
+it('clears the assistant status with an empty status', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), status: ThreadStatus::Idle);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
+        && $request['status'] === '');
 });
 
 it('does not set an assistant status without a thread', function (): void {

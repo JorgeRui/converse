@@ -20,6 +20,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Routing\CallbackRegistry;
@@ -72,6 +73,96 @@ it('requests approval and resumes it for the original user', function (): void {
         ->and(MemoryAgent::$participants)->toHaveCount(2)
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
+});
+
+it('acknowledges a rejection that the agent leaves unexplained', function (): void {
+    Converse::agent('support', SilentApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+
+    Converse::incoming('support', new Action(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        actionId: AgentRunner::REJECT_ACTION,
+        user: new User('U1'),
+        value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
+    ));
+
+    $this->converse->assertSent(AgentRunner::REJECTED);
+
+    expect($this->converse->edited()[0]['content']->title())->toBe('Rejected tool request')
+        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+});
+
+class SilentApprovalAgent extends ApprovalAgent
+{
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        return $prompt instanceof Decisions
+            ? new StreamableAgentResponse('test', function () {
+                yield from [];
+            }, new Meta)->withinConversation('approval-conversation', $this->conversationParticipant())
+            : parent::stream($prompt, $attachments, $provider, $model, $timeout);
+    }
+}
+
+it('leaves a rejection unacknowledged when the agent asks for another tool', function (): void {
+    Converse::agent('support', InsistingApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+
+    Converse::incoming('support', new Action(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        actionId: AgentRunner::REJECT_ACTION,
+        user: new User('U1'),
+        value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
+    ));
+
+    expect($this->converse->sent())->toHaveCount(2)
+        ->and($this->converse->sent()[1]['content']->title())->toBe('Approval required');
+});
+
+class InsistingApprovalAgent extends ApprovalAgent
+{
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        return parent::stream('hello', $attachments, $provider, $model, $timeout);
+    }
+}
+
+it('leaves a rejection unacknowledged when the agent explains it', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', new Message(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+        isDirectMessage: true,
+    ));
+
+    Converse::incoming('support', new Action(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        actionId: AgentRunner::REJECT_ACTION,
+        user: new User('U1'),
+        value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
+    ));
+
+    $this->converse->assertSent('Deployment deleted.');
+
+    expect($this->converse->sent())->toHaveCount(2)
+        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('refuses an approval resumed by another user', function (): void {
@@ -135,7 +226,8 @@ it('keeps the approval usable when the resumed run fails', function (): void {
     );
 
     expect(fn () => Converse::incoming('support', $approval))
-        ->toThrow(RuntimeException::class, 'provider unavailable');
+        ->toThrow(RuntimeException::class, 'provider unavailable')
+        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
 
     $failing = false;
 

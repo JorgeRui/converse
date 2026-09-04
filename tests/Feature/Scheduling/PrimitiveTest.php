@@ -7,6 +7,7 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Enums\MessageType;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -82,6 +83,8 @@ it('suppresses delivery when the agent reports nothing', function (): void {
     Converse::registered('support')->thread('slack', 'C1')->ask('Report only when there are alerts.');
 
     $this->fake->assertNothingSent();
+
+    expect($this->fake->typings()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('delivers a scheduled report that merely quotes the silence marker', function (): void {

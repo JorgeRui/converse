@@ -13,6 +13,7 @@ use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
@@ -205,6 +206,14 @@ it('sends typing activity to the active forum topic', function (): void {
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'sendChatAction')
         && $request['message_thread_id'] === 42);
+});
+
+it('sends no chat action when the typing status is cleared', function (): void {
+    Http::fake();
+
+    $this->driver->updateStatus(new Thread('telegram', '-100123', '42'), status: ThreadStatus::Idle);
+
+    Http::assertNothingSent();
 });
 
 it('never repeats the bot token back when the transport fails', function (Throwable $failure): void {

@@ -44,6 +44,8 @@ class AgentRunner
 
     public const string SILENT = '<converse:nothing-to-report/>';
 
+    public const string REJECTED = 'That tool request was rejected, so it was not run.';
+
     protected const float TYPING_INTERVAL = 4.0;
 
     protected const float STEER_INTERVAL = 1.0;
@@ -66,34 +68,34 @@ class AgentRunner
             return;
         }
 
-        $thread->typing();
+        $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $messages): ?StreamedAgentResponse {
+            $agent = $this->agentFor($bot, $message, $thread);
+            $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
-        $agent = $this->agentFor($bot, $message, $thread);
-        $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
-
-        if ($message->isScheduled()) {
-            $prompt .= "\n\n".$this->scheduledInstruction();
-        }
-
-        if ($this->remembersConversations($agent)) {
-            $conversationId = $this->conversations->agentConversation($bot->name(), $message->thread());
-
-            if ($conversationId === null) {
-                $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
-            } else {
-                $agent->continue($conversationId);
+            if ($message->isScheduled()) {
+                $prompt .= "\n\n".$this->scheduledInstruction();
             }
-        }
 
-        $completed = $this->run(
-            $agent,
-            $prompt,
-            AgentAttachments::for($messages),
-            $thread,
-            interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
-            onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
-            scheduled: $message->isScheduled(),
-        );
+            if ($this->remembersConversations($agent)) {
+                $conversationId = $this->conversations->agentConversation($bot->name(), $message->thread());
+
+                if ($conversationId === null) {
+                    $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
+                } else {
+                    $agent->continue($conversationId);
+                }
+            }
+
+            return $this->run(
+                $agent,
+                $prompt,
+                AgentAttachments::for($messages),
+                $thread,
+                interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
+                onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
+                scheduled: $message->isScheduled(),
+            );
+        });
 
         $this->requestApproval($bot, $message, $thread, $completed);
     }
@@ -126,20 +128,21 @@ class AgentRunner
             ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === static::APPROVE_ACTION])
             ->all();
 
-        $thread->typing();
-
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
+        $delivered = false;
+        $remember = $this->rememberConversation($bot->name(), $action->thread(), $delivered);
+
         try {
-            $completed = $this->run(
+            $completed = $this->whileTyping($thread, fn (): ?StreamedAgentResponse => $this->run(
                 $agent,
                 Decisions::from($ids),
                 collect(),
                 $thread,
                 interrupted: fn (): bool => false,
-                onCompleted: $this->rememberConversation($bot->name(), $action->thread()),
+                onCompleted: $remember,
                 scheduled: $message->isScheduled(),
-            );
+            ));
         } catch (Throwable $throwable) {
             $this->coordinator->putApproval((string) $action->value(), $continuation);
 
@@ -152,6 +155,10 @@ class AgentRunner
         $thread->supports(Capability::UpdateMessage)
             ? $thread->edit($continuation->card(), $card)
             : $thread->send($card);
+
+        if (! $delivered && $action->actionId() === static::REJECT_ACTION) {
+            $this->acknowledgeRejection($thread, $completed);
+        }
 
         $this->requestApproval($bot, $message, $thread, $completed);
     }
@@ -250,9 +257,11 @@ class AgentRunner
     /**
      * @return Closure(StreamedAgentResponse, string): void
      */
-    protected function rememberConversation(string $bot, Thread $thread): Closure
+    protected function rememberConversation(string $bot, Thread $thread, ?bool &$delivered = null): Closure
     {
-        return function (StreamedAgentResponse $response, string $text) use ($bot, $thread): void {
+        return function (StreamedAgentResponse $response, string $text) use ($bot, $thread, &$delivered): void {
+            $delivered = trim($text) !== '';
+
             if ($response->conversationId !== null) {
                 $this->conversations->putAgentConversation($bot, $thread, $response->conversationId);
             }
@@ -277,6 +286,15 @@ class AgentRunner
                 ], $bot);
             }
         };
+    }
+
+    protected function acknowledgeRejection(Thread $thread, ?StreamedAgentResponse $completed): void
+    {
+        if ($completed instanceof StreamedAgentResponse && $completed->pendingApprovals->isNotEmpty()) {
+            return;
+        }
+
+        $thread->send(static::REJECTED);
     }
 
     protected function requestApproval(Bot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
@@ -359,6 +377,23 @@ class AgentRunner
 
             return $completed;
         });
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    protected function whileTyping(Thread $thread, Closure $callback): mixed
+    {
+        $thread->typing();
+
+        try {
+            return $callback();
+        } finally {
+            $thread->stopTyping();
+        }
     }
 
     protected function scheduledInstruction(): string
