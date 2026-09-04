@@ -14,6 +14,7 @@ use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Converse\Actions\CreateIncomingMessageAction;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Jobs\RunSchedule;
@@ -100,7 +101,9 @@ class Schedule
         $token ??= (string) Str::uuid();
 
         foreach ($this->threads() as $thread) {
-            $thread->ask($this->prompt, as: "{$this->name}:{$token}");
+            Container::getInstance()->make(CreateIncomingMessageAction::class)->handle(
+                $thread, $this->prompt, "{$this->name}:{$token}",
+            );
         }
     }
 

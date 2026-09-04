@@ -11,7 +11,6 @@ use Illuminate\Support\Collection;
 use JsonSerializable;
 use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
-use Laravel\Converse\Actions\CreateIncomingMessageAction;
 use Laravel\Converse\Actions\CreateMessageAction;
 use Laravel\Converse\Actions\CreateReactionAction;
 use Laravel\Converse\Actions\CreateSubscriptionAction;
@@ -174,11 +173,6 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function send(Card|Markdown|string $content): SentMessage
     {
         return Container::getInstance()->make(CreateMessageAction::class)->handle($this, $content);
-    }
-
-    public function ask(string $prompt, ?string $as = null): void
-    {
-        Container::getInstance()->make(CreateIncomingMessageAction::class)->handle($this, $prompt, $as);
     }
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
