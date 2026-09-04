@@ -288,7 +288,7 @@ it('round-trips an address through encode and decode', function (): void {
         ->and($thread->toArray())->toBe([
             'connection' => 'slack',
             'channel' => 'team:general/чат',
-            'thread' => 'ветка',
+            'id' => 'ветка',
             'user' => null,
             'direct_message' => false,
             'bot' => null,
@@ -302,11 +302,11 @@ it('round-trips a channel-level address, keeping the empty thread segment', func
 
     expect($channel->encode())->toBe('telegram:CH1:')
         ->and(Thread::decode($channel->encode()))->toEqual($channel)
-        ->and($channel->thread())->toBeNull()
+        ->and($channel->id())->toBeNull()
         ->and($channel->toArray())->toBe([
             'connection' => 'telegram',
             'channel' => 'CH1',
-            'thread' => null,
+            'id' => null,
             'user' => null,
             'direct_message' => false,
             'bot' => null,
@@ -330,12 +330,12 @@ it('exposes the database form of an address', function (): void {
 it('narrows to a channel and widens back into a thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
 
-    expect($thread->forChannel()->thread())->toBeNull()
+    expect($thread->forChannel()->id())->toBeNull()
         ->and($thread->forChannel()->channel()->id())->toBe('C1')
         ->and($thread->forChannel()->bot())->toBe('demo')
         ->and($thread->forChannel()->user()?->id())->toBe('U1')
-        ->and($thread->withThread('T2')->thread())->toBe('T2')
-        ->and($thread->thread())->toBe('T1');
+        ->and($thread->withThread('T2')->id())->toBe('T2')
+        ->and($thread->id())->toBe('T1');
 });
 
 it('rebinds an address to another bot and actor', function (): void {

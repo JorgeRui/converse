@@ -366,7 +366,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $result = $this->api('files.completeUploadExternal', Arr::whereNotNull([
             'files' => [['id' => (string) ($upload['file_id'] ?? ''), 'title' => $name]],
             'channel_id' => $thread->channel()->id(),
-            'thread_ts' => $thread->thread(),
+            'thread_ts' => $thread->id(),
             'initial_comment' => $caption === null ? null : $this->caption($caption),
         ]));
 
@@ -477,7 +477,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.postMessage', array_replace($this->payload($thread, $content), Arr::whereNotNull([
-            'thread_ts' => $thread->thread(),
+            'thread_ts' => $thread->id(),
         ])));
 
         return new SentMessage($thread, (string) ($result['ts'] ?? ''), $result);
@@ -498,7 +498,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($thread, $content), Arr::whereNotNull([
-            'thread_ts' => $thread->thread(),
+            'thread_ts' => $thread->id(),
             'user' => $to->id(),
         ])));
 
@@ -524,7 +524,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
     {
-        if ($thread->thread() === null) {
+        if ($thread->id() === null) {
             return;
         }
 
@@ -532,7 +532,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
         $this->api('assistant.threads.setStatus', [
             'channel_id' => $thread->channel()->id(),
-            'thread_ts' => $thread->thread(),
+            'thread_ts' => $thread->id(),
             'status' => $status instanceof ThreadStatus ? $status->value : $status,
         ]);
     }
@@ -562,7 +562,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     {
         $limit = $limit === null ? static::MAX_MESSAGES : max(1, min($limit, static::MAX_MESSAGES));
 
-        if ($thread->thread() === null) {
+        if ($thread->id() === null) {
             return LazyCollection::make(fn (): Generator => $this->historyPages($thread, $cursor, $limit));
         }
 
@@ -577,7 +577,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
      */
     protected function historyPages(Thread $thread, ?string $latest, int $limit): Generator
     {
-        $method = $thread->thread() !== null ? 'conversations.replies' : 'conversations.history';
+        $method = $thread->id() !== null ? 'conversations.replies' : 'conversations.history';
         $remaining = $limit;
         $cursor = null;
         $seen = [];
@@ -585,7 +585,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         while ($remaining > 0) {
             $result = $this->api($method, Arr::whereNotNull([
                 'channel' => $thread->channel()->id(),
-                'ts' => $thread->thread(),
+                'ts' => $thread->id(),
                 'latest' => $latest,
                 'limit' => min($remaining, static::PER_PAGE),
                 'cursor' => $cursor,

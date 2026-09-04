@@ -74,7 +74,7 @@ it('converts messages to Laravel arrays and JSON', function (): void {
     expect($array['thread_id'])->toBe([
         'connection' => 'telegram',
         'channel' => '12345',
-        'thread' => '9',
+        'id' => '9',
         'user' => null,
         'direct_message' => false,
         'bot' => null,

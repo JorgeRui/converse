@@ -27,7 +27,7 @@ it('normalizes an app_mention into a mention message threaded on the mention', f
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->isMention())->toBeTrue()
         ->and($event->thread()->channel()->id())->toBe('C123')
-        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->thread()->id())->toBe('1700000000.000100')
         ->and($event->id())->toBe('1700000000.000100')
         ->and($event->eventId())->toBe('Ev0001')
         ->and($event->sentAt()->getTimestamp())->toBe(1700000000);
@@ -74,7 +74,7 @@ it('normalizes plain channel messages for subscribed and pattern routing', funct
 
     expect($event->text())->toBe('deploy api to production')
         ->and($event->isMention())->toBeFalse()
-        ->and($event->thread()->thread())->toBe('1700000000.000100');
+        ->and($event->thread()->id())->toBe('1700000000.000100');
 });
 
 it('normalizes block_actions interactivity payloads into actions', function (): void {
@@ -102,7 +102,7 @@ it('resolves interactivity from the container when the payload has no message', 
         ->and($event->value())->toBe('canary')
         ->and($event->messageId())->toBe('1700000000.000600')
         ->and($event->thread()->channel()->id())->toBe('C777')
-        ->and($event->thread()->thread())->toBe('1700000000.000500')
+        ->and($event->thread()->id())->toBe('1700000000.000500')
         ->and($event->user()->username())->toBe('casey');
 });
 
@@ -135,7 +135,7 @@ it('normalizes the Chat SDK Slack message update fixture', function (): void {
         ->and($event->message()->id())->toBe('1700000000.000300')
         ->and($event->message()->eventId())->toBe('Ev0004')
         ->and($event->message()->editedAt()?->getTimestamp())->toBe(1700000060)
-        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->thread()->id())->toBe('1700000000.000100')
         ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->eventId())->toBe('Ev0004');
 });
@@ -146,7 +146,7 @@ it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
     expect($event)->toBeInstanceOf(MessageDeleted::class)
         ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->deletedAt()?->getTimestamp())->toBe(1700000070)
-        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->thread()->id())->toBe('1700000000.000100')
         ->and($event->eventId())->toBe('Ev0005')
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['subtype'])->toBe('message_deleted');
@@ -159,7 +159,7 @@ it('normalizes a tombstone message change into a deletion', function (): void {
         ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->deletedAt()?->getTimestamp())->toBe(1700000080)
         ->and($event->thread()->channel()->id())->toBe('C123')
-        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->thread()->id())->toBe('1700000000.000100')
         ->and($event->eventId())->toBe('Ev0006')
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['message']['subtype'])->toBe('tombstone');
@@ -199,7 +199,7 @@ it('threads a tombstone on itself when it has no thread parent', function (): vo
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(MessageDeleted::class)
-        ->and($event->thread()->thread())->toBe('1700000000.000300');
+        ->and($event->thread()->id())->toBe('1700000000.000300');
 });
 
 it('treats a tombstone in a direct message as a direct message deletion', function (): void {
@@ -265,7 +265,7 @@ it('normalizes reactions', function (): void {
         ->and($event->emoji())->toBe('thumbsup')
         ->and($event->messageId())->toBe('1700000000.000100')
         ->and($event->thread()->channel()->id())->toBe('C123')
-        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->thread()->id())->toBe('1700000000.000100')
         ->and($event->isAdded())->toBeTrue()
         ->and($event->isDirectMessage())->toBeFalse()
         ->and($event->raw()['event_ts'])->toBe('1700000001.000000');
@@ -315,7 +315,7 @@ it('leaves a reaction at the channel root when the item carries no timestamp', f
         ],
     ]));
 
-    expect($event->thread()->thread())->toBeNull()
+    expect($event->thread()->id())->toBeNull()
         ->and($event->messageId())->toBeNull();
 });
 

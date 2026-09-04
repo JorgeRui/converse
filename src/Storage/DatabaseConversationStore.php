@@ -64,13 +64,13 @@ class DatabaseConversationStore implements ConversationStore
 
     public function startedThread(string $bot, Thread $thread): bool
     {
-        if ($thread->thread() === null) {
+        if ($thread->id() === null) {
             return false;
         }
 
         return ConverseManager::messageModel()::query()
             ->where('role', 'bot')
-            ->where('external_id', $thread->thread())
+            ->where('external_id', $thread->id())
             ->whereHas('thread', fn (Builder $query): Builder => $query
                 ->where('bot', $bot)
                 ->where('connection', $thread->connection())
@@ -422,7 +422,7 @@ class DatabaseConversationStore implements ConversationStore
             ->where('bot', $bot ?? '')
             ->where('connection', $thread->connection())
             ->when(
-                $thread->thread() !== null,
+                $thread->id() !== null,
                 fn (Builder $query): Builder => $query->where('external_id', $thread->externalId()),
                 fn (Builder $query): Builder => $query->where(fn (Builder $nested): Builder => $nested
                     ->where('external_id', $thread->forChannel()->externalId())

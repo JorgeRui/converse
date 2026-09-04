@@ -147,7 +147,7 @@ class BotRegistrar
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);
         $resolved = $driver->createDirectMessage($user->id());
-        $thread = new Thread($connection, $resolved->channel()->id(), $resolved->thread(), $user, directMessage: true, bot: $bot);
+        $thread = new Thread($connection, $resolved->channel()->id(), $resolved->id(), $user, directMessage: true, bot: $bot);
 
         if ($driver instanceof ConverseFake) {
             $driver->recordDirectMessage($thread, $user->id());

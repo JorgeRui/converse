@@ -48,7 +48,7 @@ it('rebuilds a thread pointed at a whole channel from its row', function (): voi
     $restored = storedThread($thread)->toOriginal();
 
     expect(eventApi($restored, $this->skipped))->toBe(eventApi($thread, $this->skipped))
-        ->and($restored->thread())->toBeNull();
+        ->and($restored->id())->toBeNull();
 });
 
 it('rebuilds identifiers that carry the separator from its row', function (): void {
@@ -58,7 +58,7 @@ it('rebuilds identifiers that carry the separator from its row', function (): vo
 
     expect(eventApi($restored, $this->skipped))->toBe(eventApi($thread, $this->skipped))
         ->and($restored->channel()->id())->toBe('C:1')
-        ->and($restored->thread())->toBe('T:1');
+        ->and($restored->id())->toBe('T:1');
 });
 
 it('rebuilds the whole channel api from its row', function (): void {

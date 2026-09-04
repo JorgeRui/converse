@@ -48,7 +48,7 @@ it('opens a direct message thread without making an api request', function (): v
     $thread = Converse::sendDirectMessage('telegram', '12345');
 
     expect($thread->channel()->id())->toBe('12345')
-        ->and($thread->thread())->toBeNull()
+        ->and($thread->id())->toBeNull()
         ->and($thread->isDirectMessage())->toBeTrue();
 
     Http::assertNothingSent();

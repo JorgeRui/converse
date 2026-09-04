@@ -63,7 +63,7 @@ it('posts into a thread without an inbound event', function (): void {
 
     $this->fake->assertSent(fn ($content, Thread $thread): bool => $content === 'Deploy finished'
         && $thread->channel()->id() === 'C9'
-        && $thread->thread() === '42');
+        && $thread->id() === '42');
 });
 
 it('posts a message through an active channel', function (): void {
@@ -71,7 +71,7 @@ it('posts a message through an active channel', function (): void {
 
     $this->fake->assertSent(fn ($content, Thread $thread): bool => $content === 'Deploy finished'
         && $thread->channel()->id() === 'C9'
-        && $thread->thread() === null);
+        && $thread->id() === null);
 });
 
 it('keeps real side effects like subscriptions observable', function (): void {

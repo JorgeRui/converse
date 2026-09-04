@@ -41,7 +41,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function __construct(
         protected string $connection,
         protected string $channel,
-        protected ?string $thread = null,
+        protected ?string $id = null,
         protected ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
@@ -65,9 +65,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         ));
     }
 
-    public function thread(): ?string
+    public function id(): ?string
     {
-        return $this->thread;
+        return $this->id;
     }
 
     public function user(): ?User
@@ -87,7 +87,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function encode(): string
     {
-        return $this->connection.':'.$this->externalIdPrefix().rawurlencode($this->thread ?? '');
+        return $this->connection.':'.$this->externalIdPrefix().rawurlencode($this->id ?? '');
     }
 
     public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
@@ -105,9 +105,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function externalId(): string
     {
-        return $this->thread === null
+        return $this->id === null
             ? rawurlencode($this->channel)
-            : $this->externalIdPrefix().rawurlencode($this->thread);
+            : $this->externalIdPrefix().rawurlencode($this->id);
     }
 
     public function externalIdPrefix(): string
@@ -137,7 +137,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return new static(
             $this->connection,
             $this->channel,
-            $this->thread,
+            $this->id,
             is_string($user) ? new User($user) : $user,
             $this->directMessage,
             $this->bot,
@@ -146,7 +146,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
     {
-        return new static($this->connection, $this->channel, $this->thread, $user, $directMessage, $bot);
+        return new static($this->connection, $this->channel, $this->id, $user, $directMessage, $bot);
     }
 
     public function driver(): Driver
@@ -296,14 +296,14 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     }
 
     /**
-     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
+     * @return array{connection: string, channel: string, id: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
      */
     public function toArray(): array
     {
         return [
             'connection' => $this->connection,
             'channel' => $this->channel,
-            'thread' => $this->thread,
+            'id' => $this->id,
             'user' => $this->user?->toArray(),
             'direct_message' => $this->directMessage,
             'bot' => $this->bot,
@@ -311,7 +311,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     }
 
     /**
-     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
+     * @return array{connection: string, channel: string, id: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
      */
     public function jsonSerialize(): array
     {

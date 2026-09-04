@@ -479,7 +479,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         return Arr::whereNotNull([
             'chat_id' => $thread->channel()->id(),
-            'message_thread_id' => $thread->thread() === null ? null : (int) $thread->thread(),
+            'message_thread_id' => $thread->id() === null ? null : (int) $thread->id(),
         ]);
     }
 
