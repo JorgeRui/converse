@@ -152,6 +152,74 @@ it('normalizes the Chat SDK Slack message deletion fixture', function (): void {
         ->and($event->raw()['subtype'])->toBe('message_deleted');
 });
 
+it('normalizes a tombstone message change into a deletion', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/message_tombstone')));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->messageId())->toBe('1700000000.000300')
+        ->and($event->deletedAt()?->getTimestamp())->toBe(1700000080)
+        ->and($event->thread()->channel()->id())->toBe('C123')
+        ->and($event->thread()->thread())->toBe('1700000000.000100')
+        ->and($event->eventId())->toBe('Ev0006')
+        ->and($event->isDirectMessage())->toBeFalse()
+        ->and($event->raw()['message']['subtype'])->toBe('tombstone');
+});
+
+it('reads the deleted author from the previous message when a tombstone carries one', function (): void {
+    $payload = payload('slack/message_tombstone');
+    $payload['event']['previous_message'] = [
+        'type' => 'message',
+        'user' => 'U123',
+        'text' => 'hello there',
+        'ts' => '1700000000.000300',
+        'thread_ts' => '1700000000.000100',
+    ];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->messageId())->toBe('1700000000.000300')
+        ->and($event->user()->id())->toBe('U123')
+        ->and($event->user()->isSelf())->toBeFalse();
+});
+
+it('marks a tombstone for the bot own message as self', function (): void {
+    $payload = payload('slack/message_tombstone');
+    $payload['event']['previous_message'] = ['user' => 'UBOT', 'ts' => '1700000000.000300'];
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event->user()->isSelf())->toBeTrue();
+});
+
+it('threads a tombstone on itself when it has no thread parent', function (): void {
+    $payload = payload('slack/message_tombstone');
+    unset($payload['event']['message']['thread_ts']);
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->thread()->thread())->toBe('1700000000.000300');
+});
+
+it('treats a tombstone in a direct message as a direct message deletion', function (): void {
+    $payload = payload('slack/message_tombstone');
+    $payload['event']['channel_type'] = 'im';
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->isDirectMessage())->toBeTrue();
+});
+
+it('still normalizes an ordinary message change into an update', function (): void {
+    [$event] = iterator_to_array($this->driver->events(payload('slack/message_changed')));
+
+    expect($event)->toBeInstanceOf(MessageUpdated::class)
+        ->and($event)->not->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->message()->text())->toBe('deploy web to production');
+});
+
 it('ignores malformed Slack message lifecycle events', function (string $fixture, array $forget): void {
     $payload = payload($fixture);
 
@@ -165,6 +233,9 @@ it('ignores malformed Slack message lifecycle events', function (string $fixture
     'updated message without identity' => ['slack/message_changed', ['event.message.ts']],
     'deleted message without identity' => ['slack/message_deleted', ['event.deleted_ts', 'event.previous_message.ts']],
     'lifecycle event without channel' => ['slack/message_deleted', ['event.channel']],
+    'tombstone without identity' => ['slack/message_tombstone', ['event.message.ts']],
+    'tombstone without content' => ['slack/message_tombstone', ['event.message']],
+    'tombstone without channel' => ['slack/message_tombstone', ['event.channel']],
 ]);
 
 it('normalizes slash commands', function (): void {

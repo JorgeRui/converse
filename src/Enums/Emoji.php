@@ -108,6 +108,12 @@ enum Emoji: string
 
     protected static function clean(string $emoji): string
     {
-        return Str::of($emoji)->trim()->trim(':')->replace("\u{FE0F}", '')->value();
+        return Str::of($emoji)
+            ->trim()
+            ->trim(':')
+            ->replaceMatches('/(?:::skin-tone-\d+)+$/', '')
+            ->replaceMatches('/[\x{1F3FB}-\x{1F3FF}]/u', '')
+            ->replace("\u{FE0F}", '')
+            ->value();
     }
 }

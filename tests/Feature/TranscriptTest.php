@@ -147,6 +147,17 @@ it('applies message updates and deletes to the transcript', function (): void {
         ->and(MessageModel::withTrashed()->count())->toBe(1);
 });
 
+it('preserves the stored text of a deleted message', function (): void {
+    Converse::incoming('demo', new Message($this->thread, 'hello there', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10'));
+
+    Converse::incoming('demo', new MessageDeleted($this->thread, '10', $this->user, eventId: 'd1', isDirectMessage: true));
+
+    $row = MessageModel::withTrashed()->sole();
+
+    expect($row->getAttribute('text'))->toBe('hello there')
+        ->and($row->getAttribute('deleted_at'))->not->toBeNull();
+});
+
 it('records outbound messages', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 

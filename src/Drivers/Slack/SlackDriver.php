@@ -187,7 +187,9 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             $message = (array) ($event['message'] ?? []);
 
             if (($event['channel'] ?? '') !== '' && ($message['ts'] ?? '') !== '') {
-                yield $this->messageUpdatedEvent($event, $botUserId, $eventId);
+                yield ($message['subtype'] ?? null) === 'tombstone'
+                    ? $this->messageDeletedEvent($event, $botUserId, $eventId)
+                    : $this->messageUpdatedEvent($event, $botUserId, $eventId);
             }
 
             return;
@@ -233,9 +235,10 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     protected function messageDeletedEvent(array $event, string $botUserId, ?string $eventId): MessageDeleted
     {
         $previous = (array) ($event['previous_message'] ?? []);
-        $messageId = (string) ($event['deleted_ts'] ?? $previous['ts'] ?? '');
+        $message = (array) ($event['message'] ?? []);
+        $messageId = (string) ($event['deleted_ts'] ?? $previous['ts'] ?? $message['ts'] ?? '');
         $channel = (string) ($event['channel'] ?? '');
-        $threadTs = $previous['thread_ts'] ?? $previous['ts'] ?? ($messageId !== '' ? $messageId : null);
+        $threadTs = $previous['thread_ts'] ?? $previous['ts'] ?? $message['thread_ts'] ?? $message['ts'] ?? ($messageId !== '' ? $messageId : null);
         $thread = new Thread($this->connection(), $channel, $threadTs);
         $directMessage = ($event['channel_type'] ?? null) === 'im';
         $userId = (string) ($previous['user'] ?? '');

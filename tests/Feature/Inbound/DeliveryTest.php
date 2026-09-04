@@ -10,6 +10,7 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
@@ -122,6 +123,28 @@ it('routes Slack lifecycle fixtures end to end and deduplicates redeliveries', f
         ['updated', MessageUpdated::class, '1700000000.000100'],
         ['deleted', MessageDeleted::class, '1700000000.000100'],
     ]);
+});
+
+it('routes a Slack tombstone as a deletion and keeps the original text', function (): void {
+    config()->set('converse.connections.slack.bot_token', 'test-token');
+    $handled = [];
+    LifecycleHandler::$callback = function (string $route, BotEvent $event) use (&$handled): void {
+        $handled[] = [$route, $event::class];
+    };
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('slack');
+
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', payload('slack/channel_message'));
+
+    expect(MessageModel::query()->where('role', 'user')->sole()->getAttribute('text'))->toBe('deploy api to production');
+
+    HandleInboundEvent::dispatchSync('lifecycle', 'slack', payload('slack/message_tombstone'));
+
+    $row = MessageModel::withTrashed()->where('role', 'user')->sole();
+
+    expect($handled)->toContain(['deleted', MessageDeleted::class])
+        ->and($handled)->not->toContain(['updated', MessageUpdated::class])
+        ->and($row->getAttribute('text'))->toBe('deploy api to production')
+        ->and($row->getAttribute('deleted_at'))->not->toBeNull();
 });
 
 it('marks an event processed only after its handler succeeds', function (): void {
