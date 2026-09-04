@@ -430,9 +430,15 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $user = $this->interactivityUser($payload);
 
         foreach ($payload['actions'] ?? [] as $action) {
+            $actionId = (string) ($action['action_id'] ?? '');
+
+            if (str_starts_with($actionId, BlockKitRenderer::LINK_ACTION_PREFIX)) {
+                continue;
+            }
+
             yield new Action(
                 thread: new Thread($this->connection(), $channel, $threadTs),
-                actionId: (string) ($action['action_id'] ?? ''),
+                actionId: $actionId,
                 user: $user,
                 value: $action['value'] ?? $action['selected_option']['value'] ?? null,
                 messageId: $messageId,
@@ -507,9 +513,17 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('chat.update', array_replace($this->payload($thread, $content), [
-            'ts' => $messageId,
-        ]));
+        $payload = $this->payload($thread, $content);
+
+        if ($content instanceof Markdown) {
+            $payload = [
+                'channel' => $payload['channel'],
+                'text' => BlockKitRenderer::escape($content->content()),
+                'blocks' => [['type' => 'markdown', 'text' => $content->content()]],
+            ];
+        }
+
+        $result = $this->api('chat.update', array_replace($payload, ['ts' => $messageId]));
 
         return new SentMessage($thread, $messageId, $result);
     }

@@ -10,6 +10,7 @@ use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
@@ -149,3 +150,38 @@ it('throws when Slack opens a direct message without a channel', function (): vo
 
     $this->driver->createDirectMessage('U123');
 })->throws(DriverException::class, 'Unable to resolve a Slack direct message channel.');
+
+it('keeps user mentions in plain text messages while escaping markup', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), 'Reviewed by <@U123> <!here>');
+
+    Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by <@U123> &lt;!here&gt;');
+});
+
+it('replaces existing blocks when editing a message into Markdown', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $thread = new Thread('slack', 'C123', '1700.0');
+
+    $this->driver->updateMessage($thread, '1700.1', Markdown::make('**Done** <@U123>'));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update')
+        && $request['channel'] === 'C123'
+        && $request['ts'] === '1700.1'
+        && $request['blocks'] === [['type' => 'markdown', 'text' => '**Done** <@U123>']]
+        && $request['text'] === '**Done** <@U123>'
+        && ! isset($request['markdown_text']));
+});
+
+it('replaces existing blocks when editing a message into plain text or a card', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $thread = new Thread('slack', 'C123', '1700.0');
+
+    $this->driver->updateMessage($thread, '1700.1', 'Plain');
+    $this->driver->updateMessage($thread, '1700.1', Card::make('Card'));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update') && $request['text'] === 'Plain' && ! isset($request['blocks']));
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update') && $request['text'] === 'Card' && $request['blocks'][0]['type'] === 'header');
+});

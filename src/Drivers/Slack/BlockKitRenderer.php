@@ -29,7 +29,11 @@ use Laravel\Converse\Routing\CallbackRegistry;
 
 class BlockKitRenderer
 {
+    public const string LINK_ACTION_PREFIX = 'link_';
+
     protected const string PLACEHOLDER = "\x1D";
+
+    protected const string MENTION = '/<[@#][A-Z0-9]+(?:\|[^<>|]*)?>/';
 
     /** @return array<string, mixed> */
     public static function render(Card $card): array
@@ -52,7 +56,9 @@ class BlockKitRenderer
         $blocks = [];
 
         if ($card->title() !== null) {
-            $blocks[] = ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title(), 'emoji' => true]];
+            $blocks[] = preg_match(static::MENTION, $card->title()) === 1
+                ? ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($card->title()).'*']]
+                : ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => $card->title(), 'emoji' => true]];
         }
 
         if ($card->subtitle() !== null) {
@@ -131,7 +137,7 @@ class BlockKitRenderer
     protected static function action(ActionElement $action): array
     {
         if ($action instanceof LinkButton) {
-            return ['type' => 'button', 'action_id' => 'link_'.substr(hash('sha256', $action->url()), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true], 'url' => $action->url()];
+            return ['type' => 'button', 'action_id' => static::LINK_ACTION_PREFIX.substr(hash('sha256', $action->url()), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true], 'url' => $action->url()];
         }
 
         if ($action instanceof Select) {
@@ -163,12 +169,22 @@ class BlockKitRenderer
 
     protected static function link(string $url, string $label): string
     {
-        return '<'.strtr($url, ['<' => '%3C', '>' => '%3E', '|' => '%7C']).'|'.$label.'>';
+        return '<'.strtr($url, ['<' => '%3C', '>' => '%3E', '|' => '%7C']).'|'.strtr($label, ['<' => '&lt;', '>' => '&gt;']).'>';
     }
 
     public static function escape(string $text): string
     {
-        return strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']);
+        $mentions = [];
+        $keep = function (array $match) use (&$mentions): string {
+            $key = static::PLACEHOLDER.'@'.count($mentions).static::PLACEHOLDER;
+            $mentions[$key] = $match[0];
+
+            return $key;
+        };
+
+        $text = preg_replace_callback(static::MENTION, $keep, str_replace(static::PLACEHOLDER, '', $text)) ?? $text;
+
+        return strtr(strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']), $mentions);
     }
 
     protected static function mrkdwn(string $text, bool $raw = false): string

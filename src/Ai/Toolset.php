@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Ai\Tools\CreateCard;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\CreateSubscription;
@@ -19,6 +20,7 @@ use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\ListUsers;
+use Laravel\Converse\Ai\Tools\UpdateCard;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\ThreadContext;
@@ -34,6 +36,12 @@ class Toolset extends Collection
         UpdateMessage::class,
         DeleteMessage::class,
         UpdateStatus::class,
+    ];
+
+    /** @var array<int, class-string<Tool>> */
+    protected const array CARDS = [
+        CreateCard::class,
+        UpdateCard::class,
     ];
 
     /** @var array<int, class-string<Tool>> */
@@ -67,7 +75,7 @@ class Toolset extends Collection
 
     public static function everything(): static
     {
-        return static::from([...static::THREAD_CONTEXT, ...static::MESSAGING, ...static::REACTION, ...static::SUBSCRIPTIONS]);
+        return static::from([...static::THREAD_CONTEXT, ...static::MESSAGING, ...static::CARDS, ...static::REACTION, ...static::SUBSCRIPTIONS]);
     }
 
     /**
@@ -84,6 +92,11 @@ class Toolset extends Collection
 
             return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
         }, $tools));
+    }
+
+    public function cards(): static
+    {
+        return $this->restrictTo(static::CARDS);
     }
 
     public function messaging(): static

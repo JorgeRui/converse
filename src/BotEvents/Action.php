@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\BotEvents;
 
+use Laravel\Converse\BotEvents\Concerns\NeutralizesContext;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 class Action implements BotEvent
 {
+    use NeutralizesContext;
+
     /** @param  array<string, mixed>  $raw */
     public function __construct(
         protected Thread $thread,
@@ -77,5 +80,16 @@ class Action implements BotEvent
     public function isDirectMessage(): bool
     {
         return $this->isDirectMessage;
+    }
+
+    public function toContext(): string
+    {
+        return implode("\n", [
+            '<action note="The user clicked a control on a card this bot sent.">',
+            'action_id: '.$this->neutralize($this->actionId),
+            ...($this->value !== null ? ['value: '.$this->neutralize($this->value)] : []),
+            ...($this->messageId !== null ? ["message_id: {$this->messageId}"] : []),
+            '</action>',
+        ]);
     }
 }

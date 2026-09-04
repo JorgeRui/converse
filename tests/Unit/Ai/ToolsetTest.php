@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Ai\Tools\CreateCard;
 use Laravel\Converse\Ai\Tools\CreateMessage;
 use Laravel\Converse\Ai\Tools\CreateReaction;
 use Laravel\Converse\Ai\Tools\CreateSubscription;
@@ -17,8 +18,10 @@ use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
+use Laravel\Converse\Ai\Tools\UpdateCard;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -74,6 +77,19 @@ it('collects the messaging tools', function (): void {
     ]);
 });
 
+it('collects the card tools', function (): void {
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->cards());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
+        CreateCard::class,
+        UpdateCard::class,
+    ]);
+});
+
+it('keeps the card tools out of the default set', function (): void {
+    expect(Toolset::default())->not->toContain(CreateCard::class, UpdateCard::class);
+});
+
 it('collects the reaction tools', function (): void {
     $tools = ($this->withinConverse)(fn (): object => Converse::tools()->reaction());
 
@@ -96,6 +112,8 @@ it('collects every platform agnostic tool and runs them without approval', funct
         UpdateMessage::class,
         DeleteMessage::class,
         UpdateStatus::class,
+        CreateCard::class,
+        UpdateCard::class,
         CreateReaction::class,
         DeleteReaction::class,
         CreateSubscription::class,
@@ -144,6 +162,8 @@ it('describes every tool and exposes its parameters', function (): void {
         'UpdateMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
         'UpdateStatus' => ['status'],
+        'CreateCard' => ['title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
+        'UpdateCard' => ['message_id', 'title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
         'CreateReaction' => ['message_id', 'emoji'],
         'DeleteReaction' => ['message_id', 'emoji'],
         'CreateSubscription' => [],

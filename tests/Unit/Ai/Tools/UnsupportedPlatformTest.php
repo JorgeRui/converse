@@ -10,6 +10,7 @@ use Laravel\Converse\Ai\Tools\DeleteReaction;
 use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
+use Laravel\Converse\Ai\Tools\UpdateCard;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Cards\Card;
@@ -30,6 +31,7 @@ it('reports unsupported platform capabilities instead of throwing', function (st
 })->with([
     [DeleteMessage::class, ['message_id' => 'M1'], 'The active platform does not support deleting messages.'],
     [UpdateMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The active platform does not support editing messages.'],
+    [UpdateCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The active platform does not support editing messages.'],
     [CreateReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
     [DeleteReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
     [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],

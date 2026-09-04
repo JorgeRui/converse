@@ -196,12 +196,12 @@ it('escapes card links nested inside a section', function (): void {
     expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])->toBe('<https://x.test/a%7Cb|Totals &gt; Tax>');
 });
 
-it('escapes mrkdwn control sequences in card text', function (string $text, string $expected): void {
+it('escapes mrkdwn control sequences in card text while keeping mentions', function (string $text, string $expected): void {
     expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make($text)))['blocks'][0]['text']['text'])->toBe($expected);
 })->with([
-    'user mention' => ['Ping <@U0001> about this', 'Ping &lt;@U0001&gt; about this'],
+    'user mention' => ['Ping <@U0001> about this', 'Ping <@U0001> about this'],
     'channel broadcast' => ['Ping <!channel> now', 'Ping &lt;!channel&gt; now'],
-    'channel reference' => ['See <#C0001|general>', 'See &lt;#C0001|general&gt;'],
+    'channel reference' => ['See <#C0001|general>', 'See <#C0001|general>'],
     'user group' => ['Ask <!subteam^S0001>', 'Ask &lt;!subteam^S0001&gt;'],
     'explicit link' => ['Read <https://x.test|the docs>', 'Read &lt;https://x.test|the docs&gt;'],
     'ampersand' => ['Sales & Marketing', 'Sales &amp; Marketing'],
@@ -214,7 +214,7 @@ it('escapes mrkdwn control sequences in card subtitles and fields', function ():
         ->withChildren(Fields::make(Field::make('A & B', '<@U0001>'))))['blocks'];
 
     expect($blocks[1]['elements'][0]['text'])->toBe('&lt;!channel&gt; totals')
-        ->and($blocks[2]['fields'][0]['text'])->toBe("*A &amp; B*\n&lt;@U0001&gt;");
+        ->and($blocks[2]['fields'][0]['text'])->toBe("*A &amp; B*\n<@U0001>");
 });
 
 it('renders card text verbatim once it opts into raw mrkdwn', function (): void {
@@ -276,7 +276,7 @@ it('preserves the source of fenced and inline code spans', function (string $mar
     'nested backticks inside a fence' => ["```\n`**a**`\n```", "```\n`**a**`\n```"],
     'asterisks that are not emphasis' => ["```\n2 * 3 * 4\n```", "```\n2 * 3 * 4\n```"],
     'tildes that are not strikethrough' => ["```\n~/home ~ ~\n```", "```\n~/home ~ ~\n```"],
-    'slack control sequences inside a fence' => ["```\n<@U0001> <!here>\n```", "```\n&lt;@U0001&gt; &lt;!here&gt;\n```"],
+    'slack control sequences inside a fence' => ["```\n<@U0001> <!here>\n```", "```\n<@U0001> &lt;!here&gt;\n```"],
     'no code at all' => ['**a** and ~~b~~', '*a* and ~b~'],
 ]);
 
@@ -348,4 +348,28 @@ it('omits the placeholder Slack radio buttons do not accept', function (): void 
             'action_id' => 'plan',
             'options' => [['text' => ['type' => 'plain_text', 'text' => 'Pro', 'emoji' => true], 'value' => 'pro']],
         ]);
+});
+
+it('keeps user and channel mentions in card text while escaping broadcasts', function (string $text, string $expected): void {
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make($text)))['blocks'][0]['text']['text'])->toBe($expected);
+})->with([
+    'user mention' => ['Reviewed by <@U0001>', 'Reviewed by <@U0001>'],
+    'channel reference' => ['Ask in <#C0001|general>', 'Ask in <#C0001|general>'],
+    'mention next to markup' => ['<@U0001> & <b>hi</b>', '<@U0001> &amp; &lt;b&gt;hi&lt;/b&gt;'],
+    'here broadcast' => ['<!here> deploy', '&lt;!here&gt; deploy'],
+    'channel broadcast' => ['<!channel>', '&lt;!channel&gt;'],
+    'subteam broadcast' => ['<!subteam^S0001>', '&lt;!subteam^S0001&gt;'],
+    'nested broadcast in a label' => ['<#C0001|<!here>>', '&lt;#C0001|&lt;!here&gt;&gt;'],
+    'lowercase id is not a mention' => ['<@nuno>', '&lt;@nuno&gt;'],
+]);
+
+it('keeps a mention in the fallback text', function (): void {
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Text::make('Hi <@U0001>')))['text'])->toBe('Hi <@U0001>');
+});
+
+it('renders a title that mentions someone as a bold section instead of a header', function (): void {
+    $blocks = BlockKitRenderer::render(Card::make('A shout-out for <@U0001>')->withChildren(Text::make('You rock.')))['blocks'];
+
+    expect($blocks[0])->toBe(['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*A shout-out for <@U0001>*']])
+        ->and($blocks[1]['type'])->toBe('section');
 });
