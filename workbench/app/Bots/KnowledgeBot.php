@@ -208,19 +208,19 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $steps = ['sent'];
 
         if ($thread->supports(Capability::CreateReaction)) {
-            $thread->react($sent, Emoji::Eyes);
+            $sent->react(Emoji::Eyes);
 
             $steps[] = 'reacted to';
         }
 
         if ($thread->supports(Capability::UpdateMessage)) {
-            $thread->edit($sent, 'All done! Deleting this message next.');
+            $sent->edit('All done! Deleting this message next.');
 
             $steps[] = 'edited';
         }
 
         if ($thread->supports(Capability::DeleteMessage)) {
-            $thread->delete($sent);
+            $sent->delete();
 
             $steps[] = 'deleted';
         }
@@ -242,8 +242,8 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $sent = $thread->send('React target. Add a thumbs up to trigger the reaction handler.');
 
-        $thread->react($sent, Emoji::Rocket);
-        $thread->react($sent, ':unicorn_face:');
+        $sent->react(Emoji::Rocket);
+        $sent->react(':unicorn_face:');
 
         $thread->send(sprintf(
             'Slack sees [%s] and Telegram sees [%s].',
@@ -251,7 +251,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             Emoji::Rocket->value,
         ));
 
-        $thread->removeReaction($sent, Emoji::Rocket);
+        $sent->removeReaction(Emoji::Rocket);
     }
 
     protected function meta(Thread $thread): void

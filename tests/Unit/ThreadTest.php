@@ -91,8 +91,8 @@ it('deletes messages and removes reactions through supported drivers', function 
     $thread = new Thread('custom', 'C1');
     $message = new SentMessage($thread, 'M1');
 
-    $thread->delete($message);
-    $thread->removeReaction($message, Emoji::ThumbsUp);
+    $message->delete();
+    $message->removeReaction(Emoji::ThumbsUp);
 
     expect($driver->deleted)->toBe([$message])
         ->and($driver->removedReactions)->toBe([[$message, Emoji::ThumbsUp]]);
@@ -104,11 +104,11 @@ it('rejects unavailable message mutations', function (): void {
     $thread = new Thread('custom', 'C1');
     $message = new SentMessage($thread, 'M1');
 
-    expect(fn () => $thread->delete($message))
+    expect(fn () => $message->delete())
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support deleting messages.')
-        ->and(fn (): SentMessage => $thread->edit($message, 'Updated'))
+        ->and(fn (): SentMessage => $message->edit('Updated'))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support editing messages.')
-        ->and(fn () => $thread->removeReaction($message, Emoji::ThumbsUp))
+        ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.');
 });
 

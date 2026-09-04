@@ -45,10 +45,8 @@ class UpdateMessage implements Approvable, Tool
             return 'That message was not posted by this bot, so it cannot be edited.';
         }
 
-        $message = $thread->edit(
-            new SentMessage($thread, $messageId),
-            Markdown::make($request->string('text')->value()),
-        );
+        $message = (new SentMessage($thread, $messageId))
+            ->edit(Markdown::make($request->string('text')->value()));
 
         return "Message [{$message->id()}] edited.";
     }

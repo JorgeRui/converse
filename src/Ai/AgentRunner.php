@@ -153,7 +153,7 @@ class AgentRunner
         $card = Card::make("{$decision} tool request");
 
         $thread->supports(Capability::UpdateMessage)
-            ? $thread->edit($continuation->card(), $card)
+            ? $continuation->card()->edit($card)
             : $thread->send($card);
 
         if (! $delivered && $action->actionId() === static::REJECT_ACTION) {

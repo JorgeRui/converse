@@ -38,10 +38,8 @@ class CreateReaction implements Approvable, Tool
             return 'The active platform does not support reactions.';
         }
 
-        $thread->react(
-            new SentMessage($thread, $request->string('message_id')->value()),
-            $request->string('emoji')->value(),
-        );
+        (new SentMessage($thread, $request->string('message_id')->value()))
+            ->react($request->string('emoji')->value());
 
         return 'Reaction added.';
     }

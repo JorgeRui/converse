@@ -428,15 +428,17 @@ $thread->send(Markdown::make('**Deployment complete** - see the [release notes](
 
 ### Editing and Deleting Messages
 
-You may edit or delete a message the bot previously sent by passing its `SentMessage` instance to the `edit` and `delete` methods:
+You may edit or delete a message the bot previously sent using the `edit` and `delete` methods on its `SentMessage` instance:
 
 ```php
 $sent = $thread->send('Working on it...');
 
-$thread->edit($sent, 'All done!');
+$sent->edit('All done!');
 
-$thread->delete($sent);
+$sent->delete();
 ```
+
+Editing replaces the message text. On a message returned by `sendAttachment`, that text is the caption; the file itself is never replaced. To change the file, delete the message and send it again.
 
 ### Ephemeral Messages
 
@@ -448,13 +450,13 @@ $thread->sendEphemeral('Only you can see this.');
 
 ### Reactions and Typing Indicators
 
-You may react to a sent message using the `react` method, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
+You may react to a sent message using the `react` method on its `SentMessage` instance, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
 
 ```php
 use Laravel\Converse\Enums\Emoji;
 
-$thread->react($sent, Emoji::Rocket);
-$thread->removeReaction($sent, Emoji::Rocket);
+$sent->react(Emoji::Rocket);
+$sent->removeReaction(Emoji::Rocket);
 ```
 
 The `typing` method shows the platform's typing indicator while your bot prepares a reply, and `stopTyping` clears it again:
@@ -529,7 +531,7 @@ Not every platform supports every feature. Invoking an unsupported feature throw
 use Laravel\Converse\Enums\Capability;
 
 if ($thread->supports(Capability::UpdateMessage)) {
-    $thread->edit($sent, 'Updated.');
+    $sent->edit('Updated.');
 }
 ```
 

@@ -12,24 +12,19 @@ use JsonSerializable;
 use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
 use Laravel\Converse\Actions\CreateMessageAction;
-use Laravel\Converse\Actions\CreateReactionAction;
 use Laravel\Converse\Actions\CreateSubscriptionAction;
-use Laravel\Converse\Actions\DeleteMessageAction;
-use Laravel\Converse\Actions\DeleteReactionAction;
 use Laravel\Converse\Actions\DeleteSubscriptionAction;
 use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
 use Laravel\Converse\Actions\ListUsersAction;
-use Laravel\Converse\Actions\UpdateMessageAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
@@ -187,16 +182,6 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($thread, $content);
     }
 
-    public function edit(SentMessage $message, Card|Markdown|string $content): SentMessage
-    {
-        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this, $message, $content);
-    }
-
-    public function delete(SentMessage $message): void
-    {
-        Container::getInstance()->make(DeleteMessageAction::class)->handle($this, $message);
-    }
-
     public function hasSent(string $messageId): bool
     {
         return $this->conversations()->isBotMessage($this, $messageId, $this->bot);
@@ -245,16 +230,6 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function stopTyping(): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, ThreadStatus::Idle);
-    }
-
-    public function react(SentMessage $message, Emoji|string $emoji): void
-    {
-        Container::getInstance()->make(CreateReactionAction::class)->handle($this, $message, $emoji);
-    }
-
-    public function removeReaction(SentMessage $message, Emoji|string $emoji): void
-    {
-        Container::getInstance()->make(DeleteReactionAction::class)->handle($this, $message, $emoji);
     }
 
     /**

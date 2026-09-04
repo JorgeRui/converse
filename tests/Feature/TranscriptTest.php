@@ -202,14 +202,14 @@ it('applies outbound edits and deletes to the transcript', function (): void {
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
     $sent = $thread->send('Hi');
-    $thread->edit($sent, 'Bye');
+    $sent->edit('Bye');
 
     $row = MessageModel::query()->sole();
 
     expect($row->getAttribute('text'))->toBe('Bye')
         ->and($row->getAttribute('external_edited_at'))->not->toBeNull();
 
-    $thread->delete($sent);
+    $sent->delete();
 
     expect(MessageModel::query()->count())->toBe(0)
         ->and(MessageModel::withTrashed()->count())->toBe(1);
