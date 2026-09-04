@@ -149,3 +149,11 @@ it('throws when Slack opens a direct message without a channel', function (): vo
 
     $this->driver->createDirectMessage('U123');
 })->throws(DriverException::class, 'Unable to resolve a Slack direct message channel.');
+
+it('keeps user mentions in plain text messages while escaping markup', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), 'Reviewed by <@U123> <!here>');
+
+    Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by <@U123> &lt;!here&gt;');
+});

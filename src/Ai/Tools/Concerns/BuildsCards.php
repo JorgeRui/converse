@@ -50,7 +50,7 @@ trait BuildsCards
 
         $element = $schema->object([
             'type' => $schema->string()->enum(['text', 'image', 'fields', 'table', 'divider', 'actions'])->required(),
-            'text' => $schema->string()->description('text only. Markdown is rendered for the active platform.')->nullable()->required(),
+            'text' => $schema->string()->description('text only. Markdown is rendered for the active platform. Mention a user with <@USER_ID> and a channel with <#CHANNEL_ID>.')->nullable()->required(),
             'url' => $schema->string()->description('image only. Absolute http(s) URL.')->nullable()->required(),
             'alt' => $schema->string()->description('image only.')->nullable()->required(),
             'fields' => $schema->array()->items($schema->object([
