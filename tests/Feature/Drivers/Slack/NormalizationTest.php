@@ -92,6 +92,16 @@ it('normalizes block_actions interactivity payloads into actions', function (): 
         ->and($event->raw()['type'])->toBe('block_actions');
 });
 
+it('ignores link button clicks', function (): void {
+    $fixture = payload('slack/block_actions');
+    $fixture['actions'][] = ['type' => 'button', 'action_id' => 'link_0123456789abcdef01234567', 'action_ts' => '1700000002.000000'];
+
+    $events = iterator_to_array($this->driver->events(['payload' => (string) json_encode($fixture)]));
+
+    expect($events)->toHaveCount(1)
+        ->and($events[0]->actionId())->toBe('approve-refund');
+});
+
 it('resolves interactivity from the container when the payload has no message', function (): void {
     $payload = ['payload' => (string) json_encode(payload('slack/block_actions_container'))];
 

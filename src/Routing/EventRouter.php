@@ -54,6 +54,12 @@ class EventRouter
             ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
+        if ($handler === null && $event instanceof Action && $bot->isAgentBot()) {
+            $this->agents->handleAction($bot, $event, $thread);
+
+            return;
+        }
+
         if ($handler === null && $event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
             $this->agents->handle($bot, $event, $thread);
 

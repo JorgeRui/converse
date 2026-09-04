@@ -40,6 +40,7 @@
     - [Agent-Driven Bots](#agent-driven-bots)
     - [Conversation Memory](#conversation-memory)
     - [Agent Tools](#agent-tools)
+    - [Agent Cards](#agent-cards)
     - [Tool Approvals](#tool-approvals)
     - [Steering](#steering)
     - [Scheduled Turns](#scheduled-turns)
@@ -730,6 +731,39 @@ public function tools(): iterable
     ];
 }
 ```
+
+### Agent Cards
+
+The `cards` toolset lets the agent compose [cards](#cards) itself. It is not part of the default set, so opt in from your agent's `tools` method:
+
+```php
+use Laravel\Converse\Facades\Converse;
+
+public function tools(): iterable
+{
+    return Converse::tools()->cards();
+}
+```
+
+The `CreateCard` tool posts a card to the active thread and `UpdateCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements — `text`, `image`, `fields`, `table`, `divider`, and `actions` holding buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
+
+An agent may also hand a platform its native payload through the `raw_slack` and `raw_telegram` parameters, which accept the same JSON you would pass to the card's [`withRaw`](#raw-platform-payloads) method. Because these payloads bypass the portable elements, you may want to gate the tools behind an [approval](#tool-approvals):
+
+```php
+return Converse::tools()->cards()->requireApproval();
+```
+
+When a user clicks a button or picks an option on a card an agent-driven bot sent, the click returns to the agent as a new turn. The agent receives the control's action ID and value, plus the ID of the message the card was attached to, and continues the same conversation:
+
+```
+<action note="The user clicked a control on a card this bot sent.">
+action_id: approve-refund
+value: 1042
+message_id: 1707.4821
+</action>
+```
+
+Clicks reach the agent only when nothing else claims them: an [action callback](#action-callbacks) is delivered to its URL, and a `handleAction` method on the bot's [handler class](#agent-driven-bots) takes every click on that bot instead of the agent.
 
 ### Tool Approvals
 

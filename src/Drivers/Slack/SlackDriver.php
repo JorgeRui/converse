@@ -430,9 +430,15 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $user = $this->interactivityUser($payload);
 
         foreach ($payload['actions'] ?? [] as $action) {
+            $actionId = (string) ($action['action_id'] ?? '');
+
+            if (str_starts_with($actionId, BlockKitRenderer::LINK_ACTION_PREFIX)) {
+                continue;
+            }
+
             yield new Action(
                 thread: new Thread($this->connection(), $channel, $threadTs),
-                actionId: (string) ($action['action_id'] ?? ''),
+                actionId: $actionId,
                 user: $user,
                 value: $action['value'] ?? $action['selected_option']['value'] ?? null,
                 messageId: $messageId,

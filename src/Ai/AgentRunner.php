@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Ai;
 
 use Closure;
+use DateTimeImmutable;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -68,36 +69,45 @@ class AgentRunner
             return;
         }
 
-        $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $messages): ?StreamedAgentResponse {
-            $agent = $this->agentFor($bot, $message, $thread);
-            $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
+        $prompt = $messages->implode(fn (Message $turn): string => $turn->toContext(), "\n\n");
 
-            if ($message->isScheduled()) {
-                $prompt .= "\n\n".$this->scheduledInstruction();
-            }
+        if ($message->isScheduled()) {
+            $prompt .= "\n\n".$this->scheduledInstruction();
+        }
 
-            if ($this->remembersConversations($agent)) {
-                $conversationId = $this->conversations->agentConversation($bot->name(), $message->thread());
+        $this->turn(
+            $bot,
+            $message,
+            $thread,
+            $prompt,
+            AgentAttachments::for($messages),
+            interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
+            onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
+            scheduled: $message->isScheduled(),
+        );
+    }
 
-                if ($conversationId === null) {
-                    $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
-                } else {
-                    $agent->continue($conversationId);
-                }
-            }
+    public function handleAction(Bot $bot, Action $action, Thread $thread): void
+    {
+        $message = new Message(
+            $action->thread(),
+            '',
+            $action->user(),
+            new DateTimeImmutable,
+            isDirectMessage: $action->isDirectMessage(),
+            id: $action->messageId(),
+            eventId: $action->eventId(),
+        );
 
-            return $this->run(
-                $agent,
-                $prompt,
-                AgentAttachments::for($messages),
-                $thread,
-                interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
-                onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
-                scheduled: $message->isScheduled(),
-            );
-        });
-
-        $this->requestApproval($bot, $message, $thread, $completed);
+        $this->turn(
+            $bot,
+            $message,
+            $thread,
+            $action->toContext(),
+            collect(),
+            interrupted: fn (): bool => false,
+            onCompleted: $this->rememberConversation($bot->name(), $action->thread()),
+        );
     }
 
     public function handleApproval(Bot $bot, Action $action, Thread $thread): void
@@ -175,6 +185,39 @@ class AgentRunner
     {
         return $agent instanceof RemembersConversations
             || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
+    }
+
+    /**
+     * @param  Collection<int, File>  $attachments
+     * @param  Closure(): bool  $interrupted
+     * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
+     */
+    protected function turn(Bot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): void
+    {
+        $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $prompt, $attachments, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
+            $agent = $this->agentFor($bot, $message, $thread);
+
+            $this->resume($agent, $bot->name(), $message->thread());
+
+            return $this->run($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled);
+        });
+
+        $this->requestApproval($bot, $message, $thread, $completed);
+    }
+
+    protected function resume(Agent $agent, string $bot, Thread $thread): void
+    {
+        if (! $this->remembersConversations($agent)) {
+            return;
+        }
+
+        $conversationId = $this->conversations->agentConversation($bot, $thread);
+
+        if ($conversationId === null) {
+            $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
+        } else {
+            $agent->continue($conversationId);
+        }
     }
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent

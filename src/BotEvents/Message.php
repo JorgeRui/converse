@@ -9,6 +9,7 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Collection;
 use JsonSerializable;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\BotEvents\Concerns\NeutralizesContext;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
@@ -18,6 +19,8 @@ use Laravel\Converse\User;
 /** @implements Arrayable<string, mixed> */
 class Message implements Arrayable, BotEvent, JsonSerializable
 {
+    use NeutralizesContext;
+
     /** @var Collection<int, static> */
     protected Collection $others;
 
@@ -269,10 +272,5 @@ class Message implements Arrayable, BotEvent, JsonSerializable
             $attachment->mediaType(),
             $attachment->unavailable() === null ? '' : ' unavailable="'.$this->neutralize($attachment->unavailable()).'"',
         );
-    }
-
-    protected function neutralize(string $value): string
-    {
-        return (string) preg_replace('~<(?=\s*/?\s*(?:message|content|attachments?))~i', '<\\\\', $value);
     }
 }
