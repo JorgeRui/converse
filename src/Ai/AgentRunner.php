@@ -9,6 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\Tool;
@@ -74,7 +75,7 @@ class AgentRunner
             $prompt .= "\n\n".$this->scheduledInstruction();
         }
 
-        if ($agent instanceof RemembersConversations) {
+        if ($this->remembersConversations($agent)) {
             $conversationId = $this->conversations->agentConversation($bot->name(), $message->thread());
 
             if ($conversationId === null) {
@@ -115,7 +116,7 @@ class AgentRunner
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
-        if (! $agent instanceof RemembersConversations) {
+        if (! $this->remembersConversations($agent)) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
 
             return;
@@ -158,6 +159,15 @@ class AgentRunner
     public function handlesApproval(Action $action): bool
     {
         return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
+    }
+
+    /**
+     * @phpstan-assert-if-true RemembersConversations $agent
+     */
+    protected function remembersConversations(Agent $agent): bool
+    {
+        return $agent instanceof RemembersConversations
+            || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
     }
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
