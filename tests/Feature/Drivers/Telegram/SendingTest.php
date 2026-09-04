@@ -129,7 +129,7 @@ it('edits Telegram cards as rich messages', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
     $message = new SentMessage(new Thread('telegram', '12345'), '9');
 
-    $this->driver->updateMessage($message, Card::make('Resolved'));
+    $this->driver->updateMessage($message->thread(), $message->id(), Card::make('Resolved'));
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && $request['rich_message']['html'] === '<h1>Resolved</h1>'
@@ -179,7 +179,7 @@ it('does not let raw Telegram cards override transport routing', function (): vo
 it('reacts with unicode emoji', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
-    $this->driver->createReaction(new SentMessage(new Thread('telegram', '99'), '5'), Emoji::ThumbsUp);
+    $this->driver->createReaction(new Thread('telegram', '99'), '5', Emoji::ThumbsUp);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'setMessageReaction')
         && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
@@ -189,8 +189,8 @@ it('deletes messages and removes Telegram reactions', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     $message = new SentMessage(new Thread('telegram', '99'), '5');
 
-    $this->driver->deleteMessage($message);
-    $this->driver->deleteReaction($message, Emoji::ThumbsUp);
+    $this->driver->deleteMessage($message->thread(), $message->id());
+    $this->driver->deleteReaction($message->thread(), $message->id(), Emoji::ThumbsUp);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'deleteMessage')
         && $request['chat_id'] === '99'
@@ -241,7 +241,7 @@ it('never repeats the bot token back when the transport fails', function (Throwa
 it('edits plain text in place', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
 
-    $this->driver->updateMessage(new SentMessage(new Thread('telegram', '12345'), '9'), 'Resolved.');
+    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', 'Resolved.');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && $request['text'] === 'Resolved.'
@@ -252,7 +252,7 @@ it('edits plain text in place', function (): void {
 it('surfaces an edit Telegram refused for its own reasons', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400)]);
 
-    $this->driver->updateMessage(new SentMessage(new Thread('telegram', '12345'), '9'), Card::make('Resolved'));
+    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
 })->throws(DriverRequestException::class, 'message to edit not found');
 
 it('surfaces a send Telegram refused for a reason other than markdown', function (): void {
@@ -268,45 +268,9 @@ it('edits a Telegram card as plain text when rich messages are unsupported', fun
             ->push(['ok' => true, 'result' => ['message_id' => 9]]),
     ]);
 
-    $this->driver->updateMessage(new SentMessage(new Thread('telegram', '12345'), '9'), Card::make('Resolved'));
+    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && ($request['text'] ?? null) === '<b>Resolved</b>'
         && $request['parse_mode'] === 'HTML');
 });
-
-it('edits the caption of a message that carries media', function (): void {
-    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
-
-    $message = new SentMessage(new Thread('telegram', '12345'), '9', ['message_id' => 9, 'document' => ['file_id' => 'F1']]);
-
-    $this->driver->updateMessage($message, 'This quarter\'s summary.');
-
-    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageCaption')
-        && $request['caption'] === 'This quarter\'s summary.'
-        && $request['message_id'] === 9
-        && ! isset($request['text']));
-});
-
-it('falls back to the caption when Telegram reports the message has no text', function (): void {
-    Http::fake([
-        'api.telegram.org/*' => Http::sequence()
-            ->push(['ok' => false, 'description' => 'Bad Request: there is no text in the message to edit'], 400)
-            ->push(['ok' => true, 'result' => ['message_id' => 9]]),
-    ]);
-
-    $this->driver->updateMessage(new SentMessage(new Thread('telegram', '12345'), '9'), Markdown::make('**Updated**'));
-
-    Http::assertSentInOrder([
-        fn ($request): bool => str_ends_with($request->url(), '/editMessageText'),
-        fn ($request): bool => str_ends_with($request->url(), '/editMessageCaption')
-            && $request['caption'] === '*Updated*'
-            && $request['parse_mode'] === 'MarkdownV2',
-    ]);
-});
-
-it('surfaces a caption edit Telegram refused', function (): void {
-    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400)]);
-
-    $this->driver->updateMessage(new SentMessage(new Thread('telegram', '12345'), '9', ['message_id' => 9, 'photo' => [['file_id' => 'F1']]]), 'Resolved.');
-})->throws(DriverRequestException::class, 'message to edit not found');

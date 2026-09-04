@@ -259,8 +259,8 @@ it('reports a database failure instead of losing the turn', function (): void {
 
     Schema::drop('converse_messages');
 
-    $store->updateBotMessage('demo', $sent, 'Deployed again.');
-    $store->deleteBotMessage('demo', $sent);
+    $store->updateBotMessage('demo', $sent->thread(), $sent->id(), 'Deployed again.');
+    $store->deleteBotMessage('demo', $sent->thread(), $sent->id());
 
     Exceptions::assertReportedCount(2);
     Exceptions::assertReported(QueryException::class);

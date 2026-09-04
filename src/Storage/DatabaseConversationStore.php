@@ -216,12 +216,12 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void
+    public function updateBotMessage(?string $bot, Thread $thread, string $messageId, string $text): void
     {
         try {
-            $threadRow = $this->threadRow($sent->thread(), $bot);
+            $threadRow = $this->threadRow($thread, $bot);
 
-            $this->messageRow($threadRow, $sent->id())?->forceFill([
+            $this->messageRow($threadRow, $messageId)?->forceFill([
                 'text' => $text,
                 'external_edited_at' => Date::now(),
             ])->save();
@@ -230,10 +230,10 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function deleteBotMessage(?string $bot, SentMessage $sent): void
+    public function deleteBotMessage(?string $bot, Thread $thread, string $messageId): void
     {
         try {
-            $row = $this->messageRow($this->threadRow($sent->thread(), $bot), $sent->id());
+            $row = $this->messageRow($this->threadRow($thread, $bot), $messageId);
 
             if ($row instanceof MessageModel && ! $row->trashed()) {
                 $row->delete();

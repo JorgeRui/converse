@@ -7,7 +7,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Actions\CreateIncomingMessageAction;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\TestCase;
@@ -18,11 +17,6 @@ pest()->extend(TestCase::class)->in('Feature', 'Unit');
 function threadId(string $connection = 'slack', string $channel = 'C1', ?string $thread = null): Thread
 {
     return new Thread($connection, $channel, $thread);
-}
-
-function askThread(Thread $thread, string $prompt, ?string $as = null): void
-{
-    app(CreateIncomingMessageAction::class)->handle($thread, $prompt, $as);
 }
 
 function bindConnection(Driver $driver, string $connection): void

@@ -46,11 +46,11 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     protected Collection $sent;
 
     /**
-     * @var Collection<int, array{message: SentMessage, content: Card|Markdown|string}>
+     * @var Collection<int, array{thread: Thread, message_id: string, content: Card|Markdown|string}>
      */
     protected Collection $edited;
 
-    /** @var Collection<int, SentMessage> */
+    /** @var Collection<int, array{thread: Thread, message_id: string}> */
     protected Collection $deleted;
 
     /**
@@ -62,12 +62,12 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     protected array $downloads = [];
 
     /**
-     * @var Collection<int, array{message: SentMessage, emoji: string}>
+     * @var Collection<int, array{thread: Thread, message_id: string, emoji: string}>
      */
     protected Collection $reactions;
 
     /**
-     * @var Collection<int, array{message: SentMessage, emoji: string}>
+     * @var Collection<int, array{thread: Thread, message_id: string, emoji: string}>
      */
     protected Collection $removedReactions;
 
@@ -208,29 +208,29 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this->createMessage($thread, $content);
     }
 
-    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        $this->edited->push(['message' => $message, 'content' => $content]);
+        $this->edited->push(['thread' => $thread, 'message_id' => $messageId, 'content' => $content]);
 
-        return $message;
+        return new SentMessage($thread, $messageId);
     }
 
-    public function deleteMessage(SentMessage $message): void
+    public function deleteMessage(Thread $thread, string $messageId): void
     {
-        $this->deleted->push($message);
+        $this->deleted->push(['thread' => $thread, 'message_id' => $messageId]);
     }
 
-    public function createReaction(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->reactions->push(['message' => $message, 'emoji' => Emoji::unicode($emoji)]);
+        $this->reactions->push(['thread' => $thread, 'message_id' => $messageId, 'emoji' => Emoji::unicode($emoji)]);
     }
 
-    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->removedReactions->push(['message' => $message, 'emoji' => Emoji::unicode($emoji)]);
+        $this->removedReactions->push(['thread' => $thread, 'message_id' => $messageId, 'emoji' => Emoji::unicode($emoji)]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
+    public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
     {
         $this->typings->push(['thread' => $thread, 'status' => $status]);
     }
@@ -249,14 +249,14 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @return Collection<int, array{message: SentMessage, content: Card|Markdown|string}>
+     * @return Collection<int, array{thread: Thread, message_id: string, content: Card|Markdown|string}>
      */
     public function edited(): Collection
     {
         return $this->edited;
     }
 
-    /** @return Collection<int, SentMessage> */
+    /** @return Collection<int, array{thread: Thread, message_id: string}> */
     public function deleted(): Collection
     {
         return $this->deleted;
@@ -271,7 +271,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @return Collection<int, array{message: SentMessage, emoji: string}>
+     * @return Collection<int, array{thread: Thread, message_id: string, emoji: string}>
      */
     public function reactions(): Collection
     {
@@ -279,7 +279,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     }
 
     /**
-     * @return Collection<int, array{message: SentMessage, emoji: string}>
+     * @return Collection<int, array{thread: Thread, message_id: string, emoji: string}>
      */
     public function removedReactions(): Collection
     {

@@ -10,6 +10,8 @@ use Illuminate\Support\Collection;
 use JsonSerializable;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -205,6 +207,16 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         $message->unavailable = $unavailable->values();
 
         return $message;
+    }
+
+    public function react(Emoji|string $emoji): void
+    {
+        $this->thread->react($this->id ?? throw new InvalidIdentifierException('Cannot reference a message without an ID.'), $emoji);
+    }
+
+    public function removeReaction(Emoji|string $emoji): void
+    {
+        $this->thread->removeReaction($this->id ?? throw new InvalidIdentifierException('Cannot reference a message without an ID.'), $emoji);
     }
 
     public function toContext(): string

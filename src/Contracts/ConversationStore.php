@@ -46,9 +46,9 @@ interface ConversationStore
      */
     public function storeBotMessage(?string $bot, SentMessage $sent, string $text, Collection $attachments = new Collection): void;
 
-    public function updateBotMessage(?string $bot, SentMessage $sent, string $text): void;
+    public function updateBotMessage(?string $bot, Thread $thread, string $messageId, string $text): void;
 
-    public function deleteBotMessage(?string $bot, SentMessage $sent): void;
+    public function deleteBotMessage(?string $bot, Thread $thread, string $messageId): void;
 
     public function isBotMessage(Thread $thread, string $messageId, ?string $bot = null): bool;
 

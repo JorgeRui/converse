@@ -505,24 +505,24 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['message_ts'] ?? ''), $result);
     }
 
-    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('chat.update', array_replace($this->payload($message->thread(), $content), [
-            'ts' => $message->id(),
+        $result = $this->api('chat.update', array_replace($this->payload($thread, $content), [
+            'ts' => $messageId,
         ]));
 
-        return new SentMessage($message->thread(), $message->id(), $result);
+        return new SentMessage($thread, $messageId, $result);
     }
 
-    public function deleteMessage(SentMessage $message): void
+    public function deleteMessage(Thread $thread, string $messageId): void
     {
         $this->api('chat.delete', [
-            'channel' => $message->thread()->channel()->id(),
-            'ts' => $message->id(),
+            'channel' => $thread->channel()->id(),
+            'ts' => $messageId,
         ]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
+    public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
     {
         if ($thread->thread() === null) {
             return;
@@ -537,20 +537,20 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function createReaction(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
-            'channel' => $message->thread()->channel()->id(),
-            'timestamp' => $message->id(),
+            'channel' => $thread->channel()->id(),
+            'timestamp' => $messageId,
             'name' => Emoji::shortcode($emoji),
         ]);
     }
 
-    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('reactions.remove', [
-            'channel' => $message->thread()->channel()->id(),
-            'timestamp' => $message->id(),
+            'channel' => $thread->channel()->id(),
+            'timestamp' => $messageId,
             'name' => Emoji::shortcode($emoji),
         ]);
     }

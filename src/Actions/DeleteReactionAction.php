@@ -7,13 +7,12 @@ namespace Laravel\Converse\Actions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 
 class DeleteReactionAction extends Action
 {
-    public function handle(Thread $thread, SentMessage $message, Emoji|string $emoji): void
+    public function handle(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->driverFor($thread, SupportsDeleteReactions::class, Capability::DeleteReaction)->deleteReaction($message, $emoji);
+        $this->driverFor($thread, SupportsDeleteReactions::class, Capability::DeleteReaction)->deleteReaction($thread, $messageId, $emoji);
     }
 }

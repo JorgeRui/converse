@@ -13,7 +13,6 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
-use Laravel\Converse\SentMessage;
 
 #[Strict]
 class UpdateMessage implements Approvable, Tool
@@ -45,8 +44,7 @@ class UpdateMessage implements Approvable, Tool
             return 'That message was not posted by this bot, so it cannot be edited.';
         }
 
-        $message = (new SentMessage($thread, $messageId))
-            ->edit(Markdown::make($request->string('text')->value()));
+        $message = $thread->edit($messageId, Markdown::make($request->string('text')->value()));
 
         return "Message [{$message->id()}] edited.";
     }

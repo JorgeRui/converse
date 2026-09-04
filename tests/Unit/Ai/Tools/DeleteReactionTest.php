@@ -18,5 +18,5 @@ it('removes a reaction from the active thread', function (): void {
             ->toBe('Reaction removed.');
     });
 
-    expect($fake->removedReactions()[0]['message']->thread())->toEqual($thread);
+    expect($fake->removedReactions()[0]['thread'])->toEqual($thread);
 });

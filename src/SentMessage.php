@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
-use Illuminate\Container\Container;
 use Illuminate\Contracts\Support\Arrayable;
 use JsonSerializable;
-use Laravel\Converse\Actions\CreateReactionAction;
-use Laravel\Converse\Actions\DeleteMessageAction;
-use Laravel\Converse\Actions\DeleteReactionAction;
-use Laravel\Converse\Actions\UpdateMessageAction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
 
@@ -46,22 +41,22 @@ class SentMessage implements Arrayable, JsonSerializable
 
     public function edit(Card|Markdown|string $content): SentMessage
     {
-        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this->thread, $this, $content);
+        return $this->thread->edit($this->id, $content);
     }
 
     public function delete(): void
     {
-        Container::getInstance()->make(DeleteMessageAction::class)->handle($this->thread, $this);
+        $this->thread->delete($this->id);
     }
 
     public function react(Emoji|string $emoji): void
     {
-        Container::getInstance()->make(CreateReactionAction::class)->handle($this->thread, $this, $emoji);
+        $this->thread->react($this->id, $emoji);
     }
 
     public function removeReaction(Emoji|string $emoji): void
     {
-        Container::getInstance()->make(DeleteReactionAction::class)->handle($this->thread, $this, $emoji);
+        $this->thread->removeReaction($this->id, $emoji);
     }
 
     /**

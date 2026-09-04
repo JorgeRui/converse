@@ -120,7 +120,6 @@ it('drops only the turn context the platform owns', function (): void {
         ->and($restored->others())->toBeEmpty()
         ->and($restored->batch()->count())->toBe(1)
         ->and($restored->thread()->user())->toBeNull()
-        ->and($restored->thread()->messageId())->toBeNull()
         ->and($restored->storageId())->toBe(1);
 });
 

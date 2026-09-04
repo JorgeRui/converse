@@ -12,7 +12,6 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\SentMessage;
 
 #[Strict]
 class DeleteMessage implements Approvable, Tool
@@ -41,7 +40,7 @@ class DeleteMessage implements Approvable, Tool
             return 'That message was not posted by this bot, so it cannot be deleted.';
         }
 
-        (new SentMessage($thread, $messageId))->delete();
+        $thread->delete($messageId);
 
         return 'Message deleted.';
     }

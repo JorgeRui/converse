@@ -17,10 +17,10 @@ class CreateIncomingMessageAction
 
     public function handle(Thread $thread, string $prompt, ?string $as = null): void
     {
-        $bot = $thread->bot() ?? throw new InvalidBotException('Unable to ask a thread that is not bound to a bot.');
+        $bot = $thread->bot() ?? throw new InvalidBotException('Unable to prompt a thread that is not bound to a bot.');
 
         if (! $this->registrar->registered($bot)->isAgentBot()) {
-            throw new InvalidBotException("Bot [{$bot}] has no agent, so it cannot be asked. Define the bot with [Converse::agent()].");
+            throw new InvalidBotException("Bot [{$bot}] has no agent, so it cannot be prompted. Define the bot with [Converse::agent()].");
         }
 
         $this->registrar->incoming($bot, new Message(

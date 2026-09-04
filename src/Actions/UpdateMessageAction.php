@@ -20,13 +20,13 @@ class UpdateMessageAction extends Action
         protected ThreadContext $context,
     ) {}
 
-    public function handle(Thread $thread, SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function handle(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $driver = $this->driverFor($thread, SupportsUpdateMessages::class, Capability::UpdateMessage);
 
-        $edited = $this->context->for($thread, fn (): SentMessage => $driver->updateMessage($message, $content));
+        $edited = $this->context->for($thread, fn (): SentMessage => $driver->updateMessage($thread, $messageId, $content));
 
-        $this->conversations->updateBotMessage($thread->bot(), $message, $this->textFor($content));
+        $this->conversations->updateBotMessage($thread->bot(), $thread, $messageId, $this->textFor($content));
 
         return $edited;
     }

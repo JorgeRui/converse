@@ -19,7 +19,7 @@ it('deletes a message in the active thread', function (): void {
             ->toBe('Message deleted.');
     });
 
-    expect($fake->deleted()[0]->thread())->toEqual($thread);
+    expect($fake->deleted()[0]['thread'])->toEqual($thread);
 });
 
 it('refuses to delete a message this bot did not post', function (): void {

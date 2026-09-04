@@ -12,7 +12,6 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\SentMessage;
 
 #[Strict]
 class DeleteReaction implements Approvable, Tool
@@ -38,8 +37,7 @@ class DeleteReaction implements Approvable, Tool
             return 'The active platform does not support reactions.';
         }
 
-        (new SentMessage($thread, $request->string('message_id')->value()))
-            ->removeReaction($request->string('emoji')->value());
+        $thread->removeReaction($request->string('message_id')->value(), $request->string('emoji')->value());
 
         return 'Reaction removed.';
     }

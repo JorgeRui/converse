@@ -13,19 +13,24 @@ use Laravel\Converse\Actions\CreateAttachmentAction;
 use Laravel\Converse\Actions\CreateEphemeralMessageAction;
 use Laravel\Converse\Actions\CreateIncomingMessageAction;
 use Laravel\Converse\Actions\CreateMessageAction;
+use Laravel\Converse\Actions\CreateReactionAction;
 use Laravel\Converse\Actions\CreateSubscriptionAction;
+use Laravel\Converse\Actions\DeleteMessageAction;
+use Laravel\Converse\Actions\DeleteReactionAction;
 use Laravel\Converse\Actions\DeleteSubscriptionAction;
 use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
 use Laravel\Converse\Actions\ListUsersAction;
+use Laravel\Converse\Actions\UpdateMessageAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
@@ -40,7 +45,6 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         protected ?User $user = null,
         protected bool $directMessage = false,
         protected ?string $bot = null,
-        protected ?string $messageId = null,
     ) {}
 
     public function connection(): string
@@ -81,17 +85,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return $this->bot;
     }
 
-    public function messageId(): ?string
-    {
-        return $this->messageId;
-    }
-
     public function encode(): string
     {
         return $this->connection.':'.$this->externalIdPrefix().rawurlencode($this->thread ?? '');
     }
 
-    public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): static
+    public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
     {
         $segments = explode(':', $encoded, 3);
 
@@ -101,7 +100,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
         $thread = rawurldecode($segments[2]);
 
-        return new static($segments[0], rawurldecode($segments[1]), $thread === '' ? null : $thread, $user, $directMessage, $bot, $messageId);
+        return new static($segments[0], rawurldecode($segments[1]), $thread === '' ? null : $thread, $user, $directMessage, $bot);
     }
 
     public function externalId(): string
@@ -116,11 +115,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return rawurlencode($this->channel).':';
     }
 
-    public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null, ?string $messageId = null): static
+    public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
     {
         [$channel, $thread] = array_pad(explode(':', $externalId, 2), 2, '');
 
-        return new static($connection, rawurldecode($channel), $thread === '' ? null : rawurldecode($thread), $user, $directMessage, $bot, $messageId);
+        return new static($connection, rawurldecode($channel), $thread === '' ? null : rawurldecode($thread), $user, $directMessage, $bot);
     }
 
     public function forChannel(): static
@@ -130,7 +129,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function withThread(?string $thread): static
     {
-        return new static($this->connection, $this->channel, $thread, $this->user, $this->directMessage, $this->bot, $this->messageId);
+        return new static($this->connection, $this->channel, $thread, $this->user, $this->directMessage, $this->bot);
     }
 
     public function withUser(User|string|null $user): static
@@ -142,13 +141,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
             is_string($user) ? new User($user) : $user,
             $this->directMessage,
             $this->bot,
-            $this->messageId,
         );
     }
 
-    public function forBot(?string $bot, ?User $user = null, bool $directMessage = false, ?string $messageId = null): static
+    public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
     {
-        return new static($this->connection, $this->channel, $this->thread, $user, $directMessage, $bot, $messageId);
+        return new static($this->connection, $this->channel, $this->thread, $user, $directMessage, $bot);
     }
 
     public function driver(): Driver
@@ -191,6 +189,26 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function hasSent(string $messageId): bool
     {
         return $this->conversations()->isBotMessage($this, $messageId, $this->bot);
+    }
+
+    public function edit(string $messageId, Card|Markdown|string $content): SentMessage
+    {
+        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this, $messageId, $content);
+    }
+
+    public function delete(string $messageId): void
+    {
+        Container::getInstance()->make(DeleteMessageAction::class)->handle($this, $messageId);
+    }
+
+    public function react(string $messageId, Emoji|string $emoji): void
+    {
+        Container::getInstance()->make(CreateReactionAction::class)->handle($this, $messageId, $emoji);
+    }
+
+    public function removeReaction(string $messageId, Emoji|string $emoji): void
+    {
+        Container::getInstance()->make(DeleteReactionAction::class)->handle($this, $messageId, $emoji);
     }
 
     public function subscribe(): void
@@ -278,7 +296,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     }
 
     /**
-     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null, message_id: string|null}
+     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
      */
     public function toArray(): array
     {
@@ -289,12 +307,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
             'user' => $this->user?->toArray(),
             'direct_message' => $this->directMessage,
             'bot' => $this->bot,
-            'message_id' => $this->messageId,
         ];
     }
 
     /**
-     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null, message_id: string|null}
+     * @return array{connection: string, channel: string, thread: string|null, user: array<string, mixed>|null, direct_message: bool, bot: string|null}
      */
     public function jsonSerialize(): array
     {

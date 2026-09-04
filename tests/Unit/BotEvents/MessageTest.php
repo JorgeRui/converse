@@ -6,6 +6,11 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
+use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
+use Laravel\Converse\Tests\Fixtures\ReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -73,7 +78,6 @@ it('converts messages to Laravel arrays and JSON', function (): void {
         'user' => null,
         'direct_message' => false,
         'bot' => null,
-        'message_id' => null,
     ])->and($array['user']['is_self'])->toBeFalse()
         ->and($array['is_mention'])->toBeTrue()
         ->and($array['sent_at'])->toBe('2026-08-09T10:20:30+00:00')
@@ -102,4 +106,40 @@ it('derives a new message instead of rewriting the one it was given', function (
         ->and($derived->storageId())->toBe(7)
         ->and($derived->others())->toHaveCount(1)
         ->and($derived->unavailable())->toHaveCount(1);
+});
+
+it('reacts to itself through its own thread', function (): void {
+    $driver = new ReactingDriver(['name' => 'custom']);
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
+    $message = new Message($thread, 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
+
+    $message->react(Emoji::ThumbsUp);
+    $message->removeReaction(Emoji::ThumbsUp);
+
+    expect($driver->reactions)->toBe([[$thread, 'M1', Emoji::ThumbsUp]])
+        ->and($driver->removedReactions)->toBe([[$thread, 'M1', Emoji::ThumbsUp]]);
+});
+
+it('reports unsupported reactions through the driver capabilities', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+    $message = new Message(new Thread('bare', 'C1'), 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
+
+    expect(fn () => $message->react(Emoji::ThumbsUp))
+        ->toThrow(UnsupportedCapabilityException::class, 'The [bare] connection does not support adding reactions.')
+        ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
+        ->toThrow(UnsupportedCapabilityException::class, 'The [bare] connection does not support removing reactions.');
+});
+
+it('refuses to react to a message the platform never identified', function (): void {
+    $driver = new ReactingDriver(['name' => 'custom']);
+    bindConnection($driver, 'custom');
+    $message = new Message(new Thread('custom', 'C1'), 'Summarize yesterday', new User(''), new DateTimeImmutable, isScheduled: true);
+
+    expect(fn () => $message->react(Emoji::ThumbsUp))
+        ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')
+        ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
+        ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')
+        ->and($driver->reactions)->toBeEmpty()
+        ->and($driver->removedReactions)->toBeEmpty();
 });

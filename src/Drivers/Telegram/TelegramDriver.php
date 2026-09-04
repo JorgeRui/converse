@@ -360,10 +360,10 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         return new Thread($this->connection(), $recipient, directMessage: true);
     }
 
-    public function updateMessage(SentMessage $message, Card|Markdown|string $content): SentMessage
+    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        return $this->forThread($message->thread(), function () use ($message, $content): SentMessage {
-            $target = ['chat_id' => $message->thread()->channel()->id(), 'message_id' => (int) $message->id()];
+        return $this->forThread($thread, function () use ($thread, $messageId, $content): SentMessage {
+            $target = ['chat_id' => $thread->channel()->id(), 'message_id' => (int) $messageId];
 
             $params = $content instanceof Card && ! array_key_exists('telegram', $content->raw())
                 ? KeyboardRenderer::renderRich($content)
@@ -379,37 +379,37 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
                 $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
             }
 
-            return new SentMessage($message->thread(), $message->id(), $result);
+            return new SentMessage($thread, $messageId, $result);
         });
     }
 
-    public function deleteMessage(SentMessage $message): void
+    public function deleteMessage(Thread $thread, string $messageId): void
     {
         $this->api('deleteMessage', [
-            'chat_id' => $message->thread()->channel()->id(),
-            'message_id' => (int) $message->id(),
+            'chat_id' => $thread->channel()->id(),
+            'message_id' => (int) $messageId,
         ]);
     }
 
-    public function createReaction(SentMessage $message, Emoji|string $emoji): void
+    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
-            'chat_id' => $message->thread()->channel()->id(),
-            'message_id' => (int) $message->id(),
+            'chat_id' => $thread->channel()->id(),
+            'message_id' => (int) $messageId,
             'reaction' => [['type' => 'emoji', 'emoji' => Emoji::unicode($emoji)]],
         ]);
     }
 
-    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
-            'chat_id' => $message->thread()->channel()->id(),
-            'message_id' => (int) $message->id(),
+            'chat_id' => $thread->channel()->id(),
+            'message_id' => (int) $messageId,
             'reaction' => [],
         ]);
     }
 
-    public function updateStatus(Thread $thread, ?string $messageId = null, ThreadStatus|string|null $status = null): void
+    public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
     {
         if ($status === ThreadStatus::Idle) {
             return;

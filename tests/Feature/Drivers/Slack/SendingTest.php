@@ -88,7 +88,7 @@ it('does not let raw Slack cards override transport routing', function (): void 
 it('reacts with Slack shortcodes', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->createReaction(new SentMessage(new Thread('slack', 'C123'), '1700.0'), Emoji::Party);
+    $this->driver->createReaction(new Thread('slack', 'C123'), '1700.0', Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'reactions.add')
         && $request['timestamp'] === '1700.0'
@@ -99,8 +99,8 @@ it('deletes messages and removes Slack reactions', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     $message = new SentMessage(new Thread('slack', 'C123'), '1700.0');
 
-    $this->driver->deleteMessage($message);
-    $this->driver->deleteReaction($message, Emoji::Party);
+    $this->driver->deleteMessage($message->thread(), $message->id());
+    $this->driver->deleteReaction($message->thread(), $message->id(), Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.delete')
         && $request['channel'] === 'C123'

@@ -136,7 +136,6 @@ class ConcurrencyManager
                 $bot->name(),
                 $event->user(),
                 $event->isDirectMessage(),
-                $event instanceof Command ? null : $event->messageId(),
             ));
 
             if ($event->eventId() !== null) {
@@ -279,7 +278,6 @@ class ConcurrencyManager
             $bot->name(),
             $message->user(),
             $message->isDirectMessage(),
-            $message->id(),
         );
     }
 

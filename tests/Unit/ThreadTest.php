@@ -20,6 +20,7 @@ use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\ReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -94,8 +95,8 @@ it('deletes messages and removes reactions through supported drivers', function 
     $message->delete();
     $message->removeReaction(Emoji::ThumbsUp);
 
-    expect($driver->deleted)->toBe([$message])
-        ->and($driver->removedReactions)->toBe([[$message, Emoji::ThumbsUp]]);
+    expect($driver->deleted)->toBe([[$thread, 'M1']])
+        ->and($driver->removedReactions)->toBe([[$thread, 'M1', Emoji::ThumbsUp]]);
 });
 
 it('rejects unavailable message mutations', function (): void {
@@ -110,6 +111,20 @@ it('rejects unavailable message mutations', function (): void {
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.');
+});
+
+it('reacts to any message in the thread', function (): void {
+    $driver = new ReactingDriver(['name' => 'custom']);
+    bindConnection($driver, 'custom');
+    $thread = new Thread('custom', 'C1');
+
+    $thread->react('M1', Emoji::ThumbsUp);
+    $thread->removeReaction('M1', Emoji::ThumbsUp);
+
+    expect($driver->reactions[0][0])->toBe($thread)
+        ->and($driver->reactions[0][1])->toBe('M1')
+        ->and($driver->reactions[0][2])->toBe(Emoji::ThumbsUp)
+        ->and($driver->removedReactions[0][1])->toBe('M1');
 });
 
 it('reports the capabilities of the active driver', function (): void {
@@ -277,7 +292,6 @@ it('round-trips an address through encode and decode', function (): void {
             'user' => null,
             'direct_message' => false,
             'bot' => null,
-            'message_id' => null,
         ])
         ->and(json_decode(json_encode($thread, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR))
         ->toBe($thread->toArray());
@@ -296,7 +310,6 @@ it('round-trips a channel-level address, keeping the empty thread segment', func
             'user' => null,
             'direct_message' => false,
             'bot' => null,
-            'message_id' => null,
         ]);
 });
 
@@ -326,13 +339,12 @@ it('narrows to a channel and widens back into a thread', function (): void {
 });
 
 it('rebinds an address to another bot and actor', function (): void {
-    $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo', messageId: 'M1');
-    $rebound = $thread->forBot('support', new User('U2'), directMessage: true, messageId: 'M2');
+    $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
+    $rebound = $thread->forBot('support', new User('U2'), directMessage: true);
 
     expect($rebound->bot())->toBe('support')
         ->and($rebound->user()?->id())->toBe('U2')
         ->and($rebound->isDirectMessage())->toBeTrue()
-        ->and($rebound->messageId())->toBe('M2')
         ->and($rebound->encode())->toBe($thread->encode())
         ->and($thread->bot())->toBe('demo');
 });
@@ -418,22 +430,22 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
 
 class MutableThreadDriver extends ThreadDriver implements SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions
 {
-    /** @var array<int, SentMessage> */
+    /** @var array<int, array{Thread, string}> */
     public array $deleted = [];
 
-    /** @var array<int, array{SentMessage, Emoji|string}> */
+    /** @var array<int, array{Thread, string, Emoji|string}> */
     public array $removedReactions = [];
 
-    public function deleteMessage(SentMessage $message): void
+    public function deleteMessage(Thread $thread, string $messageId): void
     {
-        $this->deleted[] = $message;
+        $this->deleted[] = [$thread, $messageId];
     }
 
-    public function createReaction(SentMessage $message, Emoji|string $emoji): void {}
+    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void {}
 
-    public function deleteReaction(SentMessage $message, Emoji|string $emoji): void
+    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->removedReactions[] = [$message, $emoji];
+        $this->removedReactions[] = [$thread, $messageId, $emoji];
     }
 }
 

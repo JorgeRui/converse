@@ -193,7 +193,7 @@ it('refuses an approval resumed by another user', function (): void {
 it('lets anyone answer an approval that a schedule started', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('slack');
 
-    askThread(Converse::registered('support')->thread('slack', 'C1'), 'Clean up the old deployments.');
+    Converse::registered('support')->thread('slack', 'C1')->prompt('Clean up the old deployments.');
 
     $card = $this->converse->sent()[0]['content'];
 
