@@ -5,6 +5,7 @@
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
+    - [GitHub](#github)
     - [Webhooks](#webhooks)
 - [Defining Bots](#defining-bots)
     - [Creating Handlers](#creating-handlers)
@@ -53,7 +54,7 @@
 
 ## Introduction
 
-Laravel Converse provides an expressive, unified API for building chat bots on Slack and Telegram. Converse normalizes each platform's webhooks into a small set of bot events, routes those events to your own handler classes, and gives you a single `Thread` object for replying, reacting, editing, and more, regardless of the platform the conversation is on.
+Laravel Converse provides an expressive, unified API for building chat bots on Slack, Telegram, and GitHub. Converse normalizes each platform's webhooks into a small set of bot events, routes those events to your own handler classes, and gives you a single `Thread` object for replying, reacting, editing, and more, regardless of the platform the conversation is on.
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai), allowing you to attach an AI agent to a bot in a single line. Converse manages the agent's conversation memory, streams platform typing indicators while the agent works, exposes thread-aware tools to the agent, and asks the user for approval before the agent runs sensitive tools.
 
@@ -98,6 +99,14 @@ Every chat platform your bots use is configured as a "connection" in the `connec
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+    ],
+
+    'github' => [
+        'driver' => 'github',
+        'token' => env('GITHUB_TOKEN'),
+        'bot_username' => env('GITHUB_BOT_USERNAME'),
+        'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
+        'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
 ],
 ```
@@ -220,6 +229,39 @@ help - Show what this bot can do
 status - Check the status of your ticket
 ```
 
+### GitHub
+
+On GitHub, a conversation is an issue or a pull request: the repository is the channel, the issue or pull request is the thread, and every comment is a message. Comments on the "Files changed" tab are threaded on their own, so a reply your bot posts there lands under the review comment it answers rather than in the pull request conversation.
+
+Converse talks to the GitHub REST API using the token in your `GITHUB_TOKEN` environment variable. Typically, that is a personal access token with the `repo` scope belonging to the account your bot comments as. A GitHub App installation token works as well, though GitHub expires those after an hour, so a long-running bot will need to refresh it. You should also place the login your bot comments as in the `GITHUB_BOT_USERNAME` variable so Converse can detect mentions of the bot and ignore the bot's own comments. For a GitHub App, that login is the application's bot login, which ends in `[bot]`:
+
+```ini
+GITHUB_TOKEN=github_pat_your-token
+GITHUB_BOT_USERNAME=converse-bot
+```
+
+Like Telegram, GitHub lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes the secret to your environment file:
+
+```shell
+php artisan converse:webhook-secret github
+```
+
+Next, head to your repository's **Settings > Webhooks** page — or your organization's, to serve every repository at once — and click **Add webhook**. Enter your [webhook URL](#webhooks) as the "Payload URL", choose the `application/json` content type, and paste the generated secret into the "Secret" field:
+
+```text
+https://your-app.test/converse/support/github
+```
+
+Then, choose "Let me select individual events" and check "Issues", "Issue comments", "Pull requests", and "Pull request review comments".
+
+GitHub signs every webhook with that secret in the `X-Hub-Signature-256` header and Converse rejects any request that does not match it.
+
+A comment that opens with a slash arrives in your handler as a [command](#commands), so a `/status production` comment reaches `handleCommand` as the `status` command with the text `production`.
+
+GitHub has no interactive controls, so a [card](#cards) is rendered as GitHub flavored Markdown: link buttons become links and every other control becomes a bold label. GitHub also has no typing indicators, attachments, ephemeral messages, or direct messages, and it does not deliver reaction events. Your bot may still add and remove the eight reactions GitHub offers on any comment it can see, and you may check any feature ahead of time using the [capabilities](#capabilities) API.
+
+If your repositories live on GitHub Enterprise Server, point the `GITHUB_API_URL` environment variable at your instance's API root, such as `https://github.example.com/api/v3`.
+
 ### Webhooks
 
 Converse registers a single webhook route for every bot and connection pair:
@@ -228,7 +270,7 @@ Converse registers a single webhook route for every bot and connection pair:
 {APP_URL}/converse/{bot}/{connection}
 ```
 
-For example, a bot named `support` on the `telegram` connection receives its webhooks at `{APP_URL}/converse/support/telegram`, where `APP_URL` is the value from your application's environment. You should register this URL with each platform: as the "Request URL" of your Slack application's event subscriptions and interactivity settings, or via Telegram's `setWebhook` API.
+For example, a bot named `support` on the `telegram` connection receives its webhooks at `{APP_URL}/converse/support/telegram`, where `APP_URL` is the value from your application's environment. You should register this URL with each platform: as the "Request URL" of your Slack application's event subscriptions and interactivity settings, via Telegram's `setWebhook` API, or as the "Payload URL" of your GitHub repository or organization webhook.
 
 Webhook requests are verified and acknowledged immediately; the real work happens in a queued `HandleInboundEvent` job. You may choose the queue connection and queue name used for that work via the `queue` options in your `converse` configuration file. Converse does not discard inbound messages. A message that arrives while the bot is working on the same thread is added to the next turn.
 
@@ -395,7 +437,7 @@ php artisan converse:list
 
 ## Talking From the Terminal
 
-Every bot may be run from your terminal, without Slack, Telegram, or a deployment. To start a conversation, run the `converse:chat` Artisan command:
+Every bot may be run from your terminal, without Slack, Telegram, GitHub, or a deployment. To start a conversation, run the `converse:chat` Artisan command:
 
 ```shell
 php artisan converse:chat support
@@ -628,7 +670,7 @@ $thread->send(Markdown::make('Reviewed by '.$thread->mention($message->user())))
 
 ## Cards
 
-Cards are portable, structured messages. You define a card once, and each driver renders it in the format of its platform. Slack receives Block Kit, and Telegram receives formatted text with an inline keyboard:
+Cards are portable, structured messages. You define a card once, and each driver renders it in the format of its platform. Slack receives Block Kit, Telegram receives formatted text with an inline keyboard, and GitHub receives GitHub Flavored Markdown:
 
 ```php
 use Laravel\Converse\Cards\Actions;

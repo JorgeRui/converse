@@ -1,6 +1,6 @@
 ---
 name: converse-development
-description: Laravel Converse bot development and debugging for Slack or Telegram. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises. For standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
+description: Laravel Converse bot development and debugging for Slack, Telegram, or GitHub. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises. For standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
 license: MIT
 metadata:
   author: laravel

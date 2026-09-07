@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers;
 
 use Closure;
+use Generator;
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Container\Container;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Exceptions\AttachmentException;
@@ -57,6 +59,25 @@ abstract class Driver implements DriverContract
     protected function forThread(Thread $thread, Closure $callback): mixed
     {
         return Container::getInstance()->make(ThreadContext::class)->for($thread, $callback);
+    }
+
+    /**
+     * @param  iterable<int, Message>  $messages
+     * @return Generator<int, Message>
+     */
+    protected function reversedTail(iterable $messages, int $limit): Generator
+    {
+        $tail = [];
+
+        foreach ($messages as $message) {
+            $tail[] = $message;
+
+            if (count($tail) > $limit) {
+                array_shift($tail);
+            }
+        }
+
+        yield from array_reverse($tail);
     }
 
     protected function handler(): CurlHandler

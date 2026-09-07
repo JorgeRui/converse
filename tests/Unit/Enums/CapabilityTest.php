@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Enums\Capability;
@@ -29,6 +30,17 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'send-attachment',
         'send-ephemeral-message',
         'update-status',
+    ]],
+    'github' => [new GithubDriver(['name' => 'github']), [
+        'create-reaction',
+        'delete-message',
+        'delete-reaction',
+        'find-channel',
+        'find-user',
+        'get-channel',
+        'get-user',
+        'list-messages',
+        'update-message',
     ]],
     'telegram' => [new TelegramDriver(['name' => 'telegram']), [
         'add-reaction',

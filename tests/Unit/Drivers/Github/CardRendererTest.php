@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Button;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\CardElement;
+use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Field;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\RadioSelect;
+use Laravel\Converse\Cards\Section;
+use Laravel\Converse\Cards\Select;
+use Laravel\Converse\Cards\Table;
+use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Drivers\Github\CardRenderer;
+
+it('renders every portable element as GitHub flavored markdown', function (): void {
+    $card = Card::make('Release 1.2.0')
+        ->withSubtitle('shipped to production')
+        ->add(Text::make('Everything is green.'))
+        ->add(Divider::make())
+        ->add(Image::make('https://laravel.com/chart.png', 'Queue [depth]'))
+        ->add(CardLink::make('Run log', 'https://laravel.com/runs/9'))
+        ->add(Fields::make(Field::make('Duration', '42s'), Field::make('Author', 'janedoe')))
+        ->add(Section::make(Text::make('Nested note.'), Divider::make()));
+
+    expect(CardRenderer::render($card))->toBe(implode("\n\n", [
+        '**Release 1.2.0**',
+        '_shipped to production_',
+        'Everything is green.',
+        '---',
+        '![Queue \[depth\]](https://laravel.com/chart.png)',
+        '[Run log](https://laravel.com/runs/9)',
+        "- **Duration:** 42s\n- **Author:** janedoe",
+        "Nested note.\n\n---",
+    ]));
+});
+
+it('renders tables as GitHub tables and escapes the cell separator', function (): void {
+    $table = Table::make()
+        ->withHeaders(['Job', 'State'])
+        ->row(['deploy', 'passed'])
+        ->row(['queue | worker', "flaky\nsince monday"])
+        ->withCaption('Last two runs');
+
+    expect(CardRenderer::render(Card::make()->add($table)))->toBe(implode("\n", [
+        '| Job | State |',
+        '| --- | --- |',
+        '| deploy | passed |',
+        '| queue \| worker | flaky since monday |',
+        '',
+        '_Last two runs_',
+    ]));
+});
+
+it('renders card controls as links or bold labels', function (): void {
+    $card = Card::make()->add(Actions::make(
+        Button::make('approve')->withLabel('Approve'),
+        Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com/docs'),
+        LinkButton::make('Changelog', 'https://laravel.com/changelog'),
+        Select::make('size')->withLabel('Size')->option('Small', 's')->option('Large', 'l'),
+        RadioSelect::make('tier')->option('Free', 'free'),
+    ));
+
+    expect(CardRenderer::render($card))->toBe(implode("\n", [
+        '- **Approve**',
+        '- [Docs](https://laravel.com/docs)',
+        '- [Changelog](https://laravel.com/changelog)',
+        '- **Size: Small**',
+        '- **Size: Large**',
+        '- **Free**',
+    ]));
+});
+
+it('falls back to the card text when nothing renders', function (): void {
+    $card = Card::make()->withFallback('Nothing to show')->add(new UnknownElement);
+
+    expect(CardRenderer::render($card))->toBe('Nothing to show');
+});
+
+class UnknownElement implements CardElement
+{
+    public function fallbackText(): string
+    {
+        return '';
+    }
+
+    public function validate(): void {}
+}
