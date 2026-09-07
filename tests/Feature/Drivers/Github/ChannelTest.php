@@ -144,7 +144,7 @@ it('pages backwards from the message identifier it is given as a cursor', functi
 
     expect(collect($this->driver->listMessages($thread, 10, 'comment:5002'))->map->id()->all())->toBe(['comment:5001', 'issue:42'])
         ->and(collect($this->driver->listMessages($thread, 10, 'comment:5001'))->map->id()->all())->toBe(['issue:42'])
-        ->and(collect($this->driver->listMessages($thread, 10, 'issue:42'))->all())->toBe([]);
+        ->and(collect($this->driver->listMessages($thread, 10, 'issue:42'))->all())->toBeEmpty();
 });
 
 it('talks to a GitHub Enterprise API when one is configured', function (): void {

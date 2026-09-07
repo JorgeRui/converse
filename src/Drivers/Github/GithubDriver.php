@@ -76,7 +76,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         }
 
         yield from match (true) {
-            $comment !== [] && isset($payload['issue']) => $this->commentEvents($comment, $this->thread($repository, (string) data_get($payload, 'issue.number', '')), 'comment:'.(string) ($comment['id'] ?? ''), $action, $payload),
+            $comment !== [] && isset($payload['issue']) => $this->commentEvents($comment, $this->thread($repository, (string) data_get($payload, 'issue.number', '')), 'comment:'.($comment['id'] ?? ''), $action, $payload),
             $comment !== [] && isset($payload['pull_request']) => $this->reviewCommentEvents($comment, $repository, $action, $payload),
             default => $this->bodyEvents($repository, $action, $payload),
         };
@@ -95,7 +95,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         return $this->commentEvents(
             $comment,
             $this->thread($repository, $number === '' ? '' : $number.':'.static::REVIEW_THREAD.':'.$root),
-            'review_comment:'.(string) ($comment['id'] ?? ''),
+            'review_comment:'.($comment['id'] ?? ''),
             $action,
             $payload,
         );
@@ -138,7 +138,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
             return;
         }
 
-        $eventId = $action.':'.$messageId.($action === 'edited' ? ':'.(string) ($comment['updated_at'] ?? '') : '');
+        $eventId = $action.':'.$messageId.($action === 'edited' ? ':'.($comment['updated_at'] ?? '') : '');
 
         if ($action === 'deleted') {
             yield new MessageDeleted(
@@ -226,7 +226,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
             ? $this->api('POST', $this->path($thread, "issues/{$number}/comments"), $body)
             : $this->api('POST', $this->path($thread, "pulls/{$number}/comments/{$reply}/replies"), $body);
 
-        return new SentMessage($thread, ($reply === null ? 'comment:' : 'review_comment:').(string) ($result['id'] ?? ''), $result);
+        return new SentMessage($thread, ($reply === null ? 'comment:' : 'review_comment:').($result['id'] ?? ''), $result);
     }
 
     public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
@@ -262,7 +262,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
                 && Str::lower((string) data_get($reaction, 'user.login', '')) === $username);
 
         if (is_array($reaction) && isset($reaction['id'])) {
-            $this->api('DELETE', $path.'/'.(string) $reaction['id']);
+            $this->api('DELETE', $path.'/'.$reaction['id']);
         }
     }
 
@@ -303,7 +303,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
                     continue;
                 }
 
-                $id = $prefix.(string) ($comment['id'] ?? '');
+                $id = $prefix.($comment['id'] ?? '');
 
                 if ($id === $before) {
                     return;
