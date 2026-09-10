@@ -12,6 +12,7 @@
     - [Message Routing](#message-routing)
     - [Subscriptions](#subscriptions)
     - [Debouncing](#debouncing)
+    - [Middleware](#middleware)
     - [Listing Bots](#listing-bots)
 - [Talking From the Terminal](#talking-from-the-terminal)
 - [Bot Events](#bot-events)
@@ -40,6 +41,7 @@
     - [Sending Attachments](#sending-attachments)
 - [AI Agents](#ai-agents)
     - [Agent-Driven Bots](#agent-driven-bots)
+    - [Overriding Agent Behavior](#overriding-agent-behavior)
     - [Conversation Memory](#conversation-memory)
     - [Agent Tools](#agent-tools)
     - [Agent Cards](#agent-cards)
@@ -330,6 +332,59 @@ Converse::bot('support', SupportBot::class)
     ->connection('slack')
     ->debounce(3);
 ```
+
+### Middleware
+
+Middleware may inspect, rewrite, or drop an event before it reaches any handler or agent. Register middleware on the bot using the `middleware` method, which accepts class names, closures, or instances:
+
+```php
+use App\Bots\Middleware\OnlyAllowedUsers;
+
+Converse::agent('support', SupportAgent::class)
+    ->connection('slack')
+    ->middleware(OnlyAllowedUsers::class);
+```
+
+To create a middleware class, run the `make:bot-middleware` Artisan command:
+
+```shell
+php artisan make:bot-middleware OnlyAllowedUsers
+```
+
+The generated class lives in `app/Bots/Middleware`. Middleware classes are resolved from the service container and follow the same shape as HTTP middleware. Call `$next` to pass the event along, or return without calling it to drop the event entirely:
+
+```php
+namespace App\Bots\Middleware;
+
+use Closure;
+use Laravel\Converse\Contracts\BotEvent;
+
+class OnlyAllowedUsers
+{
+    public function handle(BotEvent $event, Closure $next): mixed
+    {
+        if (! in_array($event->user()->id(), ['U123', 'U456'])) {
+            $event->thread()->send('Sorry, this bot is private.');
+
+            return null;
+        }
+
+        return $next($event);
+    }
+}
+```
+
+Since events are immutable values, you may pass a derived event downstream to rewrite what your handlers and agent receive:
+
+```php
+Converse::bot('support', SupportBot::class)
+    ->connection('slack')
+    ->middleware(fn (BotEvent $event, Closure $next) => $next(
+        $event instanceof Message ? $event->withText(trim($event->text())) : $event
+    ));
+```
+
+Middleware runs for every event type, including slash commands, actions, and reactions. Check the event's class inside the middleware when a rule should apply to only some of them.
 
 ### Listing Bots
 
@@ -721,7 +776,45 @@ Converse::agent('support', fn (Message $message) => $message->isDirectMessage()
 )->connection('slack');
 ```
 
-An agent-driven bot may still register one ordinary handler class via the `withHandler` method — useful for slash commands and button clicks alongside the agent.
+### Overriding Agent Behavior
+
+By default, the agent handles every event the bot receives. You may take over any specific behavior by registering an ordinary [handler class](#creating-handlers) alongside the agent using the `withHandler` method. Each [contract](#handler-contracts) the handler implements overrides that one behavior, while everything else still reaches the agent:
+
+```php
+use App\Ai\Agents\SupportAgent;
+use App\Bots\SupportBot;
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('support', SupportAgent::class)
+    ->withHandler(SupportBot::class)
+    ->connection('slack');
+```
+
+For example, a handler implementing `HandlesCommands` and `HandlesActions` takes over slash commands and button clicks with deterministic code, while mentions, direct messages, and subscribed threads continue to be answered by the agent:
+
+```php
+namespace App\Bots;
+
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\Contracts\HandlesActions;
+use Laravel\Converse\Contracts\HandlesCommands;
+
+class SupportBot implements HandlesActions, HandlesCommands
+{
+    public function handleCommand(Command $command): void
+    {
+        $command->thread()->send('Opening a ticket...');
+    }
+
+    public function handleAction(Action $action): void
+    {
+        $action->thread()->send('Ticket closed.');
+    }
+}
+```
+
+Implementing `HandlesDirectMessages` would likewise override how the bot responds to direct messages, leaving mentions to the agent. A `HandlesFallback` handler is the exception: it runs only when the agent does not handle the message. An agent-driven bot may register only one handler, and the handler may not itself be an agent.
 
 ### Conversation Memory
 

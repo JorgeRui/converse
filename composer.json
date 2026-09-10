@@ -32,6 +32,7 @@
         "illuminate/contracts": "^13.26.1",
         "illuminate/database": "^13.26.1",
         "illuminate/http": "^13.26.1",
+        "illuminate/pipeline": "^13.26.1",
         "illuminate/queue": "^13.26.1",
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",

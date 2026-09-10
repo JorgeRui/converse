@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Routing;
 
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Pipeline\Pipeline;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\ActionCallback;
@@ -33,6 +34,17 @@ class EventRouter
             return;
         }
 
+        new Pipeline($this->container)
+            ->send($event)
+            ->through($bot->middlewares())
+            ->then(fn (BotEvent $event) => $this->dispatch($bot, $event, $thread, $others));
+    }
+
+    /**
+     * @param  Collection<int, Message>  $others
+     */
+    protected function dispatch(Bot $bot, BotEvent $event, Thread $thread, Collection $others): void
+    {
         if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name())) instanceof ActionCallback) {
             $event = $event->withValue($callback->value());
             DeliverActionCallback::dispatch($callback->url(), $event, $this->deliveryId($event));

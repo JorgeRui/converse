@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
+use Laravel\Converse\Console\BotMiddlewareMakeCommand;
 use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
@@ -99,6 +100,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->commands([
             BotListCommand::class,
             BotMakeCommand::class,
+            BotMiddlewareMakeCommand::class,
             ChatCommand::class,
             ScheduleListCommand::class,
             ScheduleRunCommand::class,

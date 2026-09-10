@@ -63,6 +63,9 @@ class Bot
     /** @var array<int, class-string<Tool>> */
     protected array $tools = [];
 
+    /** @var array<int, class-string|object> */
+    protected array $middleware = [];
+
     /**
      * @param  class-string|Closure  ...$handlers
      */
@@ -257,6 +260,25 @@ class Bot
     public function toolset(): Toolset
     {
         return Toolset::from($this->tools);
+    }
+
+    /**
+     * @param  class-string|object|array<int, class-string|object>  $middleware
+     * @param  class-string|object  ...$additionalMiddleware
+     */
+    public function middleware(string|object|array $middleware, string|object ...$additionalMiddleware): static
+    {
+        $this->middleware = array_values([...$this->middleware, ...(is_array($middleware) ? $middleware : [$middleware]), ...$additionalMiddleware]);
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, class-string|object>
+     */
+    public function middlewares(): array
+    {
+        return $this->middleware;
     }
 
     /**
