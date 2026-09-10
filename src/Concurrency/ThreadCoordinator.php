@@ -118,11 +118,17 @@ class ThreadCoordinator
 
     public function putApproval(string $token, ApprovalContinuation $continuation): void
     {
-        $this->store()->put(
-            $this->cacheKey('approval', $token),
-            $continuation,
-            (int) config('converse.processing.approval_ttl'),
-        );
+        $seconds = (int) config('converse.processing.approval_ttl');
+
+        $this->store()->put($this->cacheKey('approval', $token), $continuation, $seconds);
+        $this->store()->put($this->pendingApprovalKey($continuation), $token, $seconds);
+    }
+
+    public function pendingApproval(string $bot, Thread $thread): ?string
+    {
+        $token = $this->store()->get($this->threadKey('pending-approval', $bot, $thread));
+
+        return is_string($token) ? $token : null;
     }
 
     public function consumeApproval(string $token, string $bot, Thread $thread, string $user): ?ApprovalContinuation
@@ -139,6 +145,7 @@ class ThreadCoordinator
             }
 
             $this->store()->forget($cacheKey);
+            $this->store()->forget($this->pendingApprovalKey($continuation));
 
             return $continuation;
         });
@@ -156,6 +163,11 @@ class ThreadCoordinator
         return $this->lockProvider()
             ->lock($this->threadKey($prefix, $bot, $thread), $this->lockSeconds())
             ->block($this->waitSeconds(), $callback);
+    }
+
+    protected function pendingApprovalKey(ApprovalContinuation $continuation): string
+    {
+        return $this->key('pending-approval', $continuation->bot(), $continuation->threadId());
     }
 
     protected function threadKey(string $prefix, ?string $bot, Thread $thread): string

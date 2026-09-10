@@ -6,11 +6,8 @@ namespace Laravel\Converse;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use JsonSerializable;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\Text;
 
 /** @implements Arrayable<string, mixed> */
 class Approval implements Arrayable, JsonSerializable
@@ -18,6 +15,12 @@ class Approval implements Arrayable, JsonSerializable
     public const string APPROVE_ACTION = 'converse-approve-tools';
 
     public const string REJECT_ACTION = 'converse-reject-tools';
+
+    /** @var array<int, string> */
+    protected const array APPROVING_REPLIES = ['yes', 'y', 'yep', 'yeah', 'ok', 'okay', 'approve', 'approved', 'confirm', 'go'];
+
+    /** @var array<int, string> */
+    protected const array REJECTING_REPLIES = ['no', 'n', 'nope', 'stop', 'cancel', 'deny', 'denied', 'reject', 'rejected'];
 
     /** @var Collection<int, ApprovalTool> */
     protected Collection $tools;
@@ -43,20 +46,52 @@ class Approval implements Arrayable, JsonSerializable
         return $this->tools;
     }
 
-    public function toCard(): Card
+    public function summary(): string
     {
-        return Card::make('Approval required')->withChildren(
-            Text::make('The agent wants to use: '.$this->tools->map(fn (ApprovalTool $tool): string => $tool->name())->join(', ')),
-            Actions::make(
-                Button::make(static::APPROVE_ACTION)->withLabel('Approve')->withValue($this->token)->primary(),
-                Button::make(static::REJECT_ACTION)->withLabel('Reject')->withValue($this->token)->danger(),
-            ),
-        );
+        return 'Approval required';
     }
 
-    public static function decisionCard(bool $approved): Card
+    /**
+     * @return array<string, bool>
+     */
+    public function decisions(bool $approved): array
     {
-        return Card::make(($approved ? 'Approved' : 'Rejected').' tool request');
+        return $this->tools
+            ->mapWithKeys(fn (ApprovalTool $tool): array => [$tool->id() => $approved])
+            ->all();
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public static function decisionSummary(array $decisions): string
+    {
+        $approved = array_filter($decisions);
+
+        return match (count($approved)) {
+            count($decisions) => 'Approved tool request',
+            0 => 'Rejected tool request',
+            default => 'Resolved tool request',
+        };
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public static function wasApproved(array $decisions): bool
+    {
+        return $decisions !== [] && ! in_array(false, $decisions, true);
+    }
+
+    public static function decisionFromReply(string $reply): ?bool
+    {
+        $reply = Str::lower(trim($reply, " \t\n\r\0\x0B.!"));
+
+        return match (true) {
+            in_array($reply, static::APPROVING_REPLIES, true) => true,
+            in_array($reply, static::REJECTING_REPLIES, true) => false,
+            default => null,
+        };
     }
 
     /**

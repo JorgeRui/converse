@@ -86,7 +86,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     /** @var Collection<int, array{thread: Thread, approval: Approval}> */
     protected Collection $approvals;
 
-    /** @var Collection<int, array{thread: Thread, message_id: string, approved: bool}> */
+    /** @var Collection<int, array{thread: Thread, message_id: string, decisions: array<string, bool>}> */
     protected Collection $decisions;
 
     /**
@@ -257,11 +257,14 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this->renderApprovalCard($thread, $approval);
     }
 
-    public function resolveApproval(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
     {
-        $this->decisions->push(['thread' => $thread, 'message_id' => $request->id(), 'approved' => $approved]);
+        $this->decisions->push(['thread' => $thread, 'message_id' => $request->id(), 'decisions' => $decisions]);
 
-        return $this->renderDecisionCard($thread, $request, $approved);
+        return $this->renderDecisionCard($thread, $request, $decisions);
     }
 
     public function mention(User|string $user): string
@@ -329,7 +332,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this->approvals;
     }
 
-    /** @return Collection<int, array{thread: Thread, message_id: string, approved: bool}> */
+    /** @return Collection<int, array{thread: Thread, message_id: string, decisions: array<string, bool>}> */
     public function decisions(): Collection
     {
         return $this->decisions;

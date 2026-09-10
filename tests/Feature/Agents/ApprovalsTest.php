@@ -73,7 +73,7 @@ it('requests approval and resumes it for the original user', function (): void {
         ->and($this->converse->edited()[0]['content'])->toBeInstanceOf(Card::class)
         ->and($this->converse->edited()[0]['content']->title())->toBe('Approved tool request')
         ->and($this->converse->decisions()[0]['message_id'])->toBe($this->converse->edited()[0]['message_id'])
-        ->and($this->converse->decisions()[0]['approved'])->toBeTrue()
+        ->and($this->converse->decisions()[0]['decisions'])->toBe(['tool-1' => true])
         ->and(MemoryAgent::$participants)->toHaveCount(2)
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);

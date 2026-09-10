@@ -6,6 +6,7 @@ namespace Laravel\Converse\Actions;
 
 use Laravel\Converse\Approval;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Events\ApprovalResolved;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -17,16 +18,21 @@ class ResolveApprovalAction extends Action
         protected ThreadContext $context,
     ) {}
 
-    public function handle(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function handle(Thread $thread, SentMessage $request, array $decisions): SentMessage
     {
         $driver = $thread->driver();
-        $text = Approval::decisionCard($approved)->fallbackText();
+        $text = Approval::decisionSummary($decisions);
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->resolveApproval($thread, $request, $approved));
+        $sent = $this->context->for($thread, fn (): SentMessage => $driver->resolveApproval($thread, $request, $decisions));
 
         $sent->id() === $request->id()
             ? $this->conversations->updateBotMessage($thread->bot(), $thread, $request->id(), $text)
             : $this->conversations->storeBotMessage($thread->bot(), $sent, $text);
+
+        event(new ApprovalResolved($thread, $request, $decisions));
 
         return $sent;
     }

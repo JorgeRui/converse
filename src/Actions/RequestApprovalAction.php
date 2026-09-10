@@ -6,6 +6,7 @@ namespace Laravel\Converse\Actions;
 
 use Laravel\Converse\Approval;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Events\ApprovalRequested;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -23,7 +24,9 @@ class RequestApprovalAction extends Action
 
         $sent = $this->context->for($thread, fn (): SentMessage => $driver->requestApproval($thread, $approval));
 
-        $this->conversations->storeBotMessage($thread->bot(), $sent, $approval->toCard()->fallbackText());
+        $this->conversations->storeBotMessage($thread->bot(), $sent, $approval->summary());
+
+        event(new ApprovalRequested($thread, $approval, $sent));
 
         return $sent;
     }

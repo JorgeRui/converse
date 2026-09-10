@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
-use Laravel\Converse\Events\ApprovalRequested;
-use Laravel\Converse\Events\ApprovalResolved;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
 use Laravel\Converse\SentMessage;
@@ -50,15 +48,14 @@ abstract class Driver implements DriverContract
 
     public function requestApproval(Thread $thread, Approval $approval): SentMessage
     {
-        event(new ApprovalRequested($thread, $approval));
-
-        return new SentMessage($thread, $approval->token());
+        return new SentMessage($thread, 'approval-'.$approval->token());
     }
 
-    public function resolveApproval(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
     {
-        event(new ApprovalResolved($thread, $request, $approved));
-
         return $request;
     }
 

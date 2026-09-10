@@ -62,6 +62,10 @@ class EventRouter
             return;
         }
 
+        if ($bot->isAgentBot() && $event instanceof Message && $this->agents->handleApprovalReply($bot, $event, $thread)) {
+            return;
+        }
+
         $handler = $event instanceof Message
             ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);

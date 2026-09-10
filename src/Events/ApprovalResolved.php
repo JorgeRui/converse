@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Events;
 
+use Laravel\Converse\Approval;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 
 class ApprovalResolved
 {
+    /**
+     * @param  array<string, bool>  $decisions
+     */
     public function __construct(
         protected Thread $thread,
         protected SentMessage $request,
-        protected bool $approved,
+        protected array $decisions,
     ) {}
 
     public function thread(): Thread
@@ -25,8 +29,16 @@ class ApprovalResolved
         return $this->request;
     }
 
+    /**
+     * @return array<string, bool>
+     */
+    public function decisions(): array
+    {
+        return $this->decisions;
+    }
+
     public function isApproved(): bool
     {
-        return $this->approved;
+        return Approval::wasApproved($this->decisions);
     }
 }

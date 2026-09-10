@@ -55,7 +55,7 @@ it('resolves the approval through the driver when the user approves', function (
 
     Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::APPROVE_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
-    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'approved' => true]])
+    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => true]]])
         ->and(ApprovalDriver::$sent)->toHaveCount(1)
         ->and((string) ApprovalDriver::$sent[0])->toContain('Deployment deleted.')
         ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Approved tool request');
@@ -68,25 +68,27 @@ it('resolves the approval through the driver when the user rejects', function ()
 
     Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
-    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'approved' => false]])
+    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => false]]])
         ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Rejected tool request');
 });
 
 it('exposes approvals to handlers through the thread', function (): void {
     $thread = Converse::registered('support')->thread('web', 'U1:C1');
 
-    $request = $thread->requestApproval(new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]));
-    $thread->resolveApproval($request, true);
+    $approval = new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
+
+    $request = $thread->requestApproval($approval);
+    $thread->resolveApproval($request, $approval->decisions(true));
 
     expect($request->id())->toBe('approval-token')
         ->and(ApprovalDriver::$approvals[0]->toArray())->toBe([
             'token' => 'token',
             'tools' => [['id' => 'call-1', 'name' => 'refund', 'arguments' => ['order' => 42], 'reason' => 'Large refund']],
         ])
-        ->and(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-token', 'approved' => true]]);
+        ->and(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-token', 'decisions' => ['call-1' => true]]]);
 });
 
-it('dispatches approval events when the driver does not override the defaults', function (): void {
+it('presents nothing itself when the driver does not override the defaults', function (): void {
     Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
 
     BareApprovalDriver::$sent = [];
@@ -106,14 +108,68 @@ it('dispatches approval events when the driver does not override the defaults', 
     });
 
     expect(BareApprovalDriver::$sent)->toBeEmpty()
-        ->and(MessageModel::query()->where('external_id', $token)->sole()->getAttribute('text'))->toBe('Approval required');
+        ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Approval required');
 
     Converse::incoming('support', new Action(thread: $thread, actionId: AgentRunner::APPROVE_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
-    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === $token && $event->isApproved());
+    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === 'approval-'.$token && $event->isApproved());
 
     expect((string) BareApprovalDriver::$sent[0])->toContain('Deployment deleted.')
-        ->and(MessageModel::query()->where('external_id', $token)->sole()->getAttribute('text'))->toBe('Approved tool request');
+        ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Approved tool request');
+});
+
+it('dispatches approval events for a driver that renders its own approval', function (): void {
+    Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
+
+    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    $token = ApprovalDriver::$approvals[0]->token();
+
+    Event::assertDispatched(ApprovalRequested::class, fn (ApprovalRequested $event): bool => $event->approval()->token() === $token
+        && $event->request()->id() === 'approval-'.$token);
+
+    Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
+
+    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->decisions() === ['tool-1' => false]
+        && ! $event->isApproved());
+});
+
+it('resolves a pending approval from a plain text reply', function (): void {
+    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    $token = ApprovalDriver::$approvals[0]->token();
+
+    Converse::incoming('support', new Message($this->thread, 'yes', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => true]]])
+        ->and((string) ApprovalDriver::$sent[0])->toContain('Deployment deleted.');
+});
+
+it('rejects a pending approval from a plain text reply', function (): void {
+    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    $token = ApprovalDriver::$approvals[0]->token();
+
+    Converse::incoming('support', new Message($this->thread, 'cancel', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => false]]]);
+});
+
+it('leaves a message that is not a decision to the agent', function (): void {
+    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    Converse::incoming('support', new Message($this->thread, 'what would that delete?', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    expect(ApprovalDriver::$resolutions)->toBeEmpty()
+        ->and(ApprovalDriver::$approvals)->toHaveCount(2);
+});
+
+it('ignores a decision reply from another user', function (): void {
+    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    Converse::incoming('support', new Message($this->thread, 'yes', new User('U2'), new DateTimeImmutable, isDirectMessage: true));
+
+    expect(ApprovalDriver::$resolutions)->toBeEmpty();
 });
 
 class ApprovalDriver extends Driver
@@ -124,7 +180,7 @@ class ApprovalDriver extends Driver
     /** @var array<int, Approval> */
     public static array $approvals = [];
 
-    /** @var array<int, array{request: string, approved: bool}> */
+    /** @var array<int, array{request: string, decisions: array<string, bool>}> */
     public static array $resolutions = [];
 
     public function verify(Request $request): bool
@@ -152,9 +208,10 @@ class ApprovalDriver extends Driver
         return new SentMessage($thread, 'approval-'.$approval->token());
     }
 
-    public function resolveApproval(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    /** @param  array<string, bool>  $decisions */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
     {
-        static::$resolutions[] = ['request' => $request->id(), 'approved' => $approved];
+        static::$resolutions[] = ['request' => $request->id(), 'decisions' => $decisions];
 
         return $request;
     }

@@ -4,29 +4,6 @@ declare(strict_types=1);
 
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Text;
-
-it('renders the approval as a card with approve and reject buttons', function (): void {
-    $approval = new Approval('secret', [
-        new ApprovalTool('call-1', 'deleteDeployment'),
-        new ApprovalTool('call-2', 'restartServer', ['id' => 7], 'Production'),
-    ]);
-
-    $card = $approval->toCard();
-    [$text, $actions] = $card->children();
-
-    expect($card->title())->toBe('Approval required')
-        ->and($text)->toBeInstanceOf(Text::class)
-        ->and($text->fallbackText())->toBe('The agent wants to use: deleteDeployment, restartServer')
-        ->and($actions)->toBeInstanceOf(Actions::class)
-        ->and($actions->children())->each->toBeInstanceOf(Button::class)
-        ->and($actions->children()[0]->id())->toBe(Approval::APPROVE_ACTION)
-        ->and($actions->children()[0]->value())->toBe('secret')
-        ->and($actions->children()[1]->id())->toBe(Approval::REJECT_ACTION)
-        ->and($actions->children()[1]->value())->toBe('secret');
-});
 
 it('serializes the token and every tool', function (): void {
     $approval = new Approval('secret', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
@@ -35,9 +12,45 @@ it('serializes the token and every tool', function (): void {
         'token' => 'secret',
         'tools' => [['id' => 'call-1', 'name' => 'refund', 'arguments' => ['order' => 42], 'reason' => 'Large refund']],
     ])
-        ->and(Approval::decisionCard(true)->title())->toBe('Approved tool request')
-        ->and(Approval::decisionCard(false)->title())->toBe('Rejected tool request');
+        ->and($approval->summary())->toBe('Approval required');
 });
+
+it('builds a decision for every tool awaiting approval', function (): void {
+    $approval = new Approval('secret', [
+        new ApprovalTool('call-1', 'deleteDeployment'),
+        new ApprovalTool('call-2', 'restartServer'),
+    ]);
+
+    expect($approval->decisions(true))->toBe(['call-1' => true, 'call-2' => true])
+        ->and($approval->decisions(false))->toBe(['call-1' => false, 'call-2' => false]);
+});
+
+it('summarizes a decision map', function (): void {
+    expect(Approval::decisionSummary(['a' => true, 'b' => true]))->toBe('Approved tool request')
+        ->and(Approval::decisionSummary(['a' => false, 'b' => false]))->toBe('Rejected tool request')
+        ->and(Approval::decisionSummary(['a' => true, 'b' => false]))->toBe('Resolved tool request');
+});
+
+it('treats a decision map as approved only when every tool was approved', function (): void {
+    expect(Approval::wasApproved(['a' => true, 'b' => true]))->toBeTrue()
+        ->and(Approval::wasApproved(['a' => true, 'b' => false]))->toBeFalse()
+        ->and(Approval::wasApproved([]))->toBeFalse();
+});
+
+it('reads a decision from a plain text reply', function (string $reply, ?bool $expected): void {
+    expect(Approval::decisionFromReply($reply))->toBe($expected);
+})->with([
+    ['yes', true],
+    ['Yes!', true],
+    ['  APPROVE ', true],
+    ['ok.', true],
+    ['no', false],
+    ['Cancel', false],
+    ['reject', false],
+    ['yes, but only the first one', null],
+    ['what does that tool do?', null],
+    ['', null],
+]);
 
 it('exposes every detail of a tool awaiting approval', function (): void {
     $tool = new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund');

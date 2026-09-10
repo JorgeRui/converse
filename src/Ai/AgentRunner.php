@@ -33,6 +33,7 @@ use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
+use Laravel\Converse\User;
 use Throwable;
 
 class AgentRunner
@@ -110,12 +111,36 @@ class AgentRunner
 
     public function handleApproval(Bot $bot, Action $action, Thread $thread): void
     {
-        $continuation = $this->coordinator->consumeApproval(
-            (string) $action->value(),
-            $bot->name(),
-            $action->thread(),
-            $action->user()->id(),
-        );
+        $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === static::APPROVE_ACTION);
+    }
+
+    public function handleApprovalReply(Bot $bot, Message $message, Thread $thread): bool
+    {
+        $approved = Approval::decisionFromReply($message->text());
+
+        if ($approved === null || $message->isScheduled()) {
+            return false;
+        }
+
+        $token = $this->coordinator->pendingApproval($bot->name(), $thread);
+
+        if ($token === null) {
+            return false;
+        }
+
+        $this->decide($bot, $thread, $message->user(), $token, $approved);
+
+        return true;
+    }
+
+    public function handlesApproval(Action $action): bool
+    {
+        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
+    }
+
+    protected function decide(Bot $bot, Thread $thread, User $user, string $token, bool $approved): void
+    {
+        $continuation = $this->coordinator->consumeApproval($token, $bot->name(), $thread, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -132,19 +157,19 @@ class AgentRunner
             return;
         }
 
-        $ids = $continuation->approvalIds()
-            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === static::APPROVE_ACTION])
+        $decisions = $continuation->approvalIds()
+            ->mapWithKeys(fn (string $id): array => [$id => $approved])
             ->all();
 
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
         $delivered = false;
-        $remember = $this->rememberConversation($bot->name(), $action->thread(), $delivered);
+        $remember = $this->rememberConversation($bot->name(), $thread, $delivered);
 
         try {
             $completed = $this->whileTyping($thread, fn (): ?StreamedAgentResponse => $this->run(
                 $agent,
-                Decisions::from($ids),
+                Decisions::from($decisions),
                 collect(),
                 $thread,
                 interrupted: fn (): bool => false,
@@ -152,23 +177,18 @@ class AgentRunner
                 scheduled: $message->isScheduled(),
             ));
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval((string) $action->value(), $continuation);
+            $this->coordinator->putApproval($token, $continuation);
 
             throw $throwable;
         }
 
-        $thread->resolveApproval($continuation->card(), $action->actionId() === static::APPROVE_ACTION);
+        $thread->resolveApproval($continuation->card(), $decisions);
 
-        if (! $delivered && $action->actionId() === static::REJECT_ACTION) {
+        if (! $delivered && ! $approved) {
             $this->acknowledgeRejection($thread, $completed);
         }
 
         $this->requestApproval($bot, $message, $thread, $completed);
-    }
-
-    public function handlesApproval(Action $action): bool
-    {
-        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
     }
 
     /**

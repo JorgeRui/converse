@@ -193,9 +193,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(RequestApprovalAction::class)->handle($this, $approval);
     }
 
-    public function resolveApproval(SentMessage $request, bool $approved): SentMessage
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(SentMessage $request, array $decisions): SentMessage
     {
-        return Container::getInstance()->make(ResolveApprovalAction::class)->handle($this, $request, $approved);
+        return Container::getInstance()->make(ResolveApprovalAction::class)->handle($this, $request, $decisions);
     }
 
     public function hasSent(string $messageId): bool
