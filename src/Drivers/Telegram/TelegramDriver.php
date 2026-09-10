@@ -30,6 +30,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
@@ -45,6 +46,8 @@ use Throwable;
 
 class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
 {
+    use RendersApprovalCards;
+
     /** @var array<int, string> */
     public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
 

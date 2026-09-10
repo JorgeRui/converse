@@ -10,9 +10,13 @@ use Illuminate\Container\Container;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Converse\Approval;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
+use Laravel\Converse\Events\ApprovalRequested;
+use Laravel\Converse\Events\ApprovalResolved;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
@@ -42,6 +46,20 @@ abstract class Driver implements DriverContract
     public function mention(User|string $user): string
     {
         return $this->userId($user);
+    }
+
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        event(new ApprovalRequested($thread, $approval));
+
+        return new SentMessage($thread, $approval->token());
+    }
+
+    public function resolveApproval(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    {
+        event(new ApprovalResolved($thread, $request, $approved));
+
+        return $request;
     }
 
     /**

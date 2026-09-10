@@ -39,6 +39,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
@@ -54,6 +55,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
 {
+    use RendersApprovalCards;
+
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
         'message_replied',

@@ -896,6 +896,37 @@ public function tools(): iterable
 
 Tool approval requires an agent with durable conversation memory. Pending approvals expire after the `approval_ttl` configured in your `converse` configuration file.
 
+Each driver decides how an approval is presented. Slack, Telegram, and the terminal render a card with **Approve** and **Reject** buttons and edit it with the decision, using the `RendersApprovalCards` trait. The base `Laravel\Converse\Drivers\Driver` instead dispatches the `ApprovalRequested` and `ApprovalResolved` events, so a platform without interactive messages may hand the pending approval to your application as structured data. A custom driver may adopt the trait, or override the `requestApproval` and `resolveApproval` methods to present the approval its own way:
+
+```php
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
+use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+
+class WebDriver extends Driver
+{
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        $tools = $approval->tools()->map(fn (ApprovalTool $tool): array => $tool->toArray());
+
+        // Present $approval->token() and $tools to the user...
+
+        return new SentMessage($thread, $approval->token());
+    }
+
+    public function resolveApproval(Thread $thread, SentMessage $request, bool $approved): SentMessage
+    {
+        // Mark the request as approved or rejected...
+
+        return $request;
+    }
+}
+```
+
+The user's decision arrives as an [action](#actions) whose ID is `Approval::APPROVE_ACTION` or `Approval::REJECT_ACTION` and whose value is the approval's token. Handlers may request approvals of their own through the thread's `requestApproval` and `resolveApproval` methods.
+
 ### Steering
 
 If a user sends another message while the agent is still responding, the in-flight run is interrupted and a new turn begins with the newest message. The superseded messages are not lost — they reach the agent through the new turn's context.

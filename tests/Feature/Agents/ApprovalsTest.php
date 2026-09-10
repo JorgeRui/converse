@@ -56,7 +56,9 @@ it('requests approval and resumes it for the original user', function (): void {
     expect($card)->toBeInstanceOf(Card::class);
     $actions = $card->children()[1];
 
-    expect($actions)->toBeInstanceOf(Actions::class);
+    expect($actions)->toBeInstanceOf(Actions::class)
+        ->and($this->converse->approvals()[0]['approval']->token())->toBe($actions->children()[0]->value())
+        ->and($this->converse->approvals()[0]['approval']->tools()->map->name()->all())->toBe(['deleteDeployment']);
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
@@ -70,6 +72,8 @@ it('requests approval and resumes it for the original user', function (): void {
     expect($this->converse->edited())->toHaveCount(1)
         ->and($this->converse->edited()[0]['content'])->toBeInstanceOf(Card::class)
         ->and($this->converse->edited()[0]['content']->title())->toBe('Approved tool request')
+        ->and($this->converse->decisions()[0]['message_id'])->toBe($this->converse->edited()[0]['message_id'])
+        ->and($this->converse->decisions()[0]['approved'])->toBeTrue()
         ->and(MemoryAgent::$participants)->toHaveCount(2)
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);

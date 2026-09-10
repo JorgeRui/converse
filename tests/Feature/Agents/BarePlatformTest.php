@@ -7,6 +7,7 @@ use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Facades\Converse;
@@ -49,6 +50,8 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
 
 class BareAgentDriver extends Driver
 {
+    use RendersApprovalCards;
+
     /** @var array<int, Card|Markdown|string> */
     public static array $sent = [];
 

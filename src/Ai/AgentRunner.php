@@ -10,6 +10,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
@@ -18,17 +19,14 @@ use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
@@ -39,9 +37,9 @@ use Throwable;
 
 class AgentRunner
 {
-    public const string APPROVE_ACTION = 'converse-approve-tools';
+    public const string APPROVE_ACTION = Approval::APPROVE_ACTION;
 
-    public const string REJECT_ACTION = 'converse-reject-tools';
+    public const string REJECT_ACTION = Approval::REJECT_ACTION;
 
     public const string SILENT = '<converse:nothing-to-report/>';
 
@@ -159,12 +157,7 @@ class AgentRunner
             throw $throwable;
         }
 
-        $decision = $action->actionId() === static::APPROVE_ACTION ? 'Approved' : 'Rejected';
-        $card = Card::make("{$decision} tool request");
-
-        $thread->supports(Capability::UpdateMessage)
-            ? $continuation->card()->edit($card)
-            : $thread->send($card);
+        $thread->resolveApproval($continuation->card(), $action->actionId() === static::APPROVE_ACTION);
 
         if (! $delivered && $action->actionId() === static::REJECT_ACTION) {
             $this->acknowledgeRejection($thread, $completed);
@@ -353,18 +346,16 @@ class AgentRunner
         }
 
         $token = Str::random(40);
-        $tools = $response->pendingApprovals->pluck('tool')->join(', ');
 
-        $card = $thread->send(
-            Card::make('Approval required')
-                ->withChildren(
-                    Text::make("The agent wants to use: {$tools}"),
-                    Actions::make(
-                        Button::make(static::APPROVE_ACTION)->withLabel('Approve')->withValue($token)->primary(),
-                        Button::make(static::REJECT_ACTION)->withLabel('Reject')->withValue($token)->danger(),
-                    ),
-                ),
-        );
+        $card = $thread->requestApproval(new Approval(
+            $token,
+            $response->pendingApprovals->map(fn (PendingApproval $approval): ApprovalTool => new ApprovalTool(
+                $approval->id,
+                $approval->tool,
+                $approval->arguments,
+                $approval->reason,
+            )),
+        ));
 
         $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name(),
