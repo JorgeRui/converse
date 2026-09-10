@@ -10,6 +10,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
@@ -18,30 +19,28 @@ use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Button;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
+use Laravel\Converse\User;
 use Throwable;
 
 class AgentRunner
 {
-    public const string APPROVE_ACTION = 'converse-approve-tools';
+    public const string APPROVE_ACTION = Approval::APPROVE_ACTION;
 
-    public const string REJECT_ACTION = 'converse-reject-tools';
+    public const string REJECT_ACTION = Approval::REJECT_ACTION;
 
     public const string SILENT = '<converse:nothing-to-report/>';
 
@@ -112,12 +111,36 @@ class AgentRunner
 
     public function handleApproval(Bot $bot, Action $action, Thread $thread): void
     {
-        $continuation = $this->coordinator->consumeApproval(
-            (string) $action->value(),
-            $bot->name(),
-            $action->thread(),
-            $action->user()->id(),
-        );
+        $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === static::APPROVE_ACTION);
+    }
+
+    public function handleApprovalReply(Bot $bot, Message $message, Thread $thread): bool
+    {
+        $approved = Approval::decisionFromReply($message->text());
+
+        if ($approved === null || $message->isScheduled()) {
+            return false;
+        }
+
+        $token = $this->coordinator->pendingApproval($bot->name(), $thread);
+
+        if ($token === null) {
+            return false;
+        }
+
+        $this->decide($bot, $thread, $message->user(), $token, $approved);
+
+        return true;
+    }
+
+    public function handlesApproval(Action $action): bool
+    {
+        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
+    }
+
+    protected function decide(Bot $bot, Thread $thread, User $user, string $token, bool $approved): void
+    {
+        $continuation = $this->coordinator->consumeApproval($token, $bot->name(), $thread, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -134,19 +157,19 @@ class AgentRunner
             return;
         }
 
-        $ids = $continuation->approvalIds()
-            ->mapWithKeys(fn (string $id): array => [$id => $action->actionId() === static::APPROVE_ACTION])
+        $decisions = $continuation->approvalIds()
+            ->mapWithKeys(fn (string $id): array => [$id => $approved])
             ->all();
 
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
         $delivered = false;
-        $remember = $this->rememberConversation($bot->name(), $action->thread(), $delivered);
+        $remember = $this->rememberConversation($bot->name(), $thread, $delivered);
 
         try {
             $completed = $this->whileTyping($thread, fn (): ?StreamedAgentResponse => $this->run(
                 $agent,
-                Decisions::from($ids),
+                Decisions::from($decisions),
                 collect(),
                 $thread,
                 interrupted: fn (): bool => false,
@@ -154,28 +177,18 @@ class AgentRunner
                 scheduled: $message->isScheduled(),
             ));
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval((string) $action->value(), $continuation);
+            $this->coordinator->putApproval($token, $continuation);
 
             throw $throwable;
         }
 
-        $decision = $action->actionId() === static::APPROVE_ACTION ? 'Approved' : 'Rejected';
-        $card = Card::make("{$decision} tool request");
+        $thread->resolveApproval($continuation->card(), $decisions);
 
-        $thread->supports(Capability::UpdateMessage)
-            ? $continuation->card()->edit($card)
-            : $thread->send($card);
-
-        if (! $delivered && $action->actionId() === static::REJECT_ACTION) {
+        if (! $delivered && ! $approved) {
             $this->acknowledgeRejection($thread, $completed);
         }
 
         $this->requestApproval($bot, $message, $thread, $completed);
-    }
-
-    public function handlesApproval(Action $action): bool
-    {
-        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
     }
 
     /**
@@ -353,18 +366,16 @@ class AgentRunner
         }
 
         $token = Str::random(40);
-        $tools = $response->pendingApprovals->pluck('tool')->join(', ');
 
-        $card = $thread->send(
-            Card::make('Approval required')
-                ->withChildren(
-                    Text::make("The agent wants to use: {$tools}"),
-                    Actions::make(
-                        Button::make(static::APPROVE_ACTION)->withLabel('Approve')->withValue($token)->primary(),
-                        Button::make(static::REJECT_ACTION)->withLabel('Reject')->withValue($token)->danger(),
-                    ),
-                ),
-        );
+        $card = $thread->requestApproval(new Approval(
+            $token,
+            $response->pendingApprovals->map(fn (PendingApproval $approval): ApprovalTool => new ApprovalTool(
+                $approval->id,
+                $approval->tool,
+                $approval->arguments,
+                $approval->reason,
+            )),
+        ));
 
         $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name(),

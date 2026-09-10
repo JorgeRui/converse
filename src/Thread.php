@@ -23,6 +23,8 @@ use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
 use Laravel\Converse\Actions\ListUsersAction;
+use Laravel\Converse\Actions\RequestApprovalAction;
+use Laravel\Converse\Actions\ResolveApprovalAction;
 use Laravel\Converse\Actions\UpdateMessageAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
 use Laravel\Converse\BotEvents\Message;
@@ -184,6 +186,19 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         $thread = $to === null ? $this : $this->withUser($to);
 
         return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($thread, $content);
+    }
+
+    public function requestApproval(Approval $approval): SentMessage
+    {
+        return Container::getInstance()->make(RequestApprovalAction::class)->handle($this, $approval);
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(SentMessage $request, array $decisions): SentMessage
+    {
+        return Container::getInstance()->make(ResolveApprovalAction::class)->handle($this, $request, $decisions);
     }
 
     public function hasSent(string $messageId): bool

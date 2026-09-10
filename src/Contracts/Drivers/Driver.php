@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Contracts\Drivers;
 
 use Illuminate\Http\Request;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -32,6 +33,13 @@ interface Driver
     public function events(array $payload): iterable;
 
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
+
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage;
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage;
 
     public function mention(User|string $user): string;
 }

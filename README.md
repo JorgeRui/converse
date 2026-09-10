@@ -896,6 +896,83 @@ public function tools(): iterable
 
 Tool approval requires an agent with durable conversation memory. Pending approvals expire after the `approval_ttl` configured in your `converse` configuration file.
 
+The card names every tool the agent wants to run, along with the arguments it would receive and the reason approval was required, so the decision is an informed one.
+
+Each driver decides how an approval is presented. Slack, Telegram, and the terminal render that card and edit it with the decision, using the `RendersApprovalCards` trait. The base `Laravel\Converse\Drivers\Driver` presents nothing at all, so a platform without interactive messages may hand the pending approval to your application as structured data. A custom driver may adopt the trait, or override the `requestApproval` and `resolveApproval` methods to present the approval its own way:
+
+```php
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
+use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+
+class WebDriver extends Driver
+{
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        $tools = $approval->tools()->map(fn (ApprovalTool $tool): array => $tool->toArray());
+
+        // Present $approval->token() and $tools to the user...
+
+        return new SentMessage($thread, 'approval-'.$approval->token());
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
+    {
+        // Mark the request as approved or rejected...
+
+        return $request;
+    }
+}
+```
+
+Decisions are keyed by the ID of the tool call they answer, matching `ApprovalTool::id()`, so a driver may resolve each pending call independently. `Approval::wasApproved` and `Approval::decisionSummary` read a decision map, and `Approval::decisions` builds one that answers every tool the same way.
+
+Whichever driver is in use, requesting and resolving an approval dispatches the `ApprovalRequested` and `ApprovalResolved` events, so an application may audit or record every decision:
+
+```php
+use Laravel\Converse\Events\ApprovalResolved;
+
+Event::listen(function (ApprovalResolved $event): void {
+    Log::info('Tool request resolved.', [
+        'thread' => $event->thread()->id(),
+        'decisions' => $event->decisions(),
+        'approved' => $event->isApproved(),
+    ]);
+});
+```
+
+The user's decision arrives as an [action](#actions) whose ID is `Approval::APPROVE_ACTION` or `Approval::REJECT_ACTION` and whose value is the approval's token:
+
+```php
+use Laravel\Converse\Approval;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\Facades\Converse;
+
+Converse::incoming('support', new Action(
+    thread: $thread,
+    actionId: $request->boolean('approved') ? Approval::APPROVE_ACTION : Approval::REJECT_ACTION,
+    user: new User($request->user()->id),
+    value: $request->string('token'),
+));
+```
+
+A platform with no controls at all needs none of this. While an approval is pending, a plain message answering it — `yes`, `ok`, `approve`, `no`, `cancel`, `reject`, and similar one-word replies — resolves the approval instead of reaching the agent, provided it comes from the user the approval was addressed to. Anything else is delivered to the agent as an ordinary turn, so the user may ask what a tool would do before deciding.
+
+Handlers may request approvals of their own through the thread's `requestApproval` and `resolveApproval` methods:
+
+```php
+$approval = new Approval(Str::random(40), [new ApprovalTool('refund-1', 'refund', ['order' => 42])]);
+
+$request = $thread->requestApproval($approval);
+
+$thread->resolveApproval($request, $approval->decisions(approved: true));
+```
+
 ### Steering
 
 If a user sends another message while the agent is still responding, the in-flight run is interrupted and a new turn begins with the newest message. The superseded messages are not lost — they reach the agent through the new turn's context.

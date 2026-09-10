@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
@@ -23,6 +24,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
@@ -34,6 +36,11 @@ use PHPUnit\Framework\Assert;
 
 class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
 {
+    use RendersApprovalCards {
+        requestApproval as renderApprovalCard;
+        resolveApproval as renderDecisionCard;
+    }
+
     /** @var Collection<string, User> */
     protected Collection $userInfo;
 
@@ -76,6 +83,12 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
      */
     protected Collection $typings;
 
+    /** @var Collection<int, array{thread: Thread, approval: Approval}> */
+    protected Collection $approvals;
+
+    /** @var Collection<int, array{thread: Thread, message_id: string, decisions: array<string, bool>}> */
+    protected Collection $decisions;
+
     /**
      * @var array<string, string>
      */
@@ -93,6 +106,8 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->reactions = collect();
         $this->removedReactions = collect();
         $this->typings = collect();
+        $this->approvals = collect();
+        $this->decisions = collect();
     }
 
     public function connection(): string
@@ -235,6 +250,23 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->typings->push(['thread' => $thread, 'status' => $status]);
     }
 
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        $this->approvals->push(['thread' => $thread, 'approval' => $approval]);
+
+        return $this->renderApprovalCard($thread, $approval);
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
+    {
+        $this->decisions->push(['thread' => $thread, 'message_id' => $request->id(), 'decisions' => $decisions]);
+
+        return $this->renderDecisionCard($thread, $request, $decisions);
+    }
+
     public function mention(User|string $user): string
     {
         return '<@'.($user instanceof User ? $user->id() : $user).'>';
@@ -292,6 +324,18 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     public function typings(): Collection
     {
         return $this->typings;
+    }
+
+    /** @return Collection<int, array{thread: Thread, approval: Approval}> */
+    public function approvals(): Collection
+    {
+        return $this->approvals;
+    }
+
+    /** @return Collection<int, array{thread: Thread, message_id: string, decisions: array<string, bool>}> */
+    public function decisions(): Collection
+    {
+        return $this->decisions;
     }
 
     /**
