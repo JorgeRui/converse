@@ -30,9 +30,13 @@ trait RendersApprovalCards
     {
         $card = Card::make(Approval::decisionSummary($decisions));
 
-        return $this instanceof SupportsUpdateMessages
-            ? $this->updateMessage($thread, $request->id(), $card)
-            : $this->createMessage($thread, $card);
+        $driver = $this;
+
+        if ($driver instanceof SupportsUpdateMessages) {
+            return $driver->updateMessage($thread, $request->id(), $card);
+        }
+
+        return $this->createMessage($thread, $card);
     }
 
     protected function approvalCard(Approval $approval): Card

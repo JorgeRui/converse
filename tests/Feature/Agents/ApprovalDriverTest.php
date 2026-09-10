@@ -164,6 +164,13 @@ it('leaves a message that is not a decision to the agent', function (): void {
         ->and(ApprovalDriver::$approvals)->toHaveCount(2);
 });
 
+it('treats a decision reply as an ordinary message when nothing is pending', function (): void {
+    Converse::incoming('support', new Message($this->thread, 'yes', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+
+    expect(ApprovalDriver::$resolutions)->toBeEmpty()
+        ->and(ApprovalDriver::$approvals)->toHaveCount(1);
+});
+
 it('ignores a decision reply from another user', function (): void {
     Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
 
