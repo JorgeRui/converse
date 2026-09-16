@@ -68,13 +68,13 @@ class DatabaseConversationStore implements ConversationStore
             return false;
         }
 
-        return ConverseManager::messageModel()::query()
-            ->where('role', 'bot')
+        $threadRow = ConverseManager::threadModel()::query()
+            ->where($this->threadAttributes($thread->forChannel(), $bot))
+            ->first();
+
+        return $threadRow instanceof ThreadModel && $threadRow->messages()
             ->where('external_id', $thread->id())
-            ->whereHas('thread', fn (Builder $query): Builder => $query
-                ->where('bot', $bot)
-                ->where('connection', $thread->connection())
-                ->where('external_id', $thread->forChannel()->externalId()))
+            ->where('role', 'bot')
             ->exists();
     }
 
@@ -83,11 +83,21 @@ class DatabaseConversationStore implements ConversationStore
      */
     public function meta(Thread $thread, ?string $bot = null): array
     {
-        $meta = $this->threadRow($thread, $bot)?->meta;
+        $meta = $this->ownMeta($thread, $bot);
 
-        if ($bot !== null && $meta === null) {
-            $meta = $this->threadRow($thread, null)?->meta;
+        if ($bot === null) {
+            return $meta;
         }
+
+        return array_filter([...$this->ownMeta($thread, null), ...$meta], fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function ownMeta(Thread $thread, ?string $bot): array
+    {
+        $meta = $this->threadRow($thread, $bot)?->meta;
 
         return is_array($meta) ? $meta : [];
     }
@@ -95,7 +105,7 @@ class DatabaseConversationStore implements ConversationStore
     public function putMeta(Thread $thread, string $name, mixed $value, ?string $bot = null): void
     {
         $this->coordinator->withMetaLock($thread, $bot, function () use ($thread, $name, $value, $bot): void {
-            $meta = $this->meta($thread, $bot);
+            $meta = $this->ownMeta($thread, $bot);
 
             $meta[$name] = $value;
 
@@ -106,9 +116,13 @@ class DatabaseConversationStore implements ConversationStore
     public function forgetMeta(Thread $thread, string $name, ?string $bot = null): void
     {
         $this->coordinator->withMetaLock($thread, $bot, function () use ($thread, $name, $bot): void {
-            $meta = $this->meta($thread, $bot);
+            $meta = $this->ownMeta($thread, $bot);
 
             unset($meta[$name]);
+
+            if ($bot !== null && array_key_exists($name, $this->ownMeta($thread, null))) {
+                $meta[$name] = null;
+            }
 
             $this->threadRow($thread, $bot, create: true)->forceFill(['meta' => $meta])->save();
         });

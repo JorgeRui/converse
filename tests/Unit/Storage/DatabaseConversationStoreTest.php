@@ -97,7 +97,7 @@ it('stores one agent conversation per bot-bound thread', function (): void {
         ->and($store->agentConversation('sales', $thread))->toBe('conversation-two');
 });
 
-it('copies legacy meta on the first bot-scoped write', function (): void {
+it('inherits legacy meta until the bot owns its own', function (): void {
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1');
 
@@ -111,6 +111,17 @@ it('copies legacy meta on the first bot-scoped write', function (): void {
     expect($store->meta($thread, 'support'))->toBe(['step' => 'supporting'])
         ->and($store->meta($thread))->toBe(['legacy' => true])
         ->and($store->meta($thread, 'sales'))->toBe(['legacy' => true]);
+});
+
+it('keeps reading legacy meta after a bot writes its own', function (): void {
+    $store = app(ConversationStore::class);
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    $store->putMeta($thread, 'shared', 'v1');
+    $store->putMeta($thread, 'own', 'x', 'support');
+    $store->putMeta($thread, 'shared', 'v2');
+
+    expect($store->meta($thread, 'support'))->toBe(['shared' => 'v2', 'own' => 'x']);
 });
 
 it('serializes thread meta mutations with a bot-scoped lock', function (): void {
