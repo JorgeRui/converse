@@ -21,6 +21,7 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Laravel\Mcp\Client\Primitives\Tool;
+use Laravel\Mcp\Enums\ProtocolVersion;
 use Workbench\App\Ai\KnowledgeAgent;
 use Workbench\App\Bots\KnowledgeBot;
 
@@ -36,10 +37,9 @@ beforeEach(function (): void {
         }
 
         return Http::response(['jsonrpc' => '2.0', 'id' => $id, 'result' => match ($payload['method'] ?? '') {
-            'initialize' => [
-                'protocolVersion' => $payload['params']['protocolVersion'],
+            'server/discover' => [
+                'supportedVersions' => ProtocolVersion::serverSupported(),
                 'capabilities' => ['tools' => ['listChanged' => false]],
-                'serverInfo' => ['name' => 'Boost Hosted Server', 'version' => '0.0.1'],
             ],
             'tools/list' => ['tools' => [[
                 'name' => KnowledgeAgent::DOCS_TOOL,
