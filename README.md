@@ -117,7 +117,7 @@ features:
     always_online: true
   slash_commands:
     - command: /support
-      url: https://your-app.test/converse/support/slack
+      url: https://your-app.laravel.cloud/converse/support/slack
       description: Talk to the support bot
       usage_hint: help
       should_escape: false
@@ -146,7 +146,7 @@ oauth_config:
   pkce_enabled: false
 settings:
   event_subscriptions:
-    request_url: https://your-app.test/converse/support/slack
+    request_url: https://your-app.laravel.cloud/converse/support/slack
     bot_events:
       - app_mention
       - message.channels
@@ -157,14 +157,14 @@ settings:
       - reaction_removed
   interactivity:
     is_enabled: true
-    request_url: https://your-app.test/converse/support/slack
+    request_url: https://your-app.laravel.cloud/converse/support/slack
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
   is_mcp_enabled: false
 ```
 
-Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. During local development, you may expose your application using [Expose](https://expose.dev), [ngrok](https://ngrok.com), or `php artisan serve` behind a tunnel of your choice.
+Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. Deploy it first: [Laravel Cloud](https://cloud.laravel.com) gives each environment a free `laravel.cloud` domain, or you may attach a domain you own.
 
 Next, from your Slack application's **Install App** page, install the application into your workspace and copy the "Bot User OAuth Token" — it begins with `xoxb-` — into the `SLACK_BOT_TOKEN` environment variable. Then, from the **Basic Information** page, copy the "Signing Secret" into the `SLACK_WEBHOOK_SECRET` environment variable. Slack signs every webhook with that secret and Converse rejects any request that does not match it:
 
@@ -396,7 +396,7 @@ php artisan converse:list
 
 ## Talking From the Terminal
 
-Every bot may be run from your terminal, without Slack, Telegram, or a tunnel. To start a conversation, run the `converse:chat` Artisan command:
+Every bot may be run from your terminal, without Slack, Telegram, or a deployment. To start a conversation, run the `converse:chat` Artisan command:
 
 ```shell
 php artisan converse:chat support
