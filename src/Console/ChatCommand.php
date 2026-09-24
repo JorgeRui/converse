@@ -14,11 +14,11 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command as BotCommand;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Drivers\Terminal\CardRenderer;
 use Laravel\Converse\Drivers\Terminal\Screen;
 use Laravel\Converse\Drivers\Terminal\TerminalAction;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Drivers\Terminal\TerminalRenderer;
 use Laravel\Converse\Exceptions\ConverseException;
 use Throwable;
 
@@ -127,7 +127,7 @@ class ChatCommand extends Command
     {
         $width = $this->screen->width();
 
-        $this->screen->render(Screen::turn($label, $classes, CardRenderer::render($body, $width), $width));
+        $this->screen->render(Screen::turn($label, $classes, TerminalRenderer::render($body, $width), $width));
     }
 
     protected function event(TerminalDriver $driver): Message|Action|BotCommand|null

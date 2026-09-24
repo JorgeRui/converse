@@ -11,13 +11,14 @@ use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
 use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
-use Laravel\Converse\Drivers\Terminal\CardRenderer;
 use Laravel\Converse\Drivers\Terminal\TerminalAction;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Drivers\Terminal\TerminalRenderer;
 use Laravel\Converse\Markdown;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -25,7 +26,7 @@ function rendered(Card|Markdown|string $content, int $width = 60): string
 {
     $buffer = new BufferedOutput;
 
-    new TerminalOutput($buffer)->render(CardRenderer::render($content, $width));
+    new TerminalOutput($buffer)->render(TerminalRenderer::render($content, $width));
 
     return (string) preg_replace('/ +$/m', '', str_replace("\u{a0}", ' ', $buffer->fetch()));
 }
@@ -114,7 +115,7 @@ it('collects buttons, link buttons, and select options in render order', functio
         Text::make('Ignored.'),
     );
 
-    $actions = CardRenderer::actions($card);
+    $actions = TerminalRenderer::actions($card);
 
     expect($actions)->toHaveCount(4)
         ->and($actions->map(fn (TerminalAction $action): string => $action->label())->all())
@@ -130,9 +131,15 @@ it('collects buttons, link buttons, and select options in render order', functio
 it('keeps the url of a button that opens a link', function (): void {
     $card = Card::make()->add(Actions::make(Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com')));
 
-    expect(CardRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
+    expect(TerminalRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
 });
 
 it('falls back to the card text when the card renders nothing', function (): void {
     expect(rendered(Card::make()->withFallback('Nothing to show')))->toBe("  Nothing to show\n");
+});
+
+it('collects radio select options as actions', function (): void {
+    $card = Card::make()->add(Actions::make(RadioSelect::make('size')->option('Large', 'lg')));
+
+    expect(TerminalRenderer::actions($card)->first()->value())->toBe('lg');
 });

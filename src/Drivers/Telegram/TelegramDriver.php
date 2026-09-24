@@ -335,7 +335,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
     protected function sendRichCard(Thread $thread, Card $card): SentMessage
     {
         try {
-            $result = $this->api('sendRichMessage', [...KeyboardRenderer::renderRich($card), ...$this->target($thread)]);
+            $result = $this->api('sendRichMessage', [...RichMessageRenderer::render($card), ...$this->target($thread)]);
         } catch (DriverRequestException $driverRequestException) {
             if (! $this->unsupportedRichMessage($driverRequestException)) {
                 throw $driverRequestException;
@@ -366,7 +366,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
             $target = ['chat_id' => $thread->channel()->id(), 'message_id' => $this->messageTarget($messageId)];
 
             $params = $content instanceof Card && ! array_key_exists('telegram', $content->raw())
-                ? KeyboardRenderer::renderRich($content)
+                ? RichMessageRenderer::render($content)
                 : $this->params($content);
 
             try {

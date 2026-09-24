@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Cards\ActionElement;
+use Laravel\Converse\Cards\ActionRenderer;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\CardRenderer;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
@@ -297,7 +299,7 @@ it('protects fenced code in every mrkdwn surface', function (callable $render): 
     'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->withChildren(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
 ]);
 
-it('skips a card element Slack has no block for', function (): void {
+it('renders a custom element through the renderer it is given', function (): void {
     $element = new class implements CardElement
     {
         public function fallbackText(): string
@@ -306,15 +308,18 @@ it('skips a card element Slack has no block for', function (): void {
         }
 
         public function validate(): void {}
+
+        public function renderWith(CardRenderer $renderer): mixed
+        {
+            return $renderer->renderText(Text::make('Custom **body**'));
+        }
     };
 
-    $payload = BlockKitRenderer::render(Card::make()->add($element));
-
-    expect($payload['blocks'])->toBeEmpty()
-        ->and($payload['text'])->toBe('A custom element');
+    expect(BlockKitRenderer::render(Card::make()->add($element))['blocks'])
+        ->toBe([['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => 'Custom *body*']]]);
 });
 
-it('skips a card action Slack has no element for', function (): void {
+it('renders a custom action through the renderer it is given', function (): void {
     $action = new class implements ActionElement
     {
         public function fallbackText(): string
@@ -323,12 +328,16 @@ it('skips a card action Slack has no element for', function (): void {
         }
 
         public function validate(): void {}
+
+        public function renderWith(ActionRenderer $renderer): mixed
+        {
+            return $renderer->renderButton(Button::make('custom')->withLabel('Custom'));
+        }
     };
 
     $payload = BlockKitRenderer::render(Card::make('Deploy')->add(Actions::make($action)));
 
-    expect($payload['blocks'][1]['type'])->toBe('actions')
-        ->and($payload['blocks'][1]['elements'][0])->toBeEmpty();
+    expect($payload['blocks'][1]['elements'][0])->toMatchArray(['type' => 'button', 'action_id' => 'custom']);
 });
 
 it('cannot be made to duplicate code spans with a forged placeholder', function (): void {

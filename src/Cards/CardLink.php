@@ -41,4 +41,15 @@ class CardLink implements CardElement
             throw new InvalidCardException('A portable card link requires a label and an absolute HTTP URL.');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  CardRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(CardRenderer $renderer): mixed
+    {
+        return $renderer->renderLink($this);
+    }
 }

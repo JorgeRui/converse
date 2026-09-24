@@ -8,11 +8,13 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Cards\ActionElement;
+use Laravel\Converse\Cards\ActionRenderer;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\CardRenderer;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
@@ -27,7 +29,11 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
 
-class BlockKitRenderer
+/**
+ * @implements CardRenderer<array<int, array<string, mixed>>>
+ * @implements ActionRenderer<array<string, mixed>>
+ */
+class BlockKitRenderer implements ActionRenderer, CardRenderer
 {
     public const string LINK_ACTION_PREFIX = 'link_';
 
@@ -65,7 +71,7 @@ class BlockKitRenderer
             $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => static::mrkdwn($card->subtitle())]]];
         }
 
-        $blocks = [...$blocks, ...$card->children()->flatMap(static::element(...))];
+        $blocks = [...$blocks, ...new static()->blocks($card->children())];
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -75,96 +81,127 @@ class BlockKitRenderer
     }
 
     /** @return array<int, array<string, mixed>> */
-    protected static function element(CardElement $element): array
+    public function renderText(Text $text): array
     {
-        if ($element instanceof Text) {
-            $text = static::mrkdwn($element->text(), $element->isRaw());
+        $mrkdwn = static::mrkdwn($text->text(), $text->isRaw());
 
-            if (Str::length($text) > 3000) {
-                throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
-            }
-
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $text]]];
+        if (Str::length($mrkdwn) > 3000) {
+            throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
         }
 
-        if ($element instanceof Image) {
-            return [['type' => 'image', 'image_url' => $element->url(), 'alt_text' => $element->alt() ?? 'Card image']];
-        }
+        return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $mrkdwn]]];
+    }
 
-        if ($element instanceof Divider) {
-            return [['type' => 'divider']];
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderImage(Image $image): array
+    {
+        return [['type' => 'image', 'image_url' => $image->url(), 'alt_text' => $image->alt() ?? 'Card image']];
+    }
 
-        if ($element instanceof CardLink) {
-            return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => static::link($element->url(), static::mrkdwn($element->label()))]]];
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderDivider(Divider $divider): array
+    {
+        return [['type' => 'divider']];
+    }
 
-        if ($element instanceof Fields) {
-            return $element->children()
-                ->chunk(10)
-                ->map(fn (Collection $fields): array => [
-                    'type' => 'section',
-                    'fields' => $fields->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
-                ])
-                ->values()
-                ->all();
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderLink(CardLink $link): array
+    {
+        return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => static::link($link->url(), static::mrkdwn($link->label()))]]];
+    }
 
-        if ($element instanceof Section) {
-            return $element->children()->flatMap(static::element(...))->all();
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderFields(Fields $fields): array
+    {
+        return $fields->children()
+            ->chunk(10)
+            ->map(fn (Collection $chunk): array => [
+                'type' => 'section',
+                'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
 
-        if ($element instanceof Actions) {
-            return [['type' => 'actions', 'elements' => $element->children()->map(static::action(...))->all()]];
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderTable(Table $table): array
+    {
+        $rows = $table->rows()
+            ->prepend($table->headers())
+            ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
+            ->all();
 
-        if ($element instanceof Table) {
-            $rows = $element->rows()
-                ->prepend($element->headers())
-                ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
-                ->all();
+        return [
+            ...($table->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($table->caption()).'*']]]),
+            ['type' => 'table', 'rows' => $rows],
+        ];
+    }
 
-            return [
-                ...($element->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($element->caption()).'*']]]),
-                ['type' => 'table', 'rows' => $rows],
-            ];
-        }
+    /** @return array<int, array<string, mixed>> */
+    public function renderSection(Section $section): array
+    {
+        return $this->blocks($section->children());
+    }
 
-        return [];
+    /** @return array<int, array<string, mixed>> */
+    public function renderActions(Actions $actions): array
+    {
+        return [['type' => 'actions', 'elements' => $actions->children()->map(fn (ActionElement $action): array => $action->renderWith($this))->all()]];
     }
 
     /** @return array<string, mixed> */
-    protected static function action(ActionElement $action): array
+    public function renderButton(Button $button): array
     {
-        if ($action instanceof LinkButton) {
-            return ['type' => 'button', 'action_id' => static::LINK_ACTION_PREFIX.substr(hash('sha256', $action->url()), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true], 'url' => $action->url()];
-        }
-
-        if ($action instanceof Select) {
-            return [
-                'type' => $action instanceof RadioSelect ? 'radio_buttons' : 'static_select',
-                'action_id' => $action->id(),
-                ...($action->placeholder() === null || $action instanceof RadioSelect ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $action->placeholder(), 'emoji' => true]]),
-                'options' => $action->options()->map(fn (Option $option): array => [
-                    'text' => ['type' => 'plain_text', 'text' => $option->label(), 'emoji' => true],
-                    'value' => $option->value(),
-                    ...($option->description() === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description(), 'emoji' => true]]),
-                ])->all(),
-            ];
-        }
-
-        if (! $action instanceof Button) {
-            return [];
-        }
-
         return [
             'type' => 'button',
-            'action_id' => $action->id(),
-            'text' => ['type' => 'plain_text', 'text' => $action->label(), 'emoji' => true],
-            ...($action->url() === null ? [] : ['url' => $action->url()]),
-            ...($action->value() === null ? [] : ['value' => $action->value()]),
-            ...($action->style() === 'default' ? [] : ['style' => $action->style()]),
+            'action_id' => $button->id(),
+            'text' => ['type' => 'plain_text', 'text' => $button->label(), 'emoji' => true],
+            ...($button->url() === null ? [] : ['url' => $button->url()]),
+            ...($button->value() === null ? [] : ['value' => $button->value()]),
+            ...($button->style() === 'default' ? [] : ['style' => $button->style()]),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public function renderLinkButton(LinkButton $button): array
+    {
+        return ['type' => 'button', 'action_id' => static::LINK_ACTION_PREFIX.substr(hash('sha256', $button->url()), 0, 24), 'text' => ['type' => 'plain_text', 'text' => $button->label(), 'emoji' => true], 'url' => $button->url()];
+    }
+
+    /** @return array<string, mixed> */
+    public function renderSelect(Select $select): array
+    {
+        return [
+            'type' => 'static_select',
+            'action_id' => $select->id(),
+            ...($select->placeholder() === null ? [] : ['placeholder' => ['type' => 'plain_text', 'text' => $select->placeholder(), 'emoji' => true]]),
+            'options' => $this->options($select),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function renderRadioSelect(RadioSelect $select): array
+    {
+        return ['type' => 'radio_buttons', 'action_id' => $select->id(), 'options' => $this->options($select)];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function options(Select $select): array
+    {
+        return $select->options()->map(fn (Option $option): array => [
+            'text' => ['type' => 'plain_text', 'text' => $option->label(), 'emoji' => true],
+            'value' => $option->value(),
+            ...($option->description() === null ? [] : ['description' => ['type' => 'plain_text', 'text' => $option->description(), 'emoji' => true]]),
+        ])->all();
+    }
+
+    /**
+     * @param  Collection<int, CardElement>  $elements
+     * @return array<int, array<string, mixed>>
+     */
+    protected function blocks(Collection $elements): array
+    {
+        return $elements->flatMap(fn (CardElement $element): array => $element->renderWith($this))->values()->all();
     }
 
     protected static function link(string $url, string $label): string

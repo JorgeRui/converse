@@ -48,4 +48,15 @@ class Text implements CardElement
             throw new InvalidCardException('Portable card text must not be empty.');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  CardRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(CardRenderer $renderer): mixed
+    {
+        return $renderer->renderText($this);
+    }
 }

@@ -108,7 +108,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             $content = $content instanceof Card ? $this->register($content) : $content;
 
-            $this->actions = $content instanceof Card ? CardRenderer::actions($content) : collect();
+            $this->actions = $content instanceof Card ? TerminalRenderer::actions($content) : collect();
 
             $this->write($thread->bot() ?? $this->connection(), $content);
 
@@ -147,7 +147,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
     {
         $output = $this->output();
 
-        $output->render(Screen::turn($label, 'text-cyan', CardRenderer::render($content, $output->width()), $output->width()));
+        $output->render(Screen::turn($label, 'text-cyan', TerminalRenderer::render($content, $output->width()), $output->width()));
     }
 
     protected function output(): TerminalOutput
