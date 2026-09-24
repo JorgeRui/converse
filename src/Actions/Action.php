@@ -9,6 +9,7 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 
 abstract class Action
@@ -34,6 +35,11 @@ abstract class Action
     protected function optionalDriverFor(Thread $thread, string $contract): ?Driver
     {
         return $thread->driver() instanceof $contract ? $thread->driver() : null;
+    }
+
+    protected function sentBy(Thread $thread, SentMessage $sent): SentMessage
+    {
+        return $sent->withThread($sent->thread()->withBot($thread->bot()));
     }
 
     protected function textFor(Card|Markdown|string $content): string

@@ -139,7 +139,7 @@ it('runs the agent on mentions without subscribing the thread when opted out', f
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 
-    expect(app(ConversationStore::class)->isSubscribed($thread, 'support'))->toBeFalse();
+    expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeFalse();
 
     Converse::incoming('support', new Message($thread, 'follow up', new User('U1'), new DateTimeImmutable));
 
@@ -153,7 +153,7 @@ it('subscribes mentioned threads by default', function (): void {
 
     Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
-    expect(app(ConversationStore::class)->isSubscribed($thread, 'support'))->toBeTrue();
+    expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeTrue();
 });
 
 it('drops plain channel messages by default', function (): void {

@@ -24,9 +24,9 @@ class SendAttachmentAction extends Action
     {
         $driver = $this->driverFor($thread, SupportsSendAttachments::class);
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->sendAttachment($thread, $attachment, $caption));
+        $sent = $this->sentBy($thread, $this->context->for($thread, fn (): SentMessage => $driver->sendAttachment($thread, $attachment, $caption)));
 
-        $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($caption ?? $attachment->label()), collect([$attachment]));
+        $this->conversations->storeBotMessage($sent, $this->textFor($caption ?? $attachment->label()), collect([$attachment]));
 
         return $sent;
     }

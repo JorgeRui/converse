@@ -26,6 +26,14 @@ class SentMessage implements Arrayable, JsonSerializable
         return $this->thread;
     }
 
+    public function withThread(Thread $thread): static
+    {
+        $sent = clone $this;
+        $sent->thread = $thread;
+
+        return $sent;
+    }
+
     public function id(): string
     {
         return $this->id;

@@ -115,9 +115,9 @@ it('leaves a message pending when an edit lands mid-processing', function (): vo
     $store = app(ConversationStore::class);
     $message = new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, id: '10');
 
-    $store->storeUserMessage('demo', $message);
-    $store->storeUserMessage('demo', new Message($this->thread, 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
-    $store->completeUserMessage('demo', $message);
+    $store->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->storeUserMessage(new Message($this->thread->withBot('demo'), 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
+    $store->completeUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
 });
@@ -316,7 +316,7 @@ it('handles a redelivered edit once but reprocesses a genuine later edit', funct
 it('restores direct message mentions from the transcript without losing either flag', function (): void {
     Converse::incoming('demo', new Message($this->thread, 'hey @bot', $this->user, new DateTimeImmutable, isMention: true, isDirectMessage: true, id: '10'));
 
-    $restored = app(ConversationStore::class)->messages($this->thread, 'demo')->sole();
+    $restored = app(ConversationStore::class)->messages($this->thread->withBot('demo'))->sole();
 
     expect($restored->isMention())->toBeTrue()
         ->and($restored->isDirectMessage())->toBeTrue()
@@ -353,7 +353,7 @@ it('rejects expired approvals at consumption time', function (): void {
     $coordination->putApproval('secret', $continuation);
     $this->travel(2)->hours();
 
-    expect($coordination->consumeApproval('secret', 'demo', $this->thread, 'U1'))->toBeNull();
+    expect($coordination->consumeApproval('secret', $this->thread->withBot('demo'), 'U1'))->toBeNull();
 });
 
 it('resolves the database conversation store and honors a swapped binding', function (): void {

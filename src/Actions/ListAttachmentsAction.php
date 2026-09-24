@@ -20,7 +20,7 @@ class ListAttachmentsAction extends Action
      */
     public function handle(Thread $thread, ?int $limit = null): Collection
     {
-        return collect($this->conversations->messages($thread, $thread->bot(), $limit ?? SupportsListMessages::MAX_MESSAGES))
+        return collect($this->conversations->messages($thread, $limit ?? SupportsListMessages::MAX_MESSAGES))
             ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->unique(fn (Attachment $attachment): string => (string) $attachment->path())

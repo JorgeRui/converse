@@ -153,11 +153,11 @@ it('keeps the schedule alive for the length of a bot debounce', function (): voi
 
     $this->travel(200)->seconds();
 
-    expect(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeTrue();
+    expect(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeTrue();
 
     $this->travel(600)->seconds();
 
-    expect(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeFalse();
 });
 
 it('bounds the queued turn with the configured timeout', function (): void {
@@ -192,7 +192,7 @@ it('releases the schedule when the job cannot be dispatched', function (): void 
 
     expect(fn () => app(ConcurrencyManager::class)->enqueue($this->bot, queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class, 'queue unavailable')
-        ->and(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse();
+        ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeFalse();
 });
 
 it('answers the newest message of a burst and carries the rest', function (): void {
@@ -377,7 +377,7 @@ it('does not steer an agent run with an echo of the bot own message', function (
         id: '2',
     ));
 
-    expect(app(ThreadCoordinator::class)->isSteered('assistant', $this->thread))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->isSteered($this->thread->withBot('assistant')))->toBeFalse();
 });
 
 it('leaves every message of a failed batch pending', function (): void {
@@ -458,7 +458,7 @@ it('forgets earlier failures once a turn succeeds', function (): void {
 
     Converse::incoming('demo', queued($this->thread, 'Second', '2'));
 
-    expect(app(ThreadCoordinator::class)->failures('demo', $this->thread))->toBe(0);
+    expect(app(ThreadCoordinator::class)->failures($this->thread->withBot('demo')))->toBe(0);
 
     DirectMessageHandler::$callback = function (): void {
         throw new RuntimeException('handler failed');
@@ -477,7 +477,7 @@ it('releases the schedule when a turn fails so a later arrival opens a new one',
 
     expect(fn () => Converse::incoming('demo', queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class, 'handler failed')
-        ->and(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse()
+        ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeFalse()
         ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Pending);
 
     DirectMessageHandler::$callback = $handling;
@@ -499,8 +499,8 @@ it('redelivers a message whose text changed while the turn was running', functio
             return;
         }
 
-        app(ConversationStore::class)->updateUserMessage('demo', new MessageUpdated(new Message(
-            $this->thread,
+        app(ConversationStore::class)->updateUserMessage(new MessageUpdated(new Message(
+            $this->thread->withBot('demo'),
             'First, actually',
             new User('1'),
             new DateTimeImmutable,

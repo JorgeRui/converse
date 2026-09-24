@@ -18,8 +18,8 @@ beforeEach(function (): void {
 
 function storedThread(Thread $thread, bool $directMessage = false, string $bot = 'demo'): ThreadModel
 {
-    app(ConversationStore::class)->storeUserMessage($bot, new Message(
-        thread: $thread,
+    app(ConversationStore::class)->storeUserMessage(new Message(
+        thread: $thread->withBot($bot),
         text: 'Hello',
         user: new User('U1', 'Uma', 'uma'),
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'),

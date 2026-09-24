@@ -60,9 +60,9 @@ class AgentRunner
     {
         $messages = $message->batch();
 
-        if (($delivery = $this->delivery($bot->name(), $message->thread(), $messages)) !== null) {
+        if (($delivery = $this->delivery($thread, $messages)) !== null) {
             $thread->send(Markdown::make($delivery));
-            $this->conversations->forgetMeta($message->thread(), 'agent_delivery', $bot->name());
+            $this->conversations->forgetMeta($thread, 'agent_delivery');
 
             return;
         }
@@ -79,8 +79,8 @@ class AgentRunner
             $thread,
             $prompt,
             AgentAttachments::for($messages),
-            interrupted: fn (): bool => $this->coordinator->isSteered($bot->name(), $message->thread()),
-            onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
+            interrupted: fn (): bool => $this->coordinator->isSteered($thread),
+            onCompleted: $this->rememberDelivery($thread, $messages),
             scheduled: $message->isScheduled(),
         );
     }
@@ -104,7 +104,7 @@ class AgentRunner
             $action->toContext(),
             collect(),
             interrupted: fn (): bool => false,
-            onCompleted: $this->rememberConversation($bot->name(), $action->thread()),
+            onCompleted: $this->rememberConversation($thread),
         );
     }
 
@@ -121,7 +121,7 @@ class AgentRunner
             return false;
         }
 
-        $token = $this->coordinator->pendingApproval($bot->name(), $thread);
+        $token = $this->coordinator->pendingApproval($thread);
 
         if ($token === null) {
             return false;
@@ -139,7 +139,7 @@ class AgentRunner
 
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
-        $continuation = $this->coordinator->consumeApproval($token, $bot->name(), $thread, $user->id());
+        $continuation = $this->coordinator->consumeApproval($token, $thread, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -163,7 +163,7 @@ class AgentRunner
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
         $delivered = false;
-        $remember = $this->rememberConversation($bot->name(), $thread, $delivered);
+        $remember = $this->rememberConversation($thread, $delivered);
 
         try {
             $completed = $this->whileTyping($thread, fn (): ?StreamedAgentResponse => $this->run(
@@ -209,7 +209,7 @@ class AgentRunner
         $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $prompt, $attachments, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $agent = $this->agentFor($bot, $message, $thread);
 
-            $this->resume($agent, $bot->name(), $message->thread());
+            $this->resume($agent, $thread);
 
             return $this->run($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled);
         });
@@ -217,13 +217,13 @@ class AgentRunner
         $this->requestApproval($bot, $message, $thread, $completed);
     }
 
-    protected function resume(Agent $agent, string $bot, Thread $thread): void
+    protected function resume(Agent $agent, Thread $thread): void
     {
         if (! $this->remembersConversations($agent)) {
             return;
         }
 
-        $conversationId = $this->conversations->agentConversation($bot, $thread);
+        $conversationId = $this->conversations->agentConversation($thread);
 
         if ($conversationId === null) {
             $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
@@ -282,9 +282,9 @@ class AgentRunner
     /**
      * @param  Collection<int, Message>  $messages
      */
-    protected function delivery(string $bot, Thread $thread, Collection $messages): ?string
+    protected function delivery(Thread $thread, Collection $messages): ?string
     {
-        $delivery = data_get($this->conversations->meta($thread, $bot), 'agent_delivery');
+        $delivery = data_get($this->conversations->meta($thread), 'agent_delivery');
 
         if (! is_array($delivery)
             || ! is_array($delivery['messages'] ?? null)
@@ -312,13 +312,13 @@ class AgentRunner
     /**
      * @return Closure(StreamedAgentResponse, string): void
      */
-    protected function rememberConversation(string $bot, Thread $thread, ?bool &$delivered = null): Closure
+    protected function rememberConversation(Thread $thread, ?bool &$delivered = null): Closure
     {
-        return function (StreamedAgentResponse $response, string $text) use ($bot, $thread, &$delivered): void {
+        return function (StreamedAgentResponse $response, string $text) use ($thread, &$delivered): void {
             $delivered = trim($text) !== '';
 
             if ($response->conversationId !== null) {
-                $this->conversations->putAgentConversation($bot, $thread, $response->conversationId);
+                $this->conversations->putAgentConversation($thread, $response->conversationId);
             }
         };
     }
@@ -327,18 +327,18 @@ class AgentRunner
      * @param  Collection<int, Message>  $messages
      * @return Closure(StreamedAgentResponse, string): void
      */
-    protected function rememberDelivery(string $bot, Thread $thread, Collection $messages): Closure
+    protected function rememberDelivery(Thread $thread, Collection $messages): Closure
     {
-        $remember = $this->rememberConversation($bot, $thread);
+        $remember = $this->rememberConversation($thread);
 
-        return function (StreamedAgentResponse $response, string $text) use ($remember, $bot, $thread, $messages): void {
+        return function (StreamedAgentResponse $response, string $text) use ($remember, $thread, $messages): void {
             $remember($response, $text);
 
             if (trim($text) !== '') {
                 $this->conversations->putMeta($thread, 'agent_delivery', [
                     'messages' => $this->messageKeys($messages),
                     'text' => $text,
-                ], $bot);
+                ]);
             }
         };
     }

@@ -22,9 +22,9 @@ class RequestApprovalAction extends Action
     {
         $driver = $thread->driver();
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->requestApproval($thread, $approval));
+        $sent = $this->sentBy($thread, $this->context->for($thread, fn (): SentMessage => $driver->requestApproval($thread, $approval)));
 
-        $this->conversations->storeBotMessage($thread->bot(), $sent, $approval->summary());
+        $this->conversations->storeBotMessage($sent, $approval->summary());
 
         event(new ApprovalRequested($thread, $approval, $sent));
 

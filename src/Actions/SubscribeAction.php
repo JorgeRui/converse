@@ -13,6 +13,6 @@ class SubscribeAction extends Action
 
     public function handle(Thread $thread): void
     {
-        $this->conversations->subscribe($thread, $thread->bot());
+        $this->conversations->subscribe($thread);
     }
 }

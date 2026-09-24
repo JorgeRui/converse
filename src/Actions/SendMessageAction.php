@@ -23,9 +23,9 @@ class SendMessageAction extends Action
         $driver = $thread->driver();
         $target = $to ?? $thread;
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->sendMessage($target, $content));
+        $sent = $this->sentBy($thread, $this->context->for($thread, fn (): SentMessage => $driver->sendMessage($target, $content)));
 
-        $this->conversations->storeBotMessage($thread->bot(), $sent, $this->textFor($content));
+        $this->conversations->storeBotMessage($sent, $this->textFor($content));
 
         return $sent;
     }

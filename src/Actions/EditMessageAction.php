@@ -25,7 +25,7 @@ class EditMessageAction extends Action
 
         $edited = $this->context->for($thread, fn (): SentMessage => $driver->editMessage($thread, $messageId, $content));
 
-        $this->conversations->updateBotMessage($thread->bot(), $thread, $messageId, $this->textFor($content));
+        $this->conversations->updateBotMessage($thread, $messageId, $this->textFor($content));
 
         return $edited;
     }

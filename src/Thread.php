@@ -146,6 +146,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         );
     }
 
+    public function withBot(?string $bot): static
+    {
+        return new static($this->connection, $this->channel, $this->id, $this->user, $this->directMessage, $bot);
+    }
+
     public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
     {
         return new static($this->connection, $this->channel, $this->id, $user, $directMessage, $bot);
@@ -203,7 +208,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function hasSent(string $messageId): bool
     {
-        return $this->conversations()->isBotMessage($this, $messageId, $this->bot);
+        return $this->conversations()->isBotMessage($this, $messageId);
     }
 
     public function edit(string $messageId, Card|Markdown|string $content): SentMessage
@@ -238,27 +243,27 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function isSubscribed(): bool
     {
-        return $this->conversations()->isSubscribed($this, $this->bot);
+        return $this->conversations()->isSubscribed($this);
     }
 
     public function startedByBot(): bool
     {
-        return $this->bot !== null && $this->conversations()->hasStartedThread($this->bot, $this);
+        return $this->conversations()->hasStartedThread($this);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed
     {
-        return Arr::get($this->conversations()->meta($this, $this->bot), $name, $default);
+        return Arr::get($this->conversations()->meta($this), $name, $default);
     }
 
     public function putMeta(string $name, mixed $value): void
     {
-        $this->conversations()->putMeta($this, $name, $value, $this->bot);
+        $this->conversations()->putMeta($this, $name, $value);
     }
 
     public function forgetMeta(string $name): void
     {
-        $this->conversations()->forgetMeta($this, $name, $this->bot);
+        $this->conversations()->forgetMeta($this, $name);
     }
 
     public function typing(ThreadStatus|string|null $status = null): void

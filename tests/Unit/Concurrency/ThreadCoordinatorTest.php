@@ -12,49 +12,49 @@ use Laravel\Converse\User;
 it('records processed events per driver and event id', function (): void {
     $coordination = app(ThreadCoordinator::class);
 
-    $coordination->markProcessed('telegram', 'e1', 'support');
+    $coordination->markProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1');
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue()
-        ->and($coordination->wasProcessed('slack', 'e1', 'support'))->toBeFalse();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeTrue()
+        ->and($coordination->wasProcessed(new Thread('slack', 'C1', bot: 'support'), 'e1'))->toBeFalse();
 });
 
 it('keeps processed events for the configured dedupe window', function (): void {
     config()->set('converse.processing.dedupe_ttl', 3600);
 
     $coordination = app(ThreadCoordinator::class);
-    $coordination->markProcessed('telegram', 'e1', 'support');
+    $coordination->markProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1');
 
     $this->travel(1200)->seconds();
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeTrue();
 
     $this->travel(3600)->seconds();
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeFalse();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
 });
 
 it('isolates processed events between bots', function (): void {
     $coordination = app(ThreadCoordinator::class);
 
-    $coordination->markProcessed('telegram', 'e1', 'support');
+    $coordination->markProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1');
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue()
-        ->and($coordination->wasProcessed('telegram', 'e1', 'sales'))->toBeFalse();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeTrue()
+        ->and($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'sales'), 'e1'))->toBeFalse();
 });
 
 it('provides a per-bot thread lock for serialized work', function (): void {
     $coordination = app(ThreadCoordinator::class);
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    $lock = $coordination->lock('support', $thread);
+    $lock = $coordination->lock($thread->withBot('support'));
 
     expect($lock->get())->toBeTrue()
-        ->and($coordination->lock('support', $thread)->get())->toBeFalse()
-        ->and($coordination->lock('sales', $thread)->get())->toBeTrue();
+        ->and($coordination->lock($thread->withBot('support'))->get())->toBeFalse()
+        ->and($coordination->lock($thread->withBot('sales'))->get())->toBeTrue();
 
     $lock->release();
 
-    expect($coordination->lock('support', $thread)->get())->toBeTrue();
+    expect($coordination->lock($thread->withBot('support'))->get())->toBeTrue();
 });
 
 it('binds approval continuations and consumes them once', function (): void {
@@ -72,9 +72,9 @@ it('binds approval continuations and consumes them once', function (): void {
     );
     $coordination->putApproval('secret', $continuation);
 
-    expect($coordination->consumeApproval('secret', 'support', $thread, 'U2'))->toBeNull()
-        ->and($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toEqual($continuation)
-        ->and($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toBeNull();
+    expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U2'))->toBeNull()
+        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation)
+        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toBeNull();
 });
 
 it('coordinates threads when processing values arrive from the environment as strings', function (): void {
@@ -99,10 +99,10 @@ it('coordinates threads when processing values arrive from the environment as st
         new SentMessage($thread, 'M1'),
     );
 
-    $coordination->lock('support', $thread)->get();
+    $coordination->lock($thread->withBot('support'))->get();
     $coordination->putApproval('secret', $continuation);
 
-    expect($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toEqual($continuation);
+    expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation);
 });
 
 it('uses the configured cache store', function (): void {
@@ -110,13 +110,13 @@ it('uses the configured cache store', function (): void {
     config()->set('converse.cache.store', 'dedicated');
 
     $coordination = app(ThreadCoordinator::class);
-    $coordination->markProcessed('telegram', 'e1', 'support');
+    $coordination->markProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1');
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeTrue();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeTrue();
 
     config()->set('converse.cache.store', 'array');
 
-    expect($coordination->wasProcessed('telegram', 'e1', 'support'))->toBeFalse();
+    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
 });
 
 it('counts arrivals on a cache store that returns numerics as strings', function (): void {
@@ -132,26 +132,26 @@ it('counts arrivals on a cache store that returns numerics as strings', function
     $coordination = app(ThreadCoordinator::class);
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    $coordination->markArrival('demo', $thread);
-    $coordination->markScheduled('demo', $thread, 0);
+    $coordination->markArrival($thread->withBot('demo'));
+    $coordination->markScheduled($thread->withBot('demo'), 0);
 
-    expect($coordination->isScheduled('demo', $thread))->toBeTrue()
-        ->and($coordination->arrivals('demo', $thread))->toBe(1)
-        ->and($coordination->scheduledArrivals('demo', $thread))->toBe(1);
+    expect($coordination->isScheduled($thread->withBot('demo')))->toBeTrue()
+        ->and($coordination->arrivals($thread->withBot('demo')))->toBe(1)
+        ->and($coordination->scheduledArrivals($thread->withBot('demo')))->toBe(1);
 
-    $coordination->markArrival('demo', $thread);
+    $coordination->markArrival($thread->withBot('demo'));
 
-    expect($coordination->arrivals('demo', $thread))->toBe(2)
-        ->and($coordination->scheduledArrivals('demo', $thread))->toBe(1);
+    expect($coordination->arrivals($thread->withBot('demo')))->toBe(2)
+        ->and($coordination->scheduledArrivals($thread->withBot('demo')))->toBe(1);
 });
 
 it('keeps bots apart when a name carries the key separator', function (): void {
     $coordination = app(ThreadCoordinator::class);
 
-    $coordination->markProcessed('c', 'e1', 'a:b');
+    $coordination->markProcessed(new Thread('c', 'C1', bot: 'a:b'), 'e1');
 
-    expect($coordination->wasProcessed('c', 'e1', 'a:b'))->toBeTrue()
-        ->and($coordination->wasProcessed('b:c', 'e1', 'a'))->toBeFalse();
+    expect($coordination->wasProcessed(new Thread('c', 'C1', bot: 'a:b'), 'e1'))->toBeTrue()
+        ->and($coordination->wasProcessed(new Thread('b:c', 'C1', bot: 'a'), 'e1'))->toBeFalse();
 });
 
 it('never hands out a thread lock that cannot expire', function (): void {
@@ -160,9 +160,9 @@ it('never hands out a thread lock that cannot expire', function (): void {
     $coordination = app(ThreadCoordinator::class);
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    expect($coordination->lock('support', $thread)->get())->toBeTrue();
+    expect($coordination->lock($thread->withBot('support'))->get())->toBeTrue();
 
     $this->travel(3600)->seconds();
 
-    expect($coordination->lock('support', $thread)->get())->toBeTrue();
+    expect($coordination->lock($thread->withBot('support'))->get())->toBeTrue();
 });

@@ -49,7 +49,7 @@ it('starts memory with an opaque user and continues the conversation mapped to t
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[0]->id)->not->toBeEmpty()
         ->and(MemoryAgent::$participants[1])->toBeNull()
-        ->and(app(ConversationStore::class)->agentConversation('support', new Thread('telegram', 'C1', 'T1')))->toBe('conversation-one');
+        ->and(app(ConversationStore::class)->agentConversation(new Thread('telegram', 'C1', 'T1')->withBot('support')))->toBe('conversation-one');
 });
 
 it('persists an opaque integer user through the Laravel AI conversation store', function (): void {
@@ -67,7 +67,7 @@ it('persists an opaque integer user through the Laravel AI conversation store', 
         id: 'M1',
     ));
 
-    $conversationId = app(ConversationStore::class)->agentConversation('support', $thread);
+    $conversationId = app(ConversationStore::class)->agentConversation($thread->withBot('support'));
     $conversation = DB::table('agent_conversations')->sole();
 
     expect($conversationId)->toBe($conversation->id)
@@ -93,7 +93,7 @@ it('persists conversations for agents that only use the RemembersConversations t
         ));
     }
 
-    $conversationId = app(ConversationStore::class)->agentConversation('support', $thread);
+    $conversationId = app(ConversationStore::class)->agentConversation($thread->withBot('support'));
 
     expect(DB::table('agent_conversations')->sole()->id)->toBe($conversationId)
         ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(4);
@@ -241,6 +241,6 @@ it('replays a remembered delivery instead of running the agent twice', function 
         ->and(MemoryAgent::$started)->toBe(1)
         ->and($this->converse->sent())->toHaveCount(2)
         ->and((string) $this->converse->sent()[1]['content'])->toBe('Remembered')
-        ->and(app(ConversationStore::class)->meta($thread, 'support'))->not->toHaveKey('agent_delivery')
+        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });

@@ -164,7 +164,7 @@ it('routes direct messages ahead of everything else', function (): void {
 
 it('routes subscribed threads ahead of mentions', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1');
-    app(ConversationStore::class)->subscribe($thread, 'support');
+    app(ConversationStore::class)->subscribe($thread->withBot('support'));
 
     Converse::incoming('support', message(['threadId' => $thread, 'isMention' => true]));
 

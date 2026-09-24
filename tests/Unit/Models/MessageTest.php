@@ -39,7 +39,7 @@ function inboundMessage(Thread $thread, array $attachments = [], array $unavaila
 
 function storedEvent(Message $message, string $bot = 'demo'): Message
 {
-    app(ConversationStore::class)->storeUserMessage($bot, $message);
+    app(ConversationStore::class)->storeUserMessage($message->withThread($message->thread()->withBot($bot)));
 
     return MessageModel::query()->sole()->toOriginal();
 }
@@ -126,7 +126,7 @@ it('drops only the turn context the platform owns', function (): void {
 it('rebuilds a message row without lazy loading its thread', function (): void {
     $message = inboundMessage($this->thread);
 
-    app(ConversationStore::class)->storeUserMessage('demo', $message);
+    app(ConversationStore::class)->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     Model::preventLazyLoading();
 
@@ -138,7 +138,7 @@ it('rebuilds a message row without lazy loading its thread', function (): void {
 });
 
 it('fails when the row points at a thread that does not exist', function (): void {
-    app(ConversationStore::class)->storeUserMessage('demo', inboundMessage($this->thread));
+    app(ConversationStore::class)->storeUserMessage(inboundMessage($this->thread));
 
     $row = MessageModel::query()->sole();
     $row->thread_id = ThreadModel::query()->max('id') + 1;

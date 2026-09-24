@@ -39,37 +39,37 @@ class DatabaseConversationStore implements ConversationStore
         protected ThreadCoordinator $coordinator,
     ) {}
 
-    public function subscribe(Thread $thread, ?string $bot = null): void
+    public function subscribe(Thread $thread): void
     {
-        $this->threadRow($thread, $bot, create: true)->forceFill(['subscribed_at' => Date::now()])->save();
+        $this->threadRow($thread, create: true)->forceFill(['subscribed_at' => Date::now()])->save();
     }
 
-    public function unsubscribe(Thread $thread, ?string $bot = null): void
+    public function unsubscribe(Thread $thread): void
     {
-        $this->threadRow($thread, $bot)?->forceFill(['subscribed_at' => null])->save();
+        $this->threadRow($thread)?->forceFill(['subscribed_at' => null])->save();
 
-        if ($bot !== null) {
-            $this->threadRow($thread, null)?->forceFill(['subscribed_at' => null])->save();
+        if ($thread->bot() !== null) {
+            $this->threadRow($thread->withBot(null))?->forceFill(['subscribed_at' => null])->save();
         }
     }
 
-    public function isSubscribed(Thread $thread, ?string $bot = null): bool
+    public function isSubscribed(Thread $thread): bool
     {
         return ConverseManager::threadModel()::query()
-            ->where(Arr::except($this->threadAttributes($thread, $bot), 'bot'))
-            ->whereIn('bot', array_unique([$bot ?? '', '']))
+            ->where(Arr::except($this->threadAttributes($thread), 'bot'))
+            ->whereIn('bot', array_unique([$thread->bot() ?? '', '']))
             ->whereNotNull('subscribed_at')
             ->exists();
     }
 
-    public function hasStartedThread(string $bot, Thread $thread): bool
+    public function hasStartedThread(Thread $thread): bool
     {
-        if ($thread->id() === null) {
+        if ($thread->bot() === null || $thread->id() === null) {
             return false;
         }
 
         $threadRow = ConverseManager::threadModel()::query()
-            ->where($this->threadAttributes($thread->forChannel(), $bot))
+            ->where($this->threadAttributes($thread->forChannel()))
             ->first();
 
         return $threadRow instanceof ThreadModel && $threadRow->messages()
@@ -81,70 +81,70 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return array<string, mixed>
      */
-    public function meta(Thread $thread, ?string $bot = null): array
+    public function meta(Thread $thread): array
     {
-        $meta = $this->ownMeta($thread, $bot);
+        $meta = $this->ownMeta($thread);
 
-        if ($bot === null) {
+        if ($thread->bot() === null) {
             return $meta;
         }
 
-        return array_filter([...$this->ownMeta($thread, null), ...$meta], fn (mixed $value): bool => $value !== null);
+        return array_filter([...$this->ownMeta($thread->withBot(null)), ...$meta], fn (mixed $value): bool => $value !== null);
     }
 
     /**
      * @return array<string, mixed>
      */
-    protected function ownMeta(Thread $thread, ?string $bot): array
+    protected function ownMeta(Thread $thread): array
     {
-        $meta = $this->threadRow($thread, $bot)?->meta;
+        $meta = $this->threadRow($thread)?->meta;
 
         return is_array($meta) ? $meta : [];
     }
 
-    public function putMeta(Thread $thread, string $name, mixed $value, ?string $bot = null): void
+    public function putMeta(Thread $thread, string $name, mixed $value): void
     {
-        $this->coordinator->withMetaLock($thread, $bot, function () use ($thread, $name, $value, $bot): void {
-            $meta = $this->ownMeta($thread, $bot);
+        $this->coordinator->withMetaLock($thread, function () use ($thread, $name, $value): void {
+            $meta = $this->ownMeta($thread);
 
             $meta[$name] = $value;
 
-            $this->threadRow($thread, $bot, create: true)->forceFill(['meta' => $meta])->save();
+            $this->threadRow($thread, create: true)->forceFill(['meta' => $meta])->save();
         });
     }
 
-    public function forgetMeta(Thread $thread, string $name, ?string $bot = null): void
+    public function forgetMeta(Thread $thread, string $name): void
     {
-        $this->coordinator->withMetaLock($thread, $bot, function () use ($thread, $name, $bot): void {
-            $meta = $this->ownMeta($thread, $bot);
+        $this->coordinator->withMetaLock($thread, function () use ($thread, $name): void {
+            $meta = $this->ownMeta($thread);
 
             unset($meta[$name]);
 
-            if ($bot !== null && array_key_exists($name, $this->ownMeta($thread, null))) {
+            if ($thread->bot() !== null && array_key_exists($name, $this->ownMeta($thread->withBot(null)))) {
                 $meta[$name] = null;
             }
 
-            $this->threadRow($thread, $bot, create: true)->forceFill(['meta' => $meta])->save();
+            $this->threadRow($thread, create: true)->forceFill(['meta' => $meta])->save();
         });
     }
 
-    public function agentConversation(string $bot, Thread $thread): ?string
+    public function agentConversation(Thread $thread): ?string
     {
-        $conversationId = $this->threadRow($thread, $bot)?->agent_conversation_id;
+        $conversationId = $this->threadRow($thread)?->agent_conversation_id;
 
         return is_string($conversationId) ? $conversationId : null;
     }
 
-    public function putAgentConversation(string $bot, Thread $thread, string $conversationId): void
+    public function putAgentConversation(Thread $thread, string $conversationId): void
     {
-        $this->threadRow($thread, $bot, create: true)
+        $this->threadRow($thread, create: true)
             ->forceFill(['agent_conversation_id' => $conversationId])
             ->save();
     }
 
-    public function storeUserMessage(string $bot, Message $message): bool
+    public function storeUserMessage(Message $message): bool
     {
-        $threadRow = $this->threadRow($message->thread(), $bot, create: true, directMessage: $message->isDirectMessage());
+        $threadRow = $this->threadRow($message->thread(), create: true, directMessage: $message->isDirectMessage());
         $row = $this->messageRow($threadRow, $message->id());
 
         if (! $row instanceof MessageModel) {
@@ -176,9 +176,9 @@ class DatabaseConversationStore implements ConversationStore
         return ! $row->trashed();
     }
 
-    public function storeCommand(string $bot, Command $command): void
+    public function storeCommand(Command $command): void
     {
-        $threadRow = $this->threadRow($command->thread(), $bot, create: true, directMessage: $command->isDirectMessage());
+        $threadRow = $this->threadRow($command->thread(), create: true, directMessage: $command->isDirectMessage());
 
         if ($this->messageRow($threadRow, $command->eventId()) instanceof MessageModel) {
             return;
@@ -204,10 +204,10 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @param  Collection<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, Collection $attachments = new Collection): void
+    public function storeBotMessage(SentMessage $sent, string $text, Collection $attachments = new Collection): void
     {
         try {
-            $threadRow = $this->threadRow($sent->thread(), $bot, create: true);
+            $threadRow = $this->threadRow($sent->thread(), create: true);
 
             if ($sent->id() !== '' && $this->messageRow($threadRow, $sent->id()) instanceof MessageModel) {
                 return;
@@ -216,7 +216,7 @@ class DatabaseConversationStore implements ConversationStore
             $threadRow->messages()->create([
                 'role' => 'bot',
                 'external_id' => $sent->id() === '' ? null : $sent->id(),
-                'external_user' => new User(id: '', name: $bot, isBot: true, isSelf: true)->toArray(),
+                'external_user' => new User(id: '', name: $sent->thread()->bot(), isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
                 'type' => MessageType::Message,
                 'attachments' => $attachments,
@@ -230,10 +230,10 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function updateBotMessage(?string $bot, Thread $thread, string $messageId, string $text): void
+    public function updateBotMessage(Thread $thread, string $messageId, string $text): void
     {
         try {
-            $threadRow = $this->threadRow($thread, $bot);
+            $threadRow = $this->threadRow($thread);
 
             $this->messageRow($threadRow, $messageId)?->forceFill([
                 'text' => $text,
@@ -244,10 +244,10 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function deleteBotMessage(?string $bot, Thread $thread, string $messageId): void
+    public function deleteBotMessage(Thread $thread, string $messageId): void
     {
         try {
-            $row = $this->messageRow($this->threadRow($thread, $bot), $messageId);
+            $row = $this->messageRow($this->threadRow($thread), $messageId);
 
             if ($row instanceof MessageModel && ! $row->trashed()) {
                 $row->delete();
@@ -257,9 +257,9 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function isBotMessage(Thread $thread, string $messageId, ?string $bot = null): bool
+    public function isBotMessage(Thread $thread, string $messageId): bool
     {
-        $threadRows = $this->threadRows($thread->forChannel(), $bot);
+        $threadRows = $this->threadRows($thread->forChannel());
 
         if ($threadRows->isEmpty()) {
             return false;
@@ -273,13 +273,13 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
-    public function updateUserMessage(string $bot, MessageUpdated $event, bool $create = true): void
+    public function updateUserMessage(MessageUpdated $event, bool $create = true): void
     {
         if ($event->message()->id() === null) {
             return;
         }
 
-        $threadRow = $this->threadRow($event->thread(), $bot, directMessage: $event->isDirectMessage());
+        $threadRow = $this->threadRow($event->thread(), directMessage: $event->isDirectMessage());
         $row = $this->messageRow($threadRow, $event->message()->id());
 
         if ($row instanceof MessageModel) {
@@ -296,7 +296,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        $threadRow ??= $this->threadRow($event->thread(), $bot, create: true, directMessage: $event->isDirectMessage());
+        $threadRow ??= $this->threadRow($event->thread(), create: true, directMessage: $event->isDirectMessage());
 
         try {
             $threadRow->messages()->create([
@@ -307,9 +307,9 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function deleteUserMessage(string $bot, MessageDeleted $event): void
+    public function deleteUserMessage(MessageDeleted $event): void
     {
-        $row = $this->messageRow($this->threadRow($event->thread(), $bot), $event->messageId());
+        $row = $this->messageRow($this->threadRow($event->thread()), $event->messageId());
 
         if ($row instanceof MessageModel && ! $row->trashed()) {
             $row->delete();
@@ -319,9 +319,9 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return Collection<int, Message>
      */
-    public function pendingMessages(string $bot, Thread $thread): Collection
+    public function pendingMessages(Thread $thread): Collection
     {
-        $threadRow = $this->threadRow($thread, $bot);
+        $threadRow = $this->threadRow($thread);
 
         if (! $threadRow instanceof ThreadModel) {
             return collect();
@@ -337,14 +337,14 @@ class DatabaseConversationStore implements ConversationStore
             ->values();
     }
 
-    public function hasPendingMessages(string $bot, Thread $thread): bool
+    public function hasPendingMessages(Thread $thread): bool
     {
-        $threadRow = $this->threadRow($thread, $bot);
+        $threadRow = $this->threadRow($thread);
 
         return $threadRow instanceof ThreadModel && $this->pendingQuery($threadRow)->exists();
     }
 
-    public function completeUserMessage(string $bot, Message $message): void
+    public function completeUserMessage(Message $message): void
     {
         if ($message->storageId() === null) {
             return;
@@ -365,9 +365,9 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return LazyCollection<int, Message>
      */
-    public function messages(Thread $thread, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection
+    public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): LazyCollection
     {
-        $threadRows = $this->threadRows($thread, $bot)->all();
+        $threadRows = $this->threadRows($thread)->all();
 
         if ($threadRows === []) {
             return LazyCollection::empty();
@@ -394,9 +394,9 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return ($create is true ? ThreadModel : ThreadModel|null)
      */
-    protected function threadRow(Thread $thread, ?string $bot, bool $create = false, ?bool $directMessage = null): ?ThreadModel
+    protected function threadRow(Thread $thread, bool $create = false, ?bool $directMessage = null): ?ThreadModel
     {
-        $attributes = $this->threadAttributes($thread, $bot);
+        $attributes = $this->threadAttributes($thread);
 
         $query = ConverseManager::threadModel()::query();
 
@@ -418,10 +418,10 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return array<string, mixed>
      */
-    protected function threadAttributes(Thread $thread, ?string $bot): array
+    protected function threadAttributes(Thread $thread): array
     {
         return [
-            'bot' => $bot ?? '',
+            'bot' => $thread->bot() ?? '',
             'connection' => $thread->connection(),
             'external_id' => $thread->externalId(),
         ];
@@ -430,10 +430,10 @@ class DatabaseConversationStore implements ConversationStore
     /**
      * @return Collection<int, ThreadModel>
      */
-    protected function threadRows(Thread $thread, ?string $bot): Collection
+    protected function threadRows(Thread $thread): Collection
     {
         return ConverseManager::threadModel()::query()
-            ->where('bot', $bot ?? '')
+            ->where('bot', $thread->bot() ?? '')
             ->where('connection', $thread->connection())
             ->when(
                 $thread->id() !== null,

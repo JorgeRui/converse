@@ -16,6 +16,6 @@ class DeleteMessageAction extends Action
     {
         $this->driverFor($thread, SupportsDeleteMessages::class)->deleteMessage($thread, $messageId);
 
-        $this->conversations->deleteBotMessage($thread->bot(), $thread, $messageId);
+        $this->conversations->deleteBotMessage($thread, $messageId);
     }
 }

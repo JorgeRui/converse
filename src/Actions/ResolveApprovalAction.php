@@ -26,11 +26,11 @@ class ResolveApprovalAction extends Action
         $driver = $thread->driver();
         $text = Approval::decisionSummary($decisions);
 
-        $sent = $this->context->for($thread, fn (): SentMessage => $driver->resolveApproval($thread, $request, $decisions));
+        $sent = $this->sentBy($thread, $this->context->for($thread, fn (): SentMessage => $driver->resolveApproval($thread, $request, $decisions)));
 
         $sent->id() === $request->id()
-            ? $this->conversations->updateBotMessage($thread->bot(), $thread, $request->id(), $text)
-            : $this->conversations->storeBotMessage($thread->bot(), $sent, $text);
+            ? $this->conversations->updateBotMessage($thread, $request->id(), $text)
+            : $this->conversations->storeBotMessage($sent, $text);
 
         event(new ApprovalResolved($thread, $request, $decisions));
 
