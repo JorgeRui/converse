@@ -24,20 +24,20 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
@@ -52,7 +52,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -341,7 +341,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return $this->read($response, $maxBytes);
     }
 
-    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $contents = $attachment->contents();
         $name = $attachment->label();
@@ -480,7 +480,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         );
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.postMessage', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->id(),
@@ -489,7 +489,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['ts'] ?? ''), $result);
     }
 
-    public function createDirectMessage(string $recipient): Thread
+    public function openDirectMessage(string $recipient): Thread
     {
         $result = $this->api('conversations.open', ['users' => $recipient]);
         $channel = (string) data_get($result, 'channel.id', '');
@@ -501,7 +501,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new Thread($this->connection(), $channel, directMessage: true);
     }
 
-    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->id(),
@@ -511,7 +511,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['message_ts'] ?? ''), $result);
     }
 
-    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
+    public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $payload = $this->payload($thread, $content);
 
@@ -551,7 +551,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('reactions.add', [
             'channel' => $thread->channel()->id(),
@@ -560,7 +560,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('reactions.remove', [
             'channel' => $thread->channel()->id(),
