@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Facades\Converse;
 
 Route::get('/', function () {
@@ -8,7 +9,7 @@ Route::get('/', function () {
         'package' => 'laravel/converse',
         'bots' => array_keys(Converse::bots()),
         'connections' => Converse::bot('knowledge')->connectionNames(),
-        'agent_attached' => Converse::bot('knowledge')->agentResolver() !== null,
+        'agent_attached' => Converse::bot('knowledge') instanceof AgentBot,
         'webhook' => url('/converse/{bot}/{connection}'),
         'outbound' => [
             url('/demo/{connection}/channel/{channel}'),

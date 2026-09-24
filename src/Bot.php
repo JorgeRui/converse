@@ -8,10 +8,7 @@ use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\Tool;
-use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -31,7 +28,6 @@ use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
-use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
 
@@ -45,23 +41,10 @@ class Bot
     /** @var array<string, array{class-string, string}> */
     protected array $slots = [];
 
-    /** @var Collection<string, Schedule> */
-    protected Collection $schedules;
-
-    /** @var class-string<Agent>|Closure|null */
-    protected Closure|string|null $agent = null;
-
     /** @var Collection<int, class-string|Closure> */
     protected Collection $handlers;
 
-    protected bool $subscribeToMentions = true;
-
-    protected bool $agentFirst = false;
-
     protected ?int $debounce = null;
-
-    /** @var array<int, class-string<Tool>> */
-    protected array $tools = [];
 
     /** @var array<int, class-string|object> */
     protected array $middleware = [];
@@ -72,7 +55,6 @@ class Bot
     public function __construct(protected string $name, string|Closure ...$handlers)
     {
         $this->connections = collect();
-        $this->schedules = collect();
         $this->handlers = collect($handlers)->values();
 
         foreach ($handlers as $handler) {
@@ -82,21 +64,6 @@ class Bot
 
             $this->registerHandler($handler);
         }
-    }
-
-    /**
-     * @param  class-string<Agent>|Closure  $agent
-     */
-    public static function agent(string $name, Closure|string $agent): static
-    {
-        $bot = new static($name);
-
-        $bot->agentFirst = true;
-        $bot->handlers->push($agent);
-        $bot->registerAgent($agent);
-        $bot->tools = Toolset::default();
-
-        return $bot;
     }
 
     public function name(): string
@@ -109,15 +76,7 @@ class Bot
      */
     public function handlers(): Collection
     {
-        return $this->handlers;
-    }
-
-    /**
-     * @return class-string<Agent>|Closure|null
-     */
-    public function agentResolver(): string|Closure|null
-    {
-        return $this->agent;
+        return $this->handlers->collect();
     }
 
     public function channel(string $connection, string $channel): Thread
@@ -188,11 +147,6 @@ class Bot
         return $this->connections->collect()->push(TerminalDriver::CONNECTION)->unique()->values();
     }
 
-    public function isAgentBot(): bool
-    {
-        return $this->agentFirst;
-    }
-
     public function listensTo(Message $message, Thread $thread): bool
     {
         return $message->isScheduled()
@@ -210,44 +164,12 @@ class Bot
         return $this->registrar()->directMessage($connection, $recipient, $this->name);
     }
 
-    public function schedule(string $prompt, ?string $name = null): Schedule
-    {
-        $name ??= $this->defaultScheduleName();
-
-        if ($this->schedules->has($name)) {
-            throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}]. Name each schedule when a bot has more than one.");
-        }
-
-        return $this->schedules[$name] = new Schedule($this, $name, $prompt);
-    }
-
-    protected function defaultScheduleName(): string
-    {
-        $name = Str::slug($this->name);
-
-        return $name === ''
-            ? throw new InvalidBotException("Unable to derive a name for a schedule on bot [{$this->name}]. Pass one explicitly.")
-            : $name;
-    }
-
     /**
      * @return Collection<string, Schedule>
      */
     public function schedules(): Collection
     {
-        return $this->schedules;
-    }
-
-    public function unsubscribeMentions(): static
-    {
-        $this->subscribeToMentions = false;
-
-        return $this;
-    }
-
-    public function subscribesToMentions(): bool
-    {
-        return $this->subscribeToMentions;
+        return collect();
     }
 
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
@@ -255,11 +177,6 @@ class Bot
         $this->registrar()->assertBound($this->name, $connection);
 
         return new Thread($connection, $channel, $thread, bot: $this->name);
-    }
-
-    public function toolset(): Toolset
-    {
-        return Toolset::from($this->tools);
     }
 
     /**
@@ -286,7 +203,7 @@ class Bot
      */
     public function handler(string $handler): static
     {
-        if ($this->handlers->contains($handler)) {
+        if ($this->handlers()->contains($handler)) {
             return $this;
         }
 
@@ -294,7 +211,7 @@ class Bot
             throw new InvalidBotException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
         }
 
-        if ($this->handlers->count() > ($this->agentFirst ? 1 : 0)) {
+        if ($this->handlers->isNotEmpty()) {
             throw new InvalidBotException("Bot [{$this->name}] already has a handler.");
         }
 
@@ -303,42 +220,6 @@ class Bot
         $this->registerHandler($handler);
 
         return $this;
-    }
-
-    /**
-     * @param  iterable<int, class-string<Tool>>|class-string<Tool>  $tools
-     */
-    public function withoutTools(iterable|string $tools): static
-    {
-        if (! $this->agentFirst) {
-            throw new InvalidBotException("Bot [{$this->name}] has no agent. Use [Converse::agent()] to define an agent-driven bot.");
-        }
-
-        $tools = is_string($tools) ? [$tools] : [...$tools];
-
-        foreach ($tools as $tool) {
-            if (! is_subclass_of($tool, Tool::class)) {
-                throw new InvalidBotException("Bot [{$this->name}] cannot exclude [{$tool}], which is not a Laravel AI tool.");
-            }
-        }
-
-        $this->tools = array_values(array_diff($this->tools, $tools));
-
-        return $this;
-    }
-
-    /**
-     * @param  class-string<Agent>|Closure  $agent
-     */
-    protected function registerAgent(string|Closure $agent): void
-    {
-        if (! interface_exists(Agent::class)) {
-            // @codeCoverageIgnoreStart
-            throw new AgentException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
-            // @codeCoverageIgnoreEnd
-        }
-
-        $this->agent = $agent;
     }
 
     /**

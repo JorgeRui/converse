@@ -94,10 +94,6 @@ it('keeps the agent serializable after injecting the tools', function (): void {
     expect(fn (): string => serialize(ToolAgent::$ran))->not->toThrow(Exception::class);
 });
 
-it('rejects excluding tools from a bot that has no agent', function (): void {
-    Converse::bot('demo', MessageHandler::class)->withoutTools(RemoveReaction::class);
-})->throws(InvalidBotException::class, 'has no agent');
-
 it('rejects excluding something that is not a laravel AI tool', function (): void {
     Converse::agent('support', ToolAgent::class)->withoutTools(MessageHandler::class);
 })->throws(InvalidBotException::class, 'cannot exclude');

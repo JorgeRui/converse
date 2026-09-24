@@ -9,6 +9,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command as BotCommand;
@@ -101,7 +102,7 @@ class ChatCommand extends Command
 
         $this->screen->render(Screen::header(
             $bot->name(),
-            ($bot->isAgentBot() ? 'agent' : 'handler').' · '.$bot->connections()->implode(', '),
+            ($bot instanceof AgentBot ? 'agent' : 'handler').' · '.$bot->connections()->implode(', '),
             $preview
                 ? 'Previewing a single message.'
                 : 'Type a message, /command for a command, or exit to leave.',

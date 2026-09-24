@@ -6,6 +6,7 @@ namespace Laravel\Converse\Concurrency;
 
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Collection;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -71,7 +72,7 @@ class ConcurrencyManager
             }
 
             if ($this->coordinator->isScheduled($bot->name(), $message->thread())) {
-                if ($appended && $bot->isAgentBot() && ! $message->isScheduled()) {
+                if ($appended && $bot instanceof AgentBot && ! $message->isScheduled()) {
                     $this->coordinator->markSteered($bot->name(), $message->thread());
                 }
 

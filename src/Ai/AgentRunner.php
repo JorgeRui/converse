@@ -19,16 +19,15 @@ use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
-use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\AgentException;
-use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
@@ -57,7 +56,7 @@ class AgentRunner
         protected ThreadContext $context,
     ) {}
 
-    public function handle(Bot $bot, Message $message, Thread $thread): void
+    public function handle(AgentBot $bot, Message $message, Thread $thread): void
     {
         $messages = $message->batch();
 
@@ -86,7 +85,7 @@ class AgentRunner
         );
     }
 
-    public function handleAction(Bot $bot, Action $action, Thread $thread): void
+    public function handleAction(AgentBot $bot, Action $action, Thread $thread): void
     {
         $message = new Message(
             $action->thread(),
@@ -109,12 +108,12 @@ class AgentRunner
         );
     }
 
-    public function handleApproval(Bot $bot, Action $action, Thread $thread): void
+    public function handleApproval(AgentBot $bot, Action $action, Thread $thread): void
     {
         $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === static::APPROVE_ACTION);
     }
 
-    public function handleApprovalReply(Bot $bot, Message $message, Thread $thread): bool
+    public function handleApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
     {
         $approved = Approval::decisionFromReply($message->text());
 
@@ -138,7 +137,7 @@ class AgentRunner
         return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
     }
 
-    protected function decide(Bot $bot, Thread $thread, User $user, string $token, bool $approved): void
+    protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
         $continuation = $this->coordinator->consumeApproval($token, $bot->name(), $thread, $user->id());
 
@@ -205,7 +204,7 @@ class AgentRunner
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function turn(Bot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): void
+    protected function turn(AgentBot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): void
     {
         $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $prompt, $attachments, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $agent = $this->agentFor($bot, $message, $thread);
@@ -233,13 +232,13 @@ class AgentRunner
         }
     }
 
-    protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
+    protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
     {
         $resolver = $bot->agentResolver();
 
         $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
             ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name()}] has no agent.")));
+            : $this->container->make($resolver));
 
         if (! $agent instanceof Agent) {
             throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
@@ -353,7 +352,7 @@ class AgentRunner
         $thread->send(static::REJECTED);
     }
 
-    protected function requestApproval(Bot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
+    protected function requestApproval(AgentBot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
     {
         if (! $response instanceof StreamedAgentResponse || $response->pendingApprovals->isEmpty()) {
             return;
@@ -465,7 +464,7 @@ class AgentRunner
         return trim($text) === static::SILENT ? '' : $text;
     }
 
-    protected function withConverseTools(Agent $agent, Bot $bot): Agent
+    protected function withConverseTools(Agent $agent, AgentBot $bot): Agent
     {
         if (! method_exists($agent, 'withTools')) {
             return $agent;
@@ -479,7 +478,10 @@ class AgentRunner
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
             );
 
-            $toolset = Container::getInstance()->make(BotRegistrar::class)->registered($name)->toolset();
+            /** @var AgentBot $bot */
+            $bot = Container::getInstance()->make(BotRegistrar::class)->registered($name);
+
+            $toolset = $bot->toolset();
 
             return [
                 ...$declared,

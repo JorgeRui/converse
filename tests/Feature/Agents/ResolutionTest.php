@@ -47,6 +47,15 @@ it('returns the existing agent bot when the same handler is attached again', fun
     expect(Converse::agent('support', SupportAgent::class)->handler(MessageHandler::class))->toBe($bot);
 });
 
+it('lists the agent ahead of its handler without accumulating it', function (): void {
+    $bot = Converse::agent('support', SupportAgent::class);
+
+    $bot->handlers();
+
+    expect($bot->handler(MessageHandler::class)->handlers()->all())->toBe([SupportAgent::class, MessageHandler::class])
+        ->and(Converse::bot('support', SupportAgent::class, MessageHandler::class))->toBe($bot);
+});
+
 it('rejects a second handler on an agent bot', function (): void {
     Converse::agent('support', SupportAgent::class)
         ->handler(MessageHandler::class)

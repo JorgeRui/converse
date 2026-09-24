@@ -59,15 +59,15 @@ class BotRegistrar
     /**
      * @param  class-string<Agent>|Closure  $agent
      */
-    public function agent(string $name, string|Closure $agent): Bot
+    public function agent(string $name, string|Closure $agent): AgentBot
     {
         $bot = $this->bots->get($name);
 
         if (! $bot instanceof Bot) {
-            return $this->bots[$name] = Bot::agent($name, $agent);
+            return $this->bots[$name] = new AgentBot($name, $agent);
         }
 
-        if ($agent !== $bot->handlers()->first()) {
+        if (! $bot instanceof AgentBot || $agent !== $bot->agentResolver()) {
             throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
         }
 

@@ -9,6 +9,7 @@ use Illuminate\Pipeline\Pipeline;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\ActionCallback;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
@@ -56,13 +57,7 @@ class EventRouter
             $event = $event->withOthers($others);
         }
 
-        if ($bot->isAgentBot() && $event instanceof Action && $this->agents->handlesApproval($event)) {
-            $this->agents->handleApproval($bot, $event, $thread);
-
-            return;
-        }
-
-        if ($bot->isAgentBot() && $event instanceof Message && $this->agents->handleApprovalReply($bot, $event, $thread)) {
+        if ($bot instanceof AgentBot && $this->resolvesApproval($bot, $event, $thread)) {
             return;
         }
 
@@ -70,15 +65,7 @@ class EventRouter
             ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
-        if ($handler === null && $event instanceof Action && $bot->isAgentBot()) {
-            $this->agents->handleAction($bot, $event, $thread);
-
-            return;
-        }
-
-        if ($handler === null && $event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
-            $this->agents->handle($bot, $event, $thread);
-
+        if ($handler === null && $bot instanceof AgentBot && $this->runsAgent($bot, $event, $thread)) {
             return;
         }
 
@@ -102,12 +89,36 @@ class EventRouter
         $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
     }
 
-    protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
+    protected function resolvesApproval(AgentBot $bot, BotEvent $event, Thread $thread): bool
     {
-        if (! $bot->isAgentBot()) {
+        if ($event instanceof Action && $this->agents->handlesApproval($event)) {
+            $this->agents->handleApproval($bot, $event, $thread);
+
+            return true;
+        }
+
+        return $event instanceof Message && $this->agents->handleApprovalReply($bot, $event, $thread);
+    }
+
+    protected function runsAgent(AgentBot $bot, BotEvent $event, Thread $thread): bool
+    {
+        if ($event instanceof Action) {
+            $this->agents->handleAction($bot, $event, $thread);
+
+            return true;
+        }
+
+        if (! $event instanceof Message || ! $this->shouldRunAgent($bot, $event, $thread)) {
             return false;
         }
 
+        $this->agents->handle($bot, $event, $thread);
+
+        return true;
+    }
+
+    protected function shouldRunAgent(AgentBot $bot, Message $message, Thread $thread): bool
+    {
         if ($message->isScheduled()) {
             return true;
         }

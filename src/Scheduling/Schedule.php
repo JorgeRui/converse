@@ -14,7 +14,7 @@ use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Laravel\Converse\Bot;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Thread;
@@ -32,16 +32,12 @@ class Schedule
 
     protected bool $timezoneWasSet = false;
 
-    public function __construct(protected Bot $bot, protected string $name, protected string $prompt)
+    public function __construct(protected AgentBot $bot, protected string $name, protected string $prompt)
     {
         $this->destinations = collect();
-
-        if (! $bot->isAgentBot()) {
-            throw new InvalidBotException("Schedule [{$name}] on bot [{$bot->name()}] is a prompt, which needs an agent. Define the bot with [Converse::agent()].");
-        }
     }
 
-    public function bot(): Bot
+    public function bot(): AgentBot
     {
         return $this->bot;
     }
