@@ -9,13 +9,12 @@ use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Collection;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
-use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
@@ -42,7 +41,7 @@ class ConcurrencyManager
     /**
      * @param  (Closure(Message): Message)|null  $stage
      */
-    public function dispatch(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event, ?Closure $stage = null): void
+    public function dispatch(Bot $bot, BotEvent $event, ?Closure $stage = null): void
     {
         if ($event instanceof Message) {
             $this->enqueue($bot, $event, $stage);
@@ -119,7 +118,7 @@ class ConcurrencyManager
         });
     }
 
-    public function process(Bot $bot, MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    public function process(Bot $bot, BotEvent $event): void
     {
         $this->coordinator->withThreadLock($bot->name(), $event->thread(), function () use ($bot, $event): void {
             if ($event->eventId() !== null && $this->coordinator->wasProcessed($event->thread()->connection(), $event->eventId(), $bot->name())) {

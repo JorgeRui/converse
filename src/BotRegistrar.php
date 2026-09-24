@@ -9,13 +9,8 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
-use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\BotEvents\Command;
-use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
-use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Enums\Capability;
@@ -147,7 +142,7 @@ class BotRegistrar
         return $thread;
     }
 
-    public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    public function incoming(string $bot, BotEvent $event): void
     {
         $this->assertBound($bot, $event->thread()->connection());
 

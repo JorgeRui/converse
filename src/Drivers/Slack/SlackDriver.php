@@ -24,6 +24,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -125,7 +126,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command>
+     * @return iterable<int, BotEvent>
      */
     public function events(array $payload): iterable
     {
