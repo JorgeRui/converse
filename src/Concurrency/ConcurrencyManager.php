@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Concurrency;
 
+use Closure;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Collection;
 use Laravel\Converse\AgentBot;
@@ -38,31 +39,34 @@ class ConcurrencyManager
         protected Dispatcher $bus,
     ) {}
 
-    public function dispatch(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    /**
+     * @param  (Closure(Message): Message)|null  $stage
+     */
+    public function dispatch(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event, ?Closure $stage = null): void
     {
-        if (! $event instanceof Message) {
-            $this->process($bot, $event);
+        if ($event instanceof Message) {
+            $this->enqueue($bot, $event, $stage);
 
             return;
         }
 
-        $this->enqueue($bot, $event);
-    }
-
-    public function handles(Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): bool
-    {
-        if (! $event instanceof Message) {
-            return true;
+        if ($stage instanceof Closure && $event instanceof MessageUpdated && $this->stages($bot, $event->message())) {
+            $event = $event->withMessage($stage($event->message()));
         }
 
-        return ! $event->user()->isSelf() && $bot->listensTo($event, $this->threadFor($bot, $event));
+        $this->process($bot, $event);
     }
 
-    public function enqueue(Bot $bot, Message $message): void
+    /**
+     * @param  (Closure(Message): Message)|null  $stage
+     */
+    public function enqueue(Bot $bot, Message $message, ?Closure $stage = null): void
     {
-        if (! $this->handles($bot, $message)) {
+        if (! $this->listens($bot, $message)) {
             return;
         }
+
+        $message = $stage instanceof Closure ? $stage($message) : $message;
 
         $scheduled = $this->coordinator->withConcurrencyLock($bot->name(), $message->thread(), function () use ($bot, $message): bool {
             $appended = $this->conversations->storeUserMessage($bot->name(), $message);
@@ -126,7 +130,7 @@ class ConcurrencyManager
                 $event instanceof MessageUpdated => $this->conversations->updateUserMessage(
                     $bot->name(),
                     $event,
-                    create: $this->handles($bot, $event->message()),
+                    create: $this->listens($bot, $event->message()),
                 ),
                 $event instanceof MessageDeleted => $this->conversations->deleteUserMessage($bot->name(), $event),
                 $event instanceof Command => $this->conversations->storeCommand($bot->name(), $event),
@@ -148,6 +152,17 @@ class ConcurrencyManager
     public function release(string $bot, Thread $thread): void
     {
         $this->coordinator->clearScheduled($bot, $thread);
+    }
+
+    protected function listens(Bot $bot, Message $message): bool
+    {
+        return ! $message->user()->isSelf() && $bot->listensTo($message, $this->threadFor($bot, $message));
+    }
+
+    protected function stages(Bot $bot, Message $message): bool
+    {
+        return ! $message->user()->isSelf()
+            && ($bot->handlerFor(MessageUpdated::class) !== null || $this->listens($bot, $message));
     }
 
     protected function settling(Bot $bot, Thread $thread, int $settled): bool

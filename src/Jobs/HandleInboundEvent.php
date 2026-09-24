@@ -9,13 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
-use Laravel\Converse\Bot;
-use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
-use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 
@@ -65,34 +59,7 @@ class HandleInboundEvent implements ShouldQueue
         $deadline = microtime(true) + max(1.0, $this->timeout / 2);
 
         foreach ($driver->events($this->payload) as $event) {
-            if (! $concurrency->handles($bot, $event)) {
-                continue;
-            }
-
-            $message = $this->staging($concurrency, $bot, $event);
-
-            if ($message instanceof Message) {
-                $staged = $action->handle($driver, $message, $deadline);
-
-                $event = $event instanceof MessageUpdated ? $event->withMessage($staged) : $staged;
-            }
-
-            $concurrency->dispatch($bot, $event);
+            $concurrency->dispatch($bot, $event, fn (Message $message): Message => $action->handle($driver, $message, $deadline));
         }
-    }
-
-    protected function staging(ConcurrencyManager $concurrency, Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): ?Message
-    {
-        if ($event instanceof Message) {
-            return $event;
-        }
-
-        if (! $event instanceof MessageUpdated || $event->message()->user()->isSelf()) {
-            return null;
-        }
-
-        return $concurrency->handles($bot, $event->message()) || $bot->handlerFor(MessageUpdated::class) !== null
-            ? $event->message()
-            : null;
     }
 }

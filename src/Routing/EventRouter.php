@@ -108,30 +108,17 @@ class EventRouter
             return true;
         }
 
-        if (! $event instanceof Message || ! $this->shouldRunAgent($bot, $event, $thread)) {
+        if (! $event instanceof Message || ! $bot->isAddressedBy($event, $thread)) {
             return false;
+        }
+
+        if ($event->isMention() && ! $event->isScheduled() && $bot->subscribesToMentions()) {
+            $thread->subscribe();
         }
 
         $this->agents->handle($bot, $event, $thread);
 
         return true;
-    }
-
-    protected function shouldRunAgent(AgentBot $bot, Message $message, Thread $thread): bool
-    {
-        if ($message->isScheduled()) {
-            return true;
-        }
-
-        if ($message->isMention()) {
-            if ($bot->subscribesToMentions()) {
-                $thread->subscribe();
-            }
-
-            return true;
-        }
-
-        return $message->isDirectMessage() || $thread->isSubscribed() || $thread->startedByBot();
     }
 
     /** @return array{class-string, string}|null */

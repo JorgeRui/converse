@@ -149,12 +149,17 @@ class Bot
 
     public function listensTo(Message $message, Thread $thread): bool
     {
+        return $this->handlerFor(Message::class) !== null
+            || $this->handlerFor(RoutingSlot::Event) !== null
+            || $this->handlerFor(RoutingSlot::Fallback) !== null
+            || $this->isAddressedBy($message, $thread);
+    }
+
+    public function isAddressedBy(Message $message, Thread $thread): bool
+    {
         return $message->isScheduled()
             || $message->isMention()
             || $message->isDirectMessage()
-            || $this->handlerFor(Message::class) !== null
-            || $this->handlerFor(RoutingSlot::Event) !== null
-            || $this->handlerFor(RoutingSlot::Fallback) !== null
             || $thread->isSubscribed()
             || $thread->startedByBot();
     }
