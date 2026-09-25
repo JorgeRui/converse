@@ -26,6 +26,8 @@ class CreateInboundAttachmentsAction
 
     protected const string MIME_FILE = 'mime';
 
+    protected const string TOO_LARGE = 'the file is too large';
+
     public function handle(Driver $driver, Message $message, ?float $deadline = null): Message
     {
         if (! $message->hasAttachments()) {
@@ -57,7 +59,7 @@ class CreateInboundAttachmentsAction
             try {
                 $stored = $this->store($driver, $message->thread(), $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
-                $stored = $this->rejected($attachment, 'the file is too large');
+                $stored = $this->rejected($attachment, static::TOO_LARGE);
             } catch (Throwable $throwable) {
                 $stored = $this->failed($attachment, $throwable);
             }
@@ -75,7 +77,7 @@ class CreateInboundAttachmentsAction
         }
 
         if ($attachment->size() !== null && ! $policy->permits($attachment->size())) {
-            return $this->rejected($attachment, 'the file is too large');
+            return $this->rejected($attachment, static::TOO_LARGE);
         }
 
         $disk = Attachment::defaultDisk();
@@ -94,7 +96,7 @@ class CreateInboundAttachmentsAction
         $contents = $driver->getAttachment($attachment, $policy->maxBytes(), $timeout);
 
         if (! $policy->permits(strlen($contents))) {
-            return $this->rejected($attachment, 'the file is too large');
+            return $this->rejected($attachment, static::TOO_LARGE);
         }
 
         // @codeCoverageIgnoreStart
@@ -140,7 +142,7 @@ class CreateInboundAttachmentsAction
         }
 
         if ($size !== null && ! $policy->permits($size)) {
-            return $this->rejected($attachment, 'the file is too large');
+            return $this->rejected($attachment, static::TOO_LARGE);
         }
 
         return $this->staged($attachment, $disk, $path, $mimeType, $size);
