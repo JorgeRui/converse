@@ -67,6 +67,15 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
         ->and($job->deliveryId())->toBe('delivery');
 });
 
+it('falls back to the converse queue when the callback queue is null', function (): void {
+    config()->set('converse.callbacks.queue', ['connection' => null, 'name' => null]);
+    config()->set('converse.queue', ['connection' => 'sqs', 'name' => 'bots']);
+    $job = new DeliverActionCallback('https://example.com', new Action(new Thread('slack', 'C1'), 'go', new User('U1')), 'delivery');
+
+    expect($job->connection)->toBe('sqs')
+        ->and($job->queue)->toBe('bots');
+});
+
 it('keeps callback jobs queueable', function (): void {
     Bus::fake();
     $action = new Action(new Thread('slack', 'C1'), 'go', new User('U1'));
