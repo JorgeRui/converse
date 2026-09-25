@@ -36,14 +36,14 @@ it('registers a schedule under its name and returns the builder', function (): v
 
     expect($schedule)->toBeInstanceOf(Schedule::class)
         ->and($schedule->prompt())->toBe('Summarize yesterday.')
-        ->and(Converse::registered('support')->schedules()->all())->toBe(['digest' => $schedule]);
+        ->and(Converse::get('support')->schedules()->all())->toBe(['digest' => $schedule]);
 });
 
 it('derives a schedule name from the agent name', function (): void {
     $schedule = support()->schedule('Any important issues on the logs since yesterday morning worth flagging?');
 
     expect($schedule->scheduleName())->toBe('support')
-        ->and(Converse::registered('support')->schedules()->all())->toBe(['support' => $schedule]);
+        ->and(Converse::get('support')->schedules()->all())->toBe(['support' => $schedule]);
 });
 
 it('rejects a schedule whose name cannot be derived', function (): void {

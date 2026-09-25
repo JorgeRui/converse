@@ -108,7 +108,7 @@ class ConcurrencyManager
 
     public function processPending(string $botName, Thread $thread, int $settled): void
     {
-        $bot = $this->registrar->registered($botName);
+        $bot = $this->registrar->get($botName);
         $thread = $thread->withBot($botName);
 
         if ($this->settling($bot, $thread, $settled)) {

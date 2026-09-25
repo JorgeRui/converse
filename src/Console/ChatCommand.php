@@ -71,7 +71,7 @@ class ChatCommand extends Command
             return static::FAILURE;
         }
 
-        $this->open($registrar->registered($bot), is_string($prompt));
+        $this->open($registrar->get($bot), is_string($prompt));
 
         if (is_string($prompt)) {
             $this->say($prompt);

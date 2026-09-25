@@ -73,7 +73,7 @@ it('resolves the approval through the driver when the user rejects', function ()
 });
 
 it('exposes approvals to handlers through the thread', function (): void {
-    $thread = Converse::registered('support')->thread('web', 'U1:C1');
+    $thread = Converse::get('support')->thread('web', 'U1:C1');
 
     $approval = new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
 

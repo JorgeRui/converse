@@ -39,7 +39,7 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
     Event::assertDispatched(ApprovalRequested::class, fn (ApprovalRequested $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === 'M1');
 
     expect($card)->toBeInstanceOf(Card::class)
-        ->and(Converse::registered('support')->thread('bare', 'C1', 'T1')->supports(Capability::EditMessage))->toBeFalse();
+        ->and(Converse::get('support')->thread('bare', 'C1', 'T1')->supports(Capability::EditMessage))->toBeFalse();
 
     Converse::incoming('support', new Action(
         thread: $this->thread,

@@ -19,7 +19,7 @@ it('requires bots to declare a connection', function (): void {
 it('strictly looks up registered bots without declaring missing bots', function (): void {
     $registrar = app(BotRegistrar::class);
 
-    expect(fn () => $registrar->registered('missing'))
+    expect(fn () => $registrar->get('missing'))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });

@@ -20,7 +20,7 @@ class PromptAction
     {
         $bot = $thread->bot() ?? throw new InvalidBotException('Unable to prompt a thread that is not bound to a bot.');
 
-        if (! $this->registrar->registered($bot) instanceof AgentBot) {
+        if (! $this->registrar->get($bot) instanceof AgentBot) {
             throw new InvalidBotException("Bot [{$bot}] has no agent, so it cannot be prompted. Define the bot with [Converse::agent()].");
         }
 

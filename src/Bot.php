@@ -80,7 +80,7 @@ class Bot
 
     public function channel(string $connection, string $channel): Thread
     {
-        $this->registrar()->assertBound($this->name, $connection);
+        $this->ensureHasConnection($connection);
 
         return new Thread($connection, $channel, bot: $this->name);
     }
@@ -138,6 +138,13 @@ class Bot
         return $this->connections()->contains($name);
     }
 
+    public function ensureHasConnection(string $name): void
+    {
+        if (! $this->hasConnection($name)) {
+            throw InvalidBotException::notBound($this->name, $name);
+        }
+    }
+
     /**
      * @return Collection<int, string>
      */
@@ -177,7 +184,7 @@ class Bot
 
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
     {
-        $this->registrar()->assertBound($this->name, $connection);
+        $this->ensureHasConnection($connection);
 
         return new Thread($connection, $channel, $thread, bot: $this->name);
     }

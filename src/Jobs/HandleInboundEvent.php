@@ -49,7 +49,7 @@ class HandleInboundEvent implements ShouldQueue
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, CreateInboundAttachmentsAction $action): void
     {
-        $bot = $registrar->registered($this->bot);
+        $bot = $registrar->get($this->bot);
 
         $driver = $registrar->driverFor($this->bot, $this->chatConnection);
 

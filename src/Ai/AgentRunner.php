@@ -477,7 +477,7 @@ class AgentRunner
             );
 
             /** @var AgentBot $bot */
-            $bot = Container::getInstance()->make(BotRegistrar::class)->registered($name);
+            $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
 
             $toolset = $bot->toolset();
 

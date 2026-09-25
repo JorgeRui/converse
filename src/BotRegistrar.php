@@ -74,7 +74,7 @@ class BotRegistrar
         return $this->bots->has($name);
     }
 
-    public function registered(string $name): Bot
+    public function get(string $name): Bot
     {
         return $this->bots[$name] ?? throw new BotNotRegisteredException("Bot [{$name}] is not registered.");
     }
@@ -97,17 +97,10 @@ class BotRegistrar
         return $this->fake ?? $this->manager->instance($name);
     }
 
-    public function assertBound(string $bot, string $connection): void
-    {
-        if (! $this->registered($bot)->hasConnection($connection)) {
-            throw InvalidBotException::notBound($bot, $connection);
-        }
-    }
-
     public function driverFor(?string $bot, string $connection): Driver
     {
         if ($bot !== null) {
-            $this->assertBound($bot, $connection);
+            $this->get($bot)->ensureHasConnection($connection);
         }
 
         return $this->connection($connection);
@@ -144,8 +137,10 @@ class BotRegistrar
 
     public function incoming(string $bot, BotEvent $event): void
     {
-        $this->assertBound($bot, $event->thread()->connection());
+        $registered = $this->get($bot);
 
-        Container::getInstance()->make(ConcurrencyManager::class)->dispatch($this->registered($bot), $event);
+        $registered->ensureHasConnection($event->thread()->connection());
+
+        Container::getInstance()->make(ConcurrencyManager::class)->dispatch($registered, $event);
     }
 }
