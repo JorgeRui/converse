@@ -12,7 +12,7 @@ class UpdateStatusAction extends Action
 {
     public function handle(Thread $thread, ThreadStatus|string|null $status = null): void
     {
-        if (is_string($status) && trim($status) === '') {
+        if (is_string($status) && blank($status)) {
             $status = ThreadStatus::Idle;
         }
 
