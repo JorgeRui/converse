@@ -88,36 +88,6 @@ it('exposes approvals to handlers through the thread', function (): void {
         ->and(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-token', 'decisions' => ['call-1' => true]]]);
 });
 
-it('presents nothing itself when the driver does not override the defaults', function (): void {
-    Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
-
-    BareApprovalDriver::$sent = [];
-
-    bindConnection(new BareApprovalDriver(['name' => 'bare']), 'bare');
-    Converse::agent('support', ApprovalAgent::class)->connection('bare');
-
-    $thread = new Thread('bare', 'C1', directMessage: true);
-
-    Converse::incoming('support', new Message($thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
-
-    Event::assertDispatched(ApprovalRequested::class, function (ApprovalRequested $event) use (&$token): bool {
-        $token = $event->approval()->token();
-
-        return $event->thread()->connection() === 'bare'
-            && $event->approval()->tools()->map->name()->all() === ['deleteDeployment'];
-    });
-
-    expect(BareApprovalDriver::$sent)->toBeEmpty()
-        ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Approval required');
-
-    Converse::incoming('support', new Action(thread: $thread, actionId: AgentRunner::APPROVE_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
-
-    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === 'approval-'.$token && $event->isApproved());
-
-    expect((string) BareApprovalDriver::$sent[0])->toContain('Deployment deleted.')
-        ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Approved tool request');
-});
-
 it('dispatches approval events for a driver that renders its own approval', function (): void {
     Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
 
@@ -221,29 +191,5 @@ class ApprovalDriver extends Driver
         static::$resolutions[] = ['request' => $request->id(), 'decisions' => $decisions];
 
         return $request;
-    }
-}
-
-class BareApprovalDriver extends Driver
-{
-    /** @var array<int, Card|Markdown|string> */
-    public static array $sent = [];
-
-    public function verify(Request $request): bool
-    {
-        return true;
-    }
-
-    /** @return iterable<int, never> */
-    public function events(array $payload): iterable
-    {
-        return [];
-    }
-
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
-    {
-        static::$sent[] = $content;
-
-        return new SentMessage($thread, 'M'.count(static::$sent));
     }
 }

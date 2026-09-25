@@ -14,7 +14,6 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
-use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Markdown;
@@ -25,8 +24,6 @@ use Laravel\Converse\User;
 
 class TerminalDriver extends Driver implements SupportsUpdateStatuses
 {
-    use RendersApprovalCards;
-
     public const string CONNECTION = 'terminal';
 
     public const string CHANNEL = 'terminal';

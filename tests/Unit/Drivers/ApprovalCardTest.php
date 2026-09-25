@@ -9,7 +9,6 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Fields;
-use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -70,8 +69,6 @@ it('titles the decision card from the decision map', function (): void {
 
 class CardRenderingDriver extends Driver
 {
-    use RendersApprovalCards;
-
     /** @var array<int, Card> */
     public array $sent = [];
 
