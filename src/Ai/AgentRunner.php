@@ -156,9 +156,7 @@ class AgentRunner
             return;
         }
 
-        $decisions = $continuation->approvalIds()
-            ->mapWithKeys(fn (string $id): array => [$id => $approved])
-            ->all();
+        $decisions = array_fill_keys($continuation->approvalIds()->all(), $approved);
 
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 

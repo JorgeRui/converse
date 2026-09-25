@@ -13,14 +13,12 @@ use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 class SendEphemeralMessageAction extends Action
 {
     public function __construct(
         protected SendMessageAction $sendMessageAction,
-        protected ThreadContext $context,
         protected BotRegistrar $registrar,
     ) {}
 
@@ -30,7 +28,7 @@ class SendEphemeralMessageAction extends Action
         $user = $thread->user();
 
         if ($user instanceof User && $driver instanceof SupportsSendEphemeralMessages) {
-            return $this->context->for($thread, fn (): SentMessage => $driver->sendEphemeralMessage($thread, $content, $user));
+            return $this->send($thread, fn (): SentMessage => $driver->sendEphemeralMessage($thread, $content, $user));
         }
 
         if ($thread->isDirectMessage()) {

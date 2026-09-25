@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 use Laravel\Converse\Thread;
 use Throwable;
 
@@ -18,15 +19,11 @@ class ProcessPendingMessages implements ShouldQueue
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
-
-    public int $timeout;
+    use RunsOnConverseQueue;
 
     public function __construct(protected string $bot, protected Thread $thread, protected int $settled = 0)
     {
-        $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.name'));
-
-        $this->timeout = (int) config('converse.processing.timeout');
+        $this->onConverseQueue();
     }
 
     public function bot(): string

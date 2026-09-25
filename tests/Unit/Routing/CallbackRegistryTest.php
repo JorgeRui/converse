@@ -9,6 +9,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Facades\Converse;
@@ -179,7 +180,7 @@ it('discards a cached callback that can no longer be unserialized', function ():
         }
     };
 
-    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
 
     expect($registry->resolve(click('__cb:stale-token')))->toBeNull();
 });
@@ -205,7 +206,7 @@ it('does not resolve a single use callback the cache no longer held', function (
         }
     };
 
-    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
 
     $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->register(
         Card::make('Approval')->withChildren(Actions::make(

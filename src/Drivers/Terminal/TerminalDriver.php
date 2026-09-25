@@ -140,7 +140,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
 
     protected function register(Card $card): Card
     {
-        return Container::getInstance()->make(CallbackRegistry::class)->register($card);
+        return Container::getInstance()->make(CallbackRegistry::class)->prepare($card);
     }
 
     protected function write(string $label, Card|Markdown|string $content): void

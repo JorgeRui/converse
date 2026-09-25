@@ -44,7 +44,7 @@ class ThreadCoordinator
 
     public function withConcurrencyLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->withLock('concurrency-lock', $thread, $callback);
+        return $this->blocking($this->threadKey('concurrency-lock', $thread), $callback);
     }
 
     public function isScheduled(Thread $thread): bool
@@ -113,7 +113,7 @@ class ThreadCoordinator
 
     public function withMetaLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->withLock('meta-lock', $thread, $callback);
+        return $this->blocking($this->threadKey('meta-lock', $thread), $callback);
     }
 
     public function putApproval(string $token, ApprovalContinuation $continuation): void
@@ -133,7 +133,7 @@ class ThreadCoordinator
 
     public function consumeApproval(string $token, Thread $thread, string $user): ?ApprovalContinuation
     {
-        return $this->lockProvider()->lock($this->cacheKey('approval-lock', $token), $this->lockSeconds())->block($this->waitSeconds(), function () use ($token, $thread, $user): ?ApprovalContinuation {
+        return $this->blocking($this->cacheKey('approval-lock', $token), function () use ($token, $thread, $user): ?ApprovalContinuation {
             $cacheKey = $this->cacheKey('approval', $token);
             $continuation = $this->store()->get($cacheKey);
 
@@ -158,11 +158,9 @@ class ThreadCoordinator
         return is_numeric($count) ? (int) $count : null;
     }
 
-    protected function withLock(string $prefix, Thread $thread, Closure $callback): mixed
+    protected function blocking(string $key, Closure $callback): mixed
     {
-        return $this->lockProvider()
-            ->lock($this->threadKey($prefix, $thread), $this->lockSeconds())
-            ->block($this->waitSeconds(), $callback);
+        return $this->lockProvider()->lock($key, $this->lockSeconds())->block($this->waitSeconds(), $callback);
     }
 
     protected function pendingApprovalKey(ApprovalContinuation $continuation): string

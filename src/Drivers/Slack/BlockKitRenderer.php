@@ -26,6 +26,7 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Drivers\PlaceholderTokens;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
 
@@ -37,23 +38,17 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
 {
     public const string LINK_ACTION_PREFIX = 'link_';
 
-    protected const string PLACEHOLDER = "\x1D";
-
     protected const string MENTION = '/<[@#][A-Z0-9]+(?:\|[^<>|]*)?>/';
 
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
-        $card->validate();
-
+        $card = Container::getInstance()->make(CallbackRegistry::class)->prepare($card, 'slack');
         $fallback = static::escape($card->fallbackText());
-        $raw = $card->raw();
 
-        if (array_key_exists('slack', $raw)) {
-            return $raw['slack'] + ['text' => $fallback];
+        if (array_key_exists('slack', $card->raw())) {
+            return $card->raw()['slack'] + ['text' => $fallback];
         }
-
-        $card = Container::getInstance()->make(CallbackRegistry::class)->register($card);
 
         if (Str::length($card->title() ?? '') > 150 || Str::length(static::mrkdwn($card->subtitle() ?? '')) > 3000 || Str::length($fallback) > 4000) {
             throw new InvalidCardException('Slack card content exceeds a Block Kit limit.');
@@ -211,33 +206,21 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
 
     public static function escape(string $text): string
     {
-        $mentions = [];
-        $keep = function (array $match) use (&$mentions): string {
-            $key = static::PLACEHOLDER.'@'.count($mentions).static::PLACEHOLDER;
-            $mentions[$key] = $match[0];
-
-            return $key;
-        };
-
-        $text = preg_replace_callback(static::MENTION, $keep, str_replace(static::PLACEHOLDER, '', $text)) ?? $text;
-
-        return strtr(strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']), $mentions);
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($text),
+            [static::MENTION => fn (array $match): string => $match[0]],
+            fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
+        );
     }
 
     protected static function mrkdwn(string $text, bool $raw = false): string
     {
-        $text = str_replace(static::PLACEHOLDER, '', $raw ? $text : static::escape($text));
-        $code = [];
-        $token = function (array $match) use (&$code): string {
-            $key = static::PLACEHOLDER.count($code).static::PLACEHOLDER;
-            $code[$key] = $match[0];
+        $verbatim = fn (array $match): string => $match[0];
 
-            return $key;
-        };
-
-        $text = preg_replace_callback('/```.*?(?:```|$)/s', $token, $text) ?? $text;
-        $text = preg_replace_callback('/`[^`\n]*`/', $token, $text) ?? $text;
-
-        return strtr(preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s'], ['*$1*', '~$1~'], $text) ?? $text, $code);
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($raw ? $text : static::escape($text)),
+            ['/```.*?(?:```|$)/s' => $verbatim, '/`[^`\n]*`/' => $verbatim],
+            fn (string $text): string => preg_replace([PlaceholderTokens::BOLD, PlaceholderTokens::STRIKE], ['*$1*', '~$1~'], $text) ?? $text,
+        );
     }
 }

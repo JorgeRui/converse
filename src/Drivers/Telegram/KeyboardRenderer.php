@@ -26,6 +26,7 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Drivers\PlaceholderTokens;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
 
@@ -35,23 +36,15 @@ use Laravel\Converse\Routing\CallbackRegistry;
  */
 class KeyboardRenderer implements ActionRenderer, CardRenderer
 {
-    protected const string PLACEHOLDER = "\x1D";
-
     /** @var array<int, array<int, array<string, string>>> */
     protected array $buttons = [];
 
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
-        $card->validate();
+        $card = Container::getInstance()->make(CallbackRegistry::class)->prepare($card, 'telegram');
 
-        $raw = $card->raw();
-
-        if (array_key_exists('telegram', $raw)) {
-            return $raw['telegram'];
-        }
-
-        return new static()->payload(Container::getInstance()->make(CallbackRegistry::class)->register($card));
+        return $card->raw()['telegram'] ?? new static()->payload($card);
     }
 
     /** @return array<string, mixed> */
@@ -186,19 +179,15 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
 
     protected static function format(string $text): string
     {
-        $text = str_replace(static::PLACEHOLDER, '', $text);
-        $code = [];
-        $text = preg_replace_callback('/`([^`\n]*)`/', function (array $match) use (&$code): string {
-            $token = static::PLACEHOLDER.count($code).static::PLACEHOLDER;
-            $code[$token] = '<code>'.static::escape($match[1]).'</code>';
-
-            return $token;
-        }, $text) ?? $text;
-
-        $text = static::escape($text);
-        $text = preg_replace(['/\*\*(.+?)\*\*/s', '/~~(.+?)~~/s', '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'], ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'], $text) ?? $text;
-
-        return strtr($text, $code);
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($text),
+            ['/`([^`\n]*)`/' => fn (array $match): string => '<code>'.static::escape($match[1]).'</code>'],
+            fn (string $text): string => preg_replace(
+                [PlaceholderTokens::BOLD, PlaceholderTokens::STRIKE, '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'],
+                ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'],
+                static::escape($text),
+            ) ?? static::escape($text),
+        );
     }
 
     protected static function escape(string $text): string

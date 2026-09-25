@@ -46,8 +46,6 @@ class TerminalRenderer implements ActionRenderer, CardRenderer
             return static::text((string) $content, $width);
         }
 
-        $content->validate();
-
         $renderer = new static($width);
 
         $blocks = collect([static::header($content, $width)])

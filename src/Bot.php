@@ -59,7 +59,7 @@ class Bot
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
-                throw new InvalidBotException("Bot [{$name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
+                throw InvalidBotException::agentHandler($name);
             }
 
             $this->registerHandler($handler);
@@ -213,7 +213,7 @@ class Bot
         }
 
         if (is_subclass_of($handler, Agent::class)) {
-            throw new InvalidBotException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
+            throw InvalidBotException::agentHandler($this->name);
         }
 
         if ($this->handlers->isNotEmpty()) {

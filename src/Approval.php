@@ -56,9 +56,7 @@ class Approval implements Arrayable, JsonSerializable
      */
     public function decisions(bool $approved): array
     {
-        return $this->tools
-            ->mapWithKeys(fn (ApprovalTool $tool): array => [$tool->id() => $approved])
-            ->all();
+        return array_fill_keys($this->tools->map->id()->all(), $approved);
     }
 
     /**

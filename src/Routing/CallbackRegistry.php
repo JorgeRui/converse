@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Routing;
 
-use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -16,6 +15,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Section;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -24,7 +24,14 @@ class CallbackRegistry
 {
     public const string PREFIX = '__cb:';
 
-    public function __construct(protected Factory $cache, protected ThreadContext $context) {}
+    public function __construct(protected ThreadCoordinator $coordinator, protected ThreadContext $context) {}
+
+    public function prepare(Card $card, ?string $platform = null): Card
+    {
+        $card->validate();
+
+        return $platform !== null && array_key_exists($platform, $card->raw()) ? $card : $this->register($card);
+    }
 
     public function register(Card $card): Card
     {
@@ -117,6 +124,6 @@ class CallbackRegistry
 
     protected function cache(): Repository
     {
-        return $this->cache->store(config('converse.cache.store'));
+        return $this->coordinator->store();
     }
 }

@@ -6,28 +6,22 @@ namespace Laravel\Converse\Actions;
 
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 
 class SendAttachmentAction extends Action
 {
-    public function __construct(
-        protected ConversationStore $conversations,
-        protected ThreadContext $context,
-    ) {}
-
     public function handle(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $driver = $this->driverFor($thread, SupportsSendAttachments::class);
 
-        $sent = $this->sentBy($thread, $this->context->for($thread, fn (): SentMessage => $driver->sendAttachment($thread, $attachment, $caption)));
-
-        $this->conversations->storeBotMessage($sent, $this->textFor($caption ?? $attachment->label()), collect([$attachment]));
-
-        return $sent;
+        return $this->deliver(
+            $thread,
+            fn (): SentMessage => $driver->sendAttachment($thread, $attachment, $caption),
+            $this->textFor($caption ?? $attachment->label()),
+            collect([$attachment]),
+        );
     }
 }

@@ -210,7 +210,7 @@ class Schedule
     protected function addressable(string $connection): string
     {
         if (! $this->bot->hasConnection($connection)) {
-            throw new InvalidBotException("Bot [{$this->bot->name()}] is not bound to the [{$connection}] connection.");
+            throw InvalidBotException::notBound($this->bot->name(), $connection);
         }
 
         return $connection;

@@ -10,20 +10,16 @@ use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 
 class EditMessageAction extends Action
 {
-    public function __construct(
-        protected ConversationStore $conversations,
-        protected ThreadContext $context,
-    ) {}
+    public function __construct(protected ConversationStore $conversations) {}
 
     public function handle(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $driver = $this->driverFor($thread, SupportsEditMessages::class);
 
-        $edited = $this->context->for($thread, fn (): SentMessage => $driver->editMessage($thread, $messageId, $content));
+        $edited = $this->send($thread, fn (): SentMessage => $driver->editMessage($thread, $messageId, $content));
 
         $this->conversations->updateBotMessage($thread, $messageId, $this->textFor($content));
 

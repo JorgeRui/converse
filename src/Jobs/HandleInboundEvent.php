@@ -12,24 +12,21 @@ use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 
 class HandleInboundEvent implements ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
-
-    public int $timeout;
+    use RunsOnConverseQueue;
 
     /**
      * @param  array<string, mixed>  $payload
      */
     public function __construct(protected string $bot, protected string $chatConnection, protected array $payload)
     {
-        $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.name'));
-
-        $this->timeout = (int) config('converse.processing.timeout');
+        $this->onConverseQueue();
     }
 
     public function bot(): string

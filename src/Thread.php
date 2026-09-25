@@ -131,29 +131,34 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function withThread(?string $thread): static
     {
-        return new static($this->connection, $this->channel, $thread, $this->user, $this->directMessage, $this->bot);
+        $copy = clone $this;
+        $copy->id = $thread;
+
+        return $copy;
     }
 
     public function withUser(User|string|null $user): static
     {
-        return new static(
-            $this->connection,
-            $this->channel,
-            $this->id,
-            is_string($user) ? new User($user) : $user,
-            $this->directMessage,
-            $this->bot,
-        );
+        $copy = clone $this;
+        $copy->user = is_string($user) ? new User($user) : $user;
+
+        return $copy;
     }
 
     public function withBot(?string $bot): static
     {
-        return new static($this->connection, $this->channel, $this->id, $this->user, $this->directMessage, $bot);
+        $copy = clone $this;
+        $copy->bot = $bot;
+
+        return $copy;
     }
 
     public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
     {
-        return new static($this->connection, $this->channel, $this->id, $user, $directMessage, $bot);
+        $copy = $this->withBot($bot)->withUser($user);
+        $copy->directMessage = $directMessage;
+
+        return $copy;
     }
 
     public function driver(): Driver

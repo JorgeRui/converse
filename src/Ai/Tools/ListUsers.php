@@ -37,17 +37,4 @@ class ListUsers implements Tool
     {
         return [];
     }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function profile(User $user): array
-    {
-        return [
-            'id' => $user->id(),
-            'name' => $user->name(),
-            'username' => $user->username(),
-            'is_bot' => $user->isBot(),
-        ];
-    }
 }

@@ -41,7 +41,7 @@ class EditMessage implements Approvable, Tool
         $messageId = $request->string('message_id')->value();
 
         if (! $thread->hasSent($messageId)) {
-            return 'That message was not posted by this bot, so it cannot be edited.';
+            return $this->notSent('edited');
         }
 
         $message = $thread->edit($messageId, Markdown::make($request->string('text')->value()));

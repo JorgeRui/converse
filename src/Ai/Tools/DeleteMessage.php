@@ -37,7 +37,7 @@ class DeleteMessage implements Approvable, Tool
         $messageId = $request->string('message_id')->value();
 
         if (! $thread->hasSent($messageId)) {
-            return 'That message was not posted by this bot, so it cannot be deleted.';
+            return $this->notSent('deleted');
         }
 
         $thread->delete($messageId);

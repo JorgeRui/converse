@@ -45,7 +45,7 @@ class BotRegistrar
         }
 
         if ($handlers !== [] && array_values($handlers) !== $bot->handlers()->all()) {
-            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+            throw InvalidBotException::alreadyRegistered($name);
         }
 
         return $bot;
@@ -63,7 +63,7 @@ class BotRegistrar
         }
 
         if (! $bot instanceof AgentBot || $agent !== $bot->agentResolver()) {
-            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+            throw InvalidBotException::alreadyRegistered($name);
         }
 
         return $bot;
@@ -100,7 +100,7 @@ class BotRegistrar
     public function assertBound(string $bot, string $connection): void
     {
         if (! $this->registered($bot)->hasConnection($connection)) {
-            throw new InvalidBotException("Bot [{$bot}] is not bound to the [{$connection}] connection.");
+            throw InvalidBotException::notBound($bot, $connection);
         }
     }
 
