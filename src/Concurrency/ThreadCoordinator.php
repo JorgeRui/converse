@@ -91,7 +91,7 @@ class ThreadCoordinator
         return $failures;
     }
 
-    public function clearFailures(Thread $thread): void
+    public function clearFailure(Thread $thread): void
     {
         $this->store()->forget($this->threadKey('failure', $thread));
     }

@@ -215,7 +215,7 @@ class ConcurrencyManager
                 throw $throwable;
             }
 
-            $this->coordinator->clearFailures($thread);
+            $this->coordinator->clearFailure($thread);
             $this->complete($others->concat([$message]));
         }
     }
@@ -241,7 +241,7 @@ class ConcurrencyManager
             return;
         }
 
-        $this->coordinator->clearFailures($message->thread());
+        $this->coordinator->clearFailure($message->thread());
         $this->complete($others->concat([$message]));
 
         rescue(function () use ($bot, $message): void {
