@@ -366,7 +366,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $messageId, $content): SentMessage {
-            $target = ['chat_id' => $thread->channel()->id(), 'message_id' => (int) $messageId];
+            $target = ['chat_id' => $thread->channel()->id(), 'message_id' => $this->messageTarget($messageId)];
 
             $params = $content instanceof Card && ! array_key_exists('telegram', $content->raw())
                 ? KeyboardRenderer::renderRich($content)
@@ -390,7 +390,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         $this->api('deleteMessage', [
             'chat_id' => $thread->channel()->id(),
-            'message_id' => (int) $messageId,
+            'message_id' => $this->messageTarget($messageId),
         ]);
     }
 
@@ -398,7 +398,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         $this->api('setMessageReaction', [
             'chat_id' => $thread->channel()->id(),
-            'message_id' => (int) $messageId,
+            'message_id' => $this->messageTarget($messageId),
             'reaction' => [['type' => 'emoji', 'emoji' => Emoji::unicode($emoji)]],
         ]);
     }
@@ -407,7 +407,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     {
         $this->api('setMessageReaction', [
             'chat_id' => $thread->channel()->id(),
-            'message_id' => (int) $messageId,
+            'message_id' => $this->messageTarget($messageId),
             'reaction' => [],
         ]);
     }
@@ -547,6 +547,11 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
     protected function messageId(Thread $thread, string $messageId): string
     {
         return $thread->channel()->id().':'.$messageId;
+    }
+
+    protected function messageTarget(string $messageId): int
+    {
+        return (int) Str::afterLast($messageId, ':');
     }
 
     protected function timestamp(mixed $timestamp): CarbonImmutable

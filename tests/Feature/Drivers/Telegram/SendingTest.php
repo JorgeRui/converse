@@ -199,6 +199,19 @@ it('deletes messages and removes Telegram reactions', function (): void {
         && $request['reaction'] === []);
 });
 
+it('targets the message rather than the chat for an inbound message ID', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 45]])]);
+    $thread = new Thread('telegram', '-100123');
+
+    $this->driver->updateMessage($thread, '-100123:45', 'Edited.');
+    $this->driver->deleteMessage($thread, '-100123:45');
+    $this->driver->createReaction($thread, '-100123:45', Emoji::ThumbsUp);
+    $this->driver->deleteReaction($thread, '-100123:45', Emoji::ThumbsUp);
+
+    Http::assertSentCount(4);
+    Http::assertNotSent(fn ($request): bool => $request['message_id'] !== 45);
+});
+
 it('sends typing activity to the active forum topic', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
