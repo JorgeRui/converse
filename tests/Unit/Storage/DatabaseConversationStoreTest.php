@@ -204,7 +204,7 @@ it('does not store an edit of a message the bot never routed', function (): void
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
     $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1', editedAt: new DateTimeImmutable));
 
-    $store->updateUserMessage($event, create: false);
+    $store->updateUserMessage($event);
 
     expect($store->messages($thread))->toBeEmpty();
 });
@@ -214,7 +214,7 @@ it('does not store an edit the bot made to its own message', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
     $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1', isBot: true, isSelf: true), new DateTimeImmutable, id: 'M1'));
 
-    $store->updateUserMessage($event);
+    $store->storeUserMessage($event);
 
     expect($store->messages($thread))->toBeEmpty();
 });
@@ -235,7 +235,7 @@ it('absorbs an edit another worker stored at the same moment', function (): void
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
     $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
-    app(ConversationStore::class)->updateUserMessage($event);
+    app(ConversationStore::class)->storeUserMessage($event);
 
     expect($raced)->toBeTrue()
         ->and(MessageModel::query()->where('external_id', 'M1')->count())->toBe(1);

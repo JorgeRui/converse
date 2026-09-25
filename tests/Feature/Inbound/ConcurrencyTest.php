@@ -499,7 +499,7 @@ it('redelivers a message whose text changed while the turn was running', functio
             return;
         }
 
-        app(ConversationStore::class)->updateUserMessage(new MessageUpdated(new Message(
+        app(ConversationStore::class)->storeUserMessage(new MessageUpdated(new Message(
             $this->thread->withBot('demo'),
             'First, actually',
             new User('1'),

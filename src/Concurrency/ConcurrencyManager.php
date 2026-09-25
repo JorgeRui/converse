@@ -130,10 +130,9 @@ class ConcurrencyManager
             }
 
             match (true) {
-                $event instanceof MessageUpdated => $this->conversations->updateUserMessage(
-                    $event,
-                    create: $this->listens($bot, $event->message()),
-                ),
+                $event instanceof MessageUpdated => $this->listens($bot, $event->message())
+                    ? $this->conversations->storeUserMessage($event)
+                    : $this->conversations->updateUserMessage($event),
                 $event instanceof MessageDeleted => $this->conversations->deleteUserMessage($event),
                 $event instanceof Command => $this->conversations->storeCommand($event),
                 default => null,

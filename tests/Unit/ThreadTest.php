@@ -259,10 +259,10 @@ it('reports whether the bot started the thread', function (): void {
     $root = new Thread('fake', 'C1', bot: 'demo');
     $sent = $root->send('I opened this thread.');
 
-    expect(new Thread('fake', 'C1', $sent->id(), bot: 'demo')->startedByBot())->toBeTrue()
-        ->and(new Thread('fake', 'C1', 'someone-else', bot: 'demo')->startedByBot())->toBeFalse()
-        ->and($root->startedByBot())->toBeFalse()
-        ->and(new Thread('fake', 'C1', $sent->id())->startedByBot())->toBeFalse();
+    expect(new Thread('fake', 'C1', $sent->id(), bot: 'demo')->wasStartedByBot())->toBeTrue()
+        ->and(new Thread('fake', 'C1', 'someone-else', bot: 'demo')->wasStartedByBot())->toBeFalse()
+        ->and($root->wasStartedByBot())->toBeFalse()
+        ->and(new Thread('fake', 'C1', $sent->id())->wasStartedByBot())->toBeFalse();
 });
 
 it('resolves user info through the driver and falls back to null', function (): void {
@@ -330,7 +330,7 @@ it('exposes the database form of an address', function (): void {
 
     expect($channel->externalId())->toBe('team%3Ageneral')
         ->and($channel->externalIdPrefix())->toBe('team%3Ageneral:')
-        ->and($channel->withThread('th:read')->externalId())->toBe('team%3Ageneral:th%3Aread')
+        ->and($channel->withId('th:read')->externalId())->toBe('team%3Ageneral:th%3Aread')
         ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th%3Aread'))
         ->toEqual(new Thread('slack', 'team:general', 'th:read'));
 });
@@ -342,7 +342,7 @@ it('narrows to a channel and widens back into a thread', function (): void {
         ->and($thread->forChannel()->channel()->id())->toBe('C1')
         ->and($thread->forChannel()->bot())->toBe('demo')
         ->and($thread->forChannel()->user()?->id())->toBe('U1')
-        ->and($thread->withThread('T2')->id())->toBe('T2')
+        ->and($thread->withId('T2')->id())->toBe('T2')
         ->and($thread->id())->toBe('T1');
 });
 

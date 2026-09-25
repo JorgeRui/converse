@@ -155,7 +155,7 @@ it('keeps attachments in step when a message is edited', function (): void {
         )]),
     );
 
-    $store->updateUserMessage(new MessageUpdated($edited->withThread($edited->thread()->withBot('demo'))));
+    $store->storeUserMessage(new MessageUpdated($edited->withThread($edited->thread()->withBot('demo'))));
 
     $restored = $store->messages($this->thread->withBot('demo'))->first();
 

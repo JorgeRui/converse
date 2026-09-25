@@ -126,13 +126,13 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function forChannel(): static
     {
-        return $this->withThread(null);
+        return $this->withId(null);
     }
 
-    public function withThread(?string $thread): static
+    public function withId(?string $id): static
     {
         $copy = clone $this;
-        $copy->id = $thread;
+        $copy->id = $id;
 
         return $copy;
     }
@@ -213,7 +213,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function hasSent(string $messageId): bool
     {
-        return $this->conversations()->isBotMessage($this, $messageId);
+        return $this->conversations()->hasSent($this, $messageId);
     }
 
     public function edit(string $messageId, Card|Markdown|string $content): SentMessage
@@ -251,9 +251,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return $this->conversations()->isSubscribed($this);
     }
 
-    public function startedByBot(): bool
+    public function wasStartedByBot(): bool
     {
-        return $this->conversations()->hasStartedThread($this);
+        return $this->conversations()->wasStartedByBot($this);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed

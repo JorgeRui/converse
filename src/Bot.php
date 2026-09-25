@@ -159,7 +159,7 @@ class Bot
             || $message->isMention()
             || $message->isDirectMessage()
             || $thread->isSubscribed()
-            || $thread->startedByBot();
+            || $thread->wasStartedByBot();
     }
 
     public function directMessage(string $connection, User|string $recipient): Thread

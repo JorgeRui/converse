@@ -22,7 +22,7 @@ interface ConversationStore
 
     public function isSubscribed(Thread $thread): bool;
 
-    public function hasStartedThread(Thread $thread): bool;
+    public function wasStartedByBot(Thread $thread): bool;
 
     /**
      * @return array<string, mixed>
@@ -50,9 +50,11 @@ interface ConversationStore
 
     public function deleteBotMessage(Thread $thread, string $messageId): void;
 
-    public function isBotMessage(Thread $thread, string $messageId): bool;
+    public function hasSent(Thread $thread, string $messageId): bool;
 
-    public function updateUserMessage(MessageUpdated $event, bool $create = true): void;
+    public function updateUserMessage(MessageUpdated $event): bool;
+
+    public function storeUserMessage(MessageUpdated $event): void;
 
     public function deleteUserMessage(MessageDeleted $event): void;
 

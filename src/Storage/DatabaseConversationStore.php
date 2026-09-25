@@ -62,7 +62,7 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
-    public function hasStartedThread(Thread $thread): bool
+    public function wasStartedByBot(Thread $thread): bool
     {
         if ($thread->bot() === null || $thread->id() === null) {
             return false;
@@ -257,7 +257,7 @@ class DatabaseConversationStore implements ConversationStore
         }
     }
 
-    public function isBotMessage(Thread $thread, string $messageId): bool
+    public function hasSent(Thread $thread, string $messageId): bool
     {
         $threadRows = $this->threadRows($thread->forChannel());
 
@@ -273,30 +273,37 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
-    public function updateUserMessage(MessageUpdated $event, bool $create = true): void
+    public function updateUserMessage(MessageUpdated $event): bool
     {
         if ($event->message()->id() === null) {
+            return false;
+        }
+
+        $row = $this->messageRow(
+            $this->threadRow($event->thread(), directMessage: $event->isDirectMessage()),
+            $event->message()->id(),
+        );
+
+        if (! $row instanceof MessageModel) {
+            return false;
+        }
+
+        $row->forceFill([
+            'text' => $event->message()->text(),
+            'external_edited_at' => $event->message()->editedAt() ?? Date::now(),
+            'attachments' => $this->storedAttachments($event->message()),
+        ])->save();
+
+        return true;
+    }
+
+    public function storeUserMessage(MessageUpdated $event): void
+    {
+        if ($this->updateUserMessage($event) || $event->message()->id() === null || $event->message()->user()->isSelf()) {
             return;
         }
 
-        $threadRow = $this->threadRow($event->thread(), directMessage: $event->isDirectMessage());
-        $row = $this->messageRow($threadRow, $event->message()->id());
-
-        if ($row instanceof MessageModel) {
-            $row->forceFill([
-                'text' => $event->message()->text(),
-                'external_edited_at' => $event->message()->editedAt() ?? Date::now(),
-                'attachments' => $this->storedAttachments($event->message()),
-            ])->save();
-
-            return;
-        }
-
-        if (! $create || $event->message()->user()->isSelf()) {
-            return;
-        }
-
-        $threadRow ??= $this->threadRow($event->thread(), create: true, directMessage: $event->isDirectMessage());
+        $threadRow = $this->threadRow($event->thread(), create: true, directMessage: $event->isDirectMessage());
 
         try {
             $threadRow->messages()->create([
