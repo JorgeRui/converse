@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
-use Laravel\Converse\Ai\AgentRunner;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -156,11 +156,11 @@ it('routes subscribed threads ahead of mentions', function (): void {
 it('routes agent approval action names for bots without agents', function (): void {
     Converse::incoming('support', new Action(
         new Thread('telegram', 'C1'),
-        AgentRunner::APPROVE_ACTION,
+        Approval::APPROVE_ACTION,
         new User('U1'),
     ));
 
-    expect(RoutingHandler::$handled)->toBe(['action:'.AgentRunner::APPROVE_ACTION]);
+    expect(RoutingHandler::$handled)->toBe(['action:'.Approval::APPROVE_ACTION]);
 });
 
 it('routes mentions ahead of general messages', function (): void {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
-use Laravel\Converse\Ai\AgentRunner;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
@@ -43,7 +43,7 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
 
     Converse::incoming('support', new Action(
         thread: $this->thread,
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $card->children()[1]->children()[0]->value(),
     ));

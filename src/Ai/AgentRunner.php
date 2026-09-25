@@ -37,10 +37,6 @@ use Throwable;
 
 class AgentRunner
 {
-    public const string APPROVE_ACTION = Approval::APPROVE_ACTION;
-
-    public const string REJECT_ACTION = Approval::REJECT_ACTION;
-
     public const string SILENT = '<converse:nothing-to-report/>';
 
     public const string REJECTED = 'That tool request was rejected, so it was not run.';
@@ -110,7 +106,7 @@ class AgentRunner
 
     public function handleApproval(AgentBot $bot, Action $action, Thread $thread): void
     {
-        $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === static::APPROVE_ACTION);
+        $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === Approval::APPROVE_ACTION);
     }
 
     public function handleApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
@@ -134,7 +130,7 @@ class AgentRunner
 
     public function handlesApproval(Action $action): bool
     {
-        return in_array($action->actionId(), [static::APPROVE_ACTION, static::REJECT_ACTION], true);
+        return in_array($action->actionId(), [Approval::APPROVE_ACTION, Approval::REJECT_ACTION], true);
     }
 
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
