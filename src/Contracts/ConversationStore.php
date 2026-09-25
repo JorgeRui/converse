@@ -37,7 +37,7 @@ interface ConversationStore
 
     public function putAgentConversation(Thread $thread, string $conversationId): void;
 
-    public function storeUserMessage(Message $message): bool;
+    public function queueUserMessage(Message $message): bool;
 
     public function storeCommand(Command $command): void;
 

@@ -69,21 +69,21 @@ class ConcurrencyManager
         $message = $stage instanceof Closure ? $stage($message) : $message;
 
         $scheduled = $this->coordinator->withConcurrencyLock($message->thread(), function () use ($bot, $message): bool {
-            $appended = $this->conversations->storeUserMessage($message);
+            $queued = $this->conversations->queueUserMessage($message);
 
-            if ($appended) {
+            if ($queued) {
                 $this->coordinator->markArrival($message->thread());
             }
 
             if ($this->coordinator->isScheduled($message->thread())) {
-                if ($appended && $bot instanceof AgentBot && ! $message->isScheduled()) {
+                if ($queued && $bot instanceof AgentBot && ! $message->isScheduled()) {
                     $this->coordinator->markSteered($message->thread());
                 }
 
                 return false;
             }
 
-            if (! $appended && ! $this->conversations->hasPendingMessages($message->thread())) {
+            if (! $queued && ! $this->conversations->hasPendingMessages($message->thread())) {
                 return false;
             }
 

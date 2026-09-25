@@ -142,7 +142,7 @@ class DatabaseConversationStore implements ConversationStore
             ->save();
     }
 
-    public function storeUserMessage(Message $message): bool
+    public function queueUserMessage(Message $message): bool
     {
         $threadRow = $this->threadRow($message->thread(), create: true, directMessage: $message->isDirectMessage());
         $row = $this->messageRow($threadRow, $message->id());
@@ -192,7 +192,7 @@ class DatabaseConversationStore implements ConversationStore
                 'text' => trim('/'.$command->command().' '.$command->text()),
                 'type' => MessageType::Command,
                 'external_sent_at' => Date::now(),
-                'status' => MessageStatus::Processed,
+                'status' => MessageStatus::Completed,
             ]);
         } catch (UniqueConstraintViolationException) {
             return;
@@ -221,7 +221,7 @@ class DatabaseConversationStore implements ConversationStore
                 'type' => MessageType::Message,
                 'attachments' => $attachments,
                 'external_sent_at' => Date::now(),
-                'status' => MessageStatus::Processed,
+                'status' => MessageStatus::Completed,
             ]);
 
             $threadRow->touch();
@@ -301,7 +301,7 @@ class DatabaseConversationStore implements ConversationStore
         try {
             $threadRow->messages()->create([
                 ...$this->userMessageAttributes($event->message()),
-                'status' => MessageStatus::Processed,
+                'status' => MessageStatus::Completed,
             ]);
         } catch (UniqueConstraintViolationException) {
         }
@@ -359,7 +359,7 @@ class DatabaseConversationStore implements ConversationStore
                 fn (Builder $query, DateTimeImmutable $editedAt): Builder => $query->where('external_edited_at', UtcMicrosecondTimestamp::format($editedAt)),
                 fn (Builder $query): Builder => $query->whereNull('external_edited_at'),
             )
-            ->update(['status' => MessageStatus::Processed]);
+            ->update(['status' => MessageStatus::Completed]);
     }
 
     /**

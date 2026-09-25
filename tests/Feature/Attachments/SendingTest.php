@@ -103,7 +103,7 @@ it('round-trips a staged attachment through the transcript', function (): void {
         path: 'converse/attachments/fake/abc/file.txt',
     )]));
 
-    $store->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     $restored = $store->messages($this->thread->withBot('demo'))->first();
 
@@ -123,7 +123,7 @@ it('drops a staged location that no longer matches the configured disk', functio
         path: 'converse/attachments/fake/abc/file.txt',
     )]));
 
-    $store->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     config()->set('converse.attachments.disk', 'somewhere-else');
 
@@ -139,7 +139,7 @@ it('keeps attachments in step when a message is edited', function (): void {
     $store = app(ConversationStore::class);
     $message = fileMessage(id: 'M3');
 
-    $store->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     $edited = fileMessage(
         id: 'M3',

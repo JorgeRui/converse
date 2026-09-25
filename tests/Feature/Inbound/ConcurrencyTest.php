@@ -75,7 +75,7 @@ it('collects queued messages into one turn', function (): void {
 
     expect($this->handled)->toBe(['Third'])
         ->and($this->others[0])->toBe(['First', 'Second'])
-        ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(3);
+        ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(3);
 });
 
 it('collects a batch in send order when workers append out of order', function (): void {
@@ -208,7 +208,7 @@ it('answers the newest message of a burst and carries the rest', function (): vo
 
     expect($this->handled)->toBe(['7'])
         ->and($this->others[0])->toBe(['1', '2', '3', '4', '5', '6'])
-        ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(7);
+        ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(7);
 });
 
 it('drains messages that arrive after a turn ends', function (): void {
@@ -358,7 +358,7 @@ it('never stores an echo of the bot own message as a user message', function ():
     turn('demo', $this->thread);
 
     expect(MessageModel::query()->where('text', 'Still thinking...')->exists())->toBeFalse()
-        ->and(MessageModel::query()->where('text', 'Where are we?')->value('status'))->toBe(MessageStatus::Processed);
+        ->and(MessageModel::query()->where('text', 'Where are we?')->value('status'))->toBe(MessageStatus::Completed);
 });
 
 it('does not steer an agent run with an echo of the bot own message', function (): void {
@@ -394,7 +394,7 @@ it('leaves every message of a failed batch pending', function (): void {
     expect(fn () => turn('demo', $this->thread))
         ->toThrow(RuntimeException::class, 'handler failed')
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(3)
-        ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(0);
+        ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(0);
 });
 
 it('redelivers a whole batch after a failed turn', function (): void {
@@ -560,7 +560,7 @@ it('drops a deleted message from the batch without losing the rest', function ()
 
     expect($this->handled)->toBe(['First'])
         ->and($this->others[0])->toBe([])
-        ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Processed);
+        ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Completed);
 });
 
 it('never opens a turn for an echo of the bot own message', function (): void {
@@ -618,7 +618,7 @@ it('keeps a later batch pending when an earlier one already succeeded', function
 
     expect(fn () => turn('demo', $this->thread))
         ->toThrow(RuntimeException::class, 'second batch failed')
-        ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Processed)
+        ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Completed)
         ->and(MessageModel::query()->where('text', 'Second')->value('status'))->toBe(MessageStatus::Pending);
 });
 
@@ -655,7 +655,7 @@ it('drains a backlog in bounded turns instead of one oversized batch', function 
     expect($this->handled)->toBe(['Message 50', 'Message 52'])
         ->and($this->others[0])->toHaveCount(49)
         ->and($this->others[1])->toBe(['Message 51'])
-        ->and(MessageModel::query()->where('status', MessageStatus::Processed)->count())->toBe(52);
+        ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(52);
 });
 
 it('queues one turn naming the bot and thread it belongs to', function (): void {

@@ -59,7 +59,7 @@ it('persists inbound messages', function (): void {
         ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('external_user')['id'])->toBe('U1')
-        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->status)->toBe(MessageStatus::Completed)
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
         ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();
 });
@@ -84,7 +84,7 @@ it('reprocesses an edited message and resets its row', function (): void {
     expect($this->handled)->toBe(['Hello', 'Hello!'])
         ->and($row->getAttribute('text'))->toBe('Hello!')
         ->and($row->getAttribute('external_edited_at'))->not->toBeNull()
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Completed);
 });
 
 it('processes messages after the cache is flushed away', function (): void {
@@ -115,8 +115,8 @@ it('leaves a message pending when an edit lands mid-processing', function (): vo
     $store = app(ConversationStore::class);
     $message = new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, id: '10');
 
-    $store->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
-    $store->storeUserMessage(new Message($this->thread->withBot('demo'), 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->queueUserMessage(new Message($this->thread->withBot('demo'), 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
     $store->completeUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
@@ -129,7 +129,7 @@ it('records commands in the transcript', function (): void {
 
     expect($row->getAttribute('text'))->toBe('/start hello')
         ->and($row->getAttribute('role'))->toBe('user')
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Completed);
 });
 
 it('applies message updates and deletes to the transcript', function (): void {
@@ -168,7 +168,7 @@ it('records outbound messages', function (): void {
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('external_user')['is_self'])->toBeTrue()
-        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->status)->toBe(MessageStatus::Completed)
         ->and($row->thread->type)->toBe(ThreadType::Channel);
 });
 

@@ -175,7 +175,7 @@ it('falls back to the stored transcript when the driver has no history', functio
     bindConnection(new EmptyHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->storeUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->queueUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = $thread->withBot('demo');
 
@@ -197,7 +197,7 @@ it('surfaces a history failure instead of falling back to a partial transcript',
     bindConnection(new FailingHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->storeUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->queueUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = $thread->withBot('demo');
 

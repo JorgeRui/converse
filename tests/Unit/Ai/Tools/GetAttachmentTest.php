@@ -37,7 +37,7 @@ function recordAttachment(Attachment $attachment, string $externalId = 'M1'): vo
         attachments: collect([$attachment]),
     );
 
-    app(ConversationStore::class)->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 }
 
 function toolAttachment(string $path, string $mimeType, ?int $size = null, string $id = 'F1', string $name = 'notes.txt'): Attachment
@@ -123,7 +123,7 @@ it('never serves an attachment belonging to another thread', function (): void {
         attachments: collect([toolAttachment('converse/attachments/fake/ff/file.txt', 'text/plain', 12, 'F9')]),
     );
 
-    app(ConversationStore::class)->storeUserMessage($message->withThread($message->thread()->withBot('demo')));
+    app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     $thread = new Thread('fake', 'C1', 'T1', new User('U1'), false, 'demo');
 

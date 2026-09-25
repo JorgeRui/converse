@@ -193,8 +193,8 @@ it('handles messages that arrive while a handler is running', function (): void 
     $manager->dispatch($bot, new Message($thread, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
-        ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Processed)
-        ->and(MessageModel::query()->where('external_id', '2')->sole()->status)->toBe(MessageStatus::Processed);
+        ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Completed)
+        ->and(MessageModel::query()->where('external_id', '2')->sole()->status)->toBe(MessageStatus::Completed);
 });
 
 it('never handles a message twice on a later delivery', function (): void {
