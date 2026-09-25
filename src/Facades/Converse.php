@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Facades;
 
 use Closure;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Facade;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\AgentBot;
@@ -22,7 +23,7 @@ use Laravel\Converse\User;
  * @method static AgentBot agent(string $name, class-string<Agent>|Closure $agent)
  * @method static bool has(string $name)
  * @method static Bot get(string $name)
- * @method static array<string, Bot> bots()
+ * @method static Collection<string, Bot> bots()
  * @method static Toolset tools()
  * @method static Driver connection(string $name)
  * @method static Driver driverFor(?string $bot, string $connection)
