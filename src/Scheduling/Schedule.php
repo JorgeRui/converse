@@ -96,7 +96,7 @@ class Schedule
         $token ??= (string) Str::uuid();
 
         foreach ($this->threads() as $thread) {
-            $thread->prompt($this->prompt, as: "{$this->name}:{$token}");
+            $thread->prompt($this->prompt, key: "{$this->name}:{$token}");
         }
     }
 

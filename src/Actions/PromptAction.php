@@ -16,7 +16,7 @@ class PromptAction
 {
     public function __construct(protected BotRegistrar $registrar) {}
 
-    public function handle(Thread $thread, string $prompt, ?string $as = null): void
+    public function handle(Thread $thread, string $prompt, ?string $key = null): void
     {
         $bot = $thread->bot() ?? throw new InvalidBotException('Unable to prompt a thread that is not bound to a bot.');
 
@@ -31,7 +31,7 @@ class PromptAction
             sentAt: Date::now()->toDateTimeImmutable(),
             isDirectMessage: $thread->isDirectMessage(),
             isScheduled: true,
-            id: $as === null ? null : "schedule:{$bot}:{$as}",
+            id: $key === null ? null : "schedule:{$bot}:{$key}",
         ));
     }
 }

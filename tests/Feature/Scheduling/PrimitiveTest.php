@@ -42,7 +42,7 @@ it('runs an agent turn for a thread prompted outside of an inbound event', funct
 it('stores a scheduled turn as its own message type and reconstructs it', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.', as: 'digest');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.', key: 'digest');
 
     $row = MessageModel::query()->where('role', 'user')->sole();
 
@@ -57,8 +57,8 @@ it('drops a repeated ask carrying the same label', function (): void {
 
     $thread = Converse::get('support')->thread('slack', 'C1');
 
-    $thread->prompt('Summarize yesterday.', as: 'digest');
-    $thread->prompt('Summarize yesterday.', as: 'digest');
+    $thread->prompt('Summarize yesterday.', key: 'digest');
+    $thread->prompt('Summarize yesterday.', key: 'digest');
 
     expect($this->fake->sent())->toHaveCount(1)
         ->and(MessageModel::query()->where('role', 'user')->count())->toBe(1);
@@ -152,7 +152,7 @@ it('never steers an in-flight run with a scheduled turn', function (): void {
     Converse::agent('support', SteerAgent::class)->connection('slack');
 
     SteerAgent::$midStream = function (): void {
-        Converse::get('support')->thread('slack', 'C1')->prompt('Time for the digest.', as: 'digest');
+        Converse::get('support')->thread('slack', 'C1')->prompt('Time for the digest.', key: 'digest');
 
         usleep(1_050_000);
     };

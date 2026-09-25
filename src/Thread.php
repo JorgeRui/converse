@@ -181,9 +181,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(SendMessageAction::class)->handle($this, $content);
     }
 
-    public function prompt(string $prompt, ?string $as = null): void
+    public function prompt(string $prompt, ?string $key = null): void
     {
-        Container::getInstance()->make(PromptAction::class)->handle($this, $prompt, $as);
+        Container::getInstance()->make(PromptAction::class)->handle($this, $prompt, $key);
     }
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
