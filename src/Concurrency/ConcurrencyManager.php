@@ -204,15 +204,7 @@ class ConcurrencyManager
     protected function drain(Bot $bot, Thread $thread): void
     {
         while (($batch = $this->batch($thread)) instanceof Collection) {
-            $driving = $this->driving($batch);
-
-            if ($driving === null) {
-                // @codeCoverageIgnoreStart
-                return;
-                // @codeCoverageIgnoreEnd
-            }
-
-            [$message, $others] = $driving;
+            [$message, $others] = $this->driving($batch);
 
             try {
                 $this->route($bot, $message, $others);
@@ -231,19 +223,14 @@ class ConcurrencyManager
 
     /**
      * @param  Collection<int, Message>  $batch
-     * @return array{Message, Collection<int, Message>}|null
+     * @return array{Message, Collection<int, Message>}
      */
-    protected function driving(Collection $batch): ?array
+    protected function driving(Collection $batch): array
     {
-        $index = $batch->reverse()->search(fn (Message $message): bool => ! $message->isScheduled());
+        /** @var Message $message */
+        $message = $batch->last(fn (Message $message): bool => ! $message->isScheduled()) ?? $batch->last();
 
-        if ($index === false) {
-            $index = $batch->keys()->last();
-        }
-
-        $message = $index === null ? null : $batch->get($index);
-
-        return $message instanceof Message ? [$message, $batch->except([$index])->values()] : null;
+        return [$message, $batch->reject(fn (Message $other): bool => $other === $message)->values()];
     }
 
     /**

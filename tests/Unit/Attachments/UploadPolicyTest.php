@@ -60,5 +60,6 @@ it('reads its defaults from the configuration', function (): void {
 
     expect($policy->maxBytes())->toBe(42)
         ->and($policy->maxFiles())->toBe(3)
-        ->and($policy->mimeTypes())->toBe(['text/plain']);
+        ->and($policy->allows('text/plain'))->toBeTrue()
+        ->and($policy->allows('image/png'))->toBeFalse();
 });

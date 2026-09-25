@@ -45,9 +45,6 @@ use Throwable;
 
 class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
-    /** @var array<int, string> */
-    public const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
-
     /** @var array<string, string> */
     protected const array MEDIA = [
         'photo' => 'image/jpeg',
@@ -245,8 +242,8 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
     {
         try {
             $this->api('answerCallbackQuery', ['callback_query_id' => (string) ($query['id'] ?? '')]);
-        } catch (DriverException|HttpClientException) {
-            //
+        } catch (DriverException|HttpClientException $exception) {
+            report($exception);
         }
 
         $data = (string) ($query['data'] ?? '');
