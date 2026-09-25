@@ -701,7 +701,7 @@ A button may open a URL or deliver a callback, but not both.
 
 ### Raw Platform Payloads
 
-When a platform offers functionality the portable card elements do not cover, the `withRaw` method attaches a platform-native payload for a single driver. Every other platform renders the portable card:
+When a platform offers functionality the portable card elements do not cover, the `withRaw` method attaches a platform-native payload for a single platform. Every other platform renders the portable card:
 
 ```php
 Card::make('Release notes')
