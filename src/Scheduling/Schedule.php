@@ -68,7 +68,9 @@ class Schedule
     {
         $this->validate();
 
-        $this->description ??= "converse:{$this->bot->name()}:{$this->name}";
+        $job = new RunSchedule($this->bot->name(), $this->name);
+
+        $this->description ??= $job->displayName();
 
         $configured = config('converse.schedules.timezone');
 
@@ -80,7 +82,7 @@ class Schedule
             $this->withoutOverlapping();
         }
 
-        $event = $schedule->job(new RunSchedule($this->bot->name(), $this->name));
+        $event = $schedule->job($job);
 
         $this->mergeAttributes($event);
 
