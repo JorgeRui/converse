@@ -78,13 +78,6 @@ class Bot
         return $this->handlers->collect();
     }
 
-    public function channel(string $connection, string $channel): Thread
-    {
-        $this->ensureHasConnection($connection);
-
-        return new Thread($connection, $channel, bot: $this->name);
-    }
-
     /**
      * @param  string|array<int, string>  $connections
      */

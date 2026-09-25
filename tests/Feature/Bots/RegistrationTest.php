@@ -91,7 +91,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
 it('opens channels and threads from a bot bound to the connection', function (): void {
     $bot = Converse::bot('support')->connection('slack');
 
-    $channel = $bot->channel('slack', 'C123');
+    $channel = $bot->thread('slack', 'C123');
     $thread = $bot->thread('slack', 'C123', '1700000000.000100');
 
     expect($channel->forChannel()->channel()->id())->toBe('C123')
@@ -100,7 +100,7 @@ it('opens channels and threads from a bot bound to the connection', function ():
 });
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
-    Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
+    Converse::bot('slack-only')->connection('slack')->thread('telegram', 'C123');
 })->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('validates bot bindings in registrar conversation factories', function (): void {

@@ -20,7 +20,7 @@ Route::get('/', function () {
 });
 
 Route::get('/demo/{connection}/channel/{channel}', function (string $connection, string $channel) {
-    $sent = Converse::bot('knowledge')->channel($connection, $channel)->send('The nightly deploy finished.');
+    $sent = Converse::bot('knowledge')->thread($connection, $channel)->send('The nightly deploy finished.');
 
     return response()->json($sent);
 });
