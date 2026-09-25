@@ -30,8 +30,6 @@ class Schedule
     /** @var array<int, array{string, array<int|string, mixed>}> */
     protected array $hooks = [];
 
-    protected bool $timezoneWasSet = false;
-
     public function __construct(protected AgentBot $bot, protected string $name, protected string $prompt)
     {
         $this->destinations = collect();
@@ -74,7 +72,7 @@ class Schedule
 
         $configured = config('converse.schedules.timezone');
 
-        if (! $this->timezoneWasSet && (is_string($configured) || $configured instanceof DateTimeZone)) {
+        if ($this->timezone === null && (is_string($configured) || $configured instanceof DateTimeZone)) {
             $this->timezone($configured);
         }
 
@@ -125,14 +123,6 @@ class Schedule
         $this->withoutOverlapping = true;
         $this->expiresAt = $expiresAt;
         $this->releaseOnTerminationSignals = $releaseOnTerminationSignals;
-
-        return $this;
-    }
-
-    public function timezone(DateTimeZone|string $timezone): static
-    {
-        $this->timezone = $timezone;
-        $this->timezoneWasSet = true;
 
         return $this;
     }
