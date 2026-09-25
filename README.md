@@ -1016,7 +1016,7 @@ The `in` method accepts a canonical channel identifier, a `#channel` name, or an
 
 On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat ID. Telegram reveals a chat ID only after the bot has seen the chat, and Converse then stores it in the `converse_threads` table.
 
-Two commands help while developing: `converse:schedules` lists every registered schedule with its destinations and next due date, and `converse:schedule {bot} {name}` fires one immediately.
+Two commands help while developing: `converse:schedule:list` lists every registered schedule with its destinations and next due date, and `converse:schedule:run {bot} {name}` fires one immediately.
 
 ## Custom Drivers
 
