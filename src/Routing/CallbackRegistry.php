@@ -33,7 +33,7 @@ class CallbackRegistry
         return $platform !== null && array_key_exists($platform, $card->raw()) ? $card : $this->register($card);
     }
 
-    public function register(Card $card): Card
+    protected function register(Card $card): Card
     {
         return $card->withChildren(...$this->registerElements(
             $card->children(),

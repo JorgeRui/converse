@@ -6,7 +6,6 @@ namespace Laravel\Converse\Enums;
 
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
@@ -24,8 +23,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 enum Capability: string
 {
     case AddReaction = 'add-reaction';
-
-    case CreateInlineResponse = 'create-inline-response';
 
     case DeleteMessage = 'delete-message';
 
@@ -60,7 +57,6 @@ enum Capability: string
     {
         return match ($this) {
             self::AddReaction => SupportsAddReactions::class,
-            self::CreateInlineResponse => SupportsCreateInlineResponses::class,
             self::DeleteMessage => SupportsDeleteMessages::class,
             self::DownloadAttachment => SupportsDownloadAttachments::class,
             self::EditMessage => SupportsEditMessages::class,
@@ -94,7 +90,6 @@ enum Capability: string
     {
         return match ($this) {
             self::AddReaction => 'adding reactions',
-            self::CreateInlineResponse => 'inline responses',
             self::DeleteMessage => 'deleting messages',
             self::DownloadAttachment => 'receiving attachments',
             self::EditMessage => 'editing messages',

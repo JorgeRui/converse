@@ -16,7 +16,6 @@ it('reports the capabilities of every platform driver', function (Driver $driver
 })->with([
     'slack' => [new SlackDriver(['name' => 'slack']), [
         'add-reaction',
-        'create-inline-response',
         'delete-message',
         'download-attachment',
         'edit-message',
@@ -58,9 +57,10 @@ it('names every driver contract after the capability it backs', function (Capabi
         ->and($capability->supportedBy(Mockery::mock(Driver::class)))->toBeFalse();
 })->with(fn (): array => array_map(fn (Capability $capability): array => [$capability], Capability::cases()));
 
-it('backs every driver contract with a capability', function (): void {
+it('backs every user-facing driver contract with a capability', function (): void {
     $contracts = collect(glob(__DIR__.'/../../../src/Contracts/Drivers/Supports*.php'))
         ->map(fn (string $path): string => basename($path, '.php'))
+        ->reject(fn (string $contract): bool => $contract === 'SupportsCreateInlineResponses')
         ->sort()
         ->values()
         ->all();

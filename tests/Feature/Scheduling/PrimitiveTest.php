@@ -135,8 +135,8 @@ it('lets a person outrank a scheduled prompt in the same batch', function (): vo
     $bot = Converse::get('support');
     $manager = app(ConcurrencyManager::class);
 
-    $manager->enqueue($bot, new Message($this->thread, 'Post the standup prompt.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
-    $manager->enqueue($bot, new Message($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    $manager->dispatch($bot, new Message($this->thread, 'Post the standup prompt.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
+    $manager->dispatch($bot, new Message($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
 

@@ -306,7 +306,7 @@ it('delivers a callback button to its endpoint instead of the bot handler', func
     Bus::fake([DeliverActionCallback::class]);
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register(
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->prepare(
         Card::make('Deploy')->withChildren(Actions::make(
             Button::make('go')->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
         )),

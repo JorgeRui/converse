@@ -59,7 +59,7 @@ class ConcurrencyManager
     /**
      * @param  (Closure(Message): Message)|null  $stage
      */
-    public function enqueue(Bot $bot, Message $message, ?Closure $stage = null): void
+    protected function enqueue(Bot $bot, Message $message, ?Closure $stage = null): void
     {
         if (! $this->listens($bot, $message)) {
             return;
@@ -119,7 +119,7 @@ class ConcurrencyManager
         });
     }
 
-    public function process(Bot $bot, BotEvent $event): void
+    protected function process(Bot $bot, BotEvent $event): void
     {
         $event = $event->withThread($event->thread()->withBot($bot->name()));
 

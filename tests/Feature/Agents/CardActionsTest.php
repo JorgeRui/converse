@@ -91,7 +91,7 @@ it('delivers a registered callback instead of running the agent', function (): v
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     $thread = new Thread('telegram', 'C1', 'T1');
-    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->register(
+    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->prepare(
         Card::make('Deploy')->withChildren(Actions::make(
             Button::make('deploy')->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
         )),

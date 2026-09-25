@@ -208,7 +208,7 @@ it('does not resolve a single use callback the cache no longer held', function (
 
     $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
 
-    $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->register(
+    $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->prepare(
         Card::make('Approval')->withChildren(Actions::make(
             Button::make('approve')->withValue('order-123')->withCallbackUrl('https://hooks.example.com/approval')->once(),
         )),

@@ -65,9 +65,9 @@ it('retries a failing turn up to the configured attempt limit', function (): voi
 it('collects queued messages into one turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
-    $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
-    $this->manager->enqueue($this->bot, queued($this->thread, 'Third', '3'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Third', '3'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
 
@@ -84,7 +84,7 @@ it('collects a batch in send order when workers append out of order', function (
     $sent = ['First' => '1700000000.000100', 'Second' => '1700000000.000200', 'Third' => '1700000000.000300'];
 
     foreach (['Second', 'Third', 'First'] as $text) {
-        $this->manager->enqueue($this->bot, new Message(
+        $this->manager->dispatch($this->bot, new Message(
             $this->thread,
             $text,
             new User('1'),
@@ -106,11 +106,11 @@ it('drains messages that arrive while a handler is running', function (): void {
         $this->others[] = collect($message->others())->map(fn (Message $other): string => $other->text())->all();
 
         if ($message->text() === 'First') {
-            $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
+            $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
         }
     };
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and($this->others)->toBe([[], []]);
@@ -131,7 +131,7 @@ it('refuses a duplicate delivery while a queued turn is running', function (): v
         }
     };
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'Only once', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Only once', '1'));
     new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['Only once'])
@@ -141,7 +141,7 @@ it('refuses a duplicate delivery while a queued turn is running', function (): v
 it('delays the first turn by the configured debounce', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot->debounce(2), queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot->debounce(2), queued($this->thread, 'First', '1'));
 
     Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay === 2);
 });
@@ -149,7 +149,7 @@ it('delays the first turn by the configured debounce', function (): void {
 it('keeps the schedule alive for the length of a bot debounce', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot->debounce(600), queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot->debounce(600), queued($this->thread, 'First', '1'));
 
     $this->travel(200)->seconds();
 
@@ -173,9 +173,9 @@ it('bounds the queued turn with the configured timeout', function (): void {
 it('schedules again after a queued turn fails', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
     new ProcessPendingMessages($this->thread->withBot('demo'))->failed(null);
-    $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
 
@@ -190,7 +190,7 @@ it('releases the schedule when the job cannot be dispatched', function (): void 
     $dispatcher->shouldReceive('dispatch')->once()->andThrow(new RuntimeException('queue unavailable'));
     app()->instance(Dispatcher::class, $dispatcher);
 
-    expect(fn () => app(ConcurrencyManager::class)->enqueue($this->bot, queued($this->thread, 'First', '1')))
+    expect(fn () => app(ConcurrencyManager::class)->dispatch($this->bot, queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class, 'queue unavailable')
         ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeFalse();
 });
@@ -311,7 +311,7 @@ it('stops waiting once a thread nobody stops typing on hits the settle limit', f
 it('does not lose a user message batched behind an echo of the bot own message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, new Message(
+    $this->manager->dispatch($this->bot, new Message(
         $this->thread,
         'Where are we?',
         new User('1'),
@@ -320,7 +320,7 @@ it('does not lose a user message batched behind an echo of the bot own message',
         id: '1700000000.000100',
     ));
 
-    $this->manager->enqueue($this->bot, new Message(
+    $this->manager->dispatch($this->bot, new Message(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
@@ -337,7 +337,7 @@ it('does not lose a user message batched behind an echo of the bot own message',
 it('never stores an echo of the bot own message as a user message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, new Message(
+    $this->manager->dispatch($this->bot, new Message(
         $this->thread,
         'Where are we?',
         new User('1'),
@@ -346,7 +346,7 @@ it('never stores an echo of the bot own message as a user message', function ():
         id: '1700000000.000100',
     ));
 
-    $this->manager->enqueue($this->bot, new Message(
+    $this->manager->dispatch($this->bot, new Message(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
@@ -366,9 +366,9 @@ it('does not steer an agent run with an echo of the bot own message', function (
 
     $bot = Converse::agent('assistant', SupportAgent::class)->connection('telegram');
 
-    $this->manager->enqueue($bot, queued($this->thread, 'Where are we?', '1'));
+    $this->manager->dispatch($bot, queued($this->thread, 'Where are we?', '1'));
 
-    $this->manager->enqueue($bot, new Message(
+    $this->manager->dispatch($bot, new Message(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
@@ -384,7 +384,7 @@ it('leaves every message of a failed batch pending', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     foreach (['First', 'Second', 'Third'] as $index => $text) {
-        $this->manager->enqueue($this->bot, queued($this->thread, $text, (string) $index));
+        $this->manager->dispatch($this->bot, queued($this->thread, $text, (string) $index));
     }
 
     DirectMessageHandler::$callback = function (): void {
@@ -401,7 +401,7 @@ it('redelivers a whole batch after a failed turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     foreach (['First', 'Second', 'Third'] as $index => $text) {
-        $this->manager->enqueue($this->bot, queued($this->thread, $text, (string) $index));
+        $this->manager->dispatch($this->bot, queued($this->thread, $text, (string) $index));
     }
 
     $failing = DirectMessageHandler::$callback;
@@ -510,7 +510,7 @@ it('redelivers a message whose text changed while the turn was running', functio
         )));
     };
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
     turn('demo', $this->thread);
 
@@ -533,7 +533,7 @@ it('absorbs a message another worker inserted at the same moment', function (): 
         DB::table('converse_messages')->insert($message->getAttributes());
     });
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
     turn('demo', $this->thread);
 
@@ -546,10 +546,10 @@ it('absorbs a message another worker inserted at the same moment', function (): 
 it('drops a deleted message from the batch without losing the rest', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
-    $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
 
-    $this->manager->process($this->bot, new MessageDeleted(
+    $this->manager->dispatch($this->bot, new MessageDeleted(
         thread: $this->thread,
         messageId: '2',
         user: new User('1'),
@@ -566,7 +566,7 @@ it('drops a deleted message from the batch without losing the rest', function ()
 it('never opens a turn for an echo of the bot own message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, new Message(
+    $this->manager->dispatch($this->bot, new Message(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
@@ -591,7 +591,7 @@ it('settles a message a handler rewrote', function (): void {
         }
     };
 
-    $this->manager->enqueue($this->bot, queued($this->thread, '  Hello  ', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, '  Hello  ', '1'));
 
     turn('demo', $this->thread);
 
@@ -606,7 +606,7 @@ it('keeps a later batch pending when an earlier one already succeeded', function
         $this->handled[] = $message->text();
 
         if ($message->text() === 'First') {
-            $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
+            $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
 
             return;
         }
@@ -614,7 +614,7 @@ it('keeps a later batch pending when an earlier one already succeeded', function
         throw new RuntimeException('second batch failed');
     };
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
     expect(fn () => turn('demo', $this->thread))
         ->toThrow(RuntimeException::class, 'second batch failed')
@@ -625,9 +625,9 @@ it('keeps a later batch pending when an earlier one already succeeded', function
 it('delivers an edit that landed before the turn with the new text', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
-    $this->manager->process($this->bot, new MessageUpdated(new Message(
+    $this->manager->dispatch($this->bot, new MessageUpdated(new Message(
         $this->thread,
         'First edited',
         new User('1'),
@@ -647,7 +647,7 @@ it('drains a backlog in bounded turns instead of one oversized batch', function 
     Bus::fake([ProcessPendingMessages::class]);
 
     foreach (range(1, 52) as $index) {
-        $this->manager->enqueue($this->bot, queued($this->thread, "Message {$index}", (string) $index));
+        $this->manager->dispatch($this->bot, queued($this->thread, "Message {$index}", (string) $index));
     }
 
     turn('demo', $this->thread);
@@ -661,7 +661,7 @@ it('drains a backlog in bounded turns instead of one oversized batch', function 
 it('queues one turn naming the bot and thread it belongs to', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
     Bus::assertDispatched(fn (ProcessPendingMessages $job): bool => $job->thread()->bot() === 'demo'
         && $job->thread()->encode() === $this->thread->encode()

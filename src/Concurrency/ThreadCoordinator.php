@@ -32,7 +32,7 @@ class ThreadCoordinator
         $this->store()->put($this->key('dedupe', $thread->bot(), $thread->connection(), $eventId), true, $this->dedupeSeconds());
     }
 
-    public function lock(Thread $thread): Lock
+    protected function lock(Thread $thread): Lock
     {
         return $this->lockProvider()->lock($this->threadKey('lock', $thread), $this->lockSeconds());
     }

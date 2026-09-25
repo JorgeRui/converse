@@ -312,7 +312,7 @@ it('delivers a registered callback ahead of agent approval handling', function (
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     $thread = new Thread('telegram', 'C1', 'T1');
-    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->register(
+    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->prepare(
         Card::make('Deploy')->withChildren(Actions::make(
             Button::make(Approval::APPROVE_ACTION)->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
         )),

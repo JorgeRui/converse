@@ -151,7 +151,7 @@ it('retains every user in the first queued memory turn', function (): void {
     $bot = Converse::agent('support', MemoryAgent::class)->connection('telegram');
     $manager = app(ConcurrencyManager::class);
 
-    $manager->enqueue($bot, new Message(
+    $manager->dispatch($bot, new Message(
         $thread,
         'First report',
         new User('U1', name: 'Alex'),
@@ -159,7 +159,7 @@ it('retains every user in the first queued memory turn', function (): void {
         isDirectMessage: true,
         id: 'M1',
     ));
-    $manager->enqueue($bot, new Message(
+    $manager->dispatch($bot, new Message(
         $thread,
         'Second report',
         new User('U2', name: 'Taylor'),
