@@ -592,35 +592,46 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
      */
     protected function historyPages(Thread $thread, ?string $latest, int $limit): Generator
     {
-        $method = $thread->id() !== null ? 'conversations.replies' : 'conversations.history';
-        $remaining = $limit;
+        $messages = $this->paginate($thread->id() !== null ? 'conversations.replies' : 'conversations.history', [
+            'channel' => $thread->channel()->id(),
+            'ts' => $thread->id(),
+            'latest' => $latest,
+        ], 'messages', $limit);
+
+        foreach ($messages as $message) {
+            yield $this->normalizeMessage($message, $thread);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     * @return Generator<int, array<string, mixed>>
+     */
+    protected function paginate(string $method, array $parameters, string $key, int $limit = PHP_INT_MAX): Generator
+    {
         $cursor = null;
         $seen = [];
 
-        while ($remaining > 0) {
+        do {
             $result = $this->api($method, Arr::whereNotNull([
-                'channel' => $thread->channel()->id(),
-                'ts' => $thread->id(),
-                'latest' => $latest,
-                'limit' => min($remaining, static::PER_PAGE),
+                ...$parameters,
+                'limit' => min($limit, static::PER_PAGE),
                 'cursor' => $cursor,
             ]), asForm: true);
 
-            foreach ((array) ($result['messages'] ?? []) as $message) {
-                if (is_array($message)) {
-                    $remaining--;
+            foreach ((array) ($result[$key] ?? []) as $item) {
+                if (is_array($item)) {
+                    yield $item;
 
-                    yield $this->normalizeMessage($message, $thread);
+                    if (--$limit === 0) {
+                        return;
+                    }
                 }
             }
 
             $seen[$cursor ?? ''] = true;
             $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-
-            if ($cursor === '' || isset($seen[$cursor])) {
-                return;
-            }
-        }
+        } while ($cursor !== '' && ! isset($seen[$cursor]));
     }
 
     /**
@@ -733,26 +744,13 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
 
     protected function channelNamed(string $name, string $types): ?Thread
     {
-        $cursor = '';
-        $seen = [];
+        $channels = $this->paginate('conversations.list', ['exclude_archived' => true, 'types' => $types], 'channels');
 
-        do {
-            $result = $this->api('conversations.list', Arr::whereNotNull([
-                'exclude_archived' => true,
-                'limit' => static::PER_PAGE,
-                'types' => $types,
-                'cursor' => $cursor === '' ? null : $cursor,
-            ]), asForm: true);
-
-            foreach ((array) ($result['channels'] ?? []) as $channel) {
-                if (is_array($channel) && ($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
-                    return new Thread($this->connection(), (string) $channel['id']);
-                }
+        foreach ($channels as $channel) {
+            if (($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
+                return new Thread($this->connection(), (string) $channel['id']);
             }
-
-            $seen[$cursor] = true;
-            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-        } while ($cursor !== '' && ! isset($seen[$cursor]));
+        }
 
         return null;
     }
@@ -760,33 +758,21 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
     public function findUser(string $username): ?User
     {
         $username = ltrim($username, '@');
-        $cursor = '';
-        $seen = [];
         $displayNamed = [];
 
-        do {
-            $result = $this->api('users.list', Arr::whereNotNull([
-                'limit' => static::PER_PAGE,
-                'cursor' => $cursor === '' ? null : $cursor,
-            ]), asForm: true);
-
-            foreach ((array) ($result['members'] ?? []) as $member) {
-                if (! is_array($member) || ($member['id'] ?? '') === '' || ($member['deleted'] ?? false) === true) {
-                    continue;
-                }
-
-                if (($member['name'] ?? null) === $username) {
-                    return $this->member($member);
-                }
-
-                if (data_get($member, 'profile.display_name') === $username) {
-                    $displayNamed[] = $member;
-                }
+        foreach ($this->paginate('users.list', [], 'members') as $member) {
+            if (($member['id'] ?? '') === '' || ($member['deleted'] ?? false) === true) {
+                continue;
             }
 
-            $seen[$cursor] = true;
-            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-        } while ($cursor !== '' && ! isset($seen[$cursor]));
+            if (($member['name'] ?? null) === $username) {
+                return $this->member($member);
+            }
+
+            if (data_get($member, 'profile.display_name') === $username) {
+                $displayNamed[] = $member;
+            }
+        }
 
         return count($displayNamed) === 1 ? $this->member($displayNamed[0]) : null;
     }
