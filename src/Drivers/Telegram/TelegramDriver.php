@@ -97,7 +97,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         $thread = $this->thread($message);
         $user = $this->user($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
-        $isDirectMessage = ($message['chat']['type'] ?? null) === 'private';
+        $isDirectMessage = $this->isPrivateChat($message['chat'] ?? null);
 
         if ($this->isCommand($message)) {
             [$command, $arguments] = $this->parseCommand($text);
@@ -257,7 +257,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
             messageId: isset($query['message']['message_id']) ? (string) $query['message']['message_id'] : null,
             eventId: $eventId,
             raw: $query,
-            isDirectMessage: ($query['message']['chat']['type'] ?? null) === 'private',
+            isDirectMessage: $this->isPrivateChat($query['message']['chat'] ?? null),
         );
     }
 
@@ -308,7 +308,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
             added: $added,
             eventId: $eventId,
             raw: $update,
-            isDirectMessage: ($update['chat']['type'] ?? null) === 'private',
+            isDirectMessage: $this->isPrivateChat($update['chat'] ?? null),
         );
     }
 
@@ -416,7 +416,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
     public function getChannel(Channel $channel): Channel
     {
         $chat = $this->api('getChat', ['chat_id' => $channel->id()]);
-        $private = ($chat['type'] ?? null) === 'private';
+        $private = $this->isPrivateChat($chat);
 
         $name = $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null;
 
@@ -598,6 +598,11 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         $length = strcspn($text, " \t\n\r\0\x0B");
 
         return [substr($text, 0, $length), substr($text, $length)];
+    }
+
+    protected function isPrivateChat(mixed $chat): bool
+    {
+        return data_get($chat, 'type') === 'private';
     }
 
     protected function isMention(string $text): bool

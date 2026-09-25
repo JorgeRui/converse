@@ -226,10 +226,9 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         $channel = (string) ($event['channel'] ?? '');
         $threadTs = $message['thread_ts'] ?? $message['ts'] ?? null;
         $thread = new Thread($this->connection(), $channel, $threadTs);
-        $directMessage = ($event['channel_type'] ?? null) === 'im';
 
         return new MessageUpdated(
-            $this->normalizeMessage($message, $thread, $eventId, isDirectMessage: $directMessage, authorizedUserId: isset($message['user']) ? $botUserId : ''),
+            $this->normalizeMessage($message, $thread, $eventId, isDirectMessage: $this->isDirectMessage($event), authorizedUserId: isset($message['user']) ? $botUserId : ''),
         );
     }
 
@@ -242,7 +241,6 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         $channel = (string) ($event['channel'] ?? '');
         $threadTs = $previous['thread_ts'] ?? $previous['ts'] ?? $message['thread_ts'] ?? $message['ts'] ?? ($messageId !== '' ? $messageId : null);
         $thread = new Thread($this->connection(), $channel, $threadTs);
-        $directMessage = ($event['channel_type'] ?? null) === 'im';
         $userId = (string) ($previous['user'] ?? '');
 
         return new MessageDeleted(
@@ -252,7 +250,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
             eventId: $eventId,
             raw: $event,
-            isDirectMessage: $directMessage,
+            isDirectMessage: $this->isDirectMessage($event),
         );
     }
 
@@ -270,9 +268,15 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             $thread,
             $eventId,
             $isMention,
-            ($event['channel_type'] ?? null) === 'im',
+            $this->isDirectMessage($event),
             isset($event['user']) ? $botUserId : '',
         );
+    }
+
+    /** @param  array<string, mixed>  $event */
+    protected function isDirectMessage(array $event): bool
+    {
+        return ($event['channel_type'] ?? null) === 'im';
     }
 
     /**
