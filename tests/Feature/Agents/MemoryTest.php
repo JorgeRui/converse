@@ -201,7 +201,7 @@ it('resolves converse tools only while converse runs the agent', function (): vo
         isDirectMessage: true,
     ));
 
-    expect(MemoryAgent::$tools)->toBe([['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment']])
+    expect(MemoryAgent::$tools)->toBe([['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment']])
         ->and(Converse::tools()->threadContext())->toBeEmpty();
 });
 

@@ -82,7 +82,7 @@ it('falls back to the file name when no caption is given', function (): void {
 it('reports the file message capability', function (): void {
     DirectMessageHandler::$callback = function (Message $message): void {
         expect($message->thread()->supports(Capability::SendAttachment))->toBeTrue()
-            ->and($message->thread()->supports(Capability::GetAttachment))->toBeTrue();
+            ->and($message->thread()->supports(Capability::DownloadAttachment))->toBeTrue();
     };
 
     Converse::bot('demo', DirectMessageHandler::class)->connection('fake');

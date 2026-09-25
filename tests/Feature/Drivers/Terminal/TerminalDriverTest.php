@@ -178,7 +178,7 @@ it('supports typing indicators but not editing or reactions', function (): void 
     expect($thread->supports(Capability::UpdateStatus))->toBeTrue()
         ->and($thread->supports(Capability::EditMessage))->toBeFalse()
         ->and($thread->supports(Capability::AddReaction))->toBeFalse()
-        ->and($thread->supports(Capability::GetAttachment))->toBeFalse();
+        ->and($thread->supports(Capability::DownloadAttachment))->toBeFalse();
 });
 
 it('writes to the console when no other output has been bound', function (): void {

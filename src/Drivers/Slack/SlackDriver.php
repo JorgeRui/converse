@@ -28,10 +28,10 @@ use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
@@ -53,7 +53,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -329,7 +329,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             ->values();
     }
 
-    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $url = (string) $attachment->url();
 

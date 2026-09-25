@@ -7,9 +7,9 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
 use Laravel\Converse\Ai\Tools\EditCard;
 use Laravel\Converse\Ai\Tools\EditMessage;
-use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
@@ -62,7 +62,7 @@ it('collects the read-only thread context tools', function (): void {
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
-        GetAttachment::class,
+        DownloadAttachment::class,
     ]);
 });
 
@@ -107,7 +107,7 @@ it('collects every platform agnostic tool and runs them without approval', funct
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
-        GetAttachment::class,
+        DownloadAttachment::class,
         SendMessage::class,
         EditMessage::class,
         DeleteMessage::class,
@@ -157,7 +157,7 @@ it('describes every tool and exposes its parameters', function (): void {
         'ListUsers' => [],
         'GetUser' => ['user_id'],
         'GetChannel' => [],
-        'GetAttachment' => ['attachment_id'],
+        'DownloadAttachment' => ['attachment_id'],
         'SendMessage' => ['text'],
         'EditMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],

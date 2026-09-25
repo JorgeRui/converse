@@ -37,7 +37,7 @@ it('gives the agent the default toolset without declaring it', function (): void
     ($this->mention)();
 
     expect(ToolAgent::$resolved)->toBe([
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
         'AddReaction', 'RemoveReaction',
         'Subscribe', 'Unsubscribe',
     ]);
@@ -52,7 +52,7 @@ it('keeps the tools the agent declares and injects each converse tool once', fun
 
     expect(ToolAgent::$resolved)->toBe([
         'SendEphemeralMessage', 'RemoveReaction',
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
         'AddReaction',
         'Subscribe', 'Unsubscribe',
     ]);
@@ -66,7 +66,7 @@ it('drops the injected tools the bot excludes', function (): void {
     ($this->mention)();
 
     expect(ToolAgent::$resolved)->toBe([
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
         'AddReaction', 'Unsubscribe',
     ]);
 });
@@ -80,7 +80,7 @@ it('injects a converse tool only once when the agent declares one under the same
 
     expect(ToolAgent::$resolved)->toBe([
         'ListMessages',
-        'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
+        'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
         'AddReaction', 'RemoveReaction',
         'Subscribe', 'Unsubscribe',
     ]);

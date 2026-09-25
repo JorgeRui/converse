@@ -54,7 +54,7 @@ it('skips files that carry no downloadable URL', function (): void {
 it('downloads a file with the bot token', function (): void {
     Http::fake(['files.slack.com/*' => Http::response('PNGDATA')]);
 
-    $contents = $this->driver->getAttachment(
+    $contents = $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/files-pri/T1-F1/a.png'),
         1024,
         10,
@@ -68,7 +68,7 @@ it('downloads a file with the bot token', function (): void {
 it('refuses to download from a host that is not Slack', function (string $url): void {
     Http::fake();
 
-    $this->driver->getAttachment(new Attachment(AttachmentType::Image, id: 'F1', url: $url), 1024, 10);
+    $this->driver->downloadAttachment(new Attachment(AttachmentType::Image, id: 'F1', url: $url), 1024, 10);
 })->with([
     'http://169.254.169.254/latest/meta-data/',
     'https://169.254.169.254/latest/meta-data/',
@@ -79,7 +79,7 @@ it('refuses to download from a host that is not Slack', function (string $url): 
 it('rejects the sign-in page Slack returns without the files:read scope', function (): void {
     Http::fake(['files.slack.com/*' => Http::response('<html><head><title>Sign in</title></head></html>', 200, ['Content-Type' => 'text/html; charset=utf-8'])]);
 
-    $this->driver->getAttachment(
+    $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
         1024,
         10,
@@ -89,7 +89,7 @@ it('rejects the sign-in page Slack returns without the files:read scope', functi
 it('aborts a download whose body exceeds the maximum', function (): void {
     Http::fake(['files.slack.com/*' => Http::response(str_repeat('a', 5000))]);
 
-    $this->driver->getAttachment(
+    $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
         16,
         10,
@@ -99,7 +99,7 @@ it('aborts a download whose body exceeds the maximum', function (): void {
 it('aborts a download the server declares as too large before reading it', function (): void {
     Http::fake(['files.slack.com/*' => Http::response('a', 200, ['Content-Length' => '99999'])]);
 
-    $this->driver->getAttachment(
+    $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
         16,
         10,
@@ -141,7 +141,7 @@ it('refuses an upload URL that is not on a Slack host', function (): void {
 it('keeps a text file whose first bytes look like markup', function (): void {
     Http::fake(['files.slack.com/*' => Http::response('<html> is how you open a page', 200, ['Content-Type' => 'text/plain'])]);
 
-    $contents = $this->driver->getAttachment(
+    $contents = $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Document, id: 'F1', url: 'https://files.slack.com/f'),
         1024,
         10,
@@ -153,7 +153,7 @@ it('keeps a text file whose first bytes look like markup', function (): void {
 it('refuses the redirect Slack answers with when the token cannot read files', function (): void {
     Http::fake(['files.slack.com/*' => Http::response('', 302, ['Location' => 'https://slack.com/signin'])]);
 
-    $this->driver->getAttachment(
+    $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
         1024,
         10,
@@ -206,7 +206,7 @@ it('shares an upload into a private channel', function (): void {
 it('surfaces a connection failure while downloading a file', function (): void {
     Http::fake(fn (): never => throw new ConnectionException('cURL error 28: Operation timed out'));
 
-    $this->driver->getAttachment(
+    $this->driver->downloadAttachment(
         new Attachment(AttachmentType::Image, id: 'F1', url: 'https://files.slack.com/f'),
         1024,
         10,

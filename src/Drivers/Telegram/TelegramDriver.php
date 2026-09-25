@@ -22,9 +22,9 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
@@ -43,7 +43,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     /** @var array<string, string> */
     protected const array MEDIA = [
@@ -152,7 +152,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         return collect();
     }
 
-    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $fileId = (string) $attachment->id();
 

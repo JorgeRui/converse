@@ -6,9 +6,9 @@ use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
 use Laravel\Converse\Ai\Tools\EditCard;
 use Laravel\Converse\Ai\Tools\EditMessage;
-use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\RemoveReaction;
 use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
@@ -35,7 +35,7 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support adding reactions.'],
     [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support removing reactions.'],
     [GetUser::class, ['user_id' => 'U1'], 'The [bare] connection does not support user lookups.'],
-    [GetAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
+    [DownloadAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
     [UpdateStatus::class, ['status' => 'Working'], 'The [bare] connection does not support typing indicators.'],
     [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
 ]);

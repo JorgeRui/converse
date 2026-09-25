@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\GetAttachment;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -58,7 +58,7 @@ function readAttachment(string $id): array
     $thread = new Thread('fake', 'C1', 'T1', new User('U1'), false, 'demo');
 
     return app(ThreadContext::class)->for($thread, fn (): array => json_decode(
-        new GetAttachment()->handle(new Request(['attachment_id' => $id])),
+        new DownloadAttachment()->handle(new Request(['attachment_id' => $id])),
         true,
     ));
 }
@@ -127,7 +127,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 
     $thread = new Thread('fake', 'C1', 'T1', new User('U1'), false, 'demo');
 
-    $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'F9'])));
+    $result = app(ThreadContext::class)->for($thread, fn (): string => new DownloadAttachment()->handle(new Request(['attachment_id' => 'F9'])));
 
     expect($result)->toContain('No stored attachment [F9]');
 });
@@ -135,7 +135,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 it('tells the model when the id is unknown', function (): void {
     $thread = $this->thread->withBot('demo')->withUser(new User('U1'));
 
-    $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
+    $result = app(ThreadContext::class)->for($thread, fn (): string => new DownloadAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
 
     expect($result)->toContain('No stored attachment [NOPE]')
         ->and($result)->toContain('ListMessages');

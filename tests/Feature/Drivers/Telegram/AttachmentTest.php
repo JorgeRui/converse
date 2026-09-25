@@ -55,7 +55,7 @@ it('downloads a file through the file endpoint', function (): void {
         'api.telegram.org/file/*' => Http::response('JPEGDATA'),
     ]);
 
-    $contents = $this->driver->getAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
+    $contents = $this->driver->downloadAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
 
     expect($contents)->toBe('JPEGDATA');
 
@@ -66,7 +66,7 @@ it('downloads a file through the file endpoint', function (): void {
 it('rejects a traversing file path', function (string $path): void {
     Http::fake(['api.telegram.org/bot*/getFile' => Http::response(['ok' => true, 'result' => ['file_path' => $path]])]);
 
-    $this->driver->getAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
+    $this->driver->downloadAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
 })->with([
     '../../../../etc/passwd',
     '/etc/passwd',
@@ -78,7 +78,7 @@ it('never leaks the bot token when a download fails', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response('nope', 500)]);
 
     try {
-        $this->driver->getAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
+        $this->driver->downloadAttachment(new Attachment(AttachmentType::Image, id: 'ABC'), 1024, 10);
     } catch (Throwable $throwable) {
         expect($throwable->getMessage())->toBe('Unable to download the Telegram attachment [ABC].')
             ->and($throwable->getMessage())->not->toContain('secret-bot-token');

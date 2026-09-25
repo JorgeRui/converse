@@ -12,7 +12,7 @@ use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
@@ -20,7 +20,7 @@ use Laravel\Converse\Thread;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
-class CreateInboundAttachmentsAction
+class StageInboundAttachmentsAction
 {
     protected const int MAX_NAME_LENGTH = 255;
 
@@ -34,7 +34,7 @@ class CreateInboundAttachmentsAction
             return $message;
         }
 
-        if (! $driver instanceof SupportsGetAttachments) {
+        if (! $driver instanceof SupportsDownloadAttachments) {
             return $message->withAttachments(collect());
         }
 
@@ -70,7 +70,7 @@ class CreateInboundAttachmentsAction
         return $message->withAttachments($staged, $unavailable);
     }
 
-    protected function store(Driver&SupportsGetAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
+    protected function store(Driver&SupportsDownloadAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
     {
         if (! $policy->allows($attachment->mimeType())) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -93,7 +93,7 @@ class CreateInboundAttachmentsAction
             return $reused;
         }
 
-        $contents = $driver->getAttachment($attachment, $policy->maxBytes(), $timeout);
+        $contents = $driver->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
 
         if (! $policy->permits(strlen($contents))) {
             return $this->rejected($attachment, static::TOO_LARGE);

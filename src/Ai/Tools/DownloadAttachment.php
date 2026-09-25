@@ -14,7 +14,7 @@ use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class GetAttachment implements Tool
+class DownloadAttachment implements Tool
 {
     use InteractsWithAgentContext;
 
@@ -31,8 +31,8 @@ class GetAttachment implements Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports(Capability::GetAttachment)) {
-            return $this->unsupported(Capability::GetAttachment);
+        if (! $thread->supports(Capability::DownloadAttachment)) {
+            return $this->unsupported(Capability::DownloadAttachment);
         }
 
         $id = $request->string('attachment_id')->value();

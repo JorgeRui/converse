@@ -10,9 +10,9 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
 use Laravel\Converse\Ai\Tools\EditCard;
 use Laravel\Converse\Ai\Tools\EditMessage;
-use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
@@ -62,7 +62,7 @@ class Toolset extends Collection
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
-        GetAttachment::class,
+        DownloadAttachment::class,
     ];
 
     /**

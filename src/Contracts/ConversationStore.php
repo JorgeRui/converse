@@ -16,6 +16,8 @@ use Laravel\Converse\Thread;
 
 interface ConversationStore
 {
+    public const int MAX_MESSAGES = 500;
+
     public function subscribe(Thread $thread): void;
 
     public function unsubscribe(Thread $thread): void;

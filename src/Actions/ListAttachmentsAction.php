@@ -8,7 +8,6 @@ use Illuminate\Support\Collection;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Thread;
 
 class ListAttachmentsAction extends Action
@@ -20,7 +19,7 @@ class ListAttachmentsAction extends Action
      */
     public function handle(Thread $thread, ?int $limit = null): Collection
     {
-        return collect($this->conversations->messages($thread, $limit ?? SupportsListMessages::MAX_MESSAGES))
+        return collect($this->conversations->messages($thread, $limit ?? ConversationStore::MAX_MESSAGES))
             ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->unique(fn (Attachment $attachment): string => (string) $attachment->path())

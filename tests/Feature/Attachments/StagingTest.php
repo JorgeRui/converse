@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
@@ -53,7 +53,7 @@ beforeEach(function (): void {
     config()->set('converse.attachments.max_files', 2);
 
     $this->fake = Converse::fake();
-    $this->action = app(CreateInboundAttachmentsAction::class);
+    $this->action = app(StageInboundAttachmentsAction::class);
 });
 
 it('stages an allowed attachment onto the configured disk', function (): void {
@@ -236,7 +236,7 @@ it('discards attachments a driver cannot download', function (): void {
 
     $message = $this->action->handle($driver, $message);
 
-    expect($driver)->not->toBeInstanceOf(SupportsGetAttachments::class)
+    expect($driver)->not->toBeInstanceOf(SupportsDownloadAttachments::class)
         ->and($message->attachments())->toBeEmpty();
 });
 
@@ -353,7 +353,7 @@ it('re-checks a reused staged copy against the current size limit', function ():
 it('never lets a single download outlast the staging budget', function (): void {
     config()->set('converse.attachments.timeout', 30);
 
-    $driver = new class(['name' => 'slow']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'slow']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public int $timeout = 0;
 
@@ -372,7 +372,7 @@ it('never lets a single download outlast the staging budget', function (): void 
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             $this->timeout = $timeout;
 
@@ -392,7 +392,7 @@ it('never lets a single download outlast the staging budget', function (): void 
 it('reports a download the driver could not finish', function (): void {
     Exceptions::fake();
 
-    $driver = new class(['name' => 'broken']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'broken']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public function verify(Request $request): bool
         {
@@ -409,7 +409,7 @@ it('reports a download the driver could not finish', function (): void {
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             throw new RuntimeException('the attachment host hung up');
         }
@@ -428,7 +428,7 @@ it('reports a download the driver could not finish', function (): void {
 it('stays quiet about a driver that hands back more bytes than the limit', function (): void {
     Exceptions::fake();
 
-    $driver = new class(['name' => 'generous']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'generous']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public function verify(Request $request): bool
         {
@@ -445,7 +445,7 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             return str_repeat('a', $maxBytes + 1);
         }

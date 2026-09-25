@@ -8,7 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
@@ -47,7 +47,7 @@ class HandleInboundEvent implements ShouldQueue
         return $this->payload;
     }
 
-    public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, CreateInboundAttachmentsAction $action): void
+    public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, StageInboundAttachmentsAction $action): void
     {
         $bot = $registrar->get($this->bot);
 

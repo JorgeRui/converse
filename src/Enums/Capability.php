@@ -8,10 +8,10 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
@@ -29,13 +29,13 @@ enum Capability: string
 
     case DeleteMessage = 'delete-message';
 
+    case DownloadAttachment = 'download-attachment';
+
     case EditMessage = 'edit-message';
 
     case FindChannel = 'find-channel';
 
     case FindUser = 'find-user';
-
-    case GetAttachment = 'get-attachment';
 
     case GetChannel = 'get-channel';
 
@@ -62,10 +62,10 @@ enum Capability: string
             self::AddReaction => SupportsAddReactions::class,
             self::CreateInlineResponse => SupportsCreateInlineResponses::class,
             self::DeleteMessage => SupportsDeleteMessages::class,
+            self::DownloadAttachment => SupportsDownloadAttachments::class,
             self::EditMessage => SupportsEditMessages::class,
             self::FindChannel => SupportsFindChannels::class,
             self::FindUser => SupportsFindUsers::class,
-            self::GetAttachment => SupportsGetAttachments::class,
             self::GetChannel => SupportsGetChannels::class,
             self::GetUser => SupportsGetUsers::class,
             self::ListMessages => SupportsListMessages::class,
@@ -96,10 +96,10 @@ enum Capability: string
             self::AddReaction => 'adding reactions',
             self::CreateInlineResponse => 'inline responses',
             self::DeleteMessage => 'deleting messages',
+            self::DownloadAttachment => 'receiving attachments',
             self::EditMessage => 'editing messages',
             self::FindChannel => 'channel lookups',
             self::FindUser => 'user lookups by name',
-            self::GetAttachment => 'receiving attachments',
             self::GetChannel => 'channel metadata',
             self::GetUser => 'user lookups',
             self::ListMessages => 'message history',
