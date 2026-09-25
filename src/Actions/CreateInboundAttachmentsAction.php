@@ -135,8 +135,12 @@ class CreateInboundAttachmentsAction
 
         $size = rescue(fn (): int => $storage->size($path), null, false);
 
-        if (! $policy->allows($mimeType) || ($size !== null && ! $policy->permits($size))) {
+        if (! $policy->allows($mimeType)) {
             return $this->rejected($attachment, $this->unsupported($attachment));
+        }
+
+        if ($size !== null && ! $policy->permits($size)) {
+            return $this->rejected($attachment, 'the file is too large');
         }
 
         return $this->staged($attachment, $disk, $path, $mimeType, $size);

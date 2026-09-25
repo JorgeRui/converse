@@ -331,7 +331,8 @@ it('re-checks a reused staged copy against the current allow-list', function ():
     $second = stagedMessage(inbound('F1', 'image/png'));
     $second = $this->action->handle($this->fake, $second);
 
-    expect($second->attachments())->toBeEmpty();
+    expect($second->attachments())->toBeEmpty()
+        ->and($second->unavailable()[0]->unavailable())->toBe('this bot cannot read image files');
 });
 
 it('re-checks a reused staged copy against the current size limit', function (): void {
@@ -345,7 +346,8 @@ it('re-checks a reused staged copy against the current size limit', function ():
     $second = stagedMessage(inbound('F1', 'text/plain'));
     $second = $this->action->handle($this->fake, $second);
 
-    expect($second->attachments())->toBeEmpty();
+    expect($second->attachments())->toBeEmpty()
+        ->and($second->unavailable()[0]->unavailable())->toBe('the file is too large');
 });
 
 it('never lets a single download outlast the staging budget', function (): void {
