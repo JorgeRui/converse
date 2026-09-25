@@ -33,7 +33,7 @@ class BotListCommand extends Command
                 $bot->name(),
                 $bot instanceof AgentBot ? 'agent' : 'handler',
                 $this->handlers($bot),
-                $bot->connections()->implode(', '),
+                $bot->connectionsWithTerminal()->implode(', '),
                 $bot->debounceSeconds().'s',
                 $this->schedules($bot),
             ])->values()->all(),

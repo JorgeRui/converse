@@ -13,7 +13,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 it('requires bots to declare a connection', function (): void {
-    Converse::bot('lost')->connectionNames();
+    Converse::bot('lost')->connections();
 })->throws(InvalidBotException::class, 'has no connection');
 
 it('strictly looks up registered bots without declaring missing bots', function (): void {
@@ -25,8 +25,8 @@ it('strictly looks up registered bots without declaring missing bots', function 
 });
 
 it('binds bots to connections given as a string or an array', function (): void {
-    expect(Converse::bot('by-string')->connection('slack')->connectionNames()->all())->toBe(['slack'])
-        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames()->all())->toBe(['slack', 'telegram']);
+    expect(Converse::bot('by-string')->connection('slack')->connections()->all())->toBe(['slack'])
+        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connections()->all())->toBe(['slack', 'telegram']);
 });
 
 it('overrides the configured debounce per bot', function (): void {
@@ -47,7 +47,7 @@ it('requires a non-negative debounce', function (): void {
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
-    expect($bot->connectionNames()->all())->toBe(['slack', 'telegram'])
+    expect($bot->connections()->all())->toBe(['slack', 'telegram'])
         ->and(Converse::driverFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 

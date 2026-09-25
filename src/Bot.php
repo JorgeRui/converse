@@ -102,7 +102,7 @@ class Bot
     /**
      * @return Collection<int, string>
      */
-    public function connectionNames(): Collection
+    public function connections(): Collection
     {
         return $this->connections->isNotEmpty()
             ? $this->connections
@@ -135,7 +135,7 @@ class Bot
 
     public function hasConnection(string $name): bool
     {
-        return $this->connections()->contains($name);
+        return $this->connectionsWithTerminal()->contains($name);
     }
 
     public function ensureHasConnection(string $name): void
@@ -148,7 +148,7 @@ class Bot
     /**
      * @return Collection<int, string>
      */
-    public function connections(): Collection
+    public function connectionsWithTerminal(): Collection
     {
         return $this->connections->collect()->push(TerminalDriver::CONNECTION)->unique()->values();
     }

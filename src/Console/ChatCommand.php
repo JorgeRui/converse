@@ -102,7 +102,7 @@ class ChatCommand extends Command
 
         $this->screen->render(Screen::header(
             $bot->name(),
-            ($bot instanceof AgentBot ? 'agent' : 'handler').' · '.$bot->connections()->implode(', '),
+            ($bot instanceof AgentBot ? 'agent' : 'handler').' · '.$bot->connectionsWithTerminal()->implode(', '),
             $preview
                 ? 'Previewing a single message.'
                 : 'Type a message, /command for a command, or exit to leave.',
