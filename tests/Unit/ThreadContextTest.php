@@ -95,7 +95,7 @@ it('binds a card callback to the bot that answered back', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
     Converse::bot('support')->connection('slack');
-    threadId()->forBot('support')->send(deployCard());
+    threadId()->withBot('support')->send(deployCard());
 
     $action = new Action(threadId(), 'go', new User('U1'), value: slackApprovalCardToken());
     $registry = app(CallbackRegistry::class);

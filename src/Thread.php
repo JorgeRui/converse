@@ -153,9 +153,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return $copy;
     }
 
-    public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
+    public function withDirectMessage(bool $directMessage = true): static
     {
-        $copy = $this->withBot($bot)->withUser($user);
+        $copy = clone $this;
         $copy->directMessage = $directMessage;
 
         return $copy;

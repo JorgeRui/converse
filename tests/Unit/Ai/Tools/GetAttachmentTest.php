@@ -133,7 +133,7 @@ it('never serves an attachment belonging to another thread', function (): void {
 });
 
 it('tells the model when the id is unknown', function (): void {
-    $thread = $this->thread->forBot('demo', new User('U1'), false);
+    $thread = $this->thread->withBot('demo')->withUser(new User('U1'));
 
     $result = app(ThreadContext::class)->for($thread, fn (): string => new GetAttachment()->handle(new Request(['attachment_id' => 'NOPE'])));
 

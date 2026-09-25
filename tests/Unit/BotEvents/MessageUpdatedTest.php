@@ -39,7 +39,7 @@ it('keeps the updated message in step with the thread it was rebound to', functi
     $message = new Message(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable, id: 'M1');
     $event = new MessageUpdated($message);
 
-    $rebound = $event->withThread($message->thread()->forBot('support'));
+    $rebound = $event->withThread($message->thread()->withBot('support'));
 
     expect($rebound->thread()->bot())->toBe('support')
         ->and($rebound->message()->thread()->bot())->toBe('support');

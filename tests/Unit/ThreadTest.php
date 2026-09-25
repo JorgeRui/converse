@@ -177,7 +177,7 @@ it('falls back to the stored transcript when the driver has no history', functio
     $thread = new Thread('custom', 'C1', 'T1');
     app(ConversationStore::class)->storeUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
-    $thread = $thread->forBot('demo');
+    $thread = $thread->withBot('demo');
 
     expect(collect($thread->messages())->map(fn (Message $message): string => $message->text())->all())->toBe(['Stored']);
 });
@@ -199,7 +199,7 @@ it('surfaces a history failure instead of falling back to a partial transcript',
     $thread = new Thread('custom', 'C1', 'T1');
     app(ConversationStore::class)->storeUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
-    $thread = $thread->forBot('demo');
+    $thread = $thread->withBot('demo');
 
     expect(fn (): array => iterator_to_array($thread->messages()))
         ->toThrow(RuntimeException::class, 'history unavailable');
@@ -228,8 +228,8 @@ it('falls back to the plain user id when a driver has no mention syntax', functi
 it('isolates meta for bot-bound threads while preserving botless meta', function (): void {
     $thread = new Thread('custom', 'C1');
     $legacy = $thread;
-    $support = $thread->forBot('support');
-    $sales = $thread->forBot('sales');
+    $support = $thread->withBot('support');
+    $sales = $thread->withBot('sales');
 
     $legacy->putMeta('shared', true);
     $support->putMeta('owner', 'support');
@@ -348,7 +348,7 @@ it('narrows to a channel and widens back into a thread', function (): void {
 
 it('rebinds an address to another bot and actor', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
-    $rebound = $thread->forBot('support', new User('U2'), directMessage: true);
+    $rebound = $thread->withBot('support')->withUser(new User('U2'))->withDirectMessage();
 
     expect($rebound->bot())->toBe('support')
         ->and($rebound->user()?->id())->toBe('U2')

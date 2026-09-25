@@ -133,7 +133,7 @@ it('subscribes the thread on a mention', function (): void {
 
     Converse::incoming('knowledge', $message);
 
-    expect($this->thread->forBot('knowledge')->isSubscribed())->toBeTrue();
+    expect($this->thread->withBot('knowledge')->isSubscribed())->toBeTrue();
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
 });
 

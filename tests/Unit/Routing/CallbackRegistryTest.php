@@ -47,7 +47,7 @@ function renderApprovalForBot(string $bot, ?Card $card = null): string
     Converse::bot($bot)->connection('slack');
 
     $payload = app(ThreadContext::class)->for(
-        threadId()->forBot($bot),
+        threadId()->withBot($bot),
         fn (): array => BlockKitRenderer::render($card ?? approvalCard()),
     );
 

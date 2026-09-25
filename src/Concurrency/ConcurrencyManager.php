@@ -139,11 +139,7 @@ class ConcurrencyManager
                 default => null,
             };
 
-            $this->router->route($bot, $event, $event->thread()->forBot(
-                $bot->name(),
-                $event->user(),
-                $event->isDirectMessage(),
-            ));
+            $this->router->route($bot, $event, $this->threadFor($bot, $event));
 
             if ($event->eventId() !== null) {
                 $this->coordinator->markProcessed($event->thread(), $event->eventId());
@@ -290,13 +286,12 @@ class ConcurrencyManager
         $this->router->route($bot, $message, $this->threadFor($bot, $message), $others);
     }
 
-    protected function threadFor(Bot $bot, Message $message): Thread
+    protected function threadFor(Bot $bot, BotEvent $event): Thread
     {
-        return $message->thread()->forBot(
-            $bot->name(),
-            $message->user(),
-            $message->isDirectMessage(),
-        );
+        return $event->thread()
+            ->withBot($bot->name())
+            ->withUser($event->user())
+            ->withDirectMessage($event->isDirectMessage());
     }
 
     /**
