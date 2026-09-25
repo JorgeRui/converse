@@ -49,7 +49,7 @@ it('stores a scheduled turn as its own message type and reconstructs it', functi
     expect($row->type)->toBe(MessageType::Scheduled)
         ->and($row->external_id)->toBe('schedule:support:digest')
         ->and($row->external_user)->toBe(new User('')->toArray())
-        ->and($row->toOriginal()->isScheduled())->toBeTrue();
+        ->and($row->toEvent()->isScheduled())->toBeTrue();
 });
 
 it('drops a repeated ask carrying the same label', function (): void {

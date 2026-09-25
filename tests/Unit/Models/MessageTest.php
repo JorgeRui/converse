@@ -41,7 +41,7 @@ function storedEvent(Message $message, string $bot = 'demo'): Message
 {
     app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot($bot)));
 
-    return MessageModel::query()->sole()->toOriginal();
+    return MessageModel::query()->sole()->toEvent();
 }
 
 it('rebuilds the whole message api from its row', function (): void {
@@ -131,7 +131,7 @@ it('rebuilds a message row without lazy loading its thread', function (): void {
     Model::preventLazyLoading();
 
     try {
-        expect(eventApi(MessageModel::query()->sole()->toOriginal()))->toBe(eventApi($message->withStorageId(1)));
+        expect(eventApi(MessageModel::query()->sole()->toEvent()))->toBe(eventApi($message->withStorageId(1)));
     } finally {
         Model::preventLazyLoading(false);
     }
@@ -143,5 +143,5 @@ it('fails when the row points at a thread that does not exist', function (): voi
     $row = MessageModel::query()->sole();
     $row->thread_id = ThreadModel::query()->max('id') + 1;
 
-    expect(fn (): Message => $row->toOriginal())->toThrow(ShouldNotHappenException::class);
+    expect(fn (): Message => $row->toEvent())->toThrow(ShouldNotHappenException::class);
 });

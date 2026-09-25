@@ -339,7 +339,7 @@ class DatabaseConversationStore implements ConversationStore
             ->orderBy('id')
             ->limit(static::MAX_PENDING)
             ->get()
-            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRow)->toOriginal())
+            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRow)->toEvent())
             ->toBase()
             ->values();
     }
@@ -393,7 +393,7 @@ class DatabaseConversationStore implements ConversationStore
         }
 
         $messages = $query->lazyByIdDesc($limit ?? 1000)
-            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRows[$row->thread_id])->toOriginal());
+            ->map(fn (MessageModel $row): Message => $row->setRelation('thread', $threadRows[$row->thread_id])->toEvent());
 
         return $limit === null ? $messages : $messages->take($limit);
     }

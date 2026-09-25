@@ -33,19 +33,19 @@ function storedThread(Thread $thread, bool $directMessage = false, string $bot =
 it('rebuilds the whole thread api from its row', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', directMessage: true, bot: 'demo');
 
-    expect(eventApi(storedThread($thread, directMessage: true)->toOriginal(), $this->skipped))->toBe(eventApi($thread, $this->skipped));
+    expect(eventApi(storedThread($thread, directMessage: true)->toThread(), $this->skipped))->toBe(eventApi($thread, $this->skipped));
 });
 
 it('rebuilds a channel thread from its row', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
-    expect(eventApi(storedThread($thread)->toOriginal(), $this->skipped))->toBe(eventApi($thread, $this->skipped));
+    expect(eventApi(storedThread($thread)->toThread(), $this->skipped))->toBe(eventApi($thread, $this->skipped));
 });
 
 it('rebuilds a thread pointed at a whole channel from its row', function (): void {
     $thread = new Thread('fake', 'C1', bot: 'demo');
 
-    $restored = storedThread($thread)->toOriginal();
+    $restored = storedThread($thread)->toThread();
 
     expect(eventApi($restored, $this->skipped))->toBe(eventApi($thread, $this->skipped))
         ->and($restored->id())->toBeNull();
@@ -54,7 +54,7 @@ it('rebuilds a thread pointed at a whole channel from its row', function (): voi
 it('rebuilds identifiers that carry the separator from its row', function (): void {
     $thread = new Thread('fake', 'C:1', 'T:1', bot: 'demo');
 
-    $restored = storedThread($thread)->toOriginal();
+    $restored = storedThread($thread)->toThread();
 
     expect(eventApi($restored, $this->skipped))->toBe(eventApi($thread, $this->skipped))
         ->and($restored->channel()->id())->toBe('C:1')
@@ -64,7 +64,7 @@ it('rebuilds identifiers that carry the separator from its row', function (): vo
 it('rebuilds the whole channel api from its row', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', directMessage: true, bot: 'demo');
 
-    expect(eventApi(storedThread($thread, directMessage: true)->toOriginal()->channel()))->toBe(eventApi($thread->channel()));
+    expect(eventApi(storedThread($thread, directMessage: true)->toThread()->channel()))->toBe(eventApi($thread->channel()));
 });
 
 it('rebuilds threads that no bot owns from their row', function (): void {
@@ -72,6 +72,6 @@ it('rebuilds threads that no bot owns from their row', function (): void {
 
     app(ConversationStore::class)->subscribe($thread);
 
-    expect(eventApi(ThreadModel::query()->sole()->toOriginal(), $this->skipped))->toBe(eventApi($thread, $this->skipped))
-        ->and(ThreadModel::query()->sole()->toOriginal()->bot())->toBeNull();
+    expect(eventApi(ThreadModel::query()->sole()->toThread(), $this->skipped))->toBe(eventApi($thread, $this->skipped))
+        ->and(ThreadModel::query()->sole()->toThread()->bot())->toBeNull();
 });
