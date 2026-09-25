@@ -119,6 +119,8 @@ class Bot
     }
 
     /**
+     * @internal
+     *
      * @return array{class-string, string}|null
      */
     public function handlerFor(RoutingSlot|string $slot): ?array
@@ -146,6 +148,7 @@ class Bot
         return $this->connections->collect()->push(TerminalDriver::CONNECTION)->unique()->values();
     }
 
+    /** @internal */
     public function listensTo(Message $message, Thread $thread): bool
     {
         return $this->handlerFor(Message::class) !== null
@@ -153,6 +156,7 @@ class Bot
             || $this->isAddressedBy($message, $thread);
     }
 
+    /** @internal */
     public function isAddressedBy(Message $message, Thread $thread): bool
     {
         return $message->isScheduled()

@@ -213,6 +213,7 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient), directMessage: true);
     }
 
+    /** @internal */
     public function recordDirectMessage(Thread $thread, string $recipient): void
     {
         $this->directMessageRecipients[$thread->encode()] = $recipient;

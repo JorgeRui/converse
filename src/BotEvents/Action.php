@@ -50,6 +50,7 @@ class Action implements BotEvent
         return $this->messageId;
     }
 
+    /** @internal */
     public function toContext(): string
     {
         return implode("\n", [

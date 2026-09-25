@@ -57,6 +57,7 @@ class Schedule
         return $this;
     }
 
+    /** @internal */
     public function validate(): void
     {
         if ($this->destinations->isEmpty()) {
@@ -64,6 +65,7 @@ class Schedule
         }
     }
 
+    /** @internal */
     public function register(LaravelSchedule $schedule): CallbackEvent
     {
         $this->validate();
@@ -89,6 +91,7 @@ class Schedule
         return $event;
     }
 
+    /** @internal */
     public function run(?string $token = null): void
     {
         $this->validate();

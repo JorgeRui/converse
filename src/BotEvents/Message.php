@@ -222,6 +222,7 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         $this->thread->removeReaction($this->id ?? throw new InvalidIdentifierException('Cannot reference a message without an ID.'), $emoji);
     }
 
+    /** @internal */
     public function toContext(): string
     {
         return implode("\n", [
