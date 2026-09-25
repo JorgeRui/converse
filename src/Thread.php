@@ -305,7 +305,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(ListUsersAction::class)->handle($this);
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
         return $this->driver()->mention($user);
     }

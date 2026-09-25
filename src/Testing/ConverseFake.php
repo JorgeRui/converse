@@ -267,9 +267,9 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         return $this->renderDecisionCard($thread, $request, $decisions);
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
-        return '<@'.($user instanceof User ? $user->id() : $user).'>';
+        return Markdown::make('<@'.($user instanceof User ? $user->id() : $user).'>');
     }
 
     /**

@@ -616,10 +616,12 @@ if ($thread->supports(Capability::EditMessage)) {
 
 ### Mentioning Users
 
-The `mention` method renders a user mention in the platform's syntax, ready to embed in message text:
+The `mention` method returns a `Markdown` fragment holding a user mention in the platform's syntax. When you embed it in a longer message, you should send that message as `Markdown` too:
 
 ```php
-$thread->send('Reviewed by '.$thread->mention($message->user()));
+use Laravel\Converse\Markdown;
+
+$thread->send(Markdown::make('Reviewed by '.$thread->mention($message->user())));
 ```
 
 ## Cards

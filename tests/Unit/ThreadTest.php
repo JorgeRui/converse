@@ -221,8 +221,8 @@ it('falls back to the plain user id when a driver has no mention syntax', functi
     bindConnection(new ThreadDriver(['name' => 'custom']), 'custom');
     $thread = new Thread('custom', 'C1');
 
-    expect($thread->mention(new User('U1')))->toBe('U1')
-        ->and($thread->mention('U2'))->toBe('U2');
+    expect($thread->mention(new User('U1'))->content())->toBe('U1')
+        ->and($thread->mention('U2')->content())->toBe('U2');
 });
 
 it('isolates meta for bot-bound threads while preserving botless meta', function (): void {

@@ -36,5 +36,5 @@ interface Driver
      */
     public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage;
 
-    public function mention(User|string $user): string;
+    public function mention(User|string $user): Markdown;
 }

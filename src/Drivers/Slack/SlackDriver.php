@@ -804,9 +804,9 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         );
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
-        return '<@'.$this->userId($user).'>';
+        return Markdown::make('<@'.$this->userId($user).'>');
     }
 
     public function getUser(string $id): ?User

@@ -19,6 +19,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
@@ -89,6 +90,15 @@ it('falls back to plain text when Telegram rejects formatted content', function 
         && $request['parse_mode'] === 'MarkdownV2');
     Http::assertSent(fn ($request): bool => $request['text'] === 'broken **markdown**'
         && ! isset($request['parse_mode']));
+});
+
+it('sends a mention as a MarkdownV2 inline link', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
+
+    $this->driver->sendMessage(new Thread('telegram', '12345'), Markdown::make('Reviewed by '.$this->driver->mention(new User('2', 'Jane [Doe]'))));
+
+    Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by [Jane Doe](tg://user?id=2)'
+        && $request['parse_mode'] === 'MarkdownV2');
 });
 
 it('renders cards as inline keyboards', function (): void {

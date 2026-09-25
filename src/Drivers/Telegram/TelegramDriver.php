@@ -458,18 +458,18 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         return $id === null ? null : new Thread($this->connection(), (string) $id);
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
         $username = $user instanceof User ? $user->username() : null;
 
         if ($username !== null) {
-            return '@'.Str::ltrim($username, '@');
+            return Markdown::make('@'.Str::ltrim($username, '@'));
         }
 
         $id = $this->userId($user);
         $label = $user instanceof User ? $user->name() ?? $id : $id;
 
-        return '['.Str::replace(['[', ']'], ['\[', '\]'], $label)."](tg://user?id={$id})";
+        return Markdown::make('['.Str::remove(['[', ']'], $label)."](tg://user?id={$id})");
     }
 
     /**
