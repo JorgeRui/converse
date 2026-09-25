@@ -315,33 +315,41 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
-            if ($content instanceof Card && ! array_key_exists('telegram', $content->raw())) {
-                return $this->sendRichCard($thread, $content);
-            }
-
-            $result = $this->apiWithMarkdown(
-                'sendMessage',
-                [...$this->params($content), ...$this->target($thread)],
-                $content instanceof Markdown ? $content->content() : null,
-            );
+            $result = $this->isRichCard($content)
+                ? $this->sendRichCard('sendRichMessage', 'sendMessage', $content, $this->target($thread))
+                : $this->apiWithMarkdown(
+                    'sendMessage',
+                    [...$this->params($content), ...$this->target($thread)],
+                    $content instanceof Markdown ? $content->content() : null,
+                );
 
             return new SentMessage($thread, (string) ($result['message_id'] ?? ''), $result);
         });
     }
 
-    protected function sendRichCard(Thread $thread, Card $card): SentMessage
+    /**
+     * @phpstan-assert-if-true Card $content
+     */
+    protected function isRichCard(Card|Markdown|string $content): bool
+    {
+        return $content instanceof Card && ! array_key_exists('telegram', $content->raw());
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     * @return array<string, mixed>
+     */
+    protected function sendRichCard(string $method, string $fallbackMethod, Card $card, array $target): array
     {
         try {
-            $result = $this->api('sendRichMessage', [...RichMessageRenderer::render($card), ...$this->target($thread)]);
+            return $this->api($method, [...RichMessageRenderer::render($card), ...$target]);
         } catch (DriverRequestException $driverRequestException) {
             if (! $this->unsupportedRichMessage($driverRequestException)) {
                 throw $driverRequestException;
             }
 
-            $result = $this->apiWithMarkdown('sendMessage', [...KeyboardRenderer::render($card), ...$this->target($thread)]);
+            return $this->apiWithMarkdown($fallbackMethod, [...KeyboardRenderer::render($card), ...$target]);
         }
-
-        return new SentMessage($thread, (string) ($result['message_id'] ?? ''), $result);
     }
 
     protected function unsupportedRichMessage(DriverRequestException $requestException): bool
@@ -362,19 +370,9 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         return $this->forThread($thread, function () use ($thread, $messageId, $content): SentMessage {
             $target = ['chat_id' => $thread->channel()->id(), 'message_id' => $this->messageTarget($messageId)];
 
-            $params = $content instanceof Card && ! array_key_exists('telegram', $content->raw())
-                ? RichMessageRenderer::render($content)
-                : $this->params($content);
-
-            try {
-                $result = $this->apiWithMarkdown('editMessageText', [...$params, ...$target], $content instanceof Markdown ? $content->content() : null);
-            } catch (DriverRequestException $driverRequestException) {
-                if (! $content instanceof Card || array_key_exists('telegram', $content->raw()) || ! $this->unsupportedRichMessage($driverRequestException)) {
-                    throw $driverRequestException;
-                }
-
-                $result = $this->apiWithMarkdown('editMessageText', [...KeyboardRenderer::render($content), ...$target]);
-            }
+            $result = $this->isRichCard($content)
+                ? $this->sendRichCard('editMessageText', 'editMessageText', $content, $target)
+                : $this->apiWithMarkdown('editMessageText', [...$this->params($content), ...$target], $content instanceof Markdown ? $content->content() : null);
 
             return new SentMessage($thread, $messageId, $result);
         });
