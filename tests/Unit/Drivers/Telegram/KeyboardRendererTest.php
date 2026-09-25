@@ -5,11 +5,11 @@ declare(strict_types=1);
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
@@ -47,7 +47,7 @@ it('renders tables as HTML in rich messages', function (): void {
 it('preserves nested section ordering and links', function (): void {
     $card = Card::make('Invoice')->withChildren(Section::make(
         Text::make('Invoice is ready.'),
-        CardLink::make('View invoice', 'https://example.com/invoices/123'),
+        Link::make('View invoice', 'https://example.com/invoices/123'),
         Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
     ));
 

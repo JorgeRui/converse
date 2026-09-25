@@ -13,12 +13,12 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\CardRenderer;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\Option;
 use Laravel\Converse\Cards\RadioSelect;
@@ -100,7 +100,7 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function renderLink(CardLink $link): array
+    public function renderLink(Link $link): array
     {
         return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => static::link($link->url(), static::mrkdwn($link->label()))]]];
     }

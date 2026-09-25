@@ -13,12 +13,12 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\CardRenderer;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\Option;
 use Laravel\Converse\Cards\RadioSelect;
@@ -115,7 +115,7 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
         return '———';
     }
 
-    public function renderLink(CardLink $link): string
+    public function renderLink(Link $link): string
     {
         return '<a href="'.static::escape($link->url()).'">'.static::escape($link->label()).'</a>';
     }

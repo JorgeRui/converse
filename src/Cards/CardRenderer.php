@@ -17,7 +17,7 @@ interface CardRenderer
     public function renderDivider(Divider $divider): mixed;
 
     /** @return TResult */
-    public function renderLink(CardLink $link): mixed;
+    public function renderLink(Link $link): mixed;
 
     /** @return TResult */
     public function renderFields(Fields $fields): mixed;

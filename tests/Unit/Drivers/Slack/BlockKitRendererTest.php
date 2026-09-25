@@ -8,12 +8,12 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\CardRenderer;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
@@ -88,7 +88,7 @@ it('renders a table without rows as a native table of headers alone', function (
 it('preserves nested section ordering and links', function (): void {
     $card = Card::make('Invoice')->withChildren(Section::make(
         Text::make('Invoice is ready.'),
-        CardLink::make('View invoice', 'https://example.com/invoices/123'),
+        Link::make('View invoice', 'https://example.com/invoices/123'),
         Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
     ));
 
@@ -138,7 +138,7 @@ it('rejects a card without visible content or actions', function (): void {
 })->throws(InvalidCardException::class, 'must contain visible content or actions');
 
 it('keeps a card link parseable when the label carries link delimiters', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(Link::make('Compare a > b', 'https://x.test')))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('<https://x.test|Compare a &gt; b>')
         ->and(substr_count($text, '<'))->toBe(1)
@@ -146,14 +146,14 @@ it('keeps a card link parseable when the label carries link delimiters', functio
 });
 
 it('keeps a card link parseable when the url carries link delimiters', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Report', 'https://x.test/a>b')))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(Link::make('Report', 'https://x.test/a>b')))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('<https://x.test/a%3Eb|Report>')
         ->and(substr_count($text, '>'))->toBe(1);
 });
 
 it('escapes link delimiters in a card link label', function (string $label, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make($label, 'https://x.test')))['blocks'][0]['text']['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Link::make($label, 'https://x.test')))['blocks'][0]['text']['text'])
         ->toBe('<https://x.test|'.$expected.'>');
 })->with([
     'greater than closes the link early' => ['Compare a > b', 'Compare a &gt; b'],
@@ -179,7 +179,7 @@ it('escapes link delimiters in a card link label', function (string $label, stri
 ]);
 
 it('percent-encodes link delimiters in a card link url', function (string $url, string $expected): void {
-    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Report', $url)))['blocks'][0]['text']['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Link::make('Report', $url)))['blocks'][0]['text']['text'])
         ->toBe('<'.$expected.'|Report>');
 })->with([
     'greater than' => ['https://x.test/a>b', 'https://x.test/a%3Eb'],
@@ -193,7 +193,7 @@ it('percent-encodes link delimiters in a card link url', function (string $url, 
 ]);
 
 it('escapes card links nested inside a section', function (): void {
-    $card = Card::make('Invoice')->withChildren(Section::make(CardLink::make('Totals > Tax', 'https://x.test/a|b')));
+    $card = Card::make('Invoice')->withChildren(Section::make(Link::make('Totals > Tax', 'https://x.test/a|b')));
 
     expect(BlockKitRenderer::render($card)['blocks'][1]['text']['text'])->toBe('<https://x.test/a%7Cb|Totals &gt; Tax>');
 });
@@ -226,7 +226,7 @@ it('renders card text verbatim once it opts into raw mrkdwn', function (): void 
 });
 
 it('escapes link labels in the plain-text fallback', function (): void {
-    expect(BlockKitRenderer::render(Card::make()->withChildren(CardLink::make('Totals > Tax', 'https://x.test')))['text'])
+    expect(BlockKitRenderer::render(Card::make()->withChildren(Link::make('Totals > Tax', 'https://x.test')))['text'])
         ->toBe('Totals &gt; Tax: https://x.test');
 });
 
@@ -295,7 +295,7 @@ it('protects fenced code in every mrkdwn surface', function (callable $render): 
     'subtitle' => [fn (string $fence): string => BlockKitRenderer::render(Card::make('Title')->withSubtitle($fence))['blocks'][1]['elements'][0]['text']],
     'text' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->withChildren(Text::make($fence)))['blocks'][0]['text']['text']],
     'section child' => [fn (string $fence): string => BlockKitRenderer::render(Card::make()->withChildren(Section::make(Text::make($fence))))['blocks'][0]['text']['text']],
-    'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->withChildren(CardLink::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
+    'card link label' => [fn (string $fence): string => trim(explode('|', BlockKitRenderer::render(Card::make()->withChildren(Link::make($fence, 'https://x.test')))['blocks'][0]['text']['text'], 2)[1], '<>')],
     'field value' => [fn (string $fence): string => explode("\n", BlockKitRenderer::render(Card::make()->withChildren(Fields::make(Field::make('L', $fence))))['blocks'][0]['fields'][0]['text'], 2)[1]],
 ]);
 

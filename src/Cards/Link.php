@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
-class CardLink implements CardElement
+class Link implements CardElement
 {
     public function __construct(protected string $label, protected string $url)
     {

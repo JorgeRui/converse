@@ -5,11 +5,11 @@ declare(strict_types=1);
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
@@ -59,7 +59,7 @@ it('renders every card element', function (): void {
         Text::make('All good.'),
         Divider::make(),
         Image::make('https://laravel.com/logo.png', 'The logo'),
-        CardLink::make('Docs', 'https://laravel.com/docs'),
+        Link::make('Docs', 'https://laravel.com/docs'),
         Fields::make(Field::make('Status', 'Passing'), Field::make('Owner', 'nuno')),
         Section::make(Text::make('Nested.'), Divider::make()),
     );
