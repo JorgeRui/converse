@@ -537,6 +537,8 @@ $sent->react(Emoji::Rocket);
 $sent->removeReaction(Emoji::Rocket);
 ```
 
+Telegram lets a bot hold only one reaction on each message. Adding a reaction there replaces the bot's previous one, and removing a reaction clears the bot's reaction whichever emoji you pass.
+
 The `typing` method shows the platform's typing indicator while your bot prepares a reply, and `stopTyping` clears it again:
 
 ```php
