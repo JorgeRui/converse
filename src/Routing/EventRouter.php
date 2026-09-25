@@ -65,7 +65,17 @@ class EventRouter
             ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
-        if ($handler === null && $bot instanceof AgentBot && $this->runsAgent($bot, $event, $thread)) {
+        if ($handler === null && $bot instanceof AgentBot && $this->shouldRunAgent($bot, $event, $thread)) {
+            if ($event instanceof Message && $event->isMention() && ! $event->isScheduled() && $bot->subscribesToMentions()) {
+                $thread->subscribe();
+            }
+
+            if ($event instanceof Action) {
+                $this->agents->handleAction($bot, $event, $thread);
+            } else {
+                $this->agents->handle($bot, $event, $thread);
+            }
+
             return;
         }
 
@@ -100,25 +110,11 @@ class EventRouter
         return $event instanceof Message && $this->agents->handleApprovalReply($bot, $event, $thread);
     }
 
-    protected function runsAgent(AgentBot $bot, BotEvent $event, Thread $thread): bool
+    /** @phpstan-assert-if-true Action|Message $event */
+    protected function shouldRunAgent(AgentBot $bot, BotEvent $event, Thread $thread): bool
     {
-        if ($event instanceof Action) {
-            $this->agents->handleAction($bot, $event, $thread);
-
-            return true;
-        }
-
-        if (! $event instanceof Message || ! $bot->isAddressedBy($event, $thread)) {
-            return false;
-        }
-
-        if ($event->isMention() && ! $event->isScheduled() && $bot->subscribesToMentions()) {
-            $thread->subscribe();
-        }
-
-        $this->agents->handle($bot, $event, $thread);
-
-        return true;
+        return $event instanceof Action
+            || ($event instanceof Message && $bot->isAddressedBy($event, $thread));
     }
 
     /** @return array{class-string, string}|null */
