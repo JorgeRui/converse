@@ -105,7 +105,7 @@ it('recovers a queued turn after the cache is flushed away', function (): void {
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
 
-    new ProcessPendingMessages('demo', $this->thread)->handle(app(ConcurrencyManager::class));
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle(app(ConcurrencyManager::class));
 
     expect($this->handled)->toBe(['Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);

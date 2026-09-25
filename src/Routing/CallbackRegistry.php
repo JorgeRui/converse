@@ -42,7 +42,7 @@ class CallbackRegistry
         ));
     }
 
-    public function resolve(Action $action, ?string $bot = null): ?ActionCallback
+    public function resolve(Action $action): ?ActionCallback
     {
         $token = $this->token($action->value());
 
@@ -52,7 +52,7 @@ class CallbackRegistry
 
         $callback = $this->get($token);
 
-        if (! $callback instanceof ActionCallback || ! $callback->matches($action, $bot)) {
+        if (! $callback instanceof ActionCallback || ! $callback->matches($action)) {
             return null;
         }
 

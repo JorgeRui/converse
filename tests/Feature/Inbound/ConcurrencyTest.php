@@ -48,18 +48,18 @@ function queued(Thread $thread, string $text, string $id): Message
 
 function turn(string $bot, Thread $thread): void
 {
-    new ProcessPendingMessages($bot, $thread)->handle(test()->manager);
-    new ProcessPendingMessages($bot, $thread, 1)->handle(test()->manager);
+    new ProcessPendingMessages($thread->withBot($bot))->handle(test()->manager);
+    new ProcessPendingMessages($thread->withBot($bot), 1)->handle(test()->manager);
 }
 
 it('retries a failing turn up to the configured attempt limit', function (): void {
     config()->set('converse.processing.max_attempts', 4);
 
-    expect(new ProcessPendingMessages('demo', $this->thread)->tries())->toBe(4);
+    expect(new ProcessPendingMessages($this->thread->withBot('demo'))->tries())->toBe(4);
 
     config()->set('converse.processing.max_attempts', 0);
 
-    expect(new ProcessPendingMessages('demo', $this->thread)->tries())->toBe(1);
+    expect(new ProcessPendingMessages($this->thread->withBot('demo'))->tries())->toBe(1);
 });
 
 it('collects queued messages into one turn', function (): void {
@@ -125,14 +125,14 @@ it('refuses a duplicate delivery while a queued turn is running', function (): v
         $this->handled[] = $message->text();
 
         try {
-            new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+            new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
         } catch (LockTimeoutException $lockTimeoutException) {
             $duplicate = $lockTimeoutException;
         }
     };
 
     $this->manager->enqueue($this->bot, queued($this->thread, 'Only once', '1'));
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['Only once'])
         ->and($duplicate)->toBeInstanceOf(LockTimeoutException::class);
@@ -163,23 +163,23 @@ it('keeps the schedule alive for the length of a bot debounce', function (): voi
 it('bounds the queued turn with the configured timeout', function (): void {
     config()->set('converse.processing.timeout', 120);
 
-    expect(new ProcessPendingMessages('demo', $this->thread)->timeout)->toBe(120);
+    expect(new ProcessPendingMessages($this->thread->withBot('demo'))->timeout)->toBe(120);
 
     config()->set('converse.processing.timeout', '120');
 
-    expect(new ProcessPendingMessages('demo', $this->thread)->timeout)->toBe(120);
+    expect(new ProcessPendingMessages($this->thread->withBot('demo'))->timeout)->toBe(120);
 });
 
 it('schedules again after a queued turn fails', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
     $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
-    new ProcessPendingMessages('demo', $this->thread)->failed(null);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->failed(null);
     $this->manager->enqueue($this->bot, queued($this->thread, 'Second', '2'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
 
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['Second'])
         ->and($this->others[0])->toBe(['First']);
@@ -224,7 +224,7 @@ it('waits for a burst to finish landing before opening the turn', function (): v
     $this->manager->dispatch($this->bot, queued($this->thread, '1', '1'));
     $this->manager->dispatch($this->bot, queued($this->thread, '2', '2'));
 
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBeEmpty();
 
@@ -234,11 +234,11 @@ it('waits for a burst to finish landing before opening the turn', function (): v
         $this->manager->dispatch($this->bot, queued($this->thread, $text, $text));
     }
 
-    new ProcessPendingMessages('demo', $this->thread, 1)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'), 1)->handle($this->manager);
 
     expect($this->handled)->toBeEmpty();
 
-    new ProcessPendingMessages('demo', $this->thread, 2)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'), 2)->handle($this->manager);
 
     expect($this->handled)->toBe(['7'])
         ->and($this->others[0])->toBe(['1', '2', '3', '4', '5', '6']);
@@ -264,7 +264,7 @@ it('waits for a burst on a cache store that hands numerics back as strings', fun
     $this->manager->dispatch($this->bot, queued($this->thread, '1', '1'));
     $this->manager->dispatch($this->bot, queued($this->thread, '2', '2'));
 
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBeEmpty();
 
@@ -276,7 +276,7 @@ it('opens the turn at once for a message nothing follows', function (): void {
 
     $this->manager->dispatch($this->bot, queued($this->thread, 'Only one', '1'));
 
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['Only one']);
 
@@ -289,7 +289,7 @@ it('opens the turn at once when the same message is delivered twice', function (
     $this->manager->dispatch($this->bot, queued($this->thread, 'Only one', '1'));
     $this->manager->dispatch($this->bot, queued($this->thread, 'Only one', '1'));
 
-    new ProcessPendingMessages('demo', $this->thread)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['Only one'])
         ->and(MessageModel::query()->count())->toBe(1);
@@ -303,7 +303,7 @@ it('stops waiting once a thread nobody stops typing on hits the settle limit', f
     $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
     $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
 
-    new ProcessPendingMessages('demo', $this->thread, ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager);
 
     expect($this->handled)->toBe(['Second']);
 });
@@ -663,7 +663,7 @@ it('queues one turn naming the bot and thread it belongs to', function (): void 
 
     $this->manager->enqueue($this->bot, queued($this->thread, 'First', '1'));
 
-    Bus::assertDispatched(fn (ProcessPendingMessages $job): bool => $job->bot() === 'demo'
+    Bus::assertDispatched(fn (ProcessPendingMessages $job): bool => $job->thread()->bot() === 'demo'
         && $job->thread()->encode() === $this->thread->encode()
         && $job->settled() === 0);
 });

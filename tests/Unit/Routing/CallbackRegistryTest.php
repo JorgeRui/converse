@@ -130,8 +130,8 @@ it('does not resolve a token registered by another bot', function (): void {
 
     $registry = app(CallbackRegistry::class);
 
-    expect($registry->resolve(click($token), 'sales'))->toBeNull()
-        ->and($registry->resolve(click($token), 'support')?->value())->toBe('order-123');
+    expect($registry->resolve(click($token, thread: threadId()->withBot('sales'))))->toBeNull()
+        ->and($registry->resolve(click($token, thread: threadId()->withBot('support')))?->value())->toBe('order-123');
 });
 
 it('issues a fresh token when another bot renders the same card', function (): void {
@@ -146,7 +146,7 @@ it('issues a fresh token when another bot renders the same card', function (): v
 it('resolves a token registered outside of a bot for any bot', function (): void {
     $token = renderApproval();
 
-    expect(app(CallbackRegistry::class)->resolve(click($token), 'support')?->value())->toBe('order-123');
+    expect(app(CallbackRegistry::class)->resolve(click($token, thread: threadId()->withBot('support')))?->value())->toBe('order-123');
 });
 
 it('consumes a single use token once it has been resolved', function (): void {

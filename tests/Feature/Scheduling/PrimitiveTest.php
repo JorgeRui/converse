@@ -140,8 +140,8 @@ it('lets a person outrank a scheduled prompt in the same batch', function (): vo
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
 
-    new ProcessPendingMessages('support', $this->thread)->handle($manager);
-    new ProcessPendingMessages('support', $this->thread, 1)->handle($manager);
+    new ProcessPendingMessages($this->thread->withBot('support'))->handle($manager);
+    new ProcessPendingMessages($this->thread->withBot('support'), 1)->handle($manager);
 
     expect(ScheduleAgent::$prompts)->toHaveCount(1)
         ->and(ScheduleAgent::$prompts[0])->toMatch('/Post the standup prompt\..*What is the status\?/s')

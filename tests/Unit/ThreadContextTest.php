@@ -100,8 +100,8 @@ it('binds a card callback to the bot that answered back', function (): void {
     $action = new Action(threadId(), 'go', new User('U1'), value: slackApprovalCardToken());
     $registry = app(CallbackRegistry::class);
 
-    expect($registry->resolve($action, 'sales'))->toBeNull()
-        ->and($registry->resolve($action, 'support')?->url())->toBe('https://hooks.example.com/deploy');
+    expect($registry->resolve($action->withThread(threadId()->withBot('sales'))))->toBeNull()
+        ->and($registry->resolve($action->withThread(threadId()->withBot('support')))?->url())->toBe('https://hooks.example.com/deploy');
 });
 
 it('releases the thread when answering back fails', function (): void {

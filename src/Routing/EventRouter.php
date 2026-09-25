@@ -46,7 +46,7 @@ class EventRouter
      */
     protected function dispatch(Bot $bot, BotEvent $event, Thread $thread, Collection $others): void
     {
-        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event, $bot->name())) instanceof ActionCallback) {
+        if ($event instanceof Action && ($callback = $this->callbacks->resolve($event)) instanceof ActionCallback) {
             $event = $event->withValue($callback->value());
             DeliverActionCallback::dispatch($callback->url(), $event, $this->deliveryId($event));
 

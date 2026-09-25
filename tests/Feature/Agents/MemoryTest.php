@@ -168,8 +168,8 @@ it('retains every user in the first queued memory turn', function (): void {
         id: 'M2',
     ));
 
-    new ProcessPendingMessages('support', $thread)->handle($manager);
-    new ProcessPendingMessages('support', $thread, 1)->handle($manager);
+    new ProcessPendingMessages($thread->withBot('support'))->handle($manager);
+    new ProcessPendingMessages($thread->withBot('support'), 1)->handle($manager);
 
     expect(MemoryAgent::$prompts[0])->toBe(<<<'TEXT'
     <message>
@@ -234,7 +234,7 @@ it('replays a remembered delivery instead of running the agent twice', function 
 
     MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
 
-    new ProcessPendingMessages('support', $thread)->handle(app(ConcurrencyManager::class));
+    new ProcessPendingMessages($thread->withBot('support'))->handle(app(ConcurrencyManager::class));
 
     expect(MemoryAgent::$prompts)->toHaveCount(1)
         ->and(MemoryAgent::$prompts[0])->toContain("<content>\nhello\n</content>")

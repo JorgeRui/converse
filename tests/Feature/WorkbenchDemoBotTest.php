@@ -145,8 +145,8 @@ it('reports queued messages batched into one turn', function (): void {
     Converse::incoming('knowledge', new Message($this->thread, 'second', $this->user, new DateTimeImmutable));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
-    app(ConcurrencyManager::class)->processPending('knowledge', $this->thread, 0);
-    app(ConcurrencyManager::class)->processPending('knowledge', $this->thread, 1);
+    app(ConcurrencyManager::class)->processPending($this->thread->withBot('knowledge'), 0);
+    app(ConcurrencyManager::class)->processPending($this->thread->withBot('knowledge'), 1);
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Queued 2 messages')
         && str_contains($content, 'first | second'));

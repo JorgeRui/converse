@@ -96,20 +96,19 @@ class ConcurrencyManager
             return;
         }
 
-        $job = new ProcessPendingMessages($bot->name(), $message->thread());
+        $job = new ProcessPendingMessages($message->thread());
         $debounce = $bot->debounceSeconds();
 
         if ($debounce > 0) {
             $job->delay($debounce);
         }
 
-        $this->queue($bot, $message->thread(), $job);
+        $this->queue($job);
     }
 
-    public function processPending(string $botName, Thread $thread, int $settled): void
+    public function processPending(Thread $thread, int $settled): void
     {
-        $bot = $this->registrar->get($botName);
-        $thread = $thread->withBot($botName);
+        $bot = $this->registrar->get((string) $thread->bot());
 
         if ($this->settling($bot, $thread, $settled)) {
             return;
@@ -146,9 +145,9 @@ class ConcurrencyManager
         });
     }
 
-    public function release(string $bot, Thread $thread): void
+    public function release(Thread $thread): void
     {
-        $this->coordinator->clearScheduled($thread->withBot($bot));
+        $this->coordinator->clearScheduled($thread);
     }
 
     protected function listens(Bot $bot, Message $message): bool
@@ -184,17 +183,17 @@ class ConcurrencyManager
             return false;
         }
 
-        $this->queue($bot, $thread, new ProcessPendingMessages($bot->name(), $thread, $settled + 1)->delay(static::SETTLE_SECONDS));
+        $this->queue(new ProcessPendingMessages($thread, $settled + 1)->delay(static::SETTLE_SECONDS));
 
         return true;
     }
 
-    protected function queue(Bot $bot, Thread $thread, ProcessPendingMessages $job): void
+    protected function queue(ProcessPendingMessages $job): void
     {
         try {
             $this->bus->dispatch($job);
         } catch (Throwable $throwable) {
-            $this->release($bot->name(), $thread);
+            $this->release($job->thread());
 
             throw $throwable;
         }

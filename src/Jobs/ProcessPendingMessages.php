@@ -21,14 +21,9 @@ class ProcessPendingMessages implements ShouldQueue
     use Queueable;
     use RunsOnConverseQueue;
 
-    public function __construct(protected string $bot, protected Thread $thread, protected int $settled = 0)
+    public function __construct(protected Thread $thread, protected int $settled = 0)
     {
         $this->onConverseQueue();
-    }
-
-    public function bot(): string
-    {
-        return $this->bot;
     }
 
     public function thread(): Thread
@@ -48,11 +43,11 @@ class ProcessPendingMessages implements ShouldQueue
 
     public function handle(ConcurrencyManager $concurrency): void
     {
-        $concurrency->processPending($this->bot, $this->thread, $this->settled);
+        $concurrency->processPending($this->thread, $this->settled);
     }
 
     public function failed(?Throwable $exception): void
     {
-        Container::getInstance()->make(ConcurrencyManager::class)->release($this->bot, $this->thread);
+        Container::getInstance()->make(ConcurrencyManager::class)->release($this->thread);
     }
 }
