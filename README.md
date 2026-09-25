@@ -538,12 +538,14 @@ $sent->removeReaction(Emoji::Rocket);
 
 Telegram lets a bot hold only one reaction on each message. Adding a reaction there replaces the bot's previous one, and removing a reaction clears the bot's reaction whichever emoji you pass.
 
-The `typing` method shows the platform's typing indicator while your bot prepares a reply, and `stopTyping` clears it again:
+The `updateStatus` method shows the platform's typing indicator while your bot prepares a reply, and `clearStatus` clears it again. You may also pass a short status describing the current step, which Slack and the terminal display:
 
 ```php
-$thread->typing();
+$thread->updateStatus();
 
-$thread->stopTyping();
+$thread->updateStatus('Searching the docs...');
+
+$thread->clearStatus();
 ```
 
 ### Thread Meta

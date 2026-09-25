@@ -239,6 +239,14 @@ it('sends no chat action when the typing status is cleared', function (): void {
     Http::assertNothingSent();
 });
 
+it('treats a blank thread status as cleared', function (): void {
+    Http::fake();
+
+    new Thread('telegram', '-100123', '42')->updateStatus('');
+
+    Http::assertNothingSent();
+});
+
 it('never repeats the bot token back when the transport fails', function (Throwable $failure): void {
     Http::fake(fn (): never => throw $failure);
 

@@ -271,12 +271,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         $this->conversations()->forgetMeta($this, $name);
     }
 
-    public function typing(ThreadStatus|string|null $status = null): void
+    public function updateStatus(ThreadStatus|string|null $status = null): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, $status);
     }
 
-    public function stopTyping(): void
+    public function clearStatus(): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, ThreadStatus::Idle);
     }

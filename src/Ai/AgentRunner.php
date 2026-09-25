@@ -256,7 +256,7 @@ class AgentRunner
             if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= static::TYPING_INTERVAL)) {
                 $typedAt = microtime(true);
 
-                $thread->typing("Running {$event->toolCall->name}...");
+                $thread->updateStatus("Running {$event->toolCall->name}...");
             }
 
             $text .= $adapter->text($event);
@@ -434,12 +434,12 @@ class AgentRunner
      */
     protected function whileTyping(Thread $thread, Closure $callback): mixed
     {
-        $thread->typing();
+        $thread->updateStatus();
 
         try {
             return $callback();
         } finally {
-            $thread->stopTyping();
+            $thread->clearStatus();
         }
     }
 

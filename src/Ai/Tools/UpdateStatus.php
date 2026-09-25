@@ -33,7 +33,7 @@ class UpdateStatus implements Tool
 
         $status = $request->string('status')->value();
 
-        $thread->typing(blank($status) ? null : $status);
+        $thread->updateStatus(blank($status) ? null : $status);
 
         return 'Typing indicator updated.';
     }

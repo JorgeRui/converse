@@ -151,7 +151,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             return;
         }
 
-        $thread->typing();
+        $thread->updateStatus();
 
         $result = KnowledgeAgent::docs()->callTool(KnowledgeAgent::DOCS_TOOL, [
             'queries' => [$query],
@@ -287,7 +287,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     protected function typing(Thread $thread): void
     {
-        $thread->typing();
+        $thread->updateStatus();
 
         $thread->send('The typing indicator ran until this message arrived.');
     }
