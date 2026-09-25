@@ -554,16 +554,17 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
 
     public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->api('reactions.add', [
-            'channel' => $thread->channel()->id(),
-            'timestamp' => $messageId,
-            'name' => Emoji::shortcode($emoji),
-        ]);
+        $this->react('reactions.add', $thread, $messageId, $emoji);
     }
 
     public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->api('reactions.remove', [
+        $this->react('reactions.remove', $thread, $messageId, $emoji);
+    }
+
+    protected function react(string $method, Thread $thread, string $messageId, Emoji|string $emoji): void
+    {
+        $this->api($method, [
             'channel' => $thread->channel()->id(),
             'timestamp' => $messageId,
             'name' => Emoji::shortcode($emoji),
@@ -815,14 +816,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             return null;
         }
 
-        $profile = (array) ($user['profile'] ?? []);
-
-        $resolved = new User(
-            id: (string) ($user['id'] ?? $id),
-            name: ($profile['display_name'] ?? '') !== '' ? $profile['display_name'] : ($user['real_name'] ?? null),
-            username: $user['name'] ?? null,
-            isBot: (bool) ($user['is_bot'] ?? false),
-        );
+        $resolved = $this->member([...$user, 'id' => $user['id'] ?? $id]);
 
         $store->put($key, $resolved->toArray(), 3600);
 
