@@ -18,7 +18,6 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
-use Laravel\Converse\Contracts\HandlesEvents;
 use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessageDeletions;
@@ -150,7 +149,6 @@ class Bot
     public function listensTo(Message $message, Thread $thread): bool
     {
         return $this->handlerFor(Message::class) !== null
-            || $this->handlerFor(RoutingSlot::Event) !== null
             || $this->handlerFor(RoutingSlot::Fallback) !== null
             || $this->isAddressedBy($message, $thread);
     }
@@ -237,7 +235,6 @@ class Bot
             HandlesDirectMessages::class => [RoutingSlot::DirectMessage->value, 'handleDirectMessage'],
             HandlesSubscribedMessages::class => [RoutingSlot::SubscribedMessage->value, 'handleSubscribedMessage'],
             HandlesFallback::class => [RoutingSlot::Fallback->value, 'handleFallback'],
-            HandlesEvents::class => [RoutingSlot::Event->value, 'handle'],
             HandlesMessages::class => [Message::class, 'handleMessage'],
             HandlesMessageUpdates::class => [MessageUpdated::class, 'handleMessageUpdate'],
             HandlesMessageDeletions::class => [MessageDeleted::class, 'handleMessageDeletion'],

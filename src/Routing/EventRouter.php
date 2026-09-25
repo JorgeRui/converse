@@ -69,7 +69,7 @@ class EventRouter
             return;
         }
 
-        $handler ??= $bot->handlerFor(RoutingSlot::Event) ?? $bot->handlerFor(RoutingSlot::Fallback);
+        $handler ??= $bot->handlerFor(RoutingSlot::Fallback);
 
         if ($handler !== null) {
             $this->invoke($bot, $handler, $event);

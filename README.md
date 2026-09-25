@@ -286,14 +286,13 @@ A handler opts into events by implementing one or more contracts from the `Larav
 | `HandlesCommands` | `handleCommand` | Slash commands |
 | `HandlesActions` | `handleAction` | Button clicks and other interactions |
 | `HandlesReactions` | `handleReaction` | Emoji reactions |
-| `HandlesEvents` | `handle` | Every event without a dedicated handler |
-| `HandlesFallback` | `handleFallback` | Events nothing else handled |
+| `HandlesFallback` | `handleFallback` | Every event without a dedicated handler |
 
 ### Message Routing
 
 An incoming message is routed to the first matching handler: direct messages reach `handleDirectMessage`, messages in subscribed threads reach `handleSubscribedMessage`, mentions reach `handleMention`, and everything else falls through to `handleMessage`. Messages sent by the bot itself are ignored.
 
-Events with no matching handler are given to `handle` when the handler implements `HandlesEvents`, and finally to `handleFallback`.
+Events with no matching handler are given to `handleFallback` when the handler implements `HandlesFallback`.
 
 ### Subscriptions
 
