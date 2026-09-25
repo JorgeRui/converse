@@ -727,7 +727,7 @@ foreach ($message->attachments() as $attachment) {
 }
 ```
 
-The staging disk, size limits, and MIME type allow-list are configured under the `attachments` key of your `converse` configuration file. The staging disk should be private, since it holds files that your users uploaded. Files outside the allow-list or over the size limit are not staged. Instead, the message's `unavailable` method returns them, so your bot can tell the user why.
+The staging disk, size limits, and MIME type allow-list are configured under the `attachments` key of your `converse` configuration file. The staging disk should be private, since it holds files that your users uploaded. Files outside the allow-list or over the size limit are not staged. Instead, the message's `unavailableAttachments` method returns them, so your bot can tell the user why.
 
 ### Sending Attachments
 

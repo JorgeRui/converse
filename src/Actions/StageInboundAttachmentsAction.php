@@ -41,17 +41,17 @@ class StageInboundAttachmentsAction
         $policy = UploadPolicy::fromConfig();
         $deadline ??= microtime(true) + max(1.0, (float) config('converse.processing.timeout') / 2);
         $staged = collect();
-        $unavailable = collect();
+        $unavailableAttachments = collect();
 
         foreach ($message->attachments() as $attachment) {
             if ($staged->count() >= $policy->maxFiles()) {
-                $unavailable->push($this->rejected($attachment, 'too many files on one message'));
+                $unavailableAttachments->push($this->rejected($attachment, 'too many files on one message'));
 
                 continue;
             }
 
             if (microtime(true) >= $deadline) {
-                $unavailable->push($this->failed($attachment, new AttachmentException('The staging time budget was exhausted.')));
+                $unavailableAttachments->push($this->failed($attachment, new AttachmentException('The staging time budget was exhausted.')));
 
                 continue;
             }
@@ -64,10 +64,10 @@ class StageInboundAttachmentsAction
                 $stored = $this->failed($attachment, $throwable);
             }
 
-            $stored->isStored() ? $staged->push($stored) : $unavailable->push($stored);
+            $stored->isStored() ? $staged->push($stored) : $unavailableAttachments->push($stored);
         }
 
-        return $message->withAttachments($staged, $unavailable);
+        return $message->withAttachments($staged, $unavailableAttachments);
     }
 
     protected function store(Driver&SupportsDownloadAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment

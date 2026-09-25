@@ -159,8 +159,8 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
 
     expect($pending->attachments())->toHaveCount(1)
         ->and($pending->attachments()[0]->name())->toBe('notes.txt')
-        ->and($pending->unavailable())->toHaveCount(1)
-        ->and($pending->unavailable()[0]->unavailable())->toBe('this bot cannot read audio files')
+        ->and($pending->unavailableAttachments())->toHaveCount(1)
+        ->and($pending->unavailableAttachments()[0]->unavailable())->toBe('this bot cannot read audio files')
         ->and($pending->toContext())->toContain('unavailable="this bot cannot read audio files"');
 });
 

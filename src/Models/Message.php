@@ -92,12 +92,12 @@ class Message extends Model
             editedAt: $this->external_edited_at,
         );
 
-        [$staged, $unavailable] = $this->attachments
+        [$staged, $unavailableAttachments] = $this->attachments
             ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null)
             ->all();
 
         return $message
-            ->withAttachments($staged, $unavailable)
+            ->withAttachments($staged, $unavailableAttachments)
             ->withStorageId((int) $this->getKey());
     }
 }

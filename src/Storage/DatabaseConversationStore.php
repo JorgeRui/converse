@@ -481,7 +481,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function storedAttachments(Message $message): Collection
     {
-        return $message->attachments()->concat($message->unavailable());
+        return $message->attachments()->concat($message->unavailableAttachments());
     }
 
     /**

@@ -103,9 +103,9 @@ it('keeps a dropped attachment visible to the agent with the reason it cannot be
     $message = $this->action->handle($this->fake, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable())->toHaveCount(1)
-        ->and($message->unavailable()[0]->unavailable())->toBe('this bot cannot read audio files')
-        ->and($message->unavailable()[0]->isStored())->toBeFalse()
+        ->and($message->unavailableAttachments())->toHaveCount(1)
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('this bot cannot read audio files')
+        ->and($message->unavailableAttachments()[0]->isStored())->toBeFalse()
         ->and($message->toContext())->toContain('unavailable="this bot cannot read audio files"');
 });
 
@@ -114,7 +114,7 @@ it('reports an oversized attachment as too large', function (): void {
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe('the file is too large');
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
 });
 
 it('drops an attachment whose bytes are not what the platform declared', function (): void {
@@ -249,7 +249,7 @@ it('stays quiet about a file the sender got wrong', function (string $mimeType, 
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe($summary);
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe($summary);
 
     Exceptions::assertNothingReported();
 })->with([
@@ -270,7 +270,7 @@ it('reports a failure that is not the sender fault', function (): void {
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe('it could not be read');
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe('it could not be read');
 
     Exceptions::assertReported(AttachmentException::class);
 });
@@ -332,7 +332,7 @@ it('re-checks a reused staged copy against the current allow-list', function ():
     $second = $this->action->handle($this->fake, $second);
 
     expect($second->attachments())->toBeEmpty()
-        ->and($second->unavailable()[0]->unavailable())->toBe('this bot cannot read image files');
+        ->and($second->unavailableAttachments()[0]->unavailable())->toBe('this bot cannot read image files');
 });
 
 it('re-checks a reused staged copy against the current size limit', function (): void {
@@ -347,7 +347,7 @@ it('re-checks a reused staged copy against the current size limit', function ():
     $second = $this->action->handle($this->fake, $second);
 
     expect($second->attachments())->toBeEmpty()
-        ->and($second->unavailable()[0]->unavailable())->toBe('the file is too large');
+        ->and($second->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
 });
 
 it('never lets a single download outlast the staging budget', function (): void {
@@ -420,7 +420,7 @@ it('reports a download the driver could not finish', function (): void {
     $message = $this->action->handle($driver, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable()[0]->unavailable())->toBe('it could not be read');
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('it could not be read');
 
     Exceptions::assertReported(RuntimeException::class);
 });
@@ -456,7 +456,7 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
     $message = $this->action->handle($driver, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable()[0]->unavailable())->toBe('the file is too large')
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large')
         ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
 
     Exceptions::assertNothingReported();

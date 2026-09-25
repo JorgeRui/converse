@@ -99,13 +99,13 @@ it('derives a new message instead of rewriting the one it was given', function (
         ->and($message->thread())->toBe($thread)
         ->and($message->storageId())->toBeNull()
         ->and($message->others())->toBeEmpty()
-        ->and($message->unavailable())->toBeEmpty()
+        ->and($message->unavailableAttachments())->toBeEmpty()
         ->and($derived)->not->toBe($message)
         ->and($derived->text())->toBe('Rewritten')
         ->and($derived->thread()->channel()->id())->toBe('67890')
         ->and($derived->storageId())->toBe(7)
         ->and($derived->others())->toHaveCount(1)
-        ->and($derived->unavailable())->toHaveCount(1);
+        ->and($derived->unavailableAttachments())->toHaveCount(1);
 });
 
 it('reacts to itself through its own thread', function (): void {

@@ -103,7 +103,7 @@ it('reads staged attachment bytes back through the rebuilt message', function ()
     $restored = storedEvent(inboundMessage($this->thread, [$staged], [$missing]));
 
     expect($restored->attachments())->toEqual(collect([$staged]))
-        ->and($restored->unavailable())->toEqual(collect([$missing]))
+        ->and($restored->unavailableAttachments())->toEqual(collect([$missing]))
         ->and($restored->attachments()[0]->contents())->toBe('staged bytes')
         ->and($restored->attachments()[0]->size())->toBe($staged->size());
 });
