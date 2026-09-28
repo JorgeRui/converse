@@ -32,7 +32,7 @@ class SendEphemeralMessage implements Approvable, Tool
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::SendEphemeralMessage)) {
-            return "The [{$thread->platform()}] platform does not support ephemeral messages.";
+            return $this->unsupported(Capability::SendEphemeralMessage);
         }
 
         if (! $thread->user() instanceof User) {

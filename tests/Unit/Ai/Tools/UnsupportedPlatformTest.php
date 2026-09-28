@@ -37,7 +37,7 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [GetUser::class, ['user_id' => 'U1'], 'The [bare] connection does not support user lookups.'],
     [DownloadAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
     [UpdateStatus::class, ['status' => 'Working'], 'The [bare] connection does not support typing indicators.'],
-    [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
+    [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] connection does not support ephemeral messages.'],
 ]);
 
 class BareToolDriver extends Driver
