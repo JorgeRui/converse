@@ -35,7 +35,7 @@ class DatabaseApprovalStore implements ApprovalStore
 
     public function pendingFor(Thread $thread): ?string
     {
-        $token = $this->unexpired()
+        $token = $this->newQuery()->pending()
             ->where('bot', $thread->bot())
             ->where('thread', $thread->encode())
             ->where('awaiting_reply', true)
@@ -46,7 +46,7 @@ class DatabaseApprovalStore implements ApprovalStore
 
     public function consume(string $token, Thread $thread, string $user): ?ApprovalContinuation
     {
-        $approval = $this->unexpired()->whereKey($token)->first();
+        $approval = $this->newQuery()->pending()->whereKey($token)->first();
 
         if (! $approval instanceof StoredApproval || ! $this->canDecide($approval, $thread, $user)) {
             return null;
@@ -66,14 +66,6 @@ class DatabaseApprovalStore implements ApprovalStore
         return $approval->bot === $thread->bot()
             && $approval->thread === $thread->encode()
             && ($approval->user === null || $approval->user === $user);
-    }
-
-    /**
-     * @return Builder<StoredApproval>
-     */
-    protected function unexpired(): Builder
-    {
-        return $this->newQuery()->where('expires_at', '>', Date::now());
     }
 
     /**

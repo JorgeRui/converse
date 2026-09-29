@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -80,6 +81,15 @@ class StoredApproval extends Model
         }
 
         return $continuation;
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function pending(Builder $query): void
+    {
+        $query->where('expires_at', '>', Date::now());
     }
 
     /**
