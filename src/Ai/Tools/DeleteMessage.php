@@ -31,13 +31,13 @@ class DeleteMessage implements Approvable, Tool
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::DeleteMessage)) {
-            return 'The active platform does not support deleting messages.';
+            return $this->unsupported(Capability::DeleteMessage);
         }
 
         $messageId = $request->string('message_id')->value();
 
         if (! $thread->hasSent($messageId)) {
-            return 'That message was not posted by this bot, so it cannot be deleted.';
+            return $this->notSent('deleted');
         }
 
         $thread->delete($messageId);
@@ -48,7 +48,7 @@ class DeleteMessage implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a [CreateMessage] or [ListMessages] result. Never invent an ID.')->required(),
+            'message_id' => $schema->string()->description('The ID of a message this bot posted in the active thread, taken from a [SendMessage] or [ListMessages] result. Never invent an ID.')->required(),
         ];
     }
 }

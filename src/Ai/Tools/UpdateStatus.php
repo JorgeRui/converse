@@ -28,12 +28,12 @@ class UpdateStatus implements Tool
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::UpdateStatus)) {
-            return 'The active platform does not support typing indicators.';
+            return $this->unsupported(Capability::UpdateStatus);
         }
 
         $status = $request->string('status')->value();
 
-        $thread->typing(blank($status) ? null : $status);
+        $thread->updateStatus(blank($status) ? null : $status);
 
         return 'Typing indicator updated.';
     }

@@ -103,12 +103,12 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             $content = $content instanceof Card ? $this->register($content) : $content;
 
-            $this->actions = $content instanceof Card ? CardRenderer::actions($content) : collect();
+            $this->actions = $content instanceof Card ? TerminalRenderer::actions($content) : collect();
 
             $this->write($thread->bot() ?? $this->connection(), $content);
 
@@ -140,14 +140,14 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
 
     protected function register(Card $card): Card
     {
-        return Container::getInstance()->make(CallbackRegistry::class)->register($card);
+        return Container::getInstance()->make(CallbackRegistry::class)->prepare($card);
     }
 
     protected function write(string $label, Card|Markdown|string $content): void
     {
         $output = $this->output();
 
-        $output->render(Screen::turn($label, 'text-cyan', CardRenderer::render($content, $output->width()), $output->width()));
+        $output->render(Screen::turn($label, 'text-cyan', TerminalRenderer::render($content, $output->width()), $output->width()));
     }
 
     protected function output(): TerminalOutput

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
-use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Action;
@@ -53,7 +52,7 @@ it('resolves the approval through the driver when the user approves', function (
 
     $token = ApprovalDriver::$approvals[0]->token();
 
-    Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::APPROVE_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
+    Converse::incoming('support', new Action(thread: $this->thread, actionId: Approval::APPROVE_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
     expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => true]]])
         ->and(ApprovalDriver::$sent)->toHaveCount(1)
@@ -66,14 +65,14 @@ it('resolves the approval through the driver when the user rejects', function ()
 
     $token = ApprovalDriver::$approvals[0]->token();
 
-    Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
+    Converse::incoming('support', new Action(thread: $this->thread, actionId: Approval::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
     expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => false]]])
         ->and(MessageModel::query()->where('external_id', 'approval-'.$token)->sole()->getAttribute('text'))->toBe('Rejected tool request');
 });
 
 it('exposes approvals to handlers through the thread', function (): void {
-    $thread = Converse::registered('support')->thread('web', 'U1:C1');
+    $thread = Converse::get('support')->thread('web', 'U1:C1');
 
     $approval = new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
 
@@ -98,7 +97,7 @@ it('dispatches approval events for a driver that renders its own approval', func
     Event::assertDispatched(ApprovalRequested::class, fn (ApprovalRequested $event): bool => $event->approval()->token() === $token
         && $event->request()->id() === 'approval-'.$token);
 
-    Converse::incoming('support', new Action(thread: $this->thread, actionId: AgentRunner::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
+    Converse::incoming('support', new Action(thread: $this->thread, actionId: Approval::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
     Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->decisions() === ['tool-1' => false]
         && ! $event->isApproved());
@@ -171,7 +170,7 @@ class ApprovalDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         static::$sent[] = $content;
 
