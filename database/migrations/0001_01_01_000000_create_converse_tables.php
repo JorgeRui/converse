@@ -45,6 +45,19 @@ return new class extends Migration
             $table->unique(['thread_id', 'external_id']);
             $table->index(['thread_id', 'status', 'external_sent_at']);
         });
+
+        Schema::create('converse_approvals', function (Blueprint $table): void {
+            $table->string('token', 64)->primary();
+            $table->string('bot');
+            $table->string('thread');
+            $table->string('user')->nullable();
+            $table->longText('continuation');
+            $table->boolean('awaiting_reply')->default(true);
+            $table->timestamp('expires_at')->index();
+            $table->timestamp('created_at')->nullable();
+
+            $table->index(['bot', 'thread']);
+        });
     }
 
     /**
@@ -52,6 +65,7 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::dropIfExists('converse_approvals');
         Schema::dropIfExists('converse_messages');
         Schema::dropIfExists('converse_threads');
     }

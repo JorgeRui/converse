@@ -26,6 +26,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
@@ -50,6 +51,7 @@ class AgentRunner
         protected ThreadCoordinator $coordinator,
         protected ConversationStore $conversations,
         protected ThreadContext $context,
+        protected ApprovalStore $approvals,
     ) {}
 
     public function handle(AgentBot $bot, Message $message, Thread $thread): void
@@ -117,7 +119,7 @@ class AgentRunner
             return false;
         }
 
-        $token = $this->coordinator->pendingApproval($thread);
+        $token = $this->approvals->pendingFor($thread);
 
         if ($token === null) {
             return false;
@@ -135,7 +137,7 @@ class AgentRunner
 
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
-        $continuation = $this->coordinator->consumeApproval($token, $thread, $user->id());
+        $continuation = $this->approvals->consume($token, $thread, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -170,7 +172,7 @@ class AgentRunner
                 scheduled: $message->isScheduled(),
             ));
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval($token, $continuation);
+            $this->approvals->put($token, $continuation, $this->approvalSeconds());
 
             throw $throwable;
         }
@@ -370,7 +372,7 @@ class AgentRunner
             )),
         ));
 
-        $this->coordinator->putApproval($token, new ApprovalContinuation(
+        $this->approvals->put($token, new ApprovalContinuation(
             $bot->name(),
             $message->thread()->encode(),
             $message->isScheduled() ? null : $message->user()->id(),
@@ -379,7 +381,12 @@ class AgentRunner
             $response->pendingApprovals->pluck('id')->values(),
             $card,
             $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
-        ));
+        ), $this->approvalSeconds());
+    }
+
+    protected function approvalSeconds(): int
+    {
+        return (int) config('converse.processing.approval_ttl');
     }
 
     /**

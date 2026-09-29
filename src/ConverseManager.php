@@ -10,6 +10,7 @@ use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
+use Laravel\Converse\Models\StoredApproval;
 use Laravel\Converse\Models\Thread;
 
 class ConverseManager extends MultipleInstanceManager
@@ -22,6 +23,9 @@ class ConverseManager extends MultipleInstanceManager
 
     /** @var class-string<Message> */
     protected static string $messageModel = Message::class;
+
+    /** @var class-string<StoredApproval> */
+    protected static string $approvalModel = StoredApproval::class;
 
     /** @return class-string<Thread> */
     public static function threadModel(): string
@@ -45,6 +49,18 @@ class ConverseManager extends MultipleInstanceManager
     public static function useMessageModel(string $model): void
     {
         static::$messageModel = $model;
+    }
+
+    /** @return class-string<StoredApproval> */
+    public static function approvalModel(): string
+    {
+        return static::$approvalModel;
+    }
+
+    /** @param  class-string<StoredApproval>  $model */
+    public static function useApprovalModel(string $model): void
+    {
+        static::$approvalModel = $model;
     }
 
     public function getDefaultInstance(): never
