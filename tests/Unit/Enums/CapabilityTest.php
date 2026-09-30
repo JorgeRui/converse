@@ -32,15 +32,15 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'update-status',
     ]],
     'github' => [new GithubDriver(['name' => 'github']), [
-        'create-reaction',
+        'add-reaction',
         'delete-message',
-        'delete-reaction',
+        'edit-message',
         'find-channel',
         'find-user',
         'get-channel',
         'get-user',
         'list-messages',
-        'update-message',
+        'remove-reaction',
     ]],
     'telegram' => [new TelegramDriver(['name' => 'telegram']), [
         'add-reaction',

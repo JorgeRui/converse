@@ -25,7 +25,7 @@ beforeEach(function (): void {
 it('comments on the issue behind a thread', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['id' => 5002])]);
 
-    $sent = $this->driver->createMessage(new Thread('github', 'laravel/converse', '42'), Markdown::make('**Shipped.**'));
+    $sent = $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), Markdown::make('**Shipped.**'));
 
     expect($sent->id())->toBe('comment:5002');
 
@@ -39,7 +39,7 @@ it('comments on the issue behind a thread', function (): void {
 it('replies inside a pull request review thread', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['id' => 7003])]);
 
-    $sent = $this->driver->createMessage(new Thread('github', 'laravel/converse', '17:rc:7001'), 'On it.');
+    $sent = $this->driver->sendMessage(new Thread('github', 'laravel/converse', '17:rc:7001'), 'On it.');
 
     expect($sent->id())->toBe('review_comment:7003');
 
@@ -52,7 +52,7 @@ it('renders a card as GitHub flavored markdown', function (): void {
 
     $card = Card::make('Deploy finished')->withSubtitle('production')->add(Text::make('Took 42 seconds.'));
 
-    $this->driver->createMessage(new Thread('github', 'laravel/converse', '42'), $card);
+    $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), $card);
 
     Http::assertSent(fn ($request): bool => $request['body'] === "**Deploy finished**\n\n_production_\n\nTook 42 seconds.");
 });
@@ -60,7 +60,7 @@ it('renders a card as GitHub flavored markdown', function (): void {
 it('refuses to comment without an issue or pull request', function (): void {
     Http::fake();
 
-    expect(fn () => $this->driver->createMessage(new Thread('github', 'laravel/converse'), 'Hello'))
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse'), 'Hello'))
         ->toThrow(DriverException::class, 'GitHub messages require an issue or pull request thread.');
 
     Http::assertNothingSent();
@@ -69,7 +69,7 @@ it('refuses to comment without an issue or pull request', function (): void {
 it('edits every kind of GitHub comment', function (string $messageId, string $url): void {
     Http::fake(['api.github.com/*' => Http::response(['id' => 1])]);
 
-    $sent = $this->driver->updateMessage(new Thread('github', 'laravel/converse', '42'), $messageId, 'Updated.');
+    $sent = $this->driver->editMessage(new Thread('github', 'laravel/converse', '42'), $messageId, 'Updated.');
 
     expect($sent->id())->toBe($messageId);
 
@@ -85,7 +85,7 @@ it('edits every kind of GitHub comment', function (string $messageId, string $ur
 it('refuses to work with a message identifier it did not issue', function (): void {
     Http::fake();
 
-    expect(fn () => $this->driver->updateMessage(new Thread('github', 'laravel/converse', '42'), '5001', 'Updated.'))
+    expect(fn () => $this->driver->editMessage(new Thread('github', 'laravel/converse', '42'), '5001', 'Updated.'))
         ->toThrow(DriverException::class, 'Unable to resolve the GitHub comment [5001].');
 });
 
@@ -112,9 +112,9 @@ it('maps reactions onto the GitHub reaction contents', function (): void {
 
     $thread = new Thread('github', 'laravel/converse', '42');
 
-    $this->driver->createReaction($thread, 'comment:5001', Emoji::Thinking);
-    $this->driver->createReaction($thread, 'issue:42', 'hooray');
-    $this->driver->createReaction($thread, 'review_comment:7002', '+1');
+    $this->driver->addReaction($thread, 'comment:5001', Emoji::Thinking);
+    $this->driver->addReaction($thread, 'issue:42', 'hooray');
+    $this->driver->addReaction($thread, 'review_comment:7002', '+1');
 
     expect(Http::recorded()->map(fn (array $exchange): string => $exchange[0]->url().'|'.$exchange[0]['content'])->all())->toBe([
         'https://api.github.com/repos/laravel/converse/issues/comments/5001/reactions|confused',
@@ -126,7 +126,7 @@ it('maps reactions onto the GitHub reaction contents', function (): void {
 it('refuses reactions GitHub does not offer', function (): void {
     Http::fake();
 
-    expect(fn () => $this->driver->createReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Fire))
+    expect(fn () => $this->driver->addReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Fire))
         ->toThrow(DriverException::class, 'GitHub only supports the reactions [+1, -1, laugh, confused, heart, hooray, rocket, eyes].');
 
     Http::assertNothingSent();
@@ -139,7 +139,7 @@ it('removes only the reaction the bot left itself', function (): void {
         ['id' => 13, 'content' => 'eyes', 'user' => ['login' => 'converse-bot']],
     ])]);
 
-    $this->driver->deleteReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Eyes);
+    $this->driver->removeReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Eyes);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
         && $request->url() === 'https://api.github.com/repos/laravel/converse/issues/comments/5001/reactions/13');
@@ -148,7 +148,7 @@ it('removes only the reaction the bot left itself', function (): void {
 it('leaves reactions alone when the bot has not reacted', function (): void {
     Http::fake(['api.github.com/*' => Http::response([['id' => 11, 'content' => 'eyes', 'user' => ['login' => 'janedoe']]])]);
 
-    $this->driver->deleteReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Eyes);
+    $this->driver->removeReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Eyes);
 
     Http::assertSentCount(1);
 });
@@ -156,20 +156,20 @@ it('leaves reactions alone when the bot has not reacted', function (): void {
 it('reports rejected GitHub API calls without leaking the token', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
-    expect(fn () => $this->driver->createMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(DriverRequestException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] failed with status [404] and error [Not Found].');
 });
 
 it('scrubs the token out of connection failures', function (): void {
     Http::fake(fn (): never => throw new ConnectionException('cURL error 7: could not connect to https://api.github.com?token=test-token'));
 
-    expect(fn () => $this->driver->createMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(ConnectionException::class, 'cURL error 7: could not connect to https://api.github.com?token=[redacted]');
 });
 
 it('leaves connection failures without the token untouched', function (): void {
     Http::fake(fn (): never => throw new ConnectionException(new ConnectException('cURL error 28: timeout', new Request('POST', 'https://api.github.com'))->getMessage()));
 
-    expect(fn () => $this->driver->createMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(ConnectionException::class, 'cURL error 28: timeout');
 });

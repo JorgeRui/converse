@@ -19,15 +19,15 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
@@ -38,7 +38,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages
+class GithubDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
     protected const string BASE_URL = 'https://api.github.com';
 
@@ -217,7 +217,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         );
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         [$number, $reply] = $this->target($thread);
         $body = ['body' => $this->body($content)];
@@ -229,7 +229,7 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         return new SentMessage($thread, ($reply === null ? 'comment:' : 'review_comment:').($result['id'] ?? ''), $result);
     }
 
-    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
+    public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('PATCH', $this->comment($thread, $messageId), ['body' => $this->body($content)]);
 
@@ -245,12 +245,12 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         $this->api('DELETE', $this->comment($thread, $messageId));
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('POST', $this->comment($thread, $messageId).'/reactions', ['content' => $this->reaction($emoji)]);
     }
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $path = $this->comment($thread, $messageId).'/reactions';
         $content = $this->reaction($emoji);
@@ -322,12 +322,12 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         return $reply === null || (string) ($comment['in_reply_to_id'] ?? $comment['id'] ?? '') === $reply;
     }
 
-    public function getChannel(Channel $channel): Channel
+    public function getChannel(string $id): Channel
     {
-        $repository = $this->api('GET', 'repos/'.$channel->id());
+        $repository = $this->api('GET', 'repos/'.$id);
 
         return new Channel(
-            id: (string) ($repository['full_name'] ?? $channel->id()),
+            id: (string) ($repository['full_name'] ?? $id),
             name: isset($repository['name']) ? (string) $repository['name'] : null,
             isDirectMessage: false,
             memberCount: null,
@@ -335,11 +335,17 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         );
     }
 
-    public function findChannel(string $name): ?Thread
+    public function findChannel(string $name): ?Channel
     {
         $repository = $this->find('repos/'.Str::ltrim($name, '#@/'));
 
-        return isset($repository['full_name']) ? new Thread($this->connection(), (string) $repository['full_name']) : null;
+        if (! isset($repository['full_name'])) {
+            return null;
+        }
+
+        $id = (string) $repository['full_name'];
+
+        return new Channel($id, isset($repository['name']) ? (string) $repository['name'] : null, false, null, fn (): Channel => $this->getChannel($id));
     }
 
     public function findUser(string $username): ?User
@@ -354,11 +360,11 @@ class GithubDriver extends Driver implements SupportsCreateReactions, SupportsDe
         return isset($user['login']) ? $this->user($user) : null;
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
         $login = $user instanceof User ? $user->username() ?? $user->id() : $user;
 
-        return '@'.Str::ltrim($login, '@');
+        return Markdown::make('@'.Str::ltrim($login, '@'));
     }
 
     protected function thread(string $repository, string $id): ?Thread

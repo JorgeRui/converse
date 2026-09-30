@@ -6,11 +6,12 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
-use Laravel\Converse\Cards\CardLink;
+use Laravel\Converse\Cards\CardRenderer as CardRendererContract;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
@@ -25,7 +26,7 @@ it('renders every portable element as GitHub flavored markdown', function (): vo
         ->add(Text::make('Everything is green.'))
         ->add(Divider::make())
         ->add(Image::make('https://laravel.com/chart.png', 'Queue [depth]'))
-        ->add(CardLink::make('Run log', 'https://laravel.com/runs/9'))
+        ->add(Link::make('Run log', 'https://laravel.com/runs/9'))
         ->add(Fields::make(Field::make('Duration', '42s'), Field::make('Author', 'janedoe')))
         ->add(Section::make(Text::make('Nested note.'), Divider::make()));
 
@@ -91,4 +92,9 @@ class UnknownElement implements CardElement
     }
 
     public function validate(): void {}
+
+    public function renderWith(CardRendererContract $renderer): mixed
+    {
+        return '';
+    }
 }

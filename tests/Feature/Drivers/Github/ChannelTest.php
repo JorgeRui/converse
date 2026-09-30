@@ -33,7 +33,7 @@ it('resolves repository metadata for a thread channel', function (): void {
 it('falls back to the requested repository when GitHub answers without one', function (): void {
     Http::fake(['api.github.com/*' => Http::response([])]);
 
-    $channel = $this->driver->getChannel(new Thread('github', 'laravel/converse')->channel());
+    $channel = $this->driver->getChannel('laravel/converse');
 
     expect($channel->id())->toBe('laravel/converse')
         ->and($channel->name())->toBeNull();
@@ -42,7 +42,7 @@ it('falls back to the requested repository when GitHub answers without one', fun
 it('finds a repository by its full name', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['full_name' => 'laravel/converse'])]);
 
-    expect($this->driver->findChannel('#laravel/converse')?->channel()->id())->toBe('laravel/converse');
+    expect($this->driver->findChannel('#laravel/converse')?->id())->toBe('laravel/converse');
 });
 
 it('returns nothing for a repository GitHub cannot find', function (): void {
@@ -76,9 +76,9 @@ it('returns nothing for a login GitHub cannot find', function (): void {
 });
 
 it('mentions GitHub users by login', function (): void {
-    expect($this->driver->mention('@janedoe'))->toBe('@janedoe')
-        ->and($this->driver->mention(new User('janedoe', username: 'janedoe')))->toBe('@janedoe')
-        ->and($this->driver->mention(new User('janedoe')))->toBe('@janedoe');
+    expect($this->driver->mention('@janedoe')->content())->toBe('@janedoe')
+        ->and($this->driver->mention(new User('janedoe', username: 'janedoe'))->content())->toBe('@janedoe')
+        ->and($this->driver->mention(new User('janedoe'))->content())->toBe('@janedoe');
 });
 
 it('reads an issue thread newest first with its body last', function (): void {
@@ -151,7 +151,7 @@ it('talks to a GitHub Enterprise API when one is configured', function (): void 
     Http::fake(['github.example.com/*' => Http::response(['id' => 5001])]);
 
     new GithubDriver(['name' => 'github', 'driver' => 'github', 'base_url' => 'https://github.example.com/api/v3/'])
-        ->createMessage(new Thread('github', 'laravel/converse', '42'), 'Hello');
+        ->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello');
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://github.example.com/api/v3/repos/laravel/converse/issues/42/comments');
 });
