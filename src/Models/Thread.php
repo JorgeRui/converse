@@ -53,7 +53,7 @@ class Thread extends Model
         return [
             'type' => ThreadType::class,
             'meta' => 'array',
-            'pending_approvals' => AsCollection::nullable(map: [PausedApproval::class, 'fromStoredArray']),
+            'pending_approvals' => AsCollection::of([PausedApproval::class, 'fromStoredArray']),
             'subscribed_at' => 'immutable_datetime',
         ];
     }

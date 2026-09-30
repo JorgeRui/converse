@@ -116,11 +116,11 @@ it('drops expired approvals on the next request', function (): void {
     expect(ThreadModel::query()->sole()->pending_approvals->keys()->all())->toBe(['fresh']);
 });
 
-it('clears the pending approvals once the last one is decided', function (): void {
+it('leaves no pending approvals once the last one is decided', function (): void {
     $this->approvals->put('secret', pausedTurn($this->thread), 3600);
     $this->approvals->consume('secret', $this->thread->withBot('support'), 'U1');
 
-    expect(ThreadModel::query()->sole()->getRawOriginal('pending_approvals'))->toBeNull();
+    expect(ThreadModel::query()->sole()->pending_approvals)->toBeEmpty();
 });
 
 it('stores approvals on the existing thread row', function (): void {

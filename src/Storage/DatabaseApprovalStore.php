@@ -88,7 +88,7 @@ class DatabaseApprovalStore implements ApprovalStore
      */
     protected function save(ThreadModel $threadRow, Collection $approvals): void
     {
-        $threadRow->forceFill(['pending_approvals' => $approvals->isEmpty() ? null : $approvals])->save();
+        $threadRow->forceFill(['pending_approvals' => $approvals])->save();
     }
 
     protected function encrypt(ApprovalContinuation $continuation): string
