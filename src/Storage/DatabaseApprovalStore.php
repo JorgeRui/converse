@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Storage;
 
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\InteractsWithTime;
@@ -23,19 +22,17 @@ class DatabaseApprovalStore implements ApprovalStore
     {
         $thread = Thread::decode($continuation->threadId(), bot: $continuation->bot());
 
-        $this->transaction(function () use ($thread, $token, $continuation, $seconds): void {
-            $threadRow = $this->threadQuery($thread)->lockForUpdate()->sole();
+        $threadRow = $this->threadQuery($thread)->sole();
 
-            $approvals = $this->unexpired($threadRow)
-                ->map(fn (PausedApproval $approval): PausedApproval => $approval->withoutAwaitingReply())
-                ->put($token, new PausedApproval(
-                    continuation: $this->encrypt($continuation),
-                    user: $continuation->user(),
-                    expiresAt: $this->availableAt($seconds),
-                ));
+        $approvals = $this->unexpired($threadRow)
+            ->map(fn (PausedApproval $approval): PausedApproval => $approval->withoutAwaitingReply())
+            ->put($token, new PausedApproval(
+                continuation: $this->encrypt($continuation),
+                user: $continuation->user(),
+                expiresAt: $this->availableAt($seconds),
+            ));
 
-            $this->save($threadRow, $approvals);
-        });
+        $this->save($threadRow, $approvals);
     }
 
     public function pendingFor(Thread $thread): ?string
@@ -54,24 +51,22 @@ class DatabaseApprovalStore implements ApprovalStore
 
     public function consume(string $token, Thread $thread, string $user): ?ApprovalContinuation
     {
-        return $this->transaction(function () use ($token, $thread, $user): ?ApprovalContinuation {
-            $threadRow = $this->lockedThreadRow($thread);
+        $threadRow = $this->threadQuery($thread)->first();
 
-            if (! $threadRow instanceof ThreadModel) {
-                return null;
-            }
+        if (! $threadRow instanceof ThreadModel) {
+            return null;
+        }
 
-            $approvals = $this->unexpired($threadRow);
-            $approval = $approvals->get($token);
+        $approvals = $this->unexpired($threadRow);
+        $approval = $approvals->get($token);
 
-            if (! $approval instanceof PausedApproval || ! $approval->canBeDecidedBy($user)) {
-                return null;
-            }
+        if (! $approval instanceof PausedApproval || ! $approval->canBeDecidedBy($user)) {
+            return null;
+        }
 
-            $this->save($threadRow, $approvals->except([$token]));
+        $this->save($threadRow, $approvals->except([$token]));
 
-            return $this->decrypt($token, $approval->continuation());
-        });
+        return $this->decrypt($token, $approval->continuation());
     }
 
     /**
@@ -107,11 +102,6 @@ class DatabaseApprovalStore implements ApprovalStore
         return $continuation;
     }
 
-    protected function lockedThreadRow(Thread $thread): ?ThreadModel
-    {
-        return $this->threadQuery($thread)->lockForUpdate()->first();
-    }
-
     /**
      * @return Builder<ThreadModel>
      */
@@ -130,16 +120,5 @@ class DatabaseApprovalStore implements ApprovalStore
             'connection' => $thread->connection(),
             'external_id' => $thread->externalId(),
         ];
-    }
-
-    /**
-     * @template TReturn
-     *
-     * @param  Closure(): TReturn  $callback
-     * @return TReturn
-     */
-    protected function transaction(Closure $callback): mixed
-    {
-        return ConverseManager::threadModel()::query()->getConnection()->transaction($callback);
     }
 }
