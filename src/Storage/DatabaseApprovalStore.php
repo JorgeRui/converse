@@ -11,7 +11,6 @@ use Illuminate\Support\InteractsWithTime;
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\ConverseManager;
-use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Thread;
@@ -23,8 +22,6 @@ class DatabaseApprovalStore implements ApprovalStore
     public function put(string $token, ApprovalContinuation $continuation, int $seconds): void
     {
         $thread = Thread::decode($continuation->threadId(), bot: $continuation->bot());
-
-        $this->firstOrCreateThreadRow($thread, ThreadType::fromDirectMessage($continuation->message()->isDirectMessage()));
 
         $this->transaction(function () use ($thread, $token, $continuation, $seconds): void {
             $threadRow = $this->threadQuery($thread)->lockForUpdate()->sole();
@@ -68,8 +65,6 @@ class DatabaseApprovalStore implements ApprovalStore
             $approval = $approvals->get($token);
 
             if (! $approval instanceof PausedApproval || ! $approval->canBeDecidedBy($user)) {
-                $this->forgetExpired($threadRow, $approvals);
-
                 return null;
             }
 
@@ -86,18 +81,6 @@ class DatabaseApprovalStore implements ApprovalStore
     {
         return Collection::make($threadRow->pending_approvals)
             ->reject(fn (PausedApproval $approval): bool => $approval->isExpired());
-    }
-
-    /**
-     * @param  Collection<string, PausedApproval>  $unexpired
-     */
-    protected function forgetExpired(ThreadModel $threadRow, Collection $unexpired): void
-    {
-        if ($unexpired->count() === ($threadRow->pending_approvals?->count() ?? 0)) {
-            return;
-        }
-
-        $this->save($threadRow, $unexpired);
     }
 
     /**
@@ -127,11 +110,6 @@ class DatabaseApprovalStore implements ApprovalStore
     protected function lockedThreadRow(Thread $thread): ?ThreadModel
     {
         return $this->threadQuery($thread)->lockForUpdate()->first();
-    }
-
-    protected function firstOrCreateThreadRow(Thread $thread, ThreadType $type): void
-    {
-        ConverseManager::threadModel()::query()->firstOrCreate($this->threadAttributes($thread), ['type' => $type]);
     }
 
     /**

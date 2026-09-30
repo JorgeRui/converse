@@ -39,16 +39,6 @@ class PausedApproval implements Arrayable, JsonSerializable
         return $this->continuation;
     }
 
-    public function user(): ?string
-    {
-        return $this->user;
-    }
-
-    public function expiresAt(): int
-    {
-        return $this->expiresAt;
-    }
-
     public function isExpired(): bool
     {
         return $this->expiresAt <= $this->currentTime();
