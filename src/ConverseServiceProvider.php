@@ -15,13 +15,11 @@ use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
-use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
-use Laravel\Converse\Storage\DatabaseApprovalStore;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
@@ -40,7 +38,6 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(ThreadContext::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
-        $this->app->singleton(ApprovalStore::class, DatabaseApprovalStore::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
     }
 
