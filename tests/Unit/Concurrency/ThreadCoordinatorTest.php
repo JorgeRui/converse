@@ -59,7 +59,6 @@ it('coordinates threads when processing values arrive from the environment as st
         'timeout' => '120',
         'lock_ttl' => '90',
         'lock_wait' => '60',
-        'approval_ttl' => '3600',
     ]);
 
     $coordination = app(ThreadCoordinator::class);

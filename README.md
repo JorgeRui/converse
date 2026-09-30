@@ -899,7 +899,7 @@ public function tools(): iterable
 }
 ```
 
-Tool approval requires an agent with durable conversation memory. Pending approvals are stored in your database and expire after the `approval_ttl` configured in your `converse` configuration file.
+Tool approval requires an agent with durable conversation memory. Pending approvals are stored on the thread in your database and expire after the `approval_ttl` configured in your `converse` configuration file.
 
 The card lists each tool the agent wants to run, the arguments the tool would receive, and the reason that approval is required.
 
