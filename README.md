@@ -838,7 +838,7 @@ Converse::agent('support', SupportAgent::class)
     ->withoutTools([Subscribe::class, Unsubscribe::class]);
 ```
 
-Any agent, including an agent that is not registered as a Converse bot, may add Converse tools to its `tools` method using the `Converse::tools` method. The toolset may be narrowed to a category, and tools resolve to nothing when no thread is in scope:
+Any agent, including an agent that is not registered as a Converse bot, may add Converse tools to its `tools` method using the `Converse::tools` method. The toolset may be narrowed to a category. Each category method narrows the current set, so call one per spread. Tools resolve to nothing when no thread is in scope:
 
 ```php
 use Laravel\Converse\Facades\Converse;
