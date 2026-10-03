@@ -6,18 +6,18 @@ namespace Laravel\Converse\Drivers\Github;
 
 use Carbon\CarbonImmutable;
 use Generator;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
-use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -36,7 +36,6 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
-use Throwable;
 
 class GithubDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
@@ -51,6 +50,8 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
     /** @var array<int, string> */
     protected const array REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
 
+    protected ?string $botUsername = null;
+
     public function verify(Request $request): bool
     {
         $secret = $this->token('webhook_secret');
@@ -63,7 +64,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
     public function events(array $payload): iterable
     {
@@ -85,7 +86,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
     /**
      * @param  array<string, mixed>  $comment
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
     protected function reviewCommentEvents(array $comment, string $repository, string $action, array $payload): iterable
     {
@@ -103,7 +104,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
     protected function bodyEvents(string $repository, string $action, array $payload): iterable
     {
@@ -130,7 +131,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
     /**
      * @param  array<string, mixed>  $comment
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Command>
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
     protected function commentEvents(array $comment, ?Thread $thread, string $messageId, string $action, array $payload): iterable
     {
@@ -145,7 +146,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
                 thread: $thread,
                 messageId: $messageId,
                 user: $this->user((array) ($comment['user'] ?? [])),
-                deletedAt: $this->timestamp(null),
+                deletedAt: CarbonImmutable::now('UTC'),
                 eventId: $eventId,
                 raw: $payload,
             );
@@ -159,13 +160,7 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
         $message = $this->message($comment, $thread, $messageId, $eventId);
 
-        if ($action === 'edited') {
-            yield new MessageUpdated($message);
-
-            return;
-        }
-
-        yield $this->commandEvent($message, $payload) ?? $message;
+        yield $action === 'edited' ? new MessageUpdated($message) : $message;
     }
 
     /**
@@ -186,34 +181,6 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
             id: $messageId,
             eventId: $eventId,
             editedAt: $updatedAt === '' || $updatedAt === $createdAt ? null : $this->timestamp($updatedAt),
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    protected function commandEvent(Message $message, array $payload): ?Command
-    {
-        $text = Str::trim($message->text());
-
-        if (! Str::startsWith($text, '/')) {
-            return null;
-        }
-
-        $length = strcspn($text, " \t\n\r\0\x0B");
-        $command = Str::ltrim(substr($text, 0, $length), '/');
-
-        if ($command === '') {
-            return null;
-        }
-
-        return new Command(
-            thread: $message->thread(),
-            command: $command,
-            user: $message->user(),
-            text: Str::trim(substr($text, $length)),
-            eventId: $message->eventId(),
-            raw: $payload,
         );
     }
 
@@ -271,6 +238,10 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
      */
     public function listMessages(Thread $thread, ?int $limit = null, ?string $cursor = null): iterable
     {
+        if ($thread->id() === null) {
+            return LazyCollection::empty();
+        }
+
         $limit = $limit === null ? static::MAX_MESSAGES : max(1, min($limit, static::MAX_MESSAGES));
 
         return LazyCollection::make(fn (): Generator => $this->reversedTail($this->comments($thread, $cursor), $limit));
@@ -324,8 +295,21 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
     public function getChannel(string $id): Channel
     {
-        $repository = $this->api('GET', 'repos/'.$id);
+        return $this->channel($this->api('GET', 'repos/'.$id), $id);
+    }
 
+    public function findChannel(string $name): ?Channel
+    {
+        $repository = $this->find('repos/'.Str::ltrim($name, '#@/'));
+
+        return isset($repository['full_name']) ? $this->channel($repository, (string) $repository['full_name']) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $repository
+     */
+    protected function channel(array $repository, string $id): Channel
+    {
         return new Channel(
             id: (string) ($repository['full_name'] ?? $id),
             name: isset($repository['name']) ? (string) $repository['name'] : null,
@@ -333,19 +317,6 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
             memberCount: null,
             resolver: null,
         );
-    }
-
-    public function findChannel(string $name): ?Channel
-    {
-        $repository = $this->find('repos/'.Str::ltrim($name, '#@/'));
-
-        if (! isset($repository['full_name'])) {
-            return null;
-        }
-
-        $id = (string) $repository['full_name'];
-
-        return new Channel($id, isset($repository['name']) ? (string) $repository['name'] : null, false, null, fn (): Channel => $this->getChannel($id));
     }
 
     public function findUser(string $username): ?User
@@ -405,6 +376,11 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
         return 'repos/'.$thread->channel()->id().'/'.$path;
     }
 
+    protected function approvalCard(Approval $approval): Card
+    {
+        return parent::approvalCard($approval)->add(Text::make('Reply `approve` or `reject` to answer.'));
+    }
+
     protected function body(Card|Markdown|string $content): string
     {
         return $content instanceof Card ? CardRenderer::render($content) : (string) $content;
@@ -447,26 +423,26 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
     protected function isSelf(string $login): bool
     {
-        $username = Str::lower($this->botUsername());
-
-        return $username !== '' && Str::lower($login) === $username;
+        return Str::lower($login) === Str::lower($this->botUsername());
     }
 
     protected function botUsername(): string
     {
-        return Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
+        return $this->botUsername ??= Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@')
+            ?: (string) ($this->api('GET', 'user')['login'] ?? '')
+            ?: throw new DriverException('Unable to resolve the GitHub login the bot comments as. Set the [bot_username] connection option.');
     }
 
     protected function isMention(string $text): bool
     {
-        $username = $this->botUsername();
+        $handle = (string) preg_replace('/\[bot\]$/i', '', $this->botUsername());
 
-        return $username !== '' && preg_match('/(?<![\\w.-])@'.preg_quote($username, '/').'(?![a-z0-9-])/i', $text) === 1;
+        return preg_match('/(?<![\\w.-])@'.preg_quote($handle, '/').'(?:\[bot\])?(?![a-z0-9-])/i', $text) === 1;
     }
 
-    protected function timestamp(mixed $timestamp): CarbonImmutable
+    protected function timestamp(string $timestamp): CarbonImmutable
     {
-        return CarbonImmutable::parse(is_string($timestamp) && $timestamp !== '' ? $timestamp : 'now', 'UTC');
+        return CarbonImmutable::parse($timestamp === '' ? 'now' : $timestamp, 'UTC');
     }
 
     /**
@@ -511,8 +487,6 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
                 ->throw();
         } catch (RequestException $requestException) {
             throw $this->rejected($method, $path, $requestException);
-        } catch (ConnectionException $exception) {
-            throw $this->scrubbed($exception);
         }
     }
 
@@ -523,30 +497,12 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
 
     protected function rejected(string $method, string $path, RequestException $requestException): DriverRequestException
     {
-        return new DriverRequestException($this->scrub(sprintf(
+        return new DriverRequestException(sprintf(
             'GitHub API call [%s %s] failed with status [%d] and error [%s].',
             $method,
             $path,
             $requestException->response->status(),
             (string) $requestException->response->json('message', 'unknown error'),
-        )), $requestException->response);
-    }
-
-    protected function scrubbed(Throwable $throwable): Throwable
-    {
-        $message = $this->scrub($throwable->getMessage());
-
-        return match (true) {
-            $message === $throwable->getMessage() => $throwable,
-            $throwable instanceof ConnectionException => new ConnectionException($message),
-            default => new DriverException($message),
-        };
-    }
-
-    protected function scrub(string $message): string
-    {
-        $token = $this->token('token');
-
-        return $token === '' ? $message : str_replace($token, '[redacted]', $message);
+        ), $requestException->response);
     }
 }

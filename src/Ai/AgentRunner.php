@@ -27,6 +27,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
@@ -133,12 +134,19 @@ class AgentRunner
         return in_array($action->actionId(), [Approval::APPROVE_ACTION, Approval::REJECT_ACTION], true);
     }
 
+    protected function notify(Thread $thread, string $notice): void
+    {
+        if ($thread->isDirectMessage() || $thread->supports(Capability::SendEphemeralMessage) || $thread->supports(Capability::OpenDirectMessage)) {
+            $thread->sendEphemeral($notice);
+        }
+    }
+
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
         $continuation = $this->conversations->consumeApproval($thread, $token, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
-            $thread->sendEphemeral('This approval request is invalid or has expired.');
+            $this->notify($thread, 'This approval request is invalid or has expired.');
 
             return;
         }
@@ -147,7 +155,7 @@ class AgentRunner
         $agent = $this->agentFor($bot, $message, $thread);
 
         if (! $this->remembersConversations($agent)) {
-            $thread->sendEphemeral('This agent cannot resume approval requests.');
+            $this->notify($thread, 'This agent cannot resume approval requests.');
 
             return;
         }

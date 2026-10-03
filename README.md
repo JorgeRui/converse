@@ -233,7 +233,7 @@ status - Check the status of your ticket
 
 On GitHub, a conversation is an issue or a pull request: the repository is the channel, the issue or pull request is the thread, and every comment is a message. Comments on the "Files changed" tab are threaded on their own, so a reply your bot posts there lands under the review comment it answers rather than in the pull request conversation.
 
-Converse talks to the GitHub REST API using the token in your `GITHUB_TOKEN` environment variable. Typically, that is a personal access token with the `repo` scope belonging to the account your bot comments as. A GitHub App installation token works as well, though GitHub expires those after an hour, so a long-running bot will need to refresh it. You should also place the login your bot comments as in the `GITHUB_BOT_USERNAME` variable so Converse can detect mentions of the bot and ignore the bot's own comments. For a GitHub App, that login is the application's bot login, which ends in `[bot]`:
+Converse talks to the GitHub REST API using the token in your `GITHUB_TOKEN` environment variable. This should be a personal access token with the `repo` scope belonging to the account your bot comments as. GitHub App installation tokens expire after an hour and are not refreshed by Converse, so they are not supported. You may also place the login your bot comments as in the `GITHUB_BOT_USERNAME` variable; otherwise, Converse resolves it from your token. Converse uses this login to detect mentions of the bot and to ignore the bot's own comments:
 
 ```ini
 GITHUB_TOKEN=github_pat_your-token
@@ -256,9 +256,7 @@ Then, choose "Let me select individual events" and check "Issues", "Issue commen
 
 GitHub signs every webhook with that secret in the `X-Hub-Signature-256` header and Converse rejects any request that does not match it.
 
-A comment that opens with a slash arrives in your handler as a [command](#commands), so a `/status production` comment reaches `handleCommand` as the `status` command with the text `production`.
-
-GitHub has no interactive controls, so a [card](#cards) is rendered as GitHub flavored Markdown: link buttons become links and every other control becomes a bold label. GitHub also has no typing indicators, attachments, ephemeral messages, or direct messages, and it does not deliver reaction events. Your bot may still add and remove the eight reactions GitHub offers on any comment it can see, and you may check any feature ahead of time using the [capabilities](#capabilities) API.
+GitHub has no interactive controls, so a [card](#cards) is rendered as GitHub Flavored Markdown: link buttons become links and every other control becomes a bold label. Tool approval cards ask the user to reply `approve` or `reject`. GitHub also has no typing indicators, attachments, ephemeral messages, or direct messages, and it does not deliver reaction events. Your bot may still add and remove the eight reactions GitHub offers on any comment it can see, and you may check any feature ahead of time using the [capabilities](#capabilities) API.
 
 If your repositories live on GitHub Enterprise Server, point the `GITHUB_API_URL` environment variable at your instance's API root, such as `https://github.example.com/api/v3`.
 
@@ -945,7 +943,7 @@ Tool approval requires an agent with durable conversation memory. Pending approv
 
 The card lists each tool the agent wants to run, the arguments the tool would receive, and the reason that approval is required.
 
-Each driver decides how an approval is presented. Slack, Telegram, and the terminal render that card and edit it with the decision, using the `RendersApprovalCards` trait. The base `Laravel\Converse\Drivers\Driver` presents nothing at all, so a platform without interactive messages may hand the pending approval to your application as structured data. A custom driver may adopt the trait, or override the `requestApproval` and `resolveApproval` methods to present the approval its own way:
+Each driver decides how an approval is presented. Slack, Telegram, GitHub, and the terminal render that card and edit it with the decision, using the `RendersApprovalCards` trait. The base `Laravel\Converse\Drivers\Driver` presents nothing at all, so a platform without interactive messages may hand the pending approval to your application as structured data. A custom driver may adopt the trait, or override the `requestApproval` and `resolveApproval` methods to present the approval its own way:
 
 ```php
 use Laravel\Converse\Approval;

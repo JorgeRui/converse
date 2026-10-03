@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\BotEvents\Command;
+use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\Drivers\Github\GithubDriver;
+use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
@@ -89,26 +91,59 @@ it('marks the bot own comments as its own', function (): void {
         ->and($event->user()->isBot())->toBeTrue();
 });
 
-it('normalizes a comment that opens with a slash into a command event', function (): void {
+it('keeps a comment that opens with a slash as an ordinary message', function (): void {
     $payload = payload('github/issue_comment');
-    $payload['comment']['body'] = "/status  production\nplease";
+    $payload['comment']['body'] = '/var/log is full, @converse-bot can you look?';
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('status')
-        ->and($event->text())->toBe("production\nplease")
-        ->and($event->eventId())->toBe('created:comment:5001')
-        ->and($event->thread()->id())->toBe('42');
+    expect($event)->toBeInstanceOf(Message::class)
+        ->and($event->isMention())->toBeTrue();
 });
 
-it('keeps a bare slash as an ordinary message', function (): void {
+it('detects mentions of a GitHub App by its handle while recognizing its bot login', function (): void {
+    $driver = new GithubDriver(['name' => 'github', 'token' => 'test-token', 'bot_username' => 'converse[bot]']);
+
     $payload = payload('github/issue_comment');
-    $payload['comment']['body'] = '/';
+    $payload['comment']['body'] = 'Hey @converse can you look?';
 
-    [$event] = iterator_to_array($this->driver->events($payload));
+    [$mention] = iterator_to_array($driver->events($payload));
 
-    expect($event)->toBeInstanceOf(Message::class);
+    $payload['comment']['body'] = 'Hey @converse[bot] can you look?';
+
+    [$login] = iterator_to_array($driver->events($payload));
+
+    $payload['comment']['user'] = ['login' => 'converse[bot]', 'type' => 'Bot'];
+
+    [$own] = iterator_to_array($driver->events($payload));
+
+    expect($mention->isMention())->toBeTrue()
+        ->and($login->isMention())->toBeTrue()
+        ->and($own->user()->isSelf())->toBeTrue();
+});
+
+it('resolves the bot login from the token when none is configured', function (): void {
+    Http::fake(['api.github.com/user' => Http::response(['login' => 'converse-bot'])]);
+
+    $payload = payload('github/issue_comment');
+    $payload['comment']['user'] = ['login' => 'converse-bot', 'type' => 'User'];
+
+    $driver = new GithubDriver(['name' => 'github', 'token' => 'test-token']);
+
+    [$own] = iterator_to_array($driver->events($payload));
+    [$again] = iterator_to_array($driver->events($payload));
+
+    expect($own->user()->isSelf())->toBeTrue()
+        ->and($again->user()->isSelf())->toBeTrue();
+
+    Http::assertSentCount(1);
+});
+
+it('refuses to normalize comments when the bot login cannot be resolved', function (): void {
+    Http::fake(['api.github.com/user' => Http::response([])]);
+
+    expect(fn (): array => iterator_to_array(new GithubDriver(['name' => 'github', 'token' => 'test-token'])->events(payload('github/issue_comment'))))
+        ->toThrow(DriverException::class, 'Unable to resolve the GitHub login the bot comments as.');
 });
 
 it('normalizes an edited comment into a message updated event', function (): void {

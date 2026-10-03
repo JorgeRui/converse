@@ -45,6 +45,17 @@ it('finds a repository by its full name', function (): void {
     expect($this->driver->findChannel('#laravel/converse')?->id())->toBe('laravel/converse');
 });
 
+it('finds a repository without looking it up again', function (): void {
+    Http::fake(['api.github.com/*' => Http::response(['name' => 'converse', 'full_name' => 'laravel/converse'])]);
+
+    $channel = $this->driver->findChannel('laravel/converse');
+
+    expect($channel?->name())->toBe('converse')
+        ->and($channel?->memberCount())->toBeNull();
+
+    Http::assertSentCount(1);
+});
+
 it('returns nothing for a repository GitHub cannot find', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
@@ -145,6 +156,14 @@ it('pages backwards from the message identifier it is given as a cursor', functi
     expect(collect($this->driver->listMessages($thread, 10, 'comment:5002'))->map->id()->all())->toBe(['comment:5001', 'issue:42'])
         ->and(collect($this->driver->listMessages($thread, 10, 'comment:5001'))->map->id()->all())->toBe(['issue:42'])
         ->and(collect($this->driver->listMessages($thread, 10, 'issue:42'))->all())->toBeEmpty();
+});
+
+it('reads nothing at the repository level', function (): void {
+    Http::fake();
+
+    expect(collect($this->driver->listMessages(new Thread('github', 'laravel/converse')))->all())->toBeEmpty();
+
+    Http::assertNothingSent();
 });
 
 it('talks to a GitHub Enterprise API when one is configured', function (): void {

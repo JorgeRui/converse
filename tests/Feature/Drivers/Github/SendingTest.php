@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Psr7\Request;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
@@ -153,23 +150,9 @@ it('leaves reactions alone when the bot has not reacted', function (): void {
     Http::assertSentCount(1);
 });
 
-it('reports rejected GitHub API calls without leaking the token', function (): void {
+it('reports rejected GitHub API calls', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
     expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(DriverRequestException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] failed with status [404] and error [Not Found].');
-});
-
-it('scrubs the token out of connection failures', function (): void {
-    Http::fake(fn (): never => throw new ConnectionException('cURL error 7: could not connect to https://api.github.com?token=test-token'));
-
-    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
-        ->toThrow(ConnectionException::class, 'cURL error 7: could not connect to https://api.github.com?token=[redacted]');
-});
-
-it('leaves connection failures without the token untouched', function (): void {
-    Http::fake(fn (): never => throw new ConnectionException(new ConnectException('cURL error 28: timeout', new Request('POST', 'https://api.github.com'))->getMessage()));
-
-    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
-        ->toThrow(ConnectionException::class, 'cURL error 28: timeout');
 });
