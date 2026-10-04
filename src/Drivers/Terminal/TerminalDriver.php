@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Terminal;
 
 use Illuminate\Container\Container;
-use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
@@ -41,11 +40,6 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         parent::__construct($config);
 
         $this->actions = collect();
-    }
-
-    public function verify(Request $request): bool
-    {
-        return false;
     }
 
     /**
@@ -84,14 +78,13 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
             return;
         }
 
-        yield new Message(
+        yield Message::make(
             thread: $thread,
             text: $text,
             user: $user,
             sentAt: Date::now()->toDateTimeImmutable(),
-            isDirectMessage: true,
-            id: (string) data_get($payload, 'id', (string) Str::uuid()),
-        );
+        )->withDirectMessage()
+            ->withId((string) data_get($payload, 'id', (string) Str::uuid()));
     }
 
     /**
@@ -103,9 +96,9 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
             return ['', ''];
         }
 
-        $length = strcspn($text, " \t");
+        [$command, $arguments] = $this->splitCommand($text);
 
-        return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
+        return [Str::ltrim($command, '/'), Str::trim($arguments)];
     }
 
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
