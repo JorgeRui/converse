@@ -54,7 +54,12 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
      */
     public function events(array $payload): iterable
     {
-        $thread = new Thread($this->connection(), (string) data_get($payload, 'channel', static::CHANNEL), directMessage: true);
+        $thread = new Thread(
+            $this->connection(),
+            (string) data_get($payload, 'channel', static::CHANNEL),
+            data_get($payload, 'thread') === null ? null : (string) data_get($payload, 'thread'),
+            directMessage: true,
+        );
         $user = new User((string) data_get($payload, 'user', static::USER));
 
         if (data_get($payload, 'action.id') !== null) {

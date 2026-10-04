@@ -7,6 +7,7 @@ namespace Laravel\Converse\Console;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\AgentBot;
@@ -40,6 +41,8 @@ class ChatCommand extends Command
 
     protected TerminalOutput $screen;
 
+    protected string $thread;
+
     public function handle(BotRegistrar $registrar): int
     {
         $bot = $this->argument('bot') ?? $this->onlyBot($registrar);
@@ -66,6 +69,8 @@ class ChatCommand extends Command
         }
 
         $this->laravel->instance(TerminalOutput::class, $this->screen = new TerminalOutput($this->output));
+
+        $this->thread = (string) Str::uuid();
 
         config(['converse.queue.connection' => 'sync']);
 
@@ -133,8 +138,24 @@ class ChatCommand extends Command
         try {
             $registrar->incoming($bot, $event);
         } catch (Throwable $throwable) {
-            $this->turn('error', 'text-red', $throwable->getMessage());
+            report($throwable);
+
+            $this->turn('error', 'text-red', $this->explain($throwable));
         }
+    }
+
+    protected function explain(Throwable $throwable): string
+    {
+        for ($cause = $throwable; $cause instanceof Throwable; $cause = $cause->getPrevious()) {
+            if ($cause instanceof RequestException && in_array($cause->response->status(), [401, 403], true)) {
+                $host = $cause->response->effectiveUri()?->getHost();
+
+                return ($host === null ? 'The provider' : "[{$host}]")
+                    ." rejected the request with a [{$cause->response->status()}] status. Make sure its API key is set in your [.env] file, such as [OPENAI_API_KEY] or [ANTHROPIC_API_KEY].";
+            }
+        }
+
+        return $throwable->getMessage();
     }
 
     protected function turn(string $label, string $classes, string $body): void
@@ -210,6 +231,6 @@ class ChatCommand extends Command
     /** @param  array<string, mixed>  $payload */
     protected function decode(TerminalDriver $driver, array $payload): Message|Action|BotCommand
     {
-        return collect($driver->events($payload))->firstOrFail();
+        return collect($driver->events([...$payload, 'thread' => $this->thread]))->firstOrFail();
     }
 }

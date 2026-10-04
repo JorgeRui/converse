@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -17,6 +18,9 @@ use Laravel\Converse\Facades\Converse;
 
 class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
 {
+    /** @var array<int, string|null> */
+    public static array $threads = [];
+
     public function handleCommand(Command $command): void
     {
         $command->thread()->send("Ran {$command->command()} with [{$command->text()}].");
@@ -24,6 +28,8 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
 
     public function handleMessage(Message $message): void
     {
+        static::$threads[] = $message->thread()->id();
+
         if ($message->text() === 'card') {
             $message->thread()->send(Card::make('Approval required')->add(Actions::make(
                 Button::make('approve')->withLabel('Approve')->withValue('yes'),
@@ -37,6 +43,10 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
             throw new RuntimeException('The handler exploded.');
         }
 
+        if ($message->text() === 'unauthorized') {
+            Http::post('https://api.openai.com/v1/responses')->throw();
+        }
+
         $message->thread()->send('You said: '.$message->text());
     }
 
@@ -47,6 +57,8 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
 }
 
 beforeEach(function (): void {
+    TerminalBot::$threads = [];
+
     Converse::bot('support', TerminalBot::class)->connection('slack');
 });
 
@@ -56,6 +68,25 @@ it('sends what the user types to the bot and prints the reply', function (): voi
         ->expectsQuestion('You', 'exit')
         ->expectsOutputToContain('You said: Hello there')
         ->assertSuccessful();
+});
+
+it('starts a fresh thread every time the command runs', function (): void {
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'Hello')
+        ->expectsQuestion('You', 'Again')
+        ->expectsQuestion('You', 'exit')
+        ->assertSuccessful();
+
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'Hello')
+        ->expectsQuestion('You', 'exit')
+        ->assertSuccessful();
+
+    [$first, $again, $second] = TerminalBot::$threads;
+
+    expect($first)->not->toBeNull()
+        ->and($again)->toBe($first)
+        ->and($second)->not->toBe($first);
 });
 
 it('refuses to open a conversation when nothing can be typed into it', function (): void {
@@ -96,6 +127,16 @@ it('reports a failing turn without ending the conversation', function (): void {
         ->expectsQuestion('You', 'boom')
         ->expectsQuestion('You', 'exit')
         ->expectsOutputToContain('The handler exploded.')
+        ->assertSuccessful();
+});
+
+it('hints at the missing api key when the provider rejects the request', function (): void {
+    Http::fake(['api.openai.com/*' => Http::response(status: 401)]);
+
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'unauthorized')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('[OPENAI_API_KEY]')
         ->assertSuccessful();
 });
 

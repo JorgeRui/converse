@@ -62,15 +62,17 @@ it('turns typed text into a direct message event', function (): void {
         ->and($event->id())->not->toBeNull();
 });
 
-it('accepts a channel, user, and message id from the payload', function (): void {
+it('accepts a channel, thread, user, and message id from the payload', function (): void {
     [$event] = iterator_to_array(terminalDriver()->events([
         'text' => 'Hello',
         'channel' => 'local',
+        'thread' => 'session-1',
         'user' => 'nuno',
         'id' => 'message-1',
     ]));
 
     expect($event->thread()->channel()->id())->toBe('local')
+        ->and($event->thread()->id())->toBe('session-1')
         ->and($event->user()->id())->toBe('nuno')
         ->and($event->id())->toBe('message-1');
 });
