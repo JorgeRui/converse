@@ -47,7 +47,7 @@ use function Laravel\Prompts\title;
                           {--thread= : Resume an earlier conversation by its id}
                           {--tools=full : How tool calls are shown: full, collapsed, or hidden}
                           {--reasoning=collapsed : How reasoning is shown: full, collapsed, or hidden}
-                          {--context= : The model context window in tokens, to show how much of it each reply used}')]
+                          {--context= : The model context window in tokens, to show how much of it each reply used}', aliases: ['agent:chat'])]
 #[Description('Talk to one of your bots from the terminal')]
 class ChatCommand extends Command
 {

@@ -320,7 +320,7 @@ You may talk to any bot from your terminal, without a platform or a deployment, 
 php artisan converse:chat support
 ```
 
-Your input reaches the bot as a direct message, and a line that starts with `/` arrives as a command. Type `exit` to leave.
+Your input reaches the bot as a direct message, and a line that starts with `/` arrives as a command. Type `exit` to leave. The command is also available as `agent:chat`.
 
 ## Bot Events
 

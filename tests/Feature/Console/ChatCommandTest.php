@@ -93,6 +93,14 @@ it('sends what the user types to the bot and prints the reply', function (): voi
         ->assertSuccessful();
 });
 
+it('may be run through the agent:chat alias', function (): void {
+    $this->artisan('agent:chat support')
+        ->expectsQuestion('You', 'Hello there')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('You said: Hello there')
+        ->assertSuccessful();
+});
+
 it('starts a fresh thread every time the command runs', function (): void {
     $this->artisan('converse:chat support')
         ->expectsQuestion('You', 'Hello')
