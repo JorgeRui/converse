@@ -95,6 +95,8 @@ features:
   bot_user:
     display_name: support
     always_online: true
+  agent_view:
+    agent_description: Answers questions from the support team.
   slash_commands:
     - command: /support
       url: https://your-app.laravel.cloud/converse/support/slack

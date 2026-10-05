@@ -559,6 +559,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
             'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->id(),
             'status' => $status instanceof ThreadStatus ? $status->value : $status,
+            ...is_string($status) ? ['loading_messages' => [$status]] : [],
         ]);
     }
 
