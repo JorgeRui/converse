@@ -99,9 +99,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     public function renderButton(Button $button): string
     {
-        return '- '.($button->url() === null
-            ? '**'.$button->label().'**'
-            : static::link($button->label(), $button->url()));
+        return '- **'.$button->label().'**';
     }
 
     public function renderLinkButton(LinkButton $button): string

@@ -62,7 +62,6 @@ it('renders tables as GitHub tables and escapes the cell separator', function ()
 it('renders card controls as links or bold labels', function (): void {
     $card = Card::make()->add(Actions::make(
         Button::make('approve')->withLabel('Approve'),
-        Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com/docs'),
         LinkButton::make('Changelog', 'https://laravel.com/changelog'),
         Select::make('size')->withLabel('Size')->option('Small', 's')->option('Large', 'l'),
         RadioSelect::make('tier')->option('Free', 'free'),
@@ -70,7 +69,6 @@ it('renders card controls as links or bold labels', function (): void {
 
     expect(CardRenderer::render($card))->toBe(implode("\n", [
         '- **Approve**',
-        '- [Docs](https://laravel.com/docs)',
         '- [Changelog](https://laravel.com/changelog)',
         '- **Size: Small**',
         '- **Size: Large**',

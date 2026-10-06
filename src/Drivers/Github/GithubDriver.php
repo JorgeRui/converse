@@ -172,16 +172,16 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
         $createdAt = (string) ($comment['created_at'] ?? '');
         $updatedAt = (string) ($comment['updated_at'] ?? '');
 
-        return new Message(
-            thread: $thread,
-            text: $text,
-            user: $this->user((array) ($comment['user'] ?? [])),
-            sentAt: $this->timestamp($createdAt),
-            isMention: $this->isMention($text),
-            id: $messageId,
-            eventId: $eventId,
-            editedAt: $updatedAt === '' || $updatedAt === $createdAt ? null : $this->timestamp($updatedAt),
-        );
+        return Message::make(
+            $thread,
+            $text,
+            $this->user((array) ($comment['user'] ?? [])),
+            $this->timestamp($createdAt),
+        )
+            ->withMention($this->isMention($text))
+            ->withId($messageId)
+            ->withEventId($eventId)
+            ->withEditedAt($updatedAt === '' || $updatedAt === $createdAt ? null : $this->timestamp($updatedAt));
     }
 
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
@@ -314,8 +314,6 @@ class GithubDriver extends Driver implements SupportsAddReactions, SupportsDelet
             id: (string) ($repository['full_name'] ?? $id),
             name: isset($repository['name']) ? (string) $repository['name'] : null,
             isDirectMessage: false,
-            memberCount: null,
-            resolver: null,
         );
     }
 
