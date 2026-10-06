@@ -29,7 +29,7 @@ it('normalizes an issue comment into a message event', function (): void {
         ->and($event->thread()->channel()->id())->toBe('laravel/converse')
         ->and($event->thread()->id())->toBe('42')
         ->and($event->id())->toBe('comment:5001')
-        ->and($event->eventId())->toBe('created:comment:5001')
+        ->and($event->eventId())->toBe('created:laravel/converse:comment:5001')
         ->and($event->isMention())->toBeFalse()
         ->and($event->isEdited())->toBeFalse()
         ->and($event->sentAt()->format('Y-m-d H:i'))->toBe('2026-01-02 09:00');
@@ -99,27 +99,6 @@ it('keeps a comment that opens with a slash as an ordinary message', function ()
 
     expect($event)->toBeInstanceOf(Message::class)
         ->and($event->isMention())->toBeTrue();
-});
-
-it('detects mentions of a GitHub App by its handle while recognizing its bot login', function (): void {
-    $driver = new GithubDriver(['name' => 'github', 'token' => 'test-token', 'bot_username' => 'converse[bot]']);
-
-    $payload = payload('github/issue_comment');
-    $payload['comment']['body'] = 'Hey @converse can you look?';
-
-    [$mention] = iterator_to_array($driver->events($payload));
-
-    $payload['comment']['body'] = 'Hey @converse[bot] can you look?';
-
-    [$login] = iterator_to_array($driver->events($payload));
-
-    $payload['comment']['user'] = ['login' => 'converse[bot]', 'type' => 'Bot'];
-
-    [$own] = iterator_to_array($driver->events($payload));
-
-    expect($mention->isMention())->toBeTrue()
-        ->and($login->isMention())->toBeTrue()
-        ->and($own->user()->isSelf())->toBeTrue();
 });
 
 it('resolves the bot login from the token when none is configured', function (): void {
@@ -205,6 +184,63 @@ it('gives every edit of one comment its own event identifier', function (): void
     $payload['comment']['updated_at'] = '2026-01-02T09:45:00Z';
     [$second] = iterator_to_array($this->driver->events($payload));
 
-    expect($first->eventId())->toBe('edited:comment:5001:2026-01-02T09:30:00Z')
+    expect($first->eventId())->toBe('edited:laravel/converse:comment:5001:2026-01-02T09:30:00Z')
         ->and($second->eventId())->not->toBe($first->eventId());
+});
+
+it('scopes event identifiers to the repository so equal issue numbers never collide', function (): void {
+    $opened = payload('github/issue_opened');
+
+    [$first] = iterator_to_array($this->driver->events($opened));
+    [$second] = iterator_to_array($this->driver->events([...$opened, 'repository' => ['full_name' => 'laravel/framework']]));
+
+    expect($first->eventId())->toBe('created:laravel/converse:issue:42')
+        ->and($second->eventId())->toBe('created:laravel/framework:issue:42');
+});
+
+it('reads a webhook delivered as form data', function (): void {
+    [$event] = iterator_to_array($this->driver->events(['payload' => json_encode(payload('github/issue_comment'))]));
+
+    expect($event)->toBeInstanceOf(Message::class)
+        ->and($event->id())->toBe('comment:5001');
+});
+
+it('normalizes a newly opened pull request into a message event for its body', function (): void {
+    $payload = payload('github/issue_opened');
+    $payload['pull_request'] = [...$payload['issue'], 'number' => 17, 'body' => 'Adds the GitHub driver.'];
+    unset($payload['issue']);
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(Message::class)
+        ->and($event->text())->toBe('Adds the GitHub driver.')
+        ->and($event->id())->toBe('issue:17')
+        ->and($event->thread()->id())->toBe('17');
+});
+
+it('normalizes an edited issue body into a message updated event', function (): void {
+    $payload = payload('github/issue_opened');
+    $payload['action'] = 'edited';
+    $payload['changes'] = ['body' => ['from' => 'It happens sometimes.']];
+    $payload['issue']['updated_at'] = '2026-01-01T11:00:00Z';
+
+    [$event] = iterator_to_array($this->driver->events($payload));
+
+    expect($event)->toBeInstanceOf(MessageUpdated::class)
+        ->and($event->message()->id())->toBe('issue:42')
+        ->and($event->message()->isEdited())->toBeTrue();
+});
+
+it('normalizes a deleted issue into a message deleted event for its body', function (): void {
+    [$event] = iterator_to_array($this->driver->events([...payload('github/issue_opened'), 'action' => 'deleted']));
+
+    expect($event)->toBeInstanceOf(MessageDeleted::class)
+        ->and($event->messageId())->toBe('issue:42');
+});
+
+it('ignores a review comment without a pull request number', function (): void {
+    $payload = payload('github/review_comment');
+    $payload['pull_request'] = ['title' => 'No number'];
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });

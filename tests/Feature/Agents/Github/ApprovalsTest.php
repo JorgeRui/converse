@@ -59,3 +59,13 @@ it('ignores an approval reply from someone other than the requester', function (
     expect(githubBodies('POST'))->toHaveCount(1)
         ->and(githubBodies('PATCH'))->toBeEmpty();
 });
+
+it('reads an approval reply that mentions the bot', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('github')->unsubscribeFromMentions();
+
+    githubComment('@converse-bot delete the deployment');
+
+    githubComment('@converse-bot approve', 5002);
+
+    expect(githubBodies('POST'))->toContain('Deployment deleted.');
+});

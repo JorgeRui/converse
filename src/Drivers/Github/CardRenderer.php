@@ -35,6 +35,10 @@ class CardRenderer implements ActionRenderer, CardRendererContract
     {
         $card->validate();
 
+        if (is_string($raw = $card->raw()['github']['body'] ?? null)) {
+            return $raw;
+        }
+
         $renderer = new static;
 
         $blocks = collect([

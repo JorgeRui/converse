@@ -96,3 +96,17 @@ class UnknownElement implements CardElement
         return '';
     }
 }
+
+it('renders the raw GitHub body instead of the portable card', function (): void {
+    $card = Card::make('Release notes')->add(Text::make('Version 2.0 has shipped.'))->withRaw('github', ['body' => "> [!NOTE]\n> Version 2.0 has shipped."]);
+
+    expect(CardRenderer::render($card))->toBe("> [!NOTE]\n> Version 2.0 has shipped.");
+});
+
+it('renders a table without a caption and an image without alt text', function (): void {
+    $card = Card::make()
+        ->add(Table::make()->withHeaders(['Job'])->row(['deploy']))
+        ->add(Image::make('https://laravel.com/chart.png'));
+
+    expect(CardRenderer::render($card))->toBe("| Job |\n| --- |\n| deploy |\n\n![](https://laravel.com/chart.png)");
+});

@@ -46,6 +46,12 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected const string REVIEW_THREAD = 'rc';
 
+    protected const string ISSUE = 'issue';
+
+    protected const string COMMENT = 'comment';
+
+    protected const string REVIEW_COMMENT = 'review_comment';
+
     protected const int PER_PAGE = 100;
 
     /** @var array<int, string> */
@@ -69,36 +75,41 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
      */
     public function events(array $payload): iterable
     {
-        $repository = (string) data_get($payload, 'repository.full_name', '');
-        $action = (string) ($payload['action'] ?? '');
-        $comment = (array) ($payload['comment'] ?? []);
-
-        if ($repository === '') {
-            return;
+        if (is_string($payload['payload'] ?? null)) {
+            $payload = (array) json_decode($payload['payload'], true);
         }
 
-        yield from match (true) {
-            $comment !== [] && isset($payload['issue']) => $this->commentEvents($comment, $this->thread($repository, (string) data_get($payload, 'issue.number', '')), 'comment:'.($comment['id'] ?? ''), $action, $payload),
-            $comment !== [] && isset($payload['pull_request']) => $this->reviewCommentEvents($comment, $repository, $action, $payload),
-            default => $this->bodyEvents($repository, $action, $payload),
+        $repository = (string) data_get($payload, 'repository.full_name', '');
+
+        if ($repository === '') {
+            return [];
+        }
+
+        return match (true) {
+            isset($payload['comment'], $payload['issue']) => $this->issueCommentEvents($repository, $payload),
+            isset($payload['comment'], $payload['pull_request']) => $this->reviewCommentEvents($repository, $payload),
+            default => $this->bodyEvents($repository, $payload),
         };
     }
 
     /**
-     * @param  array<string, mixed>  $comment
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
-    protected function reviewCommentEvents(array $comment, string $repository, string $action, array $payload): iterable
+    protected function issueCommentEvents(string $repository, array $payload): iterable
     {
-        $number = (string) data_get($payload, 'pull_request.number', '');
-        $root = (string) ($comment['in_reply_to_id'] ?? $comment['id'] ?? '');
+        $number = (string) data_get($payload, 'issue.number', '');
+        $comment = (array) $payload['comment'];
 
-        return $this->commentEvents(
+        if ($number === '') {
+            return [];
+        }
+
+        return $this->messageEvents(
             $comment,
-            $this->thread($repository, $number === '' ? '' : $number.':'.static::REVIEW_THREAD.':'.$root),
-            'review_comment:'.($comment['id'] ?? ''),
-            $action,
+            new Thread($this->connection(), $repository, $number),
+            $this->messageId(static::COMMENT, $comment['id'] ?? ''),
+            (string) ($payload['action'] ?? ''),
             $payload,
         );
     }
@@ -107,12 +118,35 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
-    protected function bodyEvents(string $repository, string $action, array $payload): iterable
+    protected function reviewCommentEvents(string $repository, array $payload): iterable
+    {
+        $number = (string) data_get($payload, 'pull_request.number', '');
+        $comment = (array) $payload['comment'];
+
+        if ($number === '') {
+            return [];
+        }
+
+        return $this->messageEvents(
+            $comment,
+            new Thread($this->connection(), $repository, $number.':'.static::REVIEW_THREAD.':'.($comment['in_reply_to_id'] ?? $comment['id'] ?? '')),
+            $this->messageId(static::REVIEW_COMMENT, $comment['id'] ?? ''),
+            (string) ($payload['action'] ?? ''),
+            $payload,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
+     */
+    protected function bodyEvents(string $repository, array $payload): iterable
     {
         $issue = (array) ($payload['issue'] ?? $payload['pull_request'] ?? []);
         $number = (string) ($issue['number'] ?? '');
+        $action = (string) ($payload['action'] ?? '');
 
-        if (! in_array($action, ['opened', 'edited', 'deleted'], true)) {
+        if ($number === '' || ! in_array($action, ['opened', 'edited', 'deleted'], true)) {
             return [];
         }
 
@@ -120,33 +154,29 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             return [];
         }
 
-        return $this->commentEvents(
+        return $this->messageEvents(
             $issue,
-            $this->thread($repository, $number),
-            'issue:'.$number,
+            new Thread($this->connection(), $repository, $number),
+            $this->messageId(static::ISSUE, $number),
             $action === 'opened' ? 'created' : $action,
             $payload,
         );
     }
 
     /**
-     * @param  array<string, mixed>  $comment
+     * @param  array<string, mixed>  $item
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
-    protected function commentEvents(array $comment, ?Thread $thread, string $messageId, string $action, array $payload): iterable
+    protected function messageEvents(array $item, Thread $thread, string $messageId, string $action, array $payload): iterable
     {
-        if (! $thread instanceof Thread) {
-            return;
-        }
-
-        $eventId = $action.':'.$messageId.($action === 'edited' ? ':'.($comment['updated_at'] ?? '') : '');
+        $eventId = $action.':'.$thread->channel()->id().':'.$messageId.($action === 'edited' ? ':'.($item['updated_at'] ?? '') : '');
 
         if ($action === 'deleted') {
             yield new MessageDeleted(
                 thread: $thread,
                 messageId: $messageId,
-                user: $this->user((array) ($comment['user'] ?? [])),
+                user: $this->user((array) ($item['user'] ?? [])),
                 deletedAt: CarbonImmutable::now('UTC'),
                 eventId: $eventId,
                 raw: $payload,
@@ -159,24 +189,24 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             return;
         }
 
-        $message = $this->message($comment, $thread, $messageId, $eventId);
+        $message = $this->message($item, $thread, $messageId, $eventId);
 
         yield $action === 'edited' ? new MessageUpdated($message) : $message;
     }
 
     /**
-     * @param  array<string, mixed>  $comment
+     * @param  array<string, mixed>  $item
      */
-    protected function message(array $comment, Thread $thread, string $messageId, ?string $eventId): Message
+    protected function message(array $item, Thread $thread, string $messageId, ?string $eventId): Message
     {
-        $text = (string) ($comment['body'] ?? '');
-        $createdAt = (string) ($comment['created_at'] ?? '');
-        $updatedAt = (string) ($comment['updated_at'] ?? '');
+        $text = (string) ($item['body'] ?? '');
+        $createdAt = (string) ($item['created_at'] ?? '');
+        $updatedAt = (string) ($item['updated_at'] ?? '');
 
         return Message::make(
             $thread,
             $text,
-            $this->user((array) ($comment['user'] ?? [])),
+            $this->user((array) ($item['user'] ?? [])),
             $this->timestamp($createdAt),
         )
             ->withMention($this->isMention($text))
@@ -194,44 +224,49 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             ? $this->api('POST', $this->path($thread, "issues/{$number}/comments"), $body)
             : $this->api('POST', $this->path($thread, "pulls/{$number}/comments/{$reply}/replies"), $body);
 
-        return new SentMessage($thread, ($reply === null ? 'comment:' : 'review_comment:').($result['id'] ?? ''), $result);
+        return new SentMessage($thread, $this->messageId($reply === null ? static::COMMENT : static::REVIEW_COMMENT, $result['id'] ?? ''), $result);
     }
 
     public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        $result = $this->api('PATCH', $this->comment($thread, $messageId), ['body' => $this->body($content)]);
+        $result = $this->api('PATCH', $this->commentPath($thread, $messageId), ['body' => $this->body($content)]);
 
         return new SentMessage($thread, $messageId, $result);
     }
 
     public function deleteMessage(Thread $thread, string $messageId): void
     {
-        if (Str::startsWith($messageId, 'issue:')) {
+        if (Str::startsWith($messageId, static::ISSUE.':')) {
             throw new DriverException('GitHub cannot delete the body of an issue or pull request.');
         }
 
-        $this->api('DELETE', $this->comment($thread, $messageId));
+        $this->api('DELETE', $this->commentPath($thread, $messageId));
     }
 
     public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->api('POST', $this->comment($thread, $messageId).'/reactions', ['content' => $this->reaction($emoji)]);
+        $this->api('POST', $this->commentPath($thread, $messageId).'/reactions', ['content' => $this->reaction($emoji)]);
     }
 
     public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $path = $this->comment($thread, $messageId).'/reactions';
+        $path = $this->commentPath($thread, $messageId).'/reactions';
         $content = $this->reaction($emoji);
-        $username = Str::lower($this->botUsername());
+        $page = 1;
 
-        $reaction = collect($this->api('GET', $path, ['content' => $content, 'per_page' => static::PER_PAGE]))
-            ->first(fn (mixed $reaction): bool => is_array($reaction)
+        do {
+            $reactions = $this->api('GET', $path, ['content' => $content, 'per_page' => static::PER_PAGE, 'page' => $page++]);
+
+            $reaction = collect($reactions)->first(fn (mixed $reaction): bool => is_array($reaction)
                 && ($reaction['content'] ?? null) === $content
-                && Str::lower((string) data_get($reaction, 'user.login', '')) === $username);
+                && $this->isSelf((string) data_get($reaction, 'user.login', '')));
 
-        if (is_array($reaction) && isset($reaction['id'])) {
-            $this->api('DELETE', $path.'/'.$reaction['id']);
-        }
+            if (is_array($reaction) && isset($reaction['id'])) {
+                $this->api('DELETE', $path.'/'.$reaction['id']);
+
+                return;
+            }
+        } while (count($reactions) === static::PER_PAGE);
     }
 
     /**
@@ -245,45 +280,53 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
         $limit = $limit === null ? static::MAX_MESSAGES : max(1, min($limit, static::MAX_MESSAGES));
 
-        return LazyCollection::make(fn (): Generator => $this->reversedTail($this->comments($thread, $cursor), $limit));
+        return LazyCollection::make(fn (): Generator => $this->threadMessages($thread, $cursor))->take($limit);
     }
 
     /**
      * @return Generator<int, Message>
      */
-    protected function comments(Thread $thread, ?string $before): Generator
+    protected function threadMessages(Thread $thread, ?string $before): Generator
     {
         [$number, $reply] = $this->target($thread);
+        $type = $reply === null ? static::COMMENT : static::REVIEW_COMMENT;
+        $found = $before === null;
 
-        if ($reply === null) {
-            if ($before === 'issue:'.$number) {
-                return;
-            }
-
-            yield $this->message($this->api('GET', $this->path($thread, "issues/{$number}")), $thread, 'issue:'.$number, null);
-        }
-
-        $path = $this->path($thread, $reply === null ? "issues/{$number}/comments" : "pulls/{$number}/comments");
-        $prefix = $reply === null ? 'comment:' : 'review_comment:';
-        $page = 1;
-
-        do {
-            $comments = $this->api('GET', $path, ['per_page' => static::PER_PAGE, 'page' => $page++]);
-
-            foreach ($comments as $comment) {
+        foreach ($this->pagesNewestFirst($this->path($thread, $reply === null ? "issues/{$number}/comments" : "pulls/{$number}/comments")) as $comments) {
+            foreach (array_reverse($comments) as $comment) {
                 if (! is_array($comment) || ! $this->belongsToThread($comment, $reply)) {
                     continue;
                 }
 
-                $id = $prefix.($comment['id'] ?? '');
+                $id = $this->messageId($type, $comment['id'] ?? '');
 
-                if ($id === $before) {
-                    return;
+                if ($found) {
+                    yield $this->message($comment, $thread, $id, null);
                 }
 
-                yield $this->message($comment, $thread, $id, null);
+                $found = $found || $id === $before;
             }
-        } while (count($comments) === static::PER_PAGE);
+        }
+
+        if ($reply === null && $found) {
+            yield $this->message($this->api('GET', $this->path($thread, "issues/{$number}")), $thread, $this->messageId(static::ISSUE, $number), null);
+        }
+    }
+
+    /**
+     * @return Generator<int, array<int|string, mixed>>
+     */
+    protected function pagesNewestFirst(string $path): Generator
+    {
+        $first = $this->send('GET', $path, ['per_page' => static::PER_PAGE]);
+
+        preg_match('/[?&]page=(\d+)[^>]*>;\s*rel="last"/', $first->header('Link'), $last);
+
+        for ($page = (int) ($last[1] ?? 1); $page > 1; $page--) {
+            yield $this->api('GET', $path, ['per_page' => static::PER_PAGE, 'page' => $page]);
+        }
+
+        yield (array) $first->json();
     }
 
     /**
@@ -337,11 +380,6 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         return Markdown::make('@'.Str::ltrim($login, '@'));
     }
 
-    protected function thread(string $repository, string $id): ?Thread
-    {
-        return $id === '' ? null : new Thread($this->connection(), $repository, $id);
-    }
-
     /**
      * @return array{0: string, 1: string|null}
      */
@@ -358,14 +396,19 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             : [$segments[0], null];
     }
 
-    protected function comment(Thread $thread, string $messageId): string
+    protected function messageId(string $type, mixed $id): string
+    {
+        return $type.':'.$id;
+    }
+
+    protected function commentPath(Thread $thread, string $messageId): string
     {
         [$type, $id] = array_pad(explode(':', $messageId, 2), 2, '');
 
         return $this->path($thread, match ($type) {
-            'comment' => "issues/comments/{$id}",
-            'review_comment' => "pulls/comments/{$id}",
-            'issue' => "issues/{$id}",
+            static::COMMENT => "issues/comments/{$id}",
+            static::REVIEW_COMMENT => "pulls/comments/{$id}",
+            static::ISSUE => "issues/{$id}",
             default => throw new DriverException("Unable to resolve the GitHub comment [{$messageId}]."),
         });
     }
@@ -382,7 +425,16 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function body(Card|Markdown|string $content): string
     {
-        return $content instanceof Card ? CardRenderer::render($content) : (string) $content;
+        return match (true) {
+            $content instanceof Card => CardRenderer::render($content),
+            $content instanceof Markdown => $content->content(),
+            default => static::escape($content),
+        };
+    }
+
+    protected static function escape(string $text): string
+    {
+        return strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '@' => '@&#8203;']);
     }
 
     protected function reaction(Emoji|string $emoji): string
@@ -434,9 +486,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function isMention(string $text): bool
     {
-        $handle = (string) preg_replace('/\[bot\]$/i', '', $this->botUsername());
-
-        return preg_match('/(?<![\\w.-])@'.preg_quote($handle, '/').'(?:\[bot\])?(?![a-z0-9-])/i', $text) === 1;
+        return preg_match('/(?<![\w.-])@'.preg_quote($this->botUsername(), '/').'(?![a-z0-9-])/i', $text) === 1;
     }
 
     protected function timestamp(string $timestamp): CarbonImmutable
@@ -480,7 +530,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
                     'Accept' => 'application/vnd.github+json',
                     'X-GitHub-Api-Version' => static::API_VERSION,
                 ])
-                ->timeout(30)
+                ->timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
                 ->throw();

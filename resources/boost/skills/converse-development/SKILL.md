@@ -56,7 +56,7 @@ This step is complete when a representative burst produces the intended turns, r
 
 ### 5. Verify at the correct boundary
 
-Try a bot by hand in the terminal with `php artisan converse:chat {bot}`. It needs no Slack or Telegram application, no deployment, and no queue worker. Slack and Telegram deliver webhooks over the public internet, so connect a real platform only from a deployed application, such as one on Laravel Cloud with a database and a queue worker.
+Try a bot by hand in the terminal with `php artisan converse:chat {bot}`. It needs no Slack, Telegram, or GitHub application, no deployment, and no queue worker. Slack, Telegram, and GitHub deliver webhooks over the public internet, so connect a real platform only from a deployed application, such as one on Laravel Cloud with a database and a queue worker.
 
 Use `Converse::fake()`, register the bot and connection, dispatch a normalized event with `Converse::incoming()`, and assert outbound behavior. For an interactive card, assert its fallback or controls, then dispatch an `Action` for each routing branch and assert the result. String assertions are substring matches; use closures for exact content or thread checks.
 

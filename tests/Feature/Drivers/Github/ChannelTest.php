@@ -114,20 +114,24 @@ it('reads an issue thread newest first with its body last', function (): void {
         ->and($messages->first()->user()->isSelf())->toBeTrue();
 });
 
-it('bounds an issue read to the newest comments', function (): void {
-    Http::fake([
-        'api.github.com/repos/laravel/converse/issues/42' => Http::response(['body' => 'Deploys hang.', 'user' => ['login' => 'janedoe']]),
-        'api.github.com/repos/laravel/converse/issues/42/comments*' => Http::sequence()
-            ->push(collect(range(1, 100))->map(fn (int $id): array => ['id' => $id, 'body' => "Comment {$id}", 'user' => ['login' => 'janedoe']])->all())
-            ->push([['id' => 101, 'body' => 'Comment 101', 'user' => ['login' => 'janedoe']]]),
-    ]);
+it('reads the newest page first and stops once the limit is met', function (): void {
+    $comments = fn (int $from, int $to): array => collect(range($from, $to))
+        ->map(fn (int $id): array => ['id' => $id, 'body' => "Comment {$id}", 'user' => ['login' => 'janedoe']])
+        ->all();
+
+    Http::fake(fn ($request) => match (true) {
+        str_contains($request->url(), '&page=3') => Http::response($comments(201, 201)),
+        str_contains($request->url(), '&page=2') => Http::response($comments(101, 200)),
+        default => Http::response($comments(1, 100), 200, [
+            'Link' => '<https://api.github.com/repositories/1/issues/42/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/issues/42/comments?per_page=100&page=3>; rel="last"',
+        ]),
+    });
 
     $messages = collect($this->driver->listMessages(new Thread('github', 'laravel/converse', '42'), 2));
 
-    expect($messages->map->id()->all())->toBe(['comment:101', 'comment:100']);
+    expect($messages->map->id()->all())->toBe(['comment:201', 'comment:200']);
 
     Http::assertSentCount(3);
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'per_page=100&page=2'));
 });
 
 it('reads only the comments belonging to a review thread', function (): void {
@@ -155,7 +159,8 @@ it('pages backwards from the message identifier it is given as a cursor', functi
 
     expect(collect($this->driver->listMessages($thread, 10, 'comment:5002'))->map->id()->all())->toBe(['comment:5001', 'issue:42'])
         ->and(collect($this->driver->listMessages($thread, 10, 'comment:5001'))->map->id()->all())->toBe(['issue:42'])
-        ->and(collect($this->driver->listMessages($thread, 10, 'issue:42'))->all())->toBeEmpty();
+        ->and(collect($this->driver->listMessages($thread, 10, 'issue:42'))->all())->toBeEmpty()
+        ->and(collect($this->driver->listMessages($thread, 10, 'comment:9999'))->all())->toBeEmpty();
 });
 
 it('reads nothing at the repository level', function (): void {

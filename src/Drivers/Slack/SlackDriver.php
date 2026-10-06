@@ -646,6 +646,25 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         } while ($cursor !== '' && ! isset($seen[$cursor]));
     }
 
+    /**
+     * @param  Generator<int, Message>  $messages
+     * @return Generator<int, Message>
+     */
+    protected function reversedTail(Generator $messages, int $limit): Generator
+    {
+        $tail = [];
+
+        foreach ($messages as $message) {
+            $tail[] = $message;
+
+            if (count($tail) > $limit) {
+                array_shift($tail);
+            }
+        }
+
+        yield from array_reverse($tail);
+    }
+
     protected function isSelf(string $userId, string $botId, string $appId, string $authorizedUserId): bool
     {
         if ($authorizedUserId !== '') {

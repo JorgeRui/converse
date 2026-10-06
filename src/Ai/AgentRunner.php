@@ -27,9 +27,9 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -111,7 +111,9 @@ class AgentRunner
 
     public function resolveApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
     {
-        $approved = Approval::decisionFromReply($message->text());
+        $approved = Approval::decisionFromReply($message->isMention()
+            ? (string) preg_replace('/^(?:\s*(?:<@[^>]+>|@[\w.\-\[\]]+))+/u', '', $message->text())
+            : $message->text());
 
         if ($approved === null || $message->isScheduled()) {
             return false;
@@ -135,8 +137,9 @@ class AgentRunner
 
     protected function notify(Thread $thread, string $notice): void
     {
-        if ($thread->isDirectMessage() || $thread->supports(Capability::SendEphemeralMessage) || $thread->supports(Capability::OpenDirectMessage)) {
+        try {
             $thread->sendEphemeral($notice);
+        } catch (UnsupportedCapabilityException) {
         }
     }
 

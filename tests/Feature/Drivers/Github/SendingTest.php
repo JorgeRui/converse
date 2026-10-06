@@ -156,3 +156,49 @@ it('reports rejected GitHub API calls', function (): void {
     expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(DriverRequestException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] failed with status [404] and error [Not Found].');
 });
+
+it('posts plain text literally and markdown as written', function (): void {
+    Http::fake(['api.github.com/*' => Http::response(['id' => 5004])]);
+
+    $thread = new Thread('github', 'laravel/converse', '42');
+
+    $this->driver->sendMessage($thread, 'Ping @janedoe about <details> & more');
+    $this->driver->sendMessage($thread, Markdown::make('Ping @janedoe about <details>'));
+
+    expect(Http::recorded()->map(fn (array $exchange): string => $exchange[0]['body'])->all())->toBe([
+        "Ping @\u{0026}#8203;janedoe about &lt;details&gt; &amp; more",
+        'Ping @janedoe about <details>',
+    ]);
+});
+
+it('maps every portable reaction onto its GitHub content', function (Emoji $emoji, string $content): void {
+    Http::fake(['api.github.com/*' => Http::response(['id' => 1])]);
+
+    $this->driver->addReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', $emoji);
+
+    Http::assertSent(fn ($request): bool => $request['content'] === $content);
+})->with([
+    [Emoji::ThumbsUp, '+1'],
+    [Emoji::ThumbsDown, '-1'],
+    [Emoji::Laugh, 'laugh'],
+    [Emoji::Thinking, 'confused'],
+    [Emoji::Heart, 'heart'],
+    [Emoji::Party, 'hooray'],
+    [Emoji::Rocket, 'rocket'],
+    [Emoji::Eyes, 'eyes'],
+]);
+
+it('pages through reactions to find the one the bot left', function (): void {
+    Http::fake(fn ($request) => match (true) {
+        $request->method() === 'DELETE' => Http::response([], 204),
+        str_contains($request->url(), '&page=1') => Http::response(collect(range(1, 100))
+            ->map(fn (int $id): array => ['id' => $id, 'content' => 'eyes', 'user' => ['login' => 'janedoe']])
+            ->all()),
+        default => Http::response([['id' => 101, 'content' => 'eyes', 'user' => ['login' => 'Converse-Bot']]]),
+    });
+
+    $this->driver->removeReaction(new Thread('github', 'laravel/converse', '42'), 'comment:5001', Emoji::Eyes);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'DELETE'
+        && $request->url() === 'https://api.github.com/repos/laravel/converse/issues/comments/5001/reactions/101');
+});

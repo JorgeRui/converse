@@ -189,34 +189,69 @@ By default, a Telegram bot only sees group messages that mention it. To receive 
 
 ### GitHub
 
-On GitHub, a conversation is an issue or a pull request: the repository is the channel, the issue or pull request is the thread, and every comment is a message. Comments on the "Files changed" tab are threaded on their own, so a reply your bot posts there lands under the review comment it answers rather than in the pull request conversation.
+On GitHub, the repository is the channel, each issue or pull request is a thread, and every comment is a message. The body of an issue or pull request is the first message in its thread. Comments on a pull request's "Files changed" tab form their own threads, so a reply your bot posts there lands under the review comment it answers:
 
-Converse talks to the GitHub REST API using the token in your `GITHUB_TOKEN` environment variable. This should be a personal access token with the `repo` scope belonging to the account your bot comments as. GitHub App installation tokens expire after an hour and are not refreshed by Converse, so they are not supported. You may also place the login your bot comments as in the `GITHUB_BOT_USERNAME` variable; otherwise, Converse resolves it from your token. Converse uses this login to detect mentions of the bot and to ignore the bot's own comments:
+| Conversation | Channel | Thread |
+| --- | --- | --- |
+| Issue or pull request conversation | `laravel/converse` | `42` |
+| Pull request review comment | `laravel/converse` | `42:rc:{root comment ID}` |
+
+To get started, create the GitHub account your bot comments as. A dedicated [machine user](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts#personal-accounts) is recommended, so the bot's comments are not attributed to a person. Then, create a token for that account:
+
+- A **fine-grained personal access token** (recommended) limited to the repositories the bot serves, with **Issues** and **Pull requests** set to "Read and write" and **Metadata** set to "Read-only".
+- A **classic personal access token** with the `repo` scope, or `public_repo` if the bot only serves public repositories.
+
+Place the token and the account's login, without the `@`, in your environment file. Converse uses the login to detect mentions of the bot and to ignore the bot's own comments. If you omit `GITHUB_BOT_USERNAME`, Converse resolves the login from the token:
 
 ```ini
 GITHUB_TOKEN=github_pat_your-token
-GITHUB_BOT_USERNAME=converse-bot
+GITHUB_BOT_USERNAME=support-bot
 ```
 
-Like Telegram, GitHub lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes the secret to your environment file:
+> [!NOTE]
+> GitHub App installation tokens expire after an hour and Converse does not refresh them, so GitHub Apps are not yet supported.
+
+Like Telegram, GitHub lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
 
 ```shell
 php artisan converse:webhook-secret github
 ```
 
-Next, head to your repository's **Settings > Webhooks** page — or your organization's, to serve every repository at once — and click **Add webhook**. Enter your [webhook URL](#webhooks) as the "Payload URL", choose the `application/json` content type, and paste the generated secret into the "Secret" field:
+Next, open **Settings > Webhooks** for your repository, or for your organization to serve every repository at once, and click **Add webhook**. Configure the webhook as follows:
 
-```text
-https://your-app.test/converse/support/github
+- **Payload URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
+- **Content type**: `application/json`.
+- **Secret**: the value of `GITHUB_WEBHOOK_SECRET`.
+- **Events**: choose "Let me select individual events" and check **Issues**, **Issue comments**, **Pull requests**, and **Pull request review comments**.
+
+GitHub signs every delivery with your secret in the `X-Hub-Signature-256` header, and Converse rejects any request whose signature does not match.
+
+#### GitHub Platform Differences
+
+GitHub renders comments as GitHub Flavored Markdown. A plain string is posted as literal text, so `@` handles do not notify anyone; send `Markdown` for formatting and [mentions](#sending-messages). A [card](#cards) is rendered as Markdown: link buttons become links and every other control becomes a bold label. You may post your own Markdown in place of a card using a [raw payload](#raw-platform-payloads) with a `body` key.
+
+Because GitHub has no buttons, [tool approval](#tool-approvals) cards ask the requester to reply with `approve` or `reject`. The reply may mention the bot, such as `@support-bot approve`.
+
+Your bot may add and remove the eight reactions GitHub offers:
+
+| `Emoji` | GitHub reaction |
+| --- | --- |
+| `ThumbsUp` | `+1` |
+| `ThumbsDown` | `-1` |
+| `Laugh` | `laugh` |
+| `Thinking` | `confused` |
+| `Heart` | `heart` |
+| `Party` | `hooray` |
+| `Rocket` | `rocket` |
+| `Eyes` | `eyes` |
+
+GitHub has no typing indicators, attachments, ephemeral messages, or direct messages, it does not deliver reaction events, and the body of an issue or pull request may be edited but not deleted. You may check any feature ahead of time using the [capabilities](#capabilities) API.
+
+If your repositories live on GitHub Enterprise Server, point the `GITHUB_API_URL` environment variable at your instance's API root:
+
+```ini
+GITHUB_API_URL=https://github.example.com/api/v3
 ```
-
-Then, choose "Let me select individual events" and check "Issues", "Issue comments", "Pull requests", and "Pull request review comments".
-
-GitHub signs every webhook with that secret in the `X-Hub-Signature-256` header and Converse rejects any request that does not match it.
-
-GitHub has no interactive controls, so a [card](#cards) is rendered as GitHub Flavored Markdown: link buttons become links and every other control becomes a bold label. Tool approval cards ask the user to reply `approve` or `reject`. GitHub also has no typing indicators, attachments, ephemeral messages, or direct messages, and it does not deliver reaction events. Your bot may still add and remove the eight reactions GitHub offers on any comment it can see, and you may check any feature ahead of time using the [capabilities](#capabilities) API.
-
-If your repositories live on GitHub Enterprise Server, point the `GITHUB_API_URL` environment variable at your instance's API root, such as `https://github.example.com/api/v3`.
 
 ### Webhooks
 
@@ -419,7 +454,7 @@ $thread->send('Deployment complete.');
 $thread->send(Markdown::make('**Deployed** - see the [notes](https://example.com).'));
 ```
 
-The `sendEphemeral` method sends a message only the triggering user can see. On platforms without ephemeral messages, Converse sends a direct message instead.
+The `sendEphemeral` method sends a message only the triggering user can see. On platforms without ephemeral messages, Converse sends a direct message instead. On platforms with neither, such as GitHub, it throws an `UnsupportedCapabilityException`.
 
 To mention a user, embed the `mention` method's result in a `Markdown` message:
 
@@ -583,6 +618,14 @@ Card::make('Release notes')
     ->withRaw('slack', ['blocks' => [
         ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Version 2.0* has shipped.']],
     ]]);
+```
+
+GitHub takes the comment's Markdown in a `body` key:
+
+```php
+Card::make('Release notes')
+    ->withChildren(Text::make('Version 2.0 has shipped.'))
+    ->withRaw('github', ['body' => "> [!TIP]\n> **Version 2.0** has shipped."]);
 ```
 
 ## Attachments
