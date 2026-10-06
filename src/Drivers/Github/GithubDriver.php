@@ -6,9 +6,11 @@ namespace Laravel\Converse\Drivers\Github;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
@@ -19,6 +21,7 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -40,6 +43,8 @@ use Laravel\Converse\User;
 
 class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
+    use BuildsCacheKeys;
+
     protected const string BASE_URL = 'https://api.github.com';
 
     protected const string API_VERSION = '2022-11-28';
@@ -53,6 +58,8 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     protected const string REVIEW_COMMENT = 'review_comment';
 
     protected const int PER_PAGE = 100;
+
+    protected const int TOKEN_TTL = 3000;
 
     /** @var array<int, string> */
     protected const array REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
@@ -479,14 +486,34 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function botUsername(): string
     {
-        return $this->botUsername ??= Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@')
-            ?: (string) ($this->api('GET', 'user')['login'] ?? '')
+        return $this->botUsername ??= $this->configuredBotUsername()
+            ?: $this->resolveBotUsername()
             ?: throw new DriverException('Unable to resolve the GitHub login the bot comments as. Set the [bot_username] connection option.');
+    }
+
+    protected function configuredBotUsername(): string
+    {
+        $login = Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
+
+        return $login !== '' && $this->isApp() ? (string) preg_replace('/(?:\[bot\])?$/i', '[bot]', $login, 1) : $login;
+    }
+
+    protected function resolveBotUsername(): string
+    {
+        if (! $this->isApp()) {
+            return (string) ($this->api('GET', 'user')['login'] ?? '');
+        }
+
+        $slug = (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '');
+
+        return $slug === '' ? '' : $slug.'[bot]';
     }
 
     protected function isMention(string $text): bool
     {
-        return preg_match('/(?<![\w.-])@'.preg_quote($this->botUsername(), '/').'(?![a-z0-9-])/i', $text) === 1;
+        $handle = (string) preg_replace('/\[bot\]$/i', '', $this->botUsername());
+
+        return preg_match('/(?<![\w.-])@'.preg_quote($handle, '/').'(?:\[bot\])?(?![a-z0-9-])/i', $text) === 1;
     }
 
     protected function timestamp(string $timestamp): CarbonImmutable
@@ -522,10 +549,10 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function send(string $method, string $path, array $payload): Response
+    protected function send(string $method, string $path, array $payload, ?string $token = null): Response
     {
         try {
-            return Http::withToken($this->token('token'))
+            return Http::withToken($token ?? $this->accessToken($path))
                 ->withHeaders([
                     'Accept' => 'application/vnd.github+json',
                     'X-GitHub-Api-Version' => static::API_VERSION,
@@ -537,6 +564,68 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         } catch (RequestException $requestException) {
             throw $this->rejected($method, $path, $requestException);
         }
+    }
+
+    protected function isApp(): bool
+    {
+        return $this->token('app_id') !== '';
+    }
+
+    protected function accessToken(string $path): string
+    {
+        if (! $this->isApp()) {
+            return $this->token('token');
+        }
+
+        $installation = $this->installationId($path);
+
+        return $this->cache()->remember(
+            $this->cacheKey('github-token', null, $this->connection(), $this->token('app_id'), $installation),
+            static::TOKEN_TTL,
+            fn (): string => (string) $this->send('POST', "app/installations/{$installation}/access_tokens", [], $this->jwt())->json('token', '')
+                ?: throw new DriverException("GitHub did not issue an access token for the installation [{$installation}]."),
+        );
+    }
+
+    protected function installationId(string $path): string
+    {
+        if ($this->token('installation_id') !== '') {
+            return $this->token('installation_id');
+        }
+
+        $repository = preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
+
+        return $this->cache()->remember(
+            $this->cacheKey('github-installation', null, $this->connection(), $this->token('app_id'), $repository ?? ''),
+            static::TOKEN_TTL,
+            fn (): string => (string) ($repository === null
+                ? $this->send('GET', 'app/installations', ['per_page' => 1], $this->jwt())->json('0.id', '')
+                : $this->send('GET', "repos/{$repository}/installation", [], $this->jwt())->json('id', ''))
+                ?: throw new DriverException('The GitHub App is not installed on any account.'),
+        );
+    }
+
+    protected function jwt(): string
+    {
+        $encode = fn (string $value): string => Str::rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+        $unsigned = $encode((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT'])).'.'.$encode((string) json_encode([
+            'iat' => time() - 60,
+            'exp' => time() + 540,
+            'iss' => $this->token('app_id'),
+        ]));
+
+        $key = openssl_pkey_get_private(Str::replace('\n', "\n", $this->token('private_key')));
+
+        if ($key === false || ! openssl_sign($unsigned, $signature, $key, OPENSSL_ALGO_SHA256)) {
+            throw new DriverException('Unable to sign the GitHub App token. Check the [private_key] connection option.');
+        }
+
+        return $unsigned.'.'.$encode((string) $signature);
+    }
+
+    protected function cache(): Repository
+    {
+        return Cache::store(config('converse.cache.store'));
     }
 
     protected function url(string $path): string

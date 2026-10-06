@@ -86,6 +86,9 @@ Each chat platform is a "connection" in the `connections` array of your `config/
     'github' => [
         'driver' => 'github',
         'token' => env('GITHUB_TOKEN'),
+        'app_id' => env('GITHUB_APP_ID'),
+        'private_key' => env('GITHUB_PRIVATE_KEY'),
+        'installation_id' => env('GITHUB_INSTALLATION_ID'),
         'bot_username' => env('GITHUB_BOT_USERNAME'),
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
         'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
@@ -196,9 +199,44 @@ On GitHub, the repository is the channel, each issue or pull request is a thread
 | Issue or pull request conversation | `laravel/converse` | `42` |
 | Pull request review comment | `laravel/converse` | `42:rc:{root comment ID}` |
 
-To get started, create the GitHub account your bot comments as. A dedicated [machine user](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts#personal-accounts) is recommended, so the bot's comments are not attributed to a person. Then, create a token for that account:
+Your bot may comment as a [GitHub App](#github-apps), which is recommended, or as a user through a [personal access token](#personal-access-tokens). Either way, GitHub signs every webhook with a secret you choose. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
 
-- A **fine-grained personal access token** (recommended) limited to the repositories the bot serves, with **Issues** and **Pull requests** set to "Read and write" and **Metadata** set to "Read-only".
+```shell
+php artisan converse:webhook-secret github
+```
+
+GitHub sends the secret in the `X-Hub-Signature-256` header of every delivery, and Converse rejects any request whose signature does not match.
+
+#### GitHub Apps
+
+A GitHub App comments under its own `{slug}[bot]` identity, receives higher rate limits than a user, and may be installed on many accounts. To create one, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Configure the app as follows:
+
+- **Webhook URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
+- **Webhook secret**: the value of `GITHUB_WEBHOOK_SECRET`.
+- **Repository permissions**: set **Issues** and **Pull requests** to "Read and write". **Metadata** is "Read-only" by default.
+- **Subscribe to events**: check **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
+
+After creating the app, note its "App ID", click **Generate a private key**, and install the app on the repositories your bot serves. Then, place the App ID and the private key in your environment file. Wrap the key in double quotes so it may span several lines, or point to the key file instead:
+
+```ini
+GITHUB_APP_ID=123456
+GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
+MIIEpAIBAAKCAQEA...
+-----END RSA PRIVATE KEY-----"
+
+# Or...
+GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
+```
+
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse looks up the installation for each repository, so one app may serve every account it is installed on. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
+
+Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
+
+#### Personal Access Tokens
+
+Alternatively, your bot may comment as a GitHub user. A dedicated [machine user](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts#personal-accounts) is recommended, so the bot's comments are not attributed to a person. Create a token for that account:
+
+- A **fine-grained personal access token** limited to the repositories the bot serves, with **Issues** and **Pull requests** set to "Read and write" and **Metadata** set to "Read-only".
 - A **classic personal access token** with the `repo` scope, or `public_repo` if the bot only serves public repositories.
 
 Place the token and the account's login, without the `@`, in your environment file. Converse uses the login to detect mentions of the bot and to ignore the bot's own comments. If you omit `GITHUB_BOT_USERNAME`, Converse resolves the login from the token:
@@ -208,23 +246,12 @@ GITHUB_TOKEN=github_pat_your-token
 GITHUB_BOT_USERNAME=support-bot
 ```
 
-> [!NOTE]
-> GitHub App installation tokens expire after an hour and Converse does not refresh them, so GitHub Apps are not yet supported.
-
-Like Telegram, GitHub lets you choose your own webhook secret. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
-
-```shell
-php artisan converse:webhook-secret github
-```
-
 Next, open **Settings > Webhooks** for your repository, or for your organization to serve every repository at once, and click **Add webhook**. Configure the webhook as follows:
 
 - **Payload URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
 - **Content type**: `application/json`.
 - **Secret**: the value of `GITHUB_WEBHOOK_SECRET`.
 - **Events**: choose "Let me select individual events" and check **Issues**, **Issue comments**, **Pull requests**, and **Pull request review comments**.
-
-GitHub signs every delivery with your secret in the `X-Hub-Signature-256` header, and Converse rejects any request whose signature does not match.
 
 #### GitHub Platform Differences
 

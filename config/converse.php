@@ -30,6 +30,9 @@ return [
         'github' => [
             'driver' => 'github',
             'token' => env('GITHUB_TOKEN'),
+            'app_id' => env('GITHUB_APP_ID'),
+            'private_key' => env('GITHUB_PRIVATE_KEY'),
+            'installation_id' => env('GITHUB_INSTALLATION_ID'),
             'bot_username' => env('GITHUB_BOT_USERNAME'),
             'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
             'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
