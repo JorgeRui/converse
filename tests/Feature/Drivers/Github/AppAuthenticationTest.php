@@ -119,6 +119,39 @@ it('recognizes its own comments when the configured login omits the bot suffix',
     Http::assertNothingSent();
 });
 
+it('remembers the installation a webhook delivery names', function (): void {
+    Http::fake([
+        'api.github.com/app/installations/678/access_tokens' => Http::response(['token' => 'ghs_laravel']),
+        'api.github.com/repos/laravel/converse/issues/42/comments' => Http::response(['id' => 5002]),
+    ]);
+
+    $driver = githubApp();
+
+    iterator_to_array($driver->events([...payload('github/issue_comment'), 'installation' => ['id' => 678]]));
+    $driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello');
+
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/installation'));
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer ghs_laravel'));
+});
+
+it('recognizes its own comments by numeric user ID when one is configured', function (): void {
+    Http::fake();
+
+    $payload = payload('github/issue_comment');
+    $payload['comment']['user'] = ['id' => 777, 'login' => 'renamed[bot]', 'type' => 'Bot'];
+
+    [$own] = iterator_to_array(githubApp(['bot_user_id' => '777'])->events($payload));
+
+    $payload['comment']['user'] = ['id' => 778, 'login' => 'converse[bot]', 'type' => 'Bot'];
+
+    [$other] = iterator_to_array(githubApp(['bot_user_id' => '777'])->events($payload));
+
+    expect($own->user()->isSelf())->toBeTrue()
+        ->and($other->user()->isSelf())->toBeFalse();
+
+    Http::assertNothingSent();
+});
+
 it('refuses to sign with an invalid private key', function (): void {
     Http::fake();
 

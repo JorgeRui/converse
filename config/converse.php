@@ -34,6 +34,7 @@ return [
             'private_key' => env('GITHUB_PRIVATE_KEY'),
             'installation_id' => env('GITHUB_INSTALLATION_ID'),
             'bot_username' => env('GITHUB_BOT_USERNAME'),
+            'bot_user_id' => env('GITHUB_BOT_USER_ID'),
             'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
             'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
         ],

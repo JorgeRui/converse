@@ -90,6 +90,7 @@ Each chat platform is a "connection" in the `connections` array of your `config/
         'private_key' => env('GITHUB_PRIVATE_KEY'),
         'installation_id' => env('GITHUB_INSTALLATION_ID'),
         'bot_username' => env('GITHUB_BOT_USERNAME'),
+        'bot_user_id' => env('GITHUB_BOT_USER_ID'),
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
         'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
@@ -228,9 +229,9 @@ MIIEpAIBAAKCAQEA...
 GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
 ```
 
-Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse looks up the installation for each repository, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
 
-Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
+Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot. Logins change when an app or account is renamed, so you may instead identify the bot's own comments by its numeric user ID, which `https://api.github.com/users/{slug}%5Bbot%5D` reports, in the `GITHUB_BOT_USER_ID` variable.
 
 #### Personal Access Tokens
 

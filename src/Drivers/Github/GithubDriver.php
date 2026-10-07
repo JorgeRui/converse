@@ -92,6 +92,10 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             return [];
         }
 
+        if ($this->isApp() && isset($payload['installation']['id'])) {
+            $this->cache()->put($this->installationCacheKey($repository), (string) $payload['installation']['id'], static::TOKEN_TTL);
+        }
+
         return match (true) {
             isset($payload['comment'], $payload['issue']) => $this->issueCommentEvents($repository, $payload),
             isset($payload['comment'], $payload['pull_request']) => $this->reviewCommentEvents($repository, $payload),
@@ -266,7 +270,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
             $reaction = collect($reactions)->first(fn (mixed $reaction): bool => is_array($reaction)
                 && ($reaction['content'] ?? null) === $content
-                && $this->isSelf((string) data_get($reaction, 'user.login', '')));
+                && $this->isSelf((array) ($reaction['user'] ?? [])));
 
             if (is_array($reaction) && isset($reaction['id'])) {
                 $this->api('DELETE', $path.'/'.$reaction['id']);
@@ -475,13 +479,20 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             name: isset($data['name']) ? (string) $data['name'] : null,
             username: $login === '' ? null : $login,
             isBot: ($data['type'] ?? null) === 'Bot',
-            isSelf: $this->isSelf($login),
+            isSelf: $this->isSelf($data),
         );
     }
 
-    protected function isSelf(string $login): bool
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function isSelf(array $data): bool
     {
-        return Str::lower($login) === Str::lower($this->botUsername());
+        if ($this->token('bot_user_id') !== '' && isset($data['id'])) {
+            return (string) $data['id'] === $this->token('bot_user_id');
+        }
+
+        return Str::lower((string) ($data['login'] ?? '')) === Str::lower($this->botUsername());
     }
 
     protected function botUsername(): string
@@ -600,13 +611,18 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         $repository = preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
 
         return $this->cache()->remember(
-            $this->cacheKey('github-installation', null, $this->connection(), $this->token('app_id'), $repository ?? ''),
+            $this->installationCacheKey($repository ?? ''),
             static::TOKEN_TTL,
             fn (): string => (string) ($repository === null
                 ? $this->send('GET', 'app/installations', ['per_page' => 1], $this->jwt())->json('0.id', '')
                 : $this->send('GET', "repos/{$repository}/installation", [], $this->jwt())->json('id', ''))
                 ?: throw new DriverException('The GitHub App is not installed on any account.'),
         );
+    }
+
+    protected function installationCacheKey(string $repository): string
+    {
+        return $this->cacheKey('github-installation', null, $this->connection(), $this->token('app_id'), $repository);
     }
 
     protected function jwt(): string
