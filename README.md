@@ -197,7 +197,7 @@ On GitHub, the repository is the channel, each issue or pull request is a thread
 | Conversation | Channel | Thread |
 | --- | --- | --- |
 | Issue or pull request conversation | `laravel/converse` | `42` |
-| Pull request review comment | `laravel/converse` | `42:rc:{root comment ID}` |
+| Pull request review comment | `laravel/converse` | `42:review:{root comment ID}` |
 
 Your bot may comment as a [GitHub App](#github-apps), which is recommended, or as a user through a [personal access token](#personal-access-tokens). Either way, GitHub signs every webhook with a secret you choose. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
 
@@ -228,7 +228,7 @@ MIIEpAIBAAKCAQEA...
 GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
 ```
 
-Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse looks up the installation for each repository, so one app may serve every account it is installed on. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse looks up the installation for each repository, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
 
 Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
 
@@ -255,7 +255,7 @@ Next, open **Settings > Webhooks** for your repository, or for your organization
 
 #### GitHub Platform Differences
 
-GitHub renders comments as GitHub Flavored Markdown. A plain string is posted as literal text, so `@` handles do not notify anyone; send `Markdown` for formatting and [mentions](#sending-messages). A [card](#cards) is rendered as Markdown: link buttons become links and every other control becomes a bold label. You may post your own Markdown in place of a card using a [raw payload](#raw-platform-payloads) with a `body` key.
+GitHub renders comments as GitHub Flavored Markdown. A plain string is posted as literal text, so Markdown punctuation is escaped and `@` handles do not notify anyone; send `Markdown` for formatting and [mentions](#sending-messages). A [card](#cards) is rendered as Markdown: link buttons become links and every other control becomes a bold label. You may post your own Markdown in place of a card using a [raw payload](#raw-platform-payloads) with a `body` key.
 
 Because GitHub has no buttons, [tool approval](#tool-approvals) cards ask the requester to reply with `approve` or `reject`. The reply may mention the bot, such as `@support-bot approve`.
 

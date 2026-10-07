@@ -36,7 +36,7 @@ it('comments on the issue behind a thread', function (): void {
 it('replies inside a pull request review thread', function (): void {
     Http::fake(['api.github.com/*' => Http::response(['id' => 7003])]);
 
-    $sent = $this->driver->sendMessage(new Thread('github', 'laravel/converse', '17:rc:7001'), 'On it.');
+    $sent = $this->driver->sendMessage(new Thread('github', 'laravel/converse', '17:review:7001'), 'On it.');
 
     expect($sent->id())->toBe('review_comment:7003');
 
@@ -162,11 +162,11 @@ it('posts plain text literally and markdown as written', function (): void {
 
     $thread = new Thread('github', 'laravel/converse', '42');
 
-    $this->driver->sendMessage($thread, 'Ping @janedoe about <details> & more');
+    $this->driver->sendMessage($thread, '# Ping @janedoe about <details> & *more* [here](x)');
     $this->driver->sendMessage($thread, Markdown::make('Ping @janedoe about <details>'));
 
     expect(Http::recorded()->map(fn (array $exchange): string => $exchange[0]['body'])->all())->toBe([
-        "Ping @\u{0026}#8203;janedoe about &lt;details&gt; &amp; more",
+        '\\# Ping @&#8203;janedoe about \\<details\\> \\& \\*more\\* \\[here\\](x)',
         'Ping @janedoe about <details>',
     ]);
 });

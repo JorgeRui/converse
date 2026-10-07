@@ -140,6 +140,7 @@ class AgentRunner
         try {
             $thread->sendEphemeral($notice);
         } catch (UnsupportedCapabilityException) {
+            $thread->send($notice);
         }
     }
 

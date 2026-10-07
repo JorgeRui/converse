@@ -141,7 +141,7 @@ it('reads only the comments belonging to a review thread', function (): void {
         ['id' => 7500, 'body' => 'Unrelated line note.', 'user' => ['login' => 'janedoe']],
     ])]);
 
-    $messages = collect($this->driver->listMessages(new Thread('github', 'laravel/converse', '17:rc:7001'), 10));
+    $messages = collect($this->driver->listMessages(new Thread('github', 'laravel/converse', '17:review:7001'), 10));
 
     expect($messages->map->id()->all())->toBe(['review_comment:7002', 'review_comment:7001']);
 });

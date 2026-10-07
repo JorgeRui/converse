@@ -48,7 +48,7 @@ it('normalizes a pull request review comment into its own review thread', functi
     [$event] = iterator_to_array($this->driver->events(payload('github/review_comment')));
 
     expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->thread()->id())->toBe('17:rc:7001')
+        ->and($event->thread()->id())->toBe('17:review:7001')
         ->and($event->id())->toBe('review_comment:7002')
         ->and($event->isMention())->toBeTrue();
 });
@@ -59,7 +59,7 @@ it('threads a fresh review comment under itself', function (): void {
 
     [$event] = iterator_to_array($this->driver->events($payload));
 
-    expect($event->thread()->id())->toBe('17:rc:7002');
+    expect($event->thread()->id())->toBe('17:review:7002');
 });
 
 it('detects mentions of the configured bot username with a login boundary', function (): void {
@@ -110,7 +110,7 @@ it('resolves the bot login from the token when none is configured', function ():
     $driver = new GithubDriver(['name' => 'github', 'token' => 'test-token']);
 
     [$own] = iterator_to_array($driver->events($payload));
-    [$again] = iterator_to_array($driver->events($payload));
+    [$again] = iterator_to_array(new GithubDriver(['name' => 'github', 'token' => 'test-token'])->events($payload));
 
     expect($own->user()->isSelf())->toBeTrue()
         ->and($again->user()->isSelf())->toBeTrue();

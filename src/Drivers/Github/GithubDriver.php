@@ -49,7 +49,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected const string API_VERSION = '2022-11-28';
 
-    protected const string REVIEW_THREAD = 'rc';
+    protected const string REVIEW_THREAD = 'review';
 
     protected const string ISSUE = 'issue';
 
@@ -441,7 +441,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected static function escape(string $text): string
     {
-        return strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '@' => '@&#8203;']);
+        return strtr(addcslashes($text, '\\*_~`#>[]|!<&+-'), ['@' => '@&#8203;']);
     }
 
     protected function reaction(Emoji|string $emoji): string
@@ -486,9 +486,11 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function botUsername(): string
     {
-        return $this->botUsername ??= $this->configuredBotUsername()
-            ?: $this->resolveBotUsername()
-            ?: throw new DriverException('Unable to resolve the GitHub login the bot comments as. Set the [bot_username] connection option.');
+        return $this->botUsername ??= $this->configuredBotUsername() ?: $this->cache()->remember(
+            $this->cacheKey('github-login', null, $this->connection(), $this->token('app_id') ?: $this->token('token')),
+            static::TOKEN_TTL,
+            fn (): string => $this->resolveBotUsername(),
+        );
     }
 
     protected function configuredBotUsername(): string
@@ -500,13 +502,15 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function resolveBotUsername(): string
     {
-        if (! $this->isApp()) {
-            return (string) ($this->api('GET', 'user')['login'] ?? '');
+        $login = $this->isApp()
+            ? (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '')
+            : (string) ($this->api('GET', 'user')['login'] ?? '');
+
+        if ($login === '') {
+            throw new DriverException('Unable to resolve the GitHub login the bot comments as. Set the [bot_username] connection option.');
         }
 
-        $slug = (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '');
-
-        return $slug === '' ? '' : $slug.'[bot]';
+        return $this->isApp() ? $login.'[bot]' : $login;
     }
 
     protected function isMention(string $text): bool

@@ -73,3 +73,19 @@ it('refuses a Slack approval resumed by another user', function (): void {
 
     expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeFalse();
 });
+
+it('reads a Slack approval reply that mentions the bot', function (): void {
+    slackApprovalRequest();
+
+    $payload = payload('slack/app_mention');
+    $payload['event_id'] = 'Ev0002';
+    $payload['event']['text'] = '<@UBOT> approve';
+    $payload['event']['ts'] = '1700000000.000200';
+    $payload['event']['thread_ts'] = '1700000000.000100';
+
+    foreach (Converse::connection('slack')->events($payload) as $reply) {
+        Converse::incoming('support', $reply);
+    }
+
+    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeTrue();
+});
