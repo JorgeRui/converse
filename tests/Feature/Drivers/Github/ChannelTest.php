@@ -4,21 +4,20 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 beforeEach(function (): void {
-    config()->set('converse.connections.github.token', 'test-token');
-    config()->set('converse.connections.github.bot_username', 'converse-bot');
+    config()->set('converse.connections.github.app_id', '12345');
+    config()->set('converse.connections.github.private_key', githubPrivateKey());
 
     $this->driver = Converse::connection('github');
 });
 
 it('resolves repository metadata for a thread channel', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['name' => 'converse', 'full_name' => 'laravel/converse'])]);
+    githubFake(['api.github.com/*' => Http::response(['name' => 'converse', 'full_name' => 'laravel/converse'])]);
 
     $channel = new Thread('github', 'laravel/converse', '42')->channel();
 
@@ -31,7 +30,7 @@ it('resolves repository metadata for a thread channel', function (): void {
 });
 
 it('falls back to the requested repository when GitHub answers without one', function (): void {
-    Http::fake(['api.github.com/*' => Http::response([])]);
+    githubFake(['api.github.com/*' => Http::response([])]);
 
     $channel = $this->driver->getChannel('laravel/converse');
 
@@ -39,37 +38,31 @@ it('falls back to the requested repository when GitHub answers without one', fun
         ->and($channel->name())->toBeNull();
 });
 
-it('finds a repository by its full name', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['full_name' => 'laravel/converse'])]);
-
-    expect($this->driver->findChannel('#laravel/converse')?->id())->toBe('laravel/converse');
-});
-
 it('finds a repository without looking it up again', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['name' => 'converse', 'full_name' => 'laravel/converse'])]);
+    githubFake(['api.github.com/*' => Http::response(['name' => 'converse', 'full_name' => 'laravel/converse'])]);
 
-    $channel = $this->driver->findChannel('laravel/converse');
+    $channel = $this->driver->findChannel('#laravel/converse');
 
-    expect($channel?->name())->toBe('converse')
-        ->and($channel?->memberCount())->toBeNull();
-
-    Http::assertSentCount(1);
+    expect($channel?->id())->toBe('laravel/converse')
+        ->and($channel?->name())->toBe('converse')
+        ->and($channel?->memberCount())->toBeNull()
+        ->and(githubRequests())->toHaveCount(1);
 });
 
 it('returns nothing for a repository GitHub cannot find', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
+    githubFake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
     expect($this->driver->findChannel('laravel/nope'))->toBeNull();
 });
 
 it('surfaces repository lookup failures that are not a missing repository', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['message' => 'Bad credentials'], 401)]);
+    githubFake(['api.github.com/*' => Http::response(['message' => 'Bad credentials'], 401)]);
 
     expect(fn () => $this->driver->findChannel('laravel/converse'))->toThrow(DriverRequestException::class, 'Bad credentials');
 });
 
 it('looks a GitHub user up by login', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['login' => 'janedoe', 'name' => 'Jane Doe', 'type' => 'User'])]);
+    githubFake(['api.github.com/*' => Http::response(['login' => 'janedoe', 'name' => 'Jane Doe', 'type' => 'User'])]);
 
     $user = $this->driver->findUser('@janedoe');
 
@@ -81,7 +74,7 @@ it('looks a GitHub user up by login', function (): void {
 });
 
 it('returns nothing for a login GitHub cannot find', function (): void {
-    Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
+    githubFake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
     expect($this->driver->getUser('nobody'))->toBeNull();
 });
@@ -93,7 +86,7 @@ it('mentions GitHub users by login', function (): void {
 });
 
 it('reads an issue thread newest first with its body last', function (): void {
-    Http::fake([
+    githubFake([
         'api.github.com/repos/laravel/converse/issues/42' => Http::response([
             'body' => 'Deploys hang.',
             'user' => ['login' => 'janedoe'],
@@ -102,7 +95,7 @@ it('reads an issue thread newest first with its body last', function (): void {
         ]),
         'api.github.com/repos/laravel/converse/issues/42/comments*' => Http::response([
             ['id' => 5001, 'body' => 'Any update?', 'user' => ['login' => 'janedoe'], 'created_at' => '2026-01-02T09:00:00Z', 'updated_at' => '2026-01-02T09:00:00Z'],
-            ['id' => 5002, 'body' => 'Looking now.', 'user' => ['login' => 'converse-bot'], 'created_at' => '2026-01-02T09:05:00Z', 'updated_at' => '2026-01-02T09:06:00Z'],
+            ['id' => 5002, 'body' => 'Looking now.', 'user' => ['login' => 'converse[bot]'], 'created_at' => '2026-01-02T09:05:00Z', 'updated_at' => '2026-01-02T09:06:00Z'],
         ]),
     ]);
 
@@ -119,6 +112,8 @@ it('reads the newest page first and stops once the limit is met', function (): v
         ->map(fn (int $id): array => ['id' => $id, 'body' => "Comment {$id}", 'user' => ['login' => 'janedoe']])
         ->all();
 
+    githubFake();
+
     Http::fake(fn ($request) => match (true) {
         str_contains($request->url(), '&page=3') => Http::response($comments(201, 201)),
         str_contains($request->url(), '&page=2') => Http::response($comments(101, 200)),
@@ -129,15 +124,14 @@ it('reads the newest page first and stops once the limit is met', function (): v
 
     $messages = collect($this->driver->listMessages(new Thread('github', 'laravel/converse', '42'), 2));
 
-    expect($messages->map->id()->all())->toBe(['comment:201', 'comment:200']);
-
-    Http::assertSentCount(3);
+    expect($messages->map->id()->all())->toBe(['comment:201', 'comment:200'])
+        ->and(githubRequests())->toHaveCount(3);
 });
 
 it('reads only the comments belonging to a review thread', function (): void {
-    Http::fake(['api.github.com/repos/laravel/converse/pulls/17/comments*' => Http::response([
+    githubFake(['api.github.com/repos/laravel/converse/pulls/17/comments*' => Http::response([
         ['id' => 7001, 'body' => 'Why page twice?', 'user' => ['login' => 'janedoe']],
-        ['id' => 7002, 'in_reply_to_id' => 7001, 'body' => 'Rate limits.', 'user' => ['login' => 'converse-bot']],
+        ['id' => 7002, 'in_reply_to_id' => 7001, 'body' => 'Rate limits.', 'user' => ['login' => 'converse[bot]']],
         ['id' => 7500, 'body' => 'Unrelated line note.', 'user' => ['login' => 'janedoe']],
     ])]);
 
@@ -147,11 +141,11 @@ it('reads only the comments belonging to a review thread', function (): void {
 });
 
 it('pages backwards from the message identifier it is given as a cursor', function (): void {
-    Http::fake([
+    githubFake([
         'api.github.com/repos/laravel/converse/issues/42' => Http::response(['body' => 'Deploys hang.', 'user' => ['login' => 'janedoe']]),
         'api.github.com/repos/laravel/converse/issues/42/comments*' => Http::response([
             ['id' => 5001, 'body' => 'Any update?', 'user' => ['login' => 'janedoe']],
-            ['id' => 5002, 'body' => 'Looking now.', 'user' => ['login' => 'converse-bot']],
+            ['id' => 5002, 'body' => 'Looking now.', 'user' => ['login' => 'converse[bot]']],
         ]),
     ]);
 
@@ -164,7 +158,7 @@ it('pages backwards from the message identifier it is given as a cursor', functi
 });
 
 it('reads nothing at the repository level', function (): void {
-    Http::fake();
+    githubFake();
 
     expect(collect($this->driver->listMessages(new Thread('github', 'laravel/converse')))->all())->toBeEmpty();
 
@@ -172,9 +166,9 @@ it('reads nothing at the repository level', function (): void {
 });
 
 it('talks to a GitHub Enterprise API when one is configured', function (): void {
-    Http::fake(['github.example.com/*' => Http::response(['id' => 5001])]);
+    githubFake(['github.example.com/*' => Http::response(['id' => 5001])]);
 
-    new GithubDriver(['name' => 'github', 'driver' => 'github', 'base_url' => 'https://github.example.com/api/v3/'])
+    githubApp(['base_url' => 'https://github.example.com/api/v3/'])
         ->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello');
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://github.example.com/api/v3/repos/laravel/converse/issues/42/comments');

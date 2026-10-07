@@ -4,7 +4,7 @@
         "id": 7002,
         "in_reply_to_id": 7001,
         "path": "src/Drivers/Github/GithubDriver.php",
-        "body": "@converse-bot why does this page twice?",
+        "body": "@converse why does this page twice?",
         "user": {
             "login": "janedoe",
             "type": "User"

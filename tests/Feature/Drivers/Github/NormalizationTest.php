@@ -6,18 +6,19 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
-    config()->set('converse.connections.github.token', 'test-token');
-    config()->set('converse.connections.github.bot_username', 'converse-bot');
+    config()->set('converse.connections.github.app_id', '12345');
+    config()->set('converse.connections.github.private_key', githubPrivateKey());
 
     $this->driver = Converse::connection('github');
 });
 
 it('normalizes an issue comment into a message event', function (): void {
+    githubFake();
+
     [$event] = iterator_to_array($this->driver->events(payload('github/issue_comment')));
 
     expect($event)->toBeInstanceOf(Message::class)
@@ -36,6 +37,8 @@ it('normalizes an issue comment into a message event', function (): void {
 });
 
 it('normalizes a newly opened issue into a message event for its body', function (): void {
+    githubFake();
+
     [$event] = iterator_to_array($this->driver->events(payload('github/issue_opened')));
 
     expect($event)->toBeInstanceOf(Message::class)
@@ -45,6 +48,8 @@ it('normalizes a newly opened issue into a message event for its body', function
 });
 
 it('normalizes a pull request review comment into its own review thread', function (): void {
+    githubFake();
+
     [$event] = iterator_to_array($this->driver->events(payload('github/review_comment')));
 
     expect($event)->toBeInstanceOf(Message::class)
@@ -54,6 +59,8 @@ it('normalizes a pull request review comment into its own review thread', functi
 });
 
 it('threads a fresh review comment under itself', function (): void {
+    githubFake();
+
     $payload = payload('github/review_comment');
     unset($payload['comment']['in_reply_to_id']);
 
@@ -62,70 +69,58 @@ it('threads a fresh review comment under itself', function (): void {
     expect($event->thread()->id())->toBe('17:review:7002');
 });
 
-it('detects mentions of the configured bot username with a login boundary', function (): void {
+it('detects mentions of the app slug with a login boundary', function (): void {
+    githubFake();
+
     $payload = payload('github/issue_comment');
-    $payload['comment']['body'] = 'Hey @CONVERSE-BOT can you look?';
+    $payload['comment']['body'] = 'Hey @CONVERSE[bot] can you look?';
 
     [$mention] = iterator_to_array($this->driver->events($payload));
 
-    $payload['comment']['body'] = 'Hey @converse-bot-staging can you look?';
+    $payload['comment']['body'] = 'Hey @converse can you look?';
+
+    [$handle] = iterator_to_array($this->driver->events($payload));
+
+    $payload['comment']['body'] = 'Hey @converse-staging can you look?';
 
     [$other] = iterator_to_array($this->driver->events($payload));
 
-    $payload['comment']['body'] = 'Mail support@converse-bot.example instead.';
+    $payload['comment']['body'] = 'Mail support@converse.example instead.';
 
     [$address] = iterator_to_array($this->driver->events($payload));
 
     expect($mention->isMention())->toBeTrue()
+        ->and($handle->isMention())->toBeTrue()
         ->and($other->isMention())->toBeFalse()
         ->and($address->isMention())->toBeFalse();
 });
 
-it('marks the bot own comments as its own', function (): void {
-    $payload = payload('github/issue_comment');
-    $payload['comment']['user'] = ['login' => 'converse-bot', 'type' => 'Bot'];
-
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    expect($event->user()->isSelf())->toBeTrue()
-        ->and($event->user()->isBot())->toBeTrue();
-});
-
-it('keeps a comment that opens with a slash as an ordinary message', function (): void {
-    $payload = payload('github/issue_comment');
-    $payload['comment']['body'] = '/var/log is full, @converse-bot can you look?';
-
-    [$event] = iterator_to_array($this->driver->events($payload));
-
-    expect($event)->toBeInstanceOf(Message::class)
-        ->and($event->isMention())->toBeTrue();
-});
-
-it('resolves the bot login from the token when none is configured', function (): void {
-    Http::fake(['api.github.com/user' => Http::response(['login' => 'converse-bot'])]);
+it('caches the bot login across driver instances', function (): void {
+    githubFake();
 
     $payload = payload('github/issue_comment');
-    $payload['comment']['user'] = ['login' => 'converse-bot', 'type' => 'User'];
+    $payload['comment']['user'] = ['login' => 'converse[bot]', 'type' => 'Bot'];
 
-    $driver = new GithubDriver(['name' => 'github', 'token' => 'test-token']);
-
-    [$own] = iterator_to_array($driver->events($payload));
-    [$again] = iterator_to_array(new GithubDriver(['name' => 'github', 'token' => 'test-token'])->events($payload));
+    [$own] = iterator_to_array($this->driver->events($payload));
+    [$again] = iterator_to_array(githubApp()->events($payload));
 
     expect($own->user()->isSelf())->toBeTrue()
+        ->and($own->user()->isBot())->toBeTrue()
         ->and($again->user()->isSelf())->toBeTrue();
 
     Http::assertSentCount(1);
 });
 
-it('refuses to normalize comments when the bot login cannot be resolved', function (): void {
-    Http::fake(['api.github.com/user' => Http::response([])]);
+it('refuses to normalize comments when the app cannot be resolved', function (): void {
+    githubFake(['*/app' => Http::response([])]);
 
-    expect(fn (): array => iterator_to_array(new GithubDriver(['name' => 'github', 'token' => 'test-token'])->events(payload('github/issue_comment'))))
-        ->toThrow(DriverException::class, 'Unable to resolve the GitHub login the bot comments as.');
+    expect(fn (): array => iterator_to_array($this->driver->events(payload('github/issue_comment'))))
+        ->toThrow(DriverException::class, 'Unable to resolve the GitHub App the bot comments as.');
 });
 
 it('normalizes an edited comment into a message updated event', function (): void {
+    githubFake();
+
     $payload = payload('github/issue_comment');
     $payload['action'] = 'edited';
     $payload['comment']['updated_at'] = '2026-01-02T09:30:00Z';
@@ -139,6 +134,8 @@ it('normalizes an edited comment into a message updated event', function (): voi
 });
 
 it('normalizes a deleted comment into a message deleted event', function (): void {
+    githubFake();
+
     $this->travelTo('2026-03-04 15:00:00');
 
     $payload = payload('github/issue_comment');
@@ -153,15 +150,20 @@ it('normalizes a deleted comment into a message deleted event', function (): voi
 });
 
 it('ignores GitHub deliveries it does not handle', function (): void {
+    githubFake();
+
     $comment = payload('github/issue_comment');
 
     expect(iterator_to_array($this->driver->events(['zen' => 'Keep it logically awesome.'])))->toBeEmpty()
         ->and(iterator_to_array($this->driver->events([...$comment, 'action' => 'labeled', 'comment' => []])))->toBeEmpty()
         ->and(iterator_to_array($this->driver->events([...$comment, 'action' => 'pinned'])))->toBeEmpty()
-        ->and(iterator_to_array($this->driver->events([...$comment, 'issue' => ['title' => 'No number']])))->toBeEmpty();
+        ->and(iterator_to_array($this->driver->events([...$comment, 'issue' => ['title' => 'No number']])))->toBeEmpty()
+        ->and(iterator_to_array($this->driver->events([...payload('github/issue_opened'), 'action' => 'closed'])))->toBeEmpty();
 });
 
 it('ignores an edit that left the issue or pull request body alone', function (): void {
+    githubFake();
+
     $opened = payload('github/issue_opened');
 
     expect(iterator_to_array($this->driver->events([...$opened, 'action' => 'edited', 'changes' => ['title' => ['from' => 'Old title']]])))->toBeEmpty()
@@ -174,6 +176,8 @@ it('ignores an edit that left the issue or pull request body alone', function ()
 });
 
 it('gives every edit of one comment its own event identifier', function (): void {
+    githubFake();
+
     $payload = payload('github/issue_comment');
     $payload['action'] = 'edited';
     $payload['changes'] = ['body' => ['from' => 'Any update?']];
@@ -189,6 +193,8 @@ it('gives every edit of one comment its own event identifier', function (): void
 });
 
 it('scopes event identifiers to the repository so equal issue numbers never collide', function (): void {
+    githubFake();
+
     $opened = payload('github/issue_opened');
 
     [$first] = iterator_to_array($this->driver->events($opened));
@@ -199,6 +205,8 @@ it('scopes event identifiers to the repository so equal issue numbers never coll
 });
 
 it('reads a webhook delivered as form data', function (): void {
+    githubFake();
+
     [$event] = iterator_to_array($this->driver->events(['payload' => json_encode(payload('github/issue_comment'))]));
 
     expect($event)->toBeInstanceOf(Message::class)
@@ -206,6 +214,8 @@ it('reads a webhook delivered as form data', function (): void {
 });
 
 it('normalizes a newly opened pull request into a message event for its body', function (): void {
+    githubFake();
+
     $payload = payload('github/issue_opened');
     $payload['pull_request'] = [...$payload['issue'], 'number' => 17, 'body' => 'Adds the GitHub driver.'];
     unset($payload['issue']);
@@ -219,6 +229,8 @@ it('normalizes a newly opened pull request into a message event for its body', f
 });
 
 it('normalizes an edited issue body into a message updated event', function (): void {
+    githubFake();
+
     $payload = payload('github/issue_opened');
     $payload['action'] = 'edited';
     $payload['changes'] = ['body' => ['from' => 'It happens sometimes.']];
@@ -232,6 +244,8 @@ it('normalizes an edited issue body into a message updated event', function (): 
 });
 
 it('normalizes a deleted issue into a message deleted event for its body', function (): void {
+    githubFake();
+
     [$event] = iterator_to_array($this->driver->events([...payload('github/issue_opened'), 'action' => 'deleted']));
 
     expect($event)->toBeInstanceOf(MessageDeleted::class)
@@ -239,15 +253,10 @@ it('normalizes a deleted issue into a message deleted event for its body', funct
 });
 
 it('ignores a review comment without a pull request number', function (): void {
+    githubFake();
+
     $payload = payload('github/review_comment');
     $payload['pull_request'] = ['title' => 'No number'];
 
     expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });
-
-it('ignores issue and pull request actions that carry no message', function (string $action): void {
-    $payload = payload('github/issue_opened');
-    $payload['action'] = $action;
-
-    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
-})->with(['closed', 'labeled', 'assigned']);

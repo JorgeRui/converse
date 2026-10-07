@@ -9,10 +9,10 @@ use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 
 beforeEach(function (): void {
-    config()->set('converse.connections.github.token', 'test-token');
-    config()->set('converse.connections.github.bot_username', 'converse-bot');
+    config()->set('converse.connections.github.app_id', '12345');
+    config()->set('converse.connections.github.private_key', githubPrivateKey());
 
-    Http::fake(['api.github.com/*' => Http::response(['id' => 6001])]);
+    githubFake(['api.github.com/*' => Http::response(['id' => 6001])]);
 
     MemoryAgent::$continued = [];
     MemoryAgent::$prompts = [];
@@ -33,15 +33,14 @@ function githubComment(string $body, int $id = 5001, string $login = 'janedoe'):
 
 function githubBodies(string $method): Collection
 {
-    return collect(Http::recorded())
-        ->map(fn (array $exchange) => $exchange[0])
+    return githubRequests()
         ->filter(fn ($request): bool => $request->method() === $method)
         ->map(fn ($request): string => (string) ($request['body'] ?? ''))
         ->values();
 }
 
 it('carries a tool approval through a GitHub reply', function (): void {
-    githubComment('@converse-bot delete the deployment');
+    githubComment('@converse delete the deployment');
 
     expect(githubBodies('POST')->first())->toContain('Reply `approve` or `reject` to answer.');
 
@@ -52,7 +51,7 @@ it('carries a tool approval through a GitHub reply', function (): void {
 });
 
 it('refuses an approval reply from someone other than the requester in a public comment', function (): void {
-    githubComment('@converse-bot delete the deployment');
+    githubComment('@converse delete the deployment');
 
     githubComment('yes', 5002, 'someone-else');
 
@@ -64,9 +63,9 @@ it('refuses an approval reply from someone other than the requester in a public 
 it('reads an approval reply that mentions the bot', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('github')->unsubscribeFromMentions();
 
-    githubComment('@converse-bot delete the deployment');
+    githubComment('@converse delete the deployment');
 
-    githubComment('@converse-bot approve', 5002);
+    githubComment('@converse approve', 5002);
 
     expect(githubBodies('POST'))->toContain('Deployment deleted.');
 });

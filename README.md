@@ -85,12 +85,8 @@ Each chat platform is a "connection" in the `connections` array of your `config/
 
     'github' => [
         'driver' => 'github',
-        'token' => env('GITHUB_TOKEN'),
         'app_id' => env('GITHUB_APP_ID'),
         'private_key' => env('GITHUB_PRIVATE_KEY'),
-        'installation_id' => env('GITHUB_INSTALLATION_ID'),
-        'bot_username' => env('GITHUB_BOT_USERNAME'),
-        'bot_user_id' => env('GITHUB_BOT_USER_ID'),
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
         'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
@@ -200,7 +196,7 @@ On GitHub, the repository is the channel, each issue or pull request is a thread
 | Issue or pull request conversation | `laravel/converse` | `42` |
 | Pull request review comment | `laravel/converse` | `42:review:{root comment ID}` |
 
-Your bot may comment as a [GitHub App](#github-apps), which is recommended, or as a user through a [personal access token](#personal-access-tokens). Either way, GitHub signs every webhook with a secret you choose. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
+Your bot comments as a GitHub App, which has its own `{slug}[bot]` identity, receives higher rate limits than a user, and may be installed on many accounts. GitHub signs every webhook with a secret you choose. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
 
 ```shell
 php artisan converse:webhook-secret github
@@ -208,9 +204,9 @@ php artisan converse:webhook-secret github
 
 GitHub sends the secret in the `X-Hub-Signature-256` header of every delivery, and Converse rejects any request whose signature does not match.
 
-#### GitHub Apps
+#### Creating a GitHub App
 
-A GitHub App comments under its own `{slug}[bot]` identity, receives higher rate limits than a user, and may be installed on many accounts. To create one, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Configure the app as follows:
+To create the app, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Configure the app as follows:
 
 - **Webhook URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
 - **Webhook secret**: the value of `GITHUB_WEBHOOK_SECRET`.
@@ -229,36 +225,15 @@ MIIEpAIBAAKCAQEA...
 GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
 ```
 
-Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. By default, Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation. If your app is installed only once, you may skip the lookup by placing the installation ID, the number at the end of the installation's settings URL, in the `GITHUB_INSTALLATION_ID` variable.
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation.
 
-Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot. Logins change when an app or account is renamed, so you may instead identify the bot's own comments by its numeric user ID, which `https://api.github.com/users/{slug}%5Bbot%5D` reports, in the `GITHUB_BOT_USER_ID` variable.
-
-#### Personal Access Tokens
-
-Alternatively, your bot may comment as a GitHub user. A dedicated [machine user](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts#personal-accounts) is recommended, so the bot's comments are not attributed to a person. Create a token for that account:
-
-- A **fine-grained personal access token** limited to the repositories the bot serves, with **Issues** and **Pull requests** set to "Read and write" and **Metadata** set to "Read-only".
-- A **classic personal access token** with the `repo` scope, or `public_repo` if the bot only serves public repositories.
-
-Place the token and the account's login, without the `@`, in your environment file. Converse uses the login to detect mentions of the bot and to ignore the bot's own comments. If you omit `GITHUB_BOT_USERNAME`, Converse resolves the login from the token:
-
-```ini
-GITHUB_TOKEN=github_pat_your-token
-GITHUB_BOT_USERNAME=support-bot
-```
-
-Next, open **Settings > Webhooks** for your repository, or for your organization to serve every repository at once, and click **Add webhook**. Configure the webhook as follows:
-
-- **Payload URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
-- **Content type**: `application/json`.
-- **Secret**: the value of `GITHUB_WEBHOOK_SECRET`.
-- **Events**: choose "Let me select individual events" and check **Issues**, **Issue comments**, **Pull requests**, and **Pull request review comments**.
+Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
 
 #### GitHub Platform Differences
 
 GitHub renders comments as GitHub Flavored Markdown. A plain string is posted as literal text, so Markdown punctuation is escaped and `@` handles do not notify anyone; send `Markdown` for formatting and [mentions](#sending-messages). A [card](#cards) is rendered as Markdown: link buttons become links and every other control becomes a bold label. You may post your own Markdown in place of a card using a [raw payload](#raw-platform-payloads) with a `body` key.
 
-Because GitHub has no buttons, [tool approval](#tool-approvals) cards ask the requester to reply with `approve` or `reject`. The reply may mention the bot, such as `@support-bot approve`.
+Because GitHub has no buttons, [tool approval](#tool-approvals) cards ask the requester to reply with `approve` or `reject`. The reply may mention the bot, such as `@support approve`.
 
 Your bot may add and remove the eight reactions GitHub offers:
 

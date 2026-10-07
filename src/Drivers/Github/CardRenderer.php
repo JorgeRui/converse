@@ -113,10 +113,10 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     public function renderSelect(Select $select): string
     {
+        $prefix = $select->label() === null ? '' : $select->label().': ';
+
         return $select->options()
-            ->map(fn (Option $option): string => '- **'.($select->label() === null
-                ? $option->label()
-                : $select->label().': '.$option->label()).'**')
+            ->map(fn (Option $option): string => '- **'.$prefix.$option->label().'**')
             ->implode("\n");
     }
 

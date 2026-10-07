@@ -92,13 +92,13 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             return [];
         }
 
-        if ($this->isApp() && isset($payload['installation']['id'])) {
+        if (isset($payload['installation']['id'])) {
             $this->cache()->put($this->installationCacheKey($repository), (string) $payload['installation']['id'], static::TOKEN_TTL);
         }
 
         return match (true) {
-            isset($payload['comment'], $payload['issue']) => $this->issueCommentEvents($repository, $payload),
-            isset($payload['comment'], $payload['pull_request']) => $this->reviewCommentEvents($repository, $payload),
+            isset($payload['comment'], $payload['issue']) => $this->commentEvents($repository, $payload, static::COMMENT),
+            isset($payload['comment'], $payload['pull_request']) => $this->commentEvents($repository, $payload, static::REVIEW_COMMENT),
             default => $this->bodyEvents($repository, $payload),
         };
     }
@@ -107,41 +107,23 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Message|MessageUpdated|MessageDeleted>
      */
-    protected function issueCommentEvents(string $repository, array $payload): iterable
+    protected function commentEvents(string $repository, array $payload, string $type): iterable
     {
-        $number = (string) data_get($payload, 'issue.number', '');
+        $number = (string) data_get($payload, $type === static::COMMENT ? 'issue.number' : 'pull_request.number', '');
         $comment = (array) $payload['comment'];
 
         if ($number === '') {
             return [];
         }
 
-        return $this->messageEvents(
-            $comment,
-            new Thread($this->connection(), $repository, $number),
-            $this->messageId(static::COMMENT, $comment['id'] ?? ''),
-            (string) ($payload['action'] ?? ''),
-            $payload,
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted>
-     */
-    protected function reviewCommentEvents(string $repository, array $payload): iterable
-    {
-        $number = (string) data_get($payload, 'pull_request.number', '');
-        $comment = (array) $payload['comment'];
-
-        if ($number === '') {
-            return [];
-        }
+        $threadId = $type === static::COMMENT
+            ? $number
+            : $number.':'.static::REVIEW_THREAD.':'.($comment['in_reply_to_id'] ?? $comment['id'] ?? '');
 
         return $this->messageEvents(
             $comment,
-            new Thread($this->connection(), $repository, $number.':'.static::REVIEW_THREAD.':'.($comment['in_reply_to_id'] ?? $comment['id'] ?? '')),
-            $this->messageId(static::REVIEW_COMMENT, $comment['id'] ?? ''),
+            new Thread($this->connection(), $repository, $threadId),
+            $this->messageId($type, $comment['id'] ?? ''),
             (string) ($payload['action'] ?? ''),
             $payload,
         );
@@ -229,11 +211,9 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         [$number, $reply] = $this->target($thread);
-        $body = ['body' => $this->body($content)];
+        $path = $reply === null ? "issues/{$number}/comments" : "pulls/{$number}/comments/{$reply}/replies";
 
-        $result = $reply === null
-            ? $this->api('POST', $this->path($thread, "issues/{$number}/comments"), $body)
-            : $this->api('POST', $this->path($thread, "pulls/{$number}/comments/{$reply}/replies"), $body);
+        $result = $this->api('POST', $this->path($thread, $path), ['body' => $this->body($content)]);
 
         return new SentMessage($thread, $this->messageId($reply === null ? static::COMMENT : static::REVIEW_COMMENT, $result['id'] ?? ''), $result);
     }
@@ -270,7 +250,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
             $reaction = collect($reactions)->first(fn (mixed $reaction): bool => is_array($reaction)
                 && ($reaction['content'] ?? null) === $content
-                && $this->isSelf((array) ($reaction['user'] ?? [])));
+                && $this->isSelf((string) data_get($reaction, 'user.login', '')));
 
             if (is_array($reaction) && isset($reaction['id'])) {
                 $this->api('DELETE', $path.'/'.$reaction['id']);
@@ -479,49 +459,33 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             name: isset($data['name']) ? (string) $data['name'] : null,
             username: $login === '' ? null : $login,
             isBot: ($data['type'] ?? null) === 'Bot',
-            isSelf: $this->isSelf($data),
+            isSelf: $this->isSelf($login),
         );
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    protected function isSelf(array $data): bool
+    protected function isSelf(string $login): bool
     {
-        if ($this->token('bot_user_id') !== '' && isset($data['id'])) {
-            return (string) $data['id'] === $this->token('bot_user_id');
-        }
-
-        return Str::lower((string) ($data['login'] ?? '')) === Str::lower($this->botUsername());
+        return Str::lower($login) === Str::lower($this->botUsername());
     }
 
     protected function botUsername(): string
     {
-        return $this->botUsername ??= $this->configuredBotUsername() ?: $this->cache()->remember(
-            $this->cacheKey('github-login', null, $this->connection(), $this->token('app_id') ?: $this->token('token')),
+        return $this->botUsername ??= $this->cache()->remember(
+            $this->cacheKey('github-login', null, $this->connection(), $this->token('app_id')),
             static::TOKEN_TTL,
             fn (): string => $this->resolveBotUsername(),
         );
     }
 
-    protected function configuredBotUsername(): string
-    {
-        $login = Str::ltrim((string) ($this->config['bot_username'] ?? ''), '@');
-
-        return $login !== '' && $this->isApp() ? (string) preg_replace('/(?:\[bot\])?$/i', '[bot]', $login, 1) : $login;
-    }
-
     protected function resolveBotUsername(): string
     {
-        $login = $this->isApp()
-            ? (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '')
-            : (string) ($this->api('GET', 'user')['login'] ?? '');
+        $slug = (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '');
 
-        if ($login === '') {
-            throw new DriverException('Unable to resolve the GitHub login the bot comments as. Set the [bot_username] connection option.');
+        if ($slug === '') {
+            throw new DriverException('Unable to resolve the GitHub App the bot comments as. Check the [app_id] and [private_key] connection options.');
         }
 
-        return $this->isApp() ? $login.'[bot]' : $login;
+        return $slug.'[bot]';
     }
 
     protected function isMention(string $text): bool
@@ -581,17 +545,8 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         }
     }
 
-    protected function isApp(): bool
-    {
-        return $this->token('app_id') !== '';
-    }
-
     protected function accessToken(string $path): string
     {
-        if (! $this->isApp()) {
-            return $this->token('token');
-        }
-
         $installation = $this->installationId($path);
 
         return $this->cache()->remember(
@@ -604,10 +559,6 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected function installationId(string $path): string
     {
-        if ($this->token('installation_id') !== '') {
-            return $this->token('installation_id');
-        }
-
         $repository = preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
 
         return $this->cache()->remember(
@@ -628,9 +579,10 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     protected function jwt(): string
     {
         $encode = fn (string $value): string => Str::rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+        $now = time();
         $unsigned = $encode((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT'])).'.'.$encode((string) json_encode([
-            'iat' => time() - 60,
-            'exp' => time() + 540,
+            'iat' => $now - 60,
+            'exp' => $now + 540,
             'iss' => $this->token('app_id'),
         ]));
 
