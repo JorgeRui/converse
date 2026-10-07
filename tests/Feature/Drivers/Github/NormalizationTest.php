@@ -244,3 +244,10 @@ it('ignores a review comment without a pull request number', function (): void {
 
     expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
 });
+
+it('ignores issue and pull request actions that carry no message', function (string $action): void {
+    $payload = payload('github/issue_opened');
+    $payload['action'] = $action;
+
+    expect(iterator_to_array($this->driver->events($payload)))->toBeEmpty();
+})->with(['closed', 'labeled', 'assigned']);
