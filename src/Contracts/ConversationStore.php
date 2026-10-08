@@ -6,6 +6,7 @@ namespace Laravel\Converse\Contracts;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
@@ -37,6 +38,8 @@ interface ConversationStore
     public function agentConversation(Thread $thread): ?string;
 
     public function putAgentConversation(Thread $thread, string $conversationId): void;
+
+    public function agentParticipant(Thread $thread): AgentParticipant;
 
     public function putApproval(Thread $thread, string $token, ApprovalContinuation $continuation, int $seconds): void;
 
