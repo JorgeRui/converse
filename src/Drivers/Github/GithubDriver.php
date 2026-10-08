@@ -61,6 +61,8 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     protected const int TOKEN_TTL = 3000;
 
+    protected const int STABLE_TTL = 86400;
+
     /** @var array<int, string> */
     protected const array REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
 
@@ -93,7 +95,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         }
 
         if (isset($payload['installation']['id'])) {
-            $this->cache()->put($this->installationCacheKey($repository), (string) $payload['installation']['id'], static::TOKEN_TTL);
+            $this->cache()->put($this->installationCacheKey($repository), (string) $payload['installation']['id'], static::STABLE_TTL);
         }
 
         return match (true) {
@@ -111,19 +113,20 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     {
         $number = (string) data_get($payload, $type === static::COMMENT ? 'issue.number' : 'pull_request.number', '');
         $comment = (array) $payload['comment'];
+        $id = (string) ($comment['id'] ?? '');
 
-        if ($number === '') {
+        if ($number === '' || $id === '') {
             return [];
         }
 
         $threadId = $type === static::COMMENT
             ? $number
-            : $number.':'.static::REVIEW_THREAD.':'.($comment['in_reply_to_id'] ?? $comment['id'] ?? '');
+            : $number.':'.static::REVIEW_THREAD.':'.($comment['in_reply_to_id'] ?? $id);
 
         return $this->messageEvents(
             $comment,
             new Thread($this->connection(), $repository, $threadId),
-            $this->messageId($type, $comment['id'] ?? ''),
+            $this->messageId($type, $id),
             (string) ($payload['action'] ?? ''),
             $payload,
         );
@@ -178,7 +181,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             return;
         }
 
-        if ($action !== 'created' && $action !== 'edited') {
+        if (! in_array($action, ['created', 'edited'], true)) {
             return;
         }
 
@@ -215,7 +218,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
         $result = $this->api('POST', $this->path($thread, $path), ['body' => $this->body($content)]);
 
-        return new SentMessage($thread, $this->messageId($reply === null ? static::COMMENT : static::REVIEW_COMMENT, $result['id'] ?? ''), $result);
+        return new SentMessage($thread, $this->messageId($reply === null ? static::COMMENT : static::REVIEW_COMMENT, (string) ($result['id'] ?? '')), $result);
     }
 
     public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
@@ -289,7 +292,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
                     continue;
                 }
 
-                $id = $this->messageId($type, $comment['id'] ?? '');
+                $id = $this->messageId($type, (string) $comment['id']);
 
                 if ($found) {
                     yield $this->message($comment, $thread, $id, null);
@@ -330,12 +333,12 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
     public function getChannel(string $id): Channel
     {
-        return $this->channel($this->api('GET', 'repos/'.$id), $id);
+        return $this->channel($this->api('GET', $this->repositoryPath($id)), $id);
     }
 
     public function findChannel(string $name): ?Channel
     {
-        $repository = $this->find('repos/'.Str::ltrim($name, '#@/'));
+        $repository = $this->find($this->repositoryPath(Str::ltrim($name, '#@/')));
 
         return isset($repository['full_name']) ? $this->channel($repository, (string) $repository['full_name']) : null;
     }
@@ -387,7 +390,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             : [$segments[0], null];
     }
 
-    protected function messageId(string $type, mixed $id): string
+    protected function messageId(string $type, string $id): string
     {
         return $type.':'.$id;
     }
@@ -402,6 +405,11 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
             static::ISSUE => "issues/{$id}",
             default => throw new DriverException("Unable to resolve the GitHub comment [{$messageId}]."),
         });
+    }
+
+    protected function repositoryPath(string $name): string
+    {
+        return 'repos/'.implode('/', array_map(rawurlencode(...), explode('/', $name)));
     }
 
     protected function path(Thread $thread, string $path): string
@@ -472,7 +480,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     {
         return $this->botUsername ??= $this->cache()->remember(
             $this->cacheKey('github-login', null, $this->connection(), $this->token('app_id')),
-            static::TOKEN_TTL,
+            static::STABLE_TTL,
             fn (): string => $this->resolveBotUsername(),
         );
     }
@@ -563,7 +571,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
 
         return $this->cache()->remember(
             $this->installationCacheKey($repository ?? ''),
-            static::TOKEN_TTL,
+            static::STABLE_TTL,
             fn (): string => (string) ($repository === null
                 ? $this->send('GET', 'app/installations', ['per_page' => 1], $this->jwt())->json('0.id', '')
                 : $this->send('GET', "repos/{$repository}/installation", [], $this->jwt())->json('id', ''))
