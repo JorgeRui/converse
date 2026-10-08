@@ -84,7 +84,7 @@ it('requests approval and resumes it for the original user', function (): void {
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
 });
 
-it('requests a paused turn again on retry without running the agent twice', function (): void {
+it('keeps the posted approval request on retry without running the agent twice', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
@@ -97,10 +97,35 @@ it('requests a paused turn again on retry without running the agent twice', func
 
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBeEmpty()
+        ->and($this->converse->approvals())->toHaveCount(1)
+        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
+        ->and(app(ConversationStore::class)->pendingApproval($thread->withBot('support')))->toBe($this->converse->approvals()[0]['approval']->token());
+});
+
+it('requests a paused turn on retry when its approval request was never posted', function (): void {
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $store = app(ConversationStore::class);
+
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('M1'));
+
+    $token = $this->converse->approvals()[0]['approval']->token();
+    $store->consumeApproval($thread->withBot('support'), $token, 'U1');
+    $store->putMeta($thread->withBot('support'), 'agent_delivery', [
+        ...$store->meta($thread->withBot('support'))['agent_delivery'],
+        'approvals' => $this->converse->approvals()[0]['approval']->tools()->toArray(),
+    ]);
+
+    MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
+
+    new ProcessPendingMessages($thread->withBot('support'))->handle(app(ConcurrencyManager::class));
+
+    expect(MemoryAgent::$started)->toBe(1)
         ->and($this->converse->approvals())->toHaveCount(2)
         ->and($this->converse->approvals()[1]['approval']->tools()->map->name()->all())->toBe(['deleteDeployment'])
-        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
-        ->and(app(ConversationStore::class)->pendingApproval($thread->withBot('support')))->toBe($this->converse->approvals()[1]['approval']->token());
+        ->and($store->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
+        ->and($store->pendingApproval($thread->withBot('support')))->toBe($this->converse->approvals()[1]['approval']->token());
 });
 
 it('acknowledges a rejection that the agent leaves unexplained', function (): void {

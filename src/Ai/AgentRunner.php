@@ -76,7 +76,7 @@ class AgentRunner
             $prompt .= "\n\n".$this->scheduledInstruction();
         }
 
-        $this->turn(
+        $paused = $this->turn(
             $bot,
             $message,
             $thread,
@@ -86,6 +86,13 @@ class AgentRunner
             onCompleted: $this->rememberDelivery($thread, $messages),
             scheduled: $message->isScheduled(),
         );
+
+        if ($paused) {
+            $this->conversations->putMeta($thread, 'agent_delivery', [
+                ...(array) data_get($this->conversations->meta($thread), 'agent_delivery'),
+                'approvals' => [],
+            ]);
+        }
     }
 
     public function handleAction(AgentBot $bot, Action $action, Thread $thread): void
@@ -204,7 +211,7 @@ class AgentRunner
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function turn(AgentBot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): void
+    protected function turn(AgentBot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): bool
     {
         $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $prompt, $attachments, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $agent = $this->agentFor($bot, $message, $thread);
@@ -214,7 +221,7 @@ class AgentRunner
             return $this->run($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled);
         });
 
-        $this->requestApproval($message, $thread, $completed);
+        return $this->requestApproval($message, $thread, $completed);
     }
 
     protected function resume(Agent $agent, Thread $thread): void
@@ -359,11 +366,10 @@ class AgentRunner
         $thread->send(static::REJECTED);
     }
 
-    protected function requestApproval(Message $message, Thread $thread, ?StreamedAgentResponse $response): void
+    protected function requestApproval(Message $message, Thread $thread, ?StreamedAgentResponse $response): bool
     {
-        if ($response instanceof StreamedAgentResponse) {
-            $this->pause($message, $thread, $response->conversationId, $this->approvalTools($response));
-        }
+        return $response instanceof StreamedAgentResponse
+            && $this->pause($message, $thread, $response->conversationId, $this->approvalTools($response));
     }
 
     /**
@@ -382,16 +388,16 @@ class AgentRunner
     /**
      * @param  Collection<int, ApprovalTool>  $tools
      */
-    protected function pause(Message $message, Thread $thread, ?string $conversationId, Collection $tools): void
+    protected function pause(Message $message, Thread $thread, ?string $conversationId, Collection $tools): bool
     {
         if ($tools->isEmpty()) {
-            return;
+            return false;
         }
 
         if ($conversationId === null) {
             $thread->send('Tool approval requires durable Laravel AI memory.');
 
-            return;
+            return false;
         }
 
         $token = Str::random(40);
@@ -407,6 +413,8 @@ class AgentRunner
             $approval,
             $card,
         ), $this->approvalSeconds());
+
+        return true;
     }
 
     protected function approvalSeconds(): int
