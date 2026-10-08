@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Concerns;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
@@ -59,7 +60,13 @@ trait RendersApprovalCards
             $fields[] = Field::make('Reason', $tool->reason());
         }
 
-        foreach ($tool->arguments() as $name => $value) {
+        $arguments = $tool->arguments();
+
+        if (is_string($arguments['fallback'] ?? null) && $arguments['fallback'] !== '') {
+            $arguments = Arr::only($arguments, ['title', 'subtitle', 'fallback']);
+        }
+
+        foreach ($arguments as $name => $value) {
             $fields[] = Field::make((string) $name, $this->approvalArgument($value));
         }
 

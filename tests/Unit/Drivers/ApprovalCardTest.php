@@ -48,6 +48,21 @@ it('renders non scalar and empty arguments without failing', function (): void {
     expect($card->children()[0]->fallbackText())->toBe("Tool: refund\nitems: [\"a\",\"b\"]\nnote: —\nuser: null\namount: 12.5");
 });
 
+it('shows the fallback text instead of the raw elements of a card tool', function (): void {
+    $card = new CardRenderingDriver([])->render(new Approval('secret', [
+        new ApprovalTool('call-1', 'SendCard', [
+            'title' => 'Deploy',
+            'subtitle' => 'prod',
+            'fallback' => 'Deploy to prod is ready',
+            'elements' => [['type' => 'text', 'text' => 'raw']],
+        ]),
+    ]));
+
+    expect($card->children()[0]->fallbackText())
+        ->toBe("Tool: SendCard\ntitle: Deploy\nsubtitle: prod\nfallback: Deploy to prod is ready")
+        ->not->toContain('elements');
+});
+
 it('caps a tool at twenty five fields', function (): void {
     $card = new CardRenderingDriver([])->render(new Approval('secret', [
         new ApprovalTool('call-1', 'bulk', array_map(strval(...), range(1, 40))),
