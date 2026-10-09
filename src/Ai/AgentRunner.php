@@ -57,7 +57,14 @@ class AgentRunner
         $messages = $message->batch();
 
         if (($delivery = $this->delivery($thread, $messages)) !== null) {
-            $thread->send(Markdown::make($delivery));
+            if (trim($delivery['text']) !== '') {
+                $thread->send(Markdown::make($delivery['text']));
+            }
+
+            $this->pause($message, $thread, $delivery['conversation'], collect($delivery['approvals'])->map(
+                fn (array $tool): ApprovalTool => new ApprovalTool($tool['id'], $tool['name'], $tool['arguments'], $tool['reason']),
+            ));
+
             $this->conversations->forgetMeta($thread, 'agent_delivery');
 
             return;
@@ -69,7 +76,7 @@ class AgentRunner
             $prompt .= "\n\n".$this->scheduledInstruction();
         }
 
-        $this->turn(
+        $paused = $this->turn(
             $bot,
             $message,
             $thread,
@@ -79,6 +86,13 @@ class AgentRunner
             onCompleted: $this->rememberDelivery($thread, $messages),
             scheduled: $message->isScheduled(),
         );
+
+        if ($paused) {
+            $this->conversations->putMeta($thread, 'agent_delivery', [
+                ...(array) data_get($this->conversations->meta($thread), 'agent_delivery'),
+                'approvals' => [],
+            ]);
+        }
     }
 
     public function handleAction(AgentBot $bot, Action $action, Thread $thread): void
@@ -153,7 +167,7 @@ class AgentRunner
 
         $decisions = $continuation->approval()->decisions($approved);
 
-        $agent->continue($continuation->conversationId(), as: $continuation->participant());
+        $agent->continue($continuation->conversationId(), as: $this->conversations->agentParticipant($thread));
 
         $delivered = false;
         $remember = $this->rememberConversation($thread, $delivered);
@@ -180,7 +194,7 @@ class AgentRunner
             $this->acknowledgeRejection($thread, $completed);
         }
 
-        $this->requestApproval($bot, $message, $thread, $completed);
+        $this->requestApproval($message, $thread, $completed);
     }
 
     /**
@@ -197,7 +211,7 @@ class AgentRunner
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
      */
-    protected function turn(AgentBot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): void
+    protected function turn(AgentBot $bot, Message $message, Thread $thread, string $prompt, Collection $attachments, Closure $interrupted, Closure $onCompleted, bool $scheduled = false): bool
     {
         $completed = $this->whileTyping($thread, function () use ($bot, $message, $thread, $prompt, $attachments, $interrupted, $onCompleted, $scheduled): ?StreamedAgentResponse {
             $agent = $this->agentFor($bot, $message, $thread);
@@ -207,7 +221,7 @@ class AgentRunner
             return $this->run($agent, $prompt, $attachments, $thread, $interrupted, $onCompleted, $scheduled);
         });
 
-        $this->requestApproval($bot, $message, $thread, $completed);
+        return $this->requestApproval($message, $thread, $completed);
     }
 
     protected function resume(Agent $agent, Thread $thread): void
@@ -216,13 +230,10 @@ class AgentRunner
             return;
         }
 
-        $conversationId = $this->conversations->agentConversation($thread);
-
-        if ($conversationId === null) {
-            $agent->forParticipant(new AgentParticipant(random_int(1, PHP_INT_MAX)));
-        } else {
-            $agent->continue($conversationId);
-        }
+        $agent->continueOrStart(
+            $this->conversations->agentConversation($thread),
+            $this->conversations->agentParticipant($thread),
+        );
     }
 
     protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
@@ -274,8 +285,9 @@ class AgentRunner
 
     /**
      * @param  Collection<int, Message>  $messages
+     * @return array{text: string, conversation: ?string, approvals: array<int, array{id: string, name: string, arguments: array<string, mixed>, reason: ?string}>}|null
      */
-    protected function delivery(Thread $thread, Collection $messages): ?string
+    protected function delivery(Thread $thread, Collection $messages): ?array
     {
         $delivery = data_get($this->conversations->meta($thread), 'agent_delivery');
 
@@ -286,7 +298,14 @@ class AgentRunner
             return null;
         }
 
-        return $delivery['text'];
+        /** @var array<int, array{id: string, name: string, arguments: array<string, mixed>, reason: ?string}> $approvals */
+        $approvals = is_array($delivery['approvals'] ?? null) ? $delivery['approvals'] : [];
+
+        return [
+            'text' => $delivery['text'],
+            'conversation' => is_string($delivery['conversation'] ?? null) ? $delivery['conversation'] : null,
+            'approvals' => $approvals,
+        ];
     }
 
     /**
@@ -327,10 +346,12 @@ class AgentRunner
         return function (StreamedAgentResponse $response, string $text) use ($remember, $thread, $messages): void {
             $remember($response, $text);
 
-            if (trim($text) !== '') {
+            if (trim($text) !== '' || $response->pendingApprovals->isNotEmpty()) {
                 $this->conversations->putMeta($thread, 'agent_delivery', [
                     'messages' => $this->messageKeys($messages),
                     'text' => $text,
+                    'conversation' => $response->conversationId,
+                    'approvals' => $this->approvalTools($response)->toArray(),
                 ]);
             }
         };
@@ -345,40 +366,55 @@ class AgentRunner
         $thread->send(static::REJECTED);
     }
 
-    protected function requestApproval(AgentBot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
+    protected function requestApproval(Message $message, Thread $thread, ?StreamedAgentResponse $response): bool
     {
-        if (! $response instanceof StreamedAgentResponse || $response->pendingApprovals->isEmpty()) {
-            return;
+        return $response instanceof StreamedAgentResponse
+            && $this->pause($message, $thread, $response->conversationId, $this->approvalTools($response));
+    }
+
+    /**
+     * @return Collection<int, ApprovalTool>
+     */
+    protected function approvalTools(StreamedAgentResponse $response): Collection
+    {
+        return $response->pendingApprovals->map(fn (PendingApproval $pending): ApprovalTool => new ApprovalTool(
+            $pending->id,
+            $pending->tool,
+            $pending->arguments,
+            $pending->reason,
+        ))->values();
+    }
+
+    /**
+     * @param  Collection<int, ApprovalTool>  $tools
+     */
+    protected function pause(Message $message, Thread $thread, ?string $conversationId, Collection $tools): bool
+    {
+        if ($tools->isEmpty()) {
+            return false;
         }
 
-        if ($response->conversationId === null) {
+        if ($conversationId === null) {
             $thread->send('Tool approval requires durable Laravel AI memory.');
 
-            return;
+            return false;
         }
 
         $token = Str::random(40);
 
-        $approval = new Approval(
-            $token,
-            $response->pendingApprovals->map(fn (PendingApproval $pending): ApprovalTool => new ApprovalTool(
-                $pending->id,
-                $pending->tool,
-                $pending->arguments,
-                $pending->reason,
-            )),
-        );
+        $approval = new Approval($token, $tools);
 
         $card = $thread->requestApproval($approval);
 
         $this->conversations->putApproval($thread, $token, new ApprovalContinuation(
             $message->isScheduled() ? null : $message->user()->id(),
             $message,
-            $response->conversationId,
+            $conversationId,
             $approval,
             $card,
-            $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
         ), $this->approvalSeconds());
+
+        return true;
     }
 
     protected function approvalSeconds(): int
