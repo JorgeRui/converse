@@ -212,6 +212,7 @@ To create the app, open **Settings > Developer settings > GitHub Apps** for your
 - **Webhook secret**: the value of `GITHUB_WEBHOOK_SECRET`.
 - **Repository permissions**: set **Issues** and **Pull requests** to "Read and write". **Metadata** is "Read-only" by default.
 - **Subscribe to events**: check **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
+- **Where can this GitHub App be installed?**: choose "Any account" to install the app on accounts other than your own.
 
 After creating the app, note its "App ID", click **Generate a private key**, and install the app on the repositories your bot serves. Then, place the App ID and the private key in your environment file. Wrap the key in double quotes so it may span several lines, or point to the key file instead:
 
@@ -225,7 +226,7 @@ MIIEpAIBAAKCAQEA...
 GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
 ```
 
-Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the app's first installation.
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the installation that last delivered a webhook, or the app's first installation until one does. Converse drops a cached installation or token GitHub rejects and looks it up again, so reinstalling the app needs no intervention.
 
 Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
 

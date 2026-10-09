@@ -42,7 +42,7 @@ class DestinationResolver
         $key = $this->cacheKey('schedule-conversation', null, $connection, $user->id());
         $cached = $this->cache->get($key);
 
-        if (is_string($cached) && $cached !== '') {
+        if (is_string($cached)) {
             return Thread::decode($cached, $user, directMessage: true, bot: $bot->name());
         }
 

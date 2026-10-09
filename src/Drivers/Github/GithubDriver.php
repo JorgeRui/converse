@@ -95,7 +95,10 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         }
 
         if (isset($payload['installation']['id'])) {
-            $this->cache()->put($this->installationCacheKey($repository), (string) $payload['installation']['id'], static::STABLE_TTL);
+            $installation = (string) $payload['installation']['id'];
+
+            $this->cache()->put($this->installationCacheKey($repository), $installation, static::STABLE_TTL);
+            $this->cache()->put($this->installationCacheKey(''), $installation, static::STABLE_TTL);
         }
 
         return match (true) {
@@ -536,7 +539,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function send(string $method, string $path, array $payload, ?string $token = null): Response
+    protected function send(string $method, string $path, array $payload, ?string $token = null, bool $retry = true): Response
     {
         try {
             return Http::withToken($token ?? $this->accessToken($path))
@@ -549,25 +552,60 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
                 ->throw();
         } catch (RequestException $requestException) {
+            if ($retry && $token === null && $requestException->response->status() === 401) {
+                $this->forgetInstallation($path);
+
+                return $this->send($method, $path, $payload, retry: false);
+            }
+
             throw $this->rejected($method, $path, $requestException);
         }
     }
 
-    protected function accessToken(string $path): string
+    protected function accessToken(string $path, bool $retry = true): string
     {
         $installation = $this->installationId($path);
 
-        return $this->cache()->remember(
-            $this->cacheKey('github-token', null, $this->connection(), $this->token('app_id'), $installation),
-            static::TOKEN_TTL,
-            fn (): string => (string) $this->send('POST', "app/installations/{$installation}/access_tokens", [], $this->jwt())->json('token', '')
-                ?: throw new DriverException("GitHub did not issue an access token for the installation [{$installation}]."),
-        );
+        try {
+            return $this->cache()->remember(
+                $this->tokenCacheKey($installation),
+                static::TOKEN_TTL,
+                fn (): string => (string) $this->send('POST', "app/installations/{$installation}/access_tokens", [], $this->jwt())->json('token', '')
+                    ?: throw new DriverException("GitHub did not issue an access token for the installation [{$installation}]."),
+            );
+        } catch (DriverRequestException $driverRequestException) {
+            if (! $retry) {
+                throw $driverRequestException;
+            }
+
+            $this->forgetInstallation($path);
+
+            return $this->accessToken($path, false);
+        }
+    }
+
+    protected function forgetInstallation(string $path): void
+    {
+        $installation = $this->cache()->pull($this->installationCacheKey($this->repositoryOf($path) ?? ''));
+
+        if (is_string($installation)) {
+            $this->cache()->forget($this->tokenCacheKey($installation));
+        }
+    }
+
+    protected function repositoryOf(string $path): ?string
+    {
+        return preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
+    }
+
+    protected function tokenCacheKey(string $installation): string
+    {
+        return $this->cacheKey('github-token', null, $this->connection(), $this->token('app_id'), $installation);
     }
 
     protected function installationId(string $path): string
     {
-        $repository = preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
+        $repository = $this->repositoryOf($path);
 
         return $this->cache()->remember(
             $this->installationCacheKey($repository ?? ''),
