@@ -36,25 +36,25 @@
         "illuminate/queue": "^13.26.1",
         "illuminate/routing": "^13.26.1",
         "illuminate/support": "^13.26.1",
-        "laravel/prompts": "^0.3.24",
+        "laravel/prompts": "^0.3.25",
         "nunomaduro/termwind": "^2.4.0",
         "ramsey/uuid": "^4.9.4",
         "symfony/mime": "^7.4.0 || ^8.1.7"
     },
     "require-dev": {
-        "larastan/larastan": "^3.12.2",
+        "larastan/larastan": "^3.13.0",
         "laravel/ai": "1.x-dev",
         "laravel/mcp": "^1.0.1",
         "laravel/pint": "^1.32.1",
         "mockery/mockery": "^1.6.15",
         "orchestra/testbench": "^11.3.0",
-        "pestphp/pest": "^5.3.0",
+        "pestphp/pest": "^5.3.1",
         "pestphp/pest-plugin-laravel": "^5.0.1",
         "pestphp/pest-plugin-phpstan": "^5.2.2",
-        "pestphp/pest-plugin-rector": "^5.0.4",
-        "pestphp/pest-plugin-type-coverage": "^5.0.2",
+        "pestphp/pest-plugin-rector": "^5.0.6",
+        "pestphp/pest-plugin-type-coverage": "^5.0.3",
         "phpstan/extension-installer": "^1.4.3",
-        "rector/rector": "^2.6.7"
+        "rector/rector": "^2.7.0"
     },
     "suggest": {
         "laravel/ai": "Required to attach AI agents and agent tools to a bot (1.x-dev)."
