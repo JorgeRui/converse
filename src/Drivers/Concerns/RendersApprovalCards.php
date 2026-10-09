@@ -62,7 +62,7 @@ trait RendersApprovalCards
 
         $arguments = $tool->arguments();
 
-        if (is_string($arguments['fallback'] ?? null) && $arguments['fallback'] !== '') {
+        if (is_string($arguments['fallback'] ?? null)) {
             $arguments = Arr::only($arguments, ['title', 'subtitle', 'fallback']);
         }
 
