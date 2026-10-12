@@ -14,6 +14,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
@@ -144,6 +145,11 @@ class DatabaseConversationStore implements ConversationStore
         $this->threadRow($thread, create: true)
             ->forceFill(['agent_conversation_id' => $conversationId])
             ->save();
+    }
+
+    public function agentParticipant(Thread $thread): AgentParticipant
+    {
+        return new AgentParticipant((int) $this->threadRow($thread, create: true)->getKey());
     }
 
     public function putApproval(Thread $thread, string $token, ApprovalContinuation $continuation, int $seconds): void
