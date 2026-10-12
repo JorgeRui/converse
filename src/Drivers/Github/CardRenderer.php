@@ -24,6 +24,7 @@ use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Drivers\PlaceholderTokens;
 
 /**
  * @implements CardRendererContract<string>
@@ -42,23 +43,23 @@ class CardRenderer implements ActionRenderer, CardRendererContract
         $renderer = new static;
 
         $blocks = collect([
-            $card->title() === null ? '' : '**'.$card->title().'**',
-            $card->subtitle() === null ? '' : '_'.$card->subtitle().'_',
+            $card->title() === null ? '' : '**'.static::escape($card->title()).'**',
+            $card->subtitle() === null ? '' : '_'.static::escape($card->subtitle()).'_',
         ])
             ->concat($card->children()->map(fn (CardElement $element): string => $element->renderWith($renderer)))
             ->filter(fn (string $block): bool => $block !== '');
 
-        return $blocks->isEmpty() ? $card->fallbackText() : $blocks->implode("\n\n");
+        return $blocks->isEmpty() ? static::escape($card->fallbackText()) : $blocks->implode("\n\n");
     }
 
     public function renderText(Text $text): string
     {
-        return $text->text();
+        return $text->isRaw() ? $text->text() : static::escape($text->text());
     }
 
     public function renderImage(Image $image): string
     {
-        return '!['.static::escape($image->alt() ?? '').']('.$image->url().')';
+        return '!['.static::label($image->alt() ?? '').']('.$image->url().')';
     }
 
     public function renderDivider(Divider $divider): string
@@ -74,7 +75,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
     public function renderFields(Fields $fields): string
     {
         return $fields->children()
-            ->map(fn (Field $field): string => '- **'.$field->label().':** '.$field->value())
+            ->map(fn (Field $field): string => '- **'.static::escape($field->label()).':** '.static::escape($field->value()))
             ->implode("\n");
     }
 
@@ -85,7 +86,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
             ->concat($table->rows()->map(static::row(...)))
             ->implode("\n");
 
-        return $table->caption() === null ? $rows : $rows."\n\n_".$table->caption().'_';
+        return $table->caption() === null ? $rows : $rows."\n\n_".static::escape($table->caption()).'_';
     }
 
     public function renderSection(Section $section): string
@@ -103,7 +104,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     public function renderButton(Button $button): string
     {
-        return '- **'.$button->label().'**';
+        return '- **'.static::escape($button->label()).'**';
     }
 
     public function renderLinkButton(LinkButton $button): string
@@ -113,10 +114,10 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     public function renderSelect(Select $select): string
     {
-        $prefix = $select->label() === null ? '' : $select->label().': ';
+        $prefix = $select->label() === null ? '' : static::escape($select->label()).': ';
 
         return $select->options()
-            ->map(fn (Option $option): string => '- **'.$prefix.$option->label().'**')
+            ->map(fn (Option $option): string => '- **'.$prefix.static::escape($option->label()).'**')
             ->implode("\n");
     }
 
@@ -131,17 +132,28 @@ class CardRenderer implements ActionRenderer, CardRendererContract
     protected static function row(array $cells): string
     {
         return '| '.collect($cells)
-            ->map(fn (string $cell): string => Str::replace(['|', "\n"], ['\|', ' '], $cell))
+            ->map(fn (string $cell): string => Str::replace(['|', "\n"], ['\|', ' '], static::escape($cell)))
             ->implode(' | ').' |';
     }
 
     protected static function link(string $label, string $url): string
     {
-        return '['.static::escape($label).']('.$url.')';
+        return '['.static::label($label).']('.$url.')';
+    }
+
+    protected static function label(string $text): string
+    {
+        return Str::replace(['[', ']'], ['\[', '\]'], static::escape($text));
     }
 
     protected static function escape(string $text): string
     {
-        return Str::replace(['[', ']'], ['\[', '\]'], $text);
+        $verbatim = fn (array $match): string => $match[0];
+
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($text),
+            ['/```.*?(?:```|$)/s' => $verbatim, '/`[^`\n]*`/' => $verbatim],
+            fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '@' => '@&#8203;']),
+        );
     }
 }

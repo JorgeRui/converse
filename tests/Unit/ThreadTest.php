@@ -344,6 +344,12 @@ it('lets a driver choose the database form of its addresses', function (): void 
         ->and(Thread::decode($thread->encode()))->toEqual($thread);
 });
 
+it('keeps the driver form of its addresses while Converse is faked', function (): void {
+    Converse::fake();
+
+    expect(new Thread('github', 'laravel/converse', '2:review:7')->externalId())->toBe('laravel/converse:2:review:7');
+});
+
 it('narrows to a channel and widens back into a thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
 

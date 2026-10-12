@@ -125,9 +125,7 @@ class AgentRunner
 
     public function resolveApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
     {
-        $approved = Approval::decisionFromReply($message->isMention()
-            ? (string) preg_replace('/^(?:\s*(?:<@[^>]+>|@[\w.\-\[\]]+))+/u', '', $message->text())
-            : $message->text());
+        $approved = Approval::decisionFromReply($message->text());
 
         if ($approved === null || $message->isScheduled()) {
             return false;
@@ -139,7 +137,13 @@ class AgentRunner
             return false;
         }
 
-        $this->decide($bot, $thread, $message->user(), $token, $approved);
+        $continuation = $this->conversations->consumeApproval($thread, $token, $message->user()->id());
+
+        if (! $continuation instanceof ApprovalContinuation) {
+            return false;
+        }
+
+        $this->continueApproval($bot, $thread, $token, $continuation, $approved);
 
         return true;
     }
@@ -168,6 +172,11 @@ class AgentRunner
             return;
         }
 
+        $this->continueApproval($bot, $thread, $token, $continuation, $approved);
+    }
+
+    protected function continueApproval(AgentBot $bot, Thread $thread, string $token, ApprovalContinuation $continuation, bool $approved): void
+    {
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 

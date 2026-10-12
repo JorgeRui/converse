@@ -143,7 +143,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     protected static function format(string $connection): ?EncodesThreadIds
     {
         try {
-            $driver = Container::getInstance()->make(BotRegistrar::class)->connection($connection);
+            $driver = Container::getInstance()->make(ConverseManager::class)->instance($connection);
         } catch (InvalidConnectionException) {
             return null;
         }

