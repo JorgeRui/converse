@@ -219,3 +219,15 @@ it('finds the new installation when the cached one no longer issues tokens', fun
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/comments') && $request->hasHeader('Authorization', 'Bearer ghs_new'));
 });
+
+it('gives up after one retry when the installation still refuses to issue tokens', function (): void {
+    Http::fake([
+        '*/app' => Http::response(['slug' => 'converse']),
+        '*/repos/acme/site/installation' => Http::response(['id' => 111]),
+        '*/app/installations/111/access_tokens' => Http::response(['message' => 'Not Found'], 404),
+    ]);
+
+    expect(fn (): SentMessage => $this->driver->sendMessage(new Thread('github', 'acme/site', '1'), 'Hello'))
+        ->toThrow(DriverRequestException::class, 'Not Found')
+        ->and(githubMints())->toBe(2);
+});
