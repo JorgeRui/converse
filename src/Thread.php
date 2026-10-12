@@ -87,7 +87,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function encode(): string
     {
-        return $this->connection.':'.$this->externalIdPrefix().rawurlencode($this->id ?? '');
+        return $this->connection.':'.$this->externalIdPrefix().$this->encodedId();
     }
 
     public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
@@ -107,7 +107,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     {
         return $this->id === null
             ? $this->encodedChannel()
-            : $this->externalIdPrefix().rawurlencode($this->id);
+            : $this->externalIdPrefix().$this->encodedId();
     }
 
     public function externalIdPrefix(): string
@@ -118,6 +118,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     protected function encodedChannel(): string
     {
         return str_replace('%2F', '/', rawurlencode($this->channel));
+    }
+
+    protected function encodedId(): string
+    {
+        return str_replace('%3A', ':', rawurlencode($this->id ?? ''));
     }
 
     public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null): static

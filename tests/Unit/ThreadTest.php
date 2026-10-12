@@ -330,17 +330,17 @@ it('exposes the database form of an address', function (): void {
 
     expect($channel->externalId())->toBe('team%3Ageneral')
         ->and($channel->externalIdPrefix())->toBe('team%3Ageneral:')
-        ->and($channel->withId('th:read')->externalId())->toBe('team%3Ageneral:th%3Aread')
-        ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th%3Aread'))
+        ->and($channel->withId('th:read')->externalId())->toBe('team%3Ageneral:th:read')
+        ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th:read'))
         ->toEqual(new Thread('slack', 'team:general', 'th:read'));
 });
 
-it('keeps the slash of a repository readable in its database form', function (): void {
+it('keeps the slash of a repository and the colons of a thread readable in its database form', function (): void {
     $thread = new Thread('github', 'laravel/converse', '2:review:7');
 
-    expect($thread->externalId())->toBe('laravel/converse:2%3Areview%3A7')
+    expect($thread->externalId())->toBe('laravel/converse:2:review:7')
         ->and($thread->forChannel()->externalId())->toBe('laravel/converse')
-        ->and(Thread::fromExternalId('github', 'laravel/converse:2%3Areview%3A7'))->toEqual($thread)
+        ->and(Thread::fromExternalId('github', 'laravel/converse:2:review:7'))->toEqual($thread)
         ->and(Thread::decode($thread->encode()))->toEqual($thread);
 });
 
