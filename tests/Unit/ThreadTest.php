@@ -330,12 +330,12 @@ it('exposes the database form of an address', function (): void {
 
     expect($channel->externalId())->toBe('team%3Ageneral')
         ->and($channel->externalIdPrefix())->toBe('team%3Ageneral:')
-        ->and($channel->withId('th:read')->externalId())->toBe('team%3Ageneral:th:read')
-        ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th:read'))
+        ->and($channel->withId('th:read')->externalId())->toBe('team%3Ageneral:th%3Aread')
+        ->and(Thread::fromExternalId('slack', 'team%3Ageneral:th%3Aread'))
         ->toEqual(new Thread('slack', 'team:general', 'th:read'));
 });
 
-it('keeps the slash of a repository and the colons of a thread readable in its database form', function (): void {
+it('lets a driver choose the database form of its addresses', function (): void {
     $thread = new Thread('github', 'laravel/converse', '2:review:7');
 
     expect($thread->externalId())->toBe('laravel/converse:2:review:7')

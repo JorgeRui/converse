@@ -22,6 +22,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
+use Laravel\Converse\Contracts\Drivers\EncodesThreadIds;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -41,7 +42,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
+class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
     use BuildsCacheKeys;
 
@@ -368,6 +369,21 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
         $user = $this->find('users/'.rawurlencode(Str::ltrim($id, '@')));
 
         return isset($user['login']) ? $this->user($user) : null;
+    }
+
+    public function encodeThreadId(string $channel, ?string $id): string
+    {
+        return $id === null ? $channel : $channel.':'.$id;
+    }
+
+    /**
+     * @return array{0: string, 1: string|null}
+     */
+    public function decodeThreadId(string $encoded): array
+    {
+        [$channel, $id] = array_pad(explode(':', $encoded, 2), 2, '');
+
+        return [$channel, $id === '' ? null : $id];
     }
 
     public function mention(User|string $user): Markdown

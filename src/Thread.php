@@ -31,9 +31,11 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\EncodesThreadIds;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
+use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Stringable;
 
@@ -87,7 +89,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function encode(): string
     {
-        return $this->connection.':'.$this->externalIdPrefix().$this->encodedId();
+        return $this->connection.':'.rawurlencode($this->channel).':'.rawurlencode($this->id ?? '');
     }
 
     public static function decode(string $encoded, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
@@ -105,31 +107,48 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function externalId(): string
     {
-        return $this->id === null
-            ? $this->encodedChannel()
-            : $this->externalIdPrefix().$this->encodedId();
+        $format = static::format($this->connection);
+
+        return $format instanceof EncodesThreadIds
+            ? $format->encodeThreadId($this->channel, $this->id)
+            : rawurlencode($this->channel).($this->id === null ? '' : ':'.rawurlencode($this->id));
     }
 
     public function externalIdPrefix(): string
     {
-        return $this->encodedChannel().':';
-    }
-
-    protected function encodedChannel(): string
-    {
-        return str_replace('%2F', '/', rawurlencode($this->channel));
-    }
-
-    protected function encodedId(): string
-    {
-        return str_replace('%3A', ':', rawurlencode($this->id ?? ''));
+        return $this->forChannel()->externalId().':';
     }
 
     public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null): static
     {
+        $format = static::format($connection);
+
+        [$channel, $thread] = $format instanceof EncodesThreadIds
+            ? $format->decodeThreadId($externalId)
+            : static::decodeExternalId($externalId);
+
+        return new static($connection, $channel, $thread, $user, $directMessage, $bot);
+    }
+
+    /**
+     * @return array{0: string, 1: string|null}
+     */
+    protected static function decodeExternalId(string $externalId): array
+    {
         [$channel, $thread] = array_pad(explode(':', $externalId, 2), 2, '');
 
-        return new static($connection, rawurldecode($channel), $thread === '' ? null : rawurldecode($thread), $user, $directMessage, $bot);
+        return [rawurldecode($channel), $thread === '' ? null : rawurldecode($thread)];
+    }
+
+    protected static function format(string $connection): ?EncodesThreadIds
+    {
+        try {
+            $driver = Container::getInstance()->make(BotRegistrar::class)->connection($connection);
+        } catch (InvalidConnectionException) {
+            return null;
+        }
+
+        return $driver instanceof EncodesThreadIds ? $driver : null;
     }
 
     public function forChannel(): static
