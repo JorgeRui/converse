@@ -67,8 +67,6 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
     /** @var array<int, string> */
     protected const array REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
 
-    protected ?string $botUsername = null;
-
     public function verify(Request $request): bool
     {
         $secret = $this->token('webhook_secret');
@@ -189,7 +187,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
             return;
         }
 
-        $message = $this->message($item, $thread, $messageId, $eventId);
+        $message = $this->message($item, $thread, $messageId)->withEventId($eventId);
 
         yield $action === 'edited' ? new MessageUpdated($message) : $message;
     }
@@ -197,7 +195,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
     /**
      * @param  array<string, mixed>  $item
      */
-    protected function message(array $item, Thread $thread, string $messageId, ?string $eventId): Message
+    protected function message(array $item, Thread $thread, string $messageId): Message
     {
         $text = (string) ($item['body'] ?? '');
         $createdAt = (string) ($item['created_at'] ?? '');
@@ -211,7 +209,6 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
         )
             ->withMention($this->isMention($text))
             ->withId($messageId)
-            ->withEventId($eventId)
             ->withEditedAt($updatedAt === '' || $updatedAt === $createdAt ? null : $this->timestamp($updatedAt));
     }
 
@@ -299,7 +296,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
                 $id = $this->messageId($type, (string) $comment['id']);
 
                 if ($found) {
-                    yield $this->message($comment, $thread, $id, null);
+                    yield $this->message($comment, $thread, $id);
                 }
 
                 $found = $found || $id === $before;
@@ -307,7 +304,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
         }
 
         if ($reply === null && $found) {
-            yield $this->message($this->api('GET', $this->path($thread, "issues/{$number}")), $thread, $this->messageId(static::ISSUE, $number), null);
+            yield $this->message($this->api('GET', $this->path($thread, "issues/{$number}")), $thread, $this->messageId(static::ISSUE, $number));
         }
     }
 
@@ -497,7 +494,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
 
     protected function botUsername(): string
     {
-        return $this->botUsername ??= $this->cache()->remember(
+        return $this->cache()->remember(
             $this->cacheKey('github-login', null, $this->connection(), $this->token('app_id')),
             static::STABLE_TTL,
             fn (): string => $this->resolveBotUsername(),
@@ -506,7 +503,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
 
     protected function resolveBotUsername(): string
     {
-        $slug = (string) $this->send('GET', 'app', [], $this->jwt())->json('slug', '');
+        $slug = (string) $this->sendAsApp('GET', 'app')->json('slug', '');
 
         if ($slug === '') {
             throw new DriverException('Unable to resolve the GitHub App the bot comments as. Check the [app_id] and [private_key] connection options.');
@@ -555,10 +552,38 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function send(string $method, string $path, array $payload, ?string $token = null, bool $retry = true): Response
+    protected function send(string $method, string $path, array $payload, bool $retry = true): Response
+    {
+        $token = $this->accessToken($path);
+
+        try {
+            return $this->request($method, $path, $payload, $token);
+        } catch (DriverRequestException $driverRequestException) {
+            if (! $retry || $driverRequestException->response()->status() !== 401) {
+                throw $driverRequestException;
+            }
+
+            $this->forgetInstallation($path);
+
+            return $this->send($method, $path, $payload, false);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function sendAsApp(string $method, string $path, array $payload = []): Response
+    {
+        return $this->request($method, $path, $payload, $this->jwt());
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function request(string $method, string $path, array $payload, string $token): Response
     {
         try {
-            return Http::withToken($token ?? $this->accessToken($path))
+            return Http::withToken($token)
                 ->withHeaders([
                     'Accept' => 'application/vnd.github+json',
                     'X-GitHub-Api-Version' => static::API_VERSION,
@@ -568,12 +593,6 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
                 ->throw();
         } catch (RequestException $requestException) {
-            if ($retry && $token === null && $requestException->response->status() === 401) {
-                $this->forgetInstallation($path);
-
-                return $this->send($method, $path, $payload, retry: false);
-            }
-
             throw $this->rejected($method, $path, $requestException);
         }
     }
@@ -586,7 +605,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
             return $this->cache()->remember(
                 $this->tokenCacheKey($installation),
                 static::TOKEN_TTL,
-                fn (): string => (string) $this->send('POST', "app/installations/{$installation}/access_tokens", [], $this->jwt())->json('token', '')
+                fn (): string => (string) $this->sendAsApp('POST', "app/installations/{$installation}/access_tokens")->json('token', '')
                     ?: throw new DriverException("GitHub did not issue an access token for the installation [{$installation}]."),
             );
         } catch (DriverRequestException $driverRequestException) {
@@ -602,16 +621,16 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
 
     protected function forgetInstallation(string $path): void
     {
-        $installation = $this->cache()->pull($this->installationCacheKey($this->repositoryOf($path) ?? ''));
+        $installation = $this->cache()->pull($this->installationCacheKey($this->repositoryOf($path)));
 
         if (is_string($installation)) {
             $this->cache()->forget($this->tokenCacheKey($installation));
         }
     }
 
-    protected function repositoryOf(string $path): ?string
+    protected function repositoryOf(string $path): string
     {
-        return preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : null;
+        return preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : '';
     }
 
     protected function tokenCacheKey(string $installation): string
@@ -624,11 +643,11 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
         $repository = $this->repositoryOf($path);
 
         return $this->cache()->remember(
-            $this->installationCacheKey($repository ?? ''),
+            $this->installationCacheKey($repository),
             static::STABLE_TTL,
-            fn (): string => (string) ($repository === null
-                ? $this->send('GET', 'app/installations', ['per_page' => 1], $this->jwt())->json('0.id', '')
-                : $this->send('GET', "repos/{$repository}/installation", [], $this->jwt())->json('id', ''))
+            fn (): string => (string) ($repository === ''
+                ? $this->sendAsApp('GET', 'app/installations', ['per_page' => 1])->json('0.id', '')
+                : $this->sendAsApp('GET', "repos/{$repository}/installation")->json('id', ''))
                 ?: throw new DriverException('The GitHub App is not installed on any account.'),
         );
     }
