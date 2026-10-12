@@ -106,13 +106,18 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function externalId(): string
     {
         return $this->id === null
-            ? rawurlencode($this->channel)
+            ? $this->encodedChannel()
             : $this->externalIdPrefix().rawurlencode($this->id);
     }
 
     public function externalIdPrefix(): string
     {
-        return rawurlencode($this->channel).':';
+        return $this->encodedChannel().':';
+    }
+
+    protected function encodedChannel(): string
+    {
+        return str_replace('%2F', '/', rawurlencode($this->channel));
     }
 
     public static function fromExternalId(string $connection, string $externalId, ?User $user = null, bool $directMessage = false, ?string $bot = null): static

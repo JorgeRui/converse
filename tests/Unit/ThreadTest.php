@@ -335,6 +335,15 @@ it('exposes the database form of an address', function (): void {
         ->toEqual(new Thread('slack', 'team:general', 'th:read'));
 });
 
+it('keeps the slash of a repository readable in its database form', function (): void {
+    $thread = new Thread('github', 'laravel/converse', '2:review:7');
+
+    expect($thread->externalId())->toBe('laravel/converse:2%3Areview%3A7')
+        ->and($thread->forChannel()->externalId())->toBe('laravel/converse')
+        ->and(Thread::fromExternalId('github', 'laravel/converse:2%3Areview%3A7'))->toEqual($thread)
+        ->and(Thread::decode($thread->encode()))->toEqual($thread);
+});
+
 it('narrows to a channel and widens back into a thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
 
