@@ -2,10 +2,13 @@
 
 - [Introduction](#introduction)
 - [Installation](#installation)
+    - [Web Chat](#web-chat)
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
+    - [Web](#web)
     - [Webhooks](#webhooks)
+    - [Pruning](#pruning)
 - [Defining Bots](#defining-bots)
     - [Creating Handlers](#creating-handlers)
     - [Handler Contracts](#handler-contracts)
@@ -37,30 +40,65 @@
 
 ## Introduction
 
-Laravel Converse provides one API for building chat bots on Slack and Telegram. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
+Laravel Converse provides one API for building chat bots on Slack, Telegram, and the web. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai). You may drive a bot with an AI agent in one line, and Converse handles conversation memory, typing indicators, thread-aware tools, and tool approvals.
 
 ## Installation
 
-To get started, install Converse via the Composer package manager:
+Converse requires PHP 8.4+ and Laravel 13+. To get started, install Converse via the Composer package manager:
 
 ```shell
 composer require laravel/converse
 ```
 
-Next, publish and run the Converse migrations. Converse stores threads, transcripts, subscriptions, and pending approvals in your database:
+Next, run the `converse:install` Artisan command. It publishes the configuration file, the `routes/bot.php` file where you register your bots, and the Converse and Laravel AI migrations. It also creates an `assistant` agent in `app/Ai/Agents`, registers it in `routes/bot.php`, and offers to run your migrations:
 
 ```shell
-php artisan vendor:publish --tag=converse-migrations
-php artisan migrate
+php artisan converse:install
 ```
 
-Finally, publish the configuration file and the `routes/bot.php` file where you register your bots:
+### Web Chat
 
-```shell
-php artisan vendor:publish --tag=converse-config
-php artisan vendor:publish --tag=converse-bots
+The `converse:install` command asks whether you plan to build a web chat. When you answer yes on an application using Inertia with Vue or React, it also scaffolds a chat for the browser. It registers the `assistant` agent on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs and builds `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names.
+
+The scaffolded `assistant` is an [agent-driven bot](#agent-driven-bots), so set your AI provider key before chatting with it. Web turns run on your queue by default, so keep a queue worker running, as described under [Web](#web).
+
+The page continues the user's latest conversation, and its "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back to `/chat`. Since the flag lives in the session for a single request, there is no URL to clean up and a reload can never start another conversation:
+
+```php
+Route::get('chat', function (Request $request) {
+    return Inertia::render('Chat', [
+        'chat' => Converse::chat('assistant', new: $request->session()->has('new_conversation')),
+    ]);
+})->middleware(['auth', 'verified'])->name('chat');
+
+Route::post('chat/new', function () {
+    return to_route('chat')->with('new_conversation', true);
+})->middleware(['auth', 'verified'])->name('chat.new');
+```
+
+`Converse::chat` returns the props a chat mounts on. With Inertia 3 installed, the transcript is paged: the page receives the newest 50 messages as an Inertia scroll prop, and the scaffolded page wraps them in Inertia's `<InfiniteScroll>`, which loads older pages as the user scrolls up. You may change the page size using the `perPage` method:
+
+```php
+'chat' => Converse::chat('assistant')->perPage(20),
+```
+
+The scaffolded page starts a new conversation with Inertia's `<Form>` and the `reset: ['chat.messages']` visit option, since `<InfiniteScroll>` keeps its cursors across visits to the same page and a new conversation must not load the previous thread's older pages.
+
+Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade view or JSON response receives a plain array holding the newest page, oldest message first.
+
+An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
+
+A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
+
+```php
+use Laravel\Converse\User as ConverseUser;
+
+public function toConverseUser(): ConverseUser
+{
+    return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->email);
+}
 ```
 
 ## Configuration
@@ -178,6 +216,30 @@ curl -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
 
 By default, a Telegram bot only sees group messages that mention it. To receive every group message, send `/setprivacy` to BotFather and choose "Disable".
 
+### Web
+
+A `web` connection serves a chat in your own pages instead of a chat platform. The published configuration file already contains one:
+
+```php
+'web' => [
+    'driver' => 'web',
+    'middleware' => ['web', 'auth'],
+    'queue' => env('CONVERSE_WEB_QUEUE', true),
+    'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
+    'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
+    'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
+    'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
+],
+```
+
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list, which should authenticate the user the conversation belongs to. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+
+By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
+
+When the `queue` option is `false`, or the queue connection uses the `sync` driver, the turn runs after the response is sent instead and needs no worker. Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
+
+A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `poll_milliseconds` and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
+
 ### Webhooks
 
 Converse registers one webhook route for every bot and connection:
@@ -187,6 +249,20 @@ Converse registers one webhook route for every bot and connection:
 ```
 
 Converse verifies and acknowledges each webhook at once, then handles it in a queued `HandleInboundEvent` job. You may choose the queue connection and name with the `queue` options in your configuration file.
+
+### Pruning
+
+Converse keeps threads and the event log of web runs for the number of days in the `storage.retention` option (`CONVERSE_STORAGE_RETENTION`, 60 by default). The `ThreadEvent` and `Thread` models are prunable: events are pruned once their run ended before the retention period, and threads once they have been idle that long and have no subscription, along with their transcript and staged attachments. Since the `model:prune` command only discovers the models in your `app/Models` directory, name Converse's models when you schedule it in your application's `routes/console.php` file:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use Laravel\Converse\Models\Thread;
+use Laravel\Converse\Models\ThreadEvent;
+
+Schedule::command('model:prune', [
+    '--model' => [ThreadEvent::class, Thread::class],
+])->daily();
+```
 
 ## Defining Bots
 
@@ -571,13 +647,15 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 ## AI Agents
 
-To drive bots with AI agents, install [Laravel AI](https://github.com/laravel/ai):
-
-```shell
-composer require laravel/ai
-```
+Converse drives bots with [Laravel AI](https://github.com/laravel/ai) agents. Laravel AI is installed alongside Converse, and agents remember their conversations in Laravel AI's own tables. The `converse:install` command publishes that migration for you, unless it is already published or its tables already exist.
 
 ### Agent-Driven Bots
+
+To create an agent that remembers its conversations, run the `make:bot` Artisan command with the `--agent` option. The command places the agent in `app/Ai/Agents`:
+
+```shell
+php artisan make:bot SupportAgent --agent
+```
 
 To register an agent-driven bot, pass any Laravel AI agent class to the `agent` method:
 

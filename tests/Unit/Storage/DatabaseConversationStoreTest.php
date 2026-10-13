@@ -169,12 +169,14 @@ it('stores a slash command once however often the platform redelivers it', funct
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
     $command = new Command($thread, 'deploy', new User('U1'), 'api', eventId: 'M1');
 
-    $store->storeCommand($command);
-    $store->storeCommand($command);
+    $first = $store->storeCommand($command);
+    $again = $store->storeCommand($command);
 
     $messages = $store->messages($thread);
 
-    expect($messages)->toHaveCount(1)
+    expect($first)->toBeTrue()
+        ->and($again)->toBeFalse()
+        ->and($messages)->toHaveCount(1)
         ->and($messages->first()?->text())->toBe('/deploy api');
 });
 

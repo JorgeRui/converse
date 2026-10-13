@@ -13,6 +13,9 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Drivers\Web\ChatProps;
+use Laravel\Converse\Drivers\Web\WebChat;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -69,6 +72,11 @@ class BotRegistrar
         return $bot;
     }
 
+    public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
+    {
+        return Container::getInstance()->make(WebChat::class)->for($this->get($bot), $new, $connection);
+    }
+
     public function has(string $name): bool
     {
         return $this->bots->has($name);
@@ -90,6 +98,26 @@ class BotRegistrar
     public function tools(): Toolset
     {
         return Toolset::everything();
+    }
+
+    /** @internal */
+    public function webConnection(string $bot, ?string $connection = null): WebDriver
+    {
+        $name = $connection ?? $this->get($bot)->getConnections()->first(WebDriver::isWebConnection(...));
+
+        if ($name === null) {
+            throw new InvalidBotException("Bot [{$bot}] has no web connection.");
+        }
+
+        $this->get($bot)->ensureHasConnection($name);
+
+        $driver = $this->manager->instance($name);
+
+        if (! $driver instanceof WebDriver) {
+            throw new InvalidBotException("Bot [{$bot}] has no web connection named [{$name}].");
+        }
+
+        return $driver;
     }
 
     public function connection(string $name, ?string $bot = null): Driver
