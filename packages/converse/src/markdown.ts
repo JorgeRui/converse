@@ -21,7 +21,7 @@ const LITERAL_PIPE = '\uE001'
 /**
  * A table's delimiter row, such as `| --- | :-: |`.
  */
-const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+const DELIMITER_ROW = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/
 
 /**
  * A delimiter row that is still arriving, holding nothing but its own characters so far.
@@ -91,7 +91,7 @@ export function renderStreamingMarkdown(markdown: string): string {
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]
     // A fence may never close, so everything after an opening one stays code.
-    const fenceMatch = /^\s*(```+|~~~+)\s*(\S*)\s*$/.exec(line)
+    const fenceMatch = /^(```+|~~~+)\s*([^`~\s]*)$/.exec(line.trim())
 
     const closesFence = fence !== null && fenceMatch !== null && fenceMatch[1].startsWith(fence[0])
 
@@ -133,7 +133,7 @@ export function renderStreamingMarkdown(markdown: string): string {
       continue
     }
 
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line)
+    const heading = /^(#{1,6})\s+(\S.*|)$/.exec(line)
 
     if (heading) {
       closeBlocks()
@@ -166,7 +166,7 @@ export function renderStreamingMarkdown(markdown: string): string {
       continue
     }
 
-    const item = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line)
+    const item = /^\s*([-*+]|\d+[.)])\s+(\S.*|)$/.exec(line)
 
     if (item) {
       closeParagraph()
@@ -237,7 +237,7 @@ function isTableRow(line: string): boolean {
  * Get the column alignments a delimiter row gives a header, or `null` when it is not the header's delimiter.
  */
 function alignmentsFor(header: string, delimiter: string | undefined): Alignment[] | null {
-  if (delimiter === undefined || !delimiter.includes('|') || !DELIMITER_ROW.test(delimiter)) {
+  if (delimiter === undefined || !delimiter.includes('|') || !DELIMITER_ROW.test(delimiter.trim())) {
     return null
   }
 
