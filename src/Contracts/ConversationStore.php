@@ -49,7 +49,7 @@ interface ConversationStore
 
     public function queueUserMessage(Message $message): bool;
 
-    public function storeCommand(Command $command): void;
+    public function storeCommand(Command $command): bool;
 
     /**
      * @param  Collection<int, Attachment>  $attachments

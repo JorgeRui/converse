@@ -15,6 +15,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
@@ -39,6 +40,17 @@ class EventRouter
             ->send($event)
             ->through($bot->middlewares())
             ->then(fn (BotEvent $event) => $this->dispatch($bot, $event, $thread, $others));
+    }
+
+    /** @internal */
+    public function throughMiddleware(Bot $bot, BotEvent $event): ?BotEvent
+    {
+        $passed = new Pipeline($this->container)
+            ->send($event)
+            ->through($bot->middlewares())
+            ->then(fn (BotEvent $event): BotEvent => $event);
+
+        return $passed instanceof BotEvent ? $passed : null;
     }
 
     /**
@@ -99,6 +111,14 @@ class EventRouter
         $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
     }
 
+    /** @internal */
+    public function answers(Bot $bot, Message $message, Thread $thread): bool
+    {
+        return $this->matchMessage($bot, $message, $thread) !== null
+            || ($bot instanceof AgentBot && $bot->isAddressedBy($message, $thread))
+            || $bot->handlerFor(RoutingSlot::Fallback) !== null;
+    }
+
     protected function resolvesApproval(AgentBot $bot, BotEvent $event, Thread $thread): bool
     {
         if ($event instanceof Action && $this->agents->isApprovalAction($event)) {
@@ -117,8 +137,12 @@ class EventRouter
             || ($event instanceof Message && $bot->isAddressedBy($event, $thread));
     }
 
-    /** @return array{class-string, string}|null */
-    protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
+    /**
+     * @internal
+     *
+     * @return array{class-string, string}|null
+     */
+    public function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
         if ($message->isScheduled()) {
             return null;
@@ -136,6 +160,18 @@ class EventRouter
             return $handler;
         }
 
-        return $bot->handlerFor($message::class);
+        return $bot->handlerFor($message::class) ?? $this->mentionHandlerForDirectMessage($bot, $message, $thread);
+    }
+
+    /**
+     * @return array{class-string, string}|null
+     */
+    protected function mentionHandlerForDirectMessage(Bot $bot, Message $message, Thread $thread): ?array
+    {
+        if (! $message->isDirectMessage() || ! $thread->driver() instanceof TreatsDirectMessagesAsMentions) {
+            return null;
+        }
+
+        return $bot->handlerFor(RoutingSlot::Mention);
     }
 }

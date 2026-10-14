@@ -11,6 +11,13 @@ return [
     | bots use. Each entry names a connection along with its own credentials,
     | and a single platform may appear multiple times with its own tokens.
     |
+    | Web connections serve a chat in your own pages instead. Each one gets a
+    | route at "/converse/{bot}/{connection}", wrapped in the middleware you
+    | list, which should authenticate the user the conversation belongs to.
+    |
+    | While a run is live, its stream pings every "heartbeat" seconds so that
+    | a closed tab frees its worker quickly. Set it to zero to stop pinging.
+    |
     */
 
     'connections' => [
@@ -33,6 +40,16 @@ return [
             'private_key' => env('GITHUB_PRIVATE_KEY'),
             'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
             'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
+        ],
+
+        'web' => [
+            'driver' => 'web',
+            'middleware' => ['web', 'auth'],
+            'queue' => env('CONVERSE_WEB_QUEUE', true),
+            'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
+            'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
+            'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
+            'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
         ],
 
     ],

@@ -8,26 +8,21 @@ use Closure;
 use DateTimeImmutable;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
-use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\RemembersConversations;
-use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
-use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
@@ -51,6 +46,7 @@ class AgentRunner
         protected ThreadCoordinator $coordinator,
         protected ConversationStore $conversations,
         protected ThreadContext $context,
+        protected AgentResolver $agents,
     ) {}
 
     public function handle(AgentBot $bot, Message $message, Thread $thread): void
@@ -180,7 +176,7 @@ class AgentRunner
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
-        if (! $this->remembersConversations($agent)) {
+        if (! AgentResolver::remembers($agent)) {
             $this->notify($thread, 'This agent cannot resume approval requests.');
 
             return;
@@ -219,15 +215,6 @@ class AgentRunner
     }
 
     /**
-     * @phpstan-assert-if-true RemembersConversations $agent
-     */
-    protected function remembersConversations(Agent $agent): bool
-    {
-        return $agent instanceof RemembersConversations
-            || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
-    }
-
-    /**
      * @param  Collection<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
@@ -247,7 +234,7 @@ class AgentRunner
 
     protected function resume(Agent $agent, Thread $thread): void
     {
-        if (! $this->remembersConversations($agent)) {
+        if (! AgentResolver::remembers($agent)) {
             return;
         }
 
@@ -259,17 +246,7 @@ class AgentRunner
 
     protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
     {
-        $resolver = $bot->agentResolver();
-
-        $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver));
-
-        if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
-        }
-
-        return $this->withConverseTools($agent, $bot);
+        return $this->agents->resolve($bot, $message, $thread);
     }
 
     /**
@@ -280,20 +257,20 @@ class AgentRunner
     {
         $adapter = new StreamAdapter;
         $text = '';
-        $checkedAt = microtime(true);
+        $checkedAt = Date::now()->getPreciseTimestamp(3) / 1000;
         $typedAt = null;
 
         foreach ($stream as $event) {
-            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= static::TYPING_INTERVAL)) {
-                $typedAt = microtime(true);
+            if ($event instanceof ToolCall && ($typedAt === null || Date::now()->getPreciseTimestamp(3) / 1000 - $typedAt >= static::TYPING_INTERVAL)) {
+                $typedAt = Date::now()->getPreciseTimestamp(3) / 1000;
 
                 $thread->updateStatus("Running {$event->toolCall->name}...");
             }
 
             $text .= $adapter->text($event);
 
-            if (microtime(true) - $checkedAt >= static::STEER_INTERVAL) {
-                $checkedAt = microtime(true);
+            if (Date::now()->getPreciseTimestamp(3) / 1000 - $checkedAt >= static::STEER_INTERVAL) {
+                $checkedAt = Date::now()->getPreciseTimestamp(3) / 1000;
 
                 if ($interrupted()) {
                     throw new SteeredException;
@@ -517,33 +494,5 @@ class AgentRunner
     protected function withoutSilence(string $text): string
     {
         return trim($text) === static::SILENT ? '' : $text;
-    }
-
-    protected function withConverseTools(Agent $agent, AgentBot $bot): Agent
-    {
-        if (! method_exists($agent, 'withTools')) {
-            return $agent;
-        }
-
-        $name = $bot->name();
-
-        $agent->withTools(static function (array $declared) use ($name): array {
-            $names = array_map(
-                ToolNameResolver::resolve(...),
-                array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
-            );
-
-            /** @var AgentBot $bot */
-            $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
-
-            $toolset = $bot->tools();
-
-            return [
-                ...$declared,
-                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names, true)),
-            ];
-        });
-
-        return $agent;
     }
 }

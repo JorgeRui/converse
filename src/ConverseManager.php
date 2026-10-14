@@ -9,9 +9,12 @@ use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
+use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\Thread;
+use Laravel\Converse\Models\ThreadEvent;
 
 class ConverseManager extends MultipleInstanceManager
 {
@@ -23,6 +26,12 @@ class ConverseManager extends MultipleInstanceManager
 
     /** @var class-string<Message> */
     protected static string $messageModel = Message::class;
+
+    /** @var class-string<Run> */
+    protected static string $runModel = Run::class;
+
+    /** @var class-string<ThreadEvent> */
+    protected static string $threadEventModel = ThreadEvent::class;
 
     /** @return class-string<Thread> */
     public static function threadModel(): string
@@ -46,6 +55,30 @@ class ConverseManager extends MultipleInstanceManager
     public static function useMessageModel(string $model): void
     {
         static::$messageModel = $model;
+    }
+
+    /** @return class-string<Run> */
+    public static function runModel(): string
+    {
+        return static::$runModel;
+    }
+
+    /** @param  class-string<Run>  $model */
+    public static function useRunModel(string $model): void
+    {
+        static::$runModel = $model;
+    }
+
+    /** @return class-string<ThreadEvent> */
+    public static function threadEventModel(): string
+    {
+        return static::$threadEventModel;
+    }
+
+    /** @param  class-string<ThreadEvent>  $model */
+    public static function useThreadEventModel(string $model): void
+    {
+        static::$threadEventModel = $model;
     }
 
     public function getDefaultInstance(): never
@@ -106,5 +139,13 @@ class ConverseManager extends MultipleInstanceManager
     protected function createTerminalDriver(array $config): TerminalDriver
     {
         return new TerminalDriver($config);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createWebDriver(array $config): WebDriver
+    {
+        return new WebDriver($config);
     }
 }

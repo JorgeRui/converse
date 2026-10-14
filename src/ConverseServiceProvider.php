@@ -15,16 +15,26 @@ use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\BotMiddlewareMakeCommand;
 use Laravel\Converse\Console\ChatCommand;
+use Laravel\Converse\Console\InstallCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Drivers\Web\WebChatOptions;
+use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
+use Laravel\Converse\Http\Controllers\Web\WebChatController;
+use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
+use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
 use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Scheduling\DestinationResolver;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
+use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Support\AttachmentDownloader;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
@@ -44,6 +54,8 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(AttachmentDownloader::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
+        $this->app->singleton(RunStore::class, DatabaseRunStore::class);
+        $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
 
         $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class])
@@ -69,7 +81,27 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
+        foreach (WebDriver::connections() as $name => $config) {
+            $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
+        }
+
         Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+    }
+
+    /**
+     * @param  list<string>  $middleware
+     */
+    protected function registerWebRoutes(string $connection, array $middleware): void
+    {
+        Route::prefix("converse/{bot}/{$connection}")
+            ->name("converse.{$connection}.")
+            ->middleware([ExpectsJsonOrEventStream::class, ...$middleware])
+            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
+            ->group(function () use ($connection): void {
+                Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
+                Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->name('stream');
+                Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
+            });
     }
 
     protected function registerBots(): void
@@ -112,6 +144,7 @@ class ConverseServiceProvider extends ServiceProvider
             BotMakeCommand::class,
             BotMiddlewareMakeCommand::class,
             ChatCommand::class,
+            InstallCommand::class,
             ScheduleListCommand::class,
             ScheduleRunCommand::class,
             WebhookSecretCommand::class,
