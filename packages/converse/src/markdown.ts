@@ -91,7 +91,7 @@ export function renderStreamingMarkdown(markdown: string): string {
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]
     // A fence may never close, so everything after an opening one stays code.
-    const fenceMatch = /^(```+|~~~+)\s*(\S*)$/.exec(line.trim())
+    const fenceMatch = /^(```+|~~~+)\s*([^`~\s]*)$/.exec(line.trim())
 
     const closesFence = fence !== null && fenceMatch !== null && fenceMatch[1].startsWith(fence[0])
 
