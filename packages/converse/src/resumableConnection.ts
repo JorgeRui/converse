@@ -53,6 +53,7 @@ export type ResumableConnectionOptions = {
    * advertises plus five seconds, or 45 seconds where it advertises none.
    */
   readIdleTimeout?: number
+  pollInterval?: number | (() => number | undefined)
 }
 
 /**
@@ -65,13 +66,18 @@ type FollowRequest = Pick<ChatAttachRequest, 'signal' | 'onEvent' | 'onUpToDate'
  * having applied a frame or not.
  */
 type ReadOutcome =
-  | { kind: 'caught-up'; position: ChatStreamPosition }
+  | { kind: 'caught-up'; position: ChatStreamPosition; poll: boolean }
   | { kind: 'incomplete'; progressed: boolean; failure: unknown }
 
 /**
  * How many reads in a row may fail before the connection gives up.
  */
 const DEFAULT_IDLE_ATTEMPTS = 5
+
+/**
+ * How long, in milliseconds, a polled thread waits before it is read again.
+ */
+const DEFAULT_POLL_INTERVAL = 2000
 
 /**
  * The most, in milliseconds, a follower waits before reconnecting, so tabs whose reads ended together spread out.
@@ -119,6 +125,7 @@ export function createResumableConnection({
   csrfToken,
   idleAttempts = DEFAULT_IDLE_ATTEMPTS,
   readIdleTimeout,
+  pollInterval,
 }: ResumableConnectionConfig): ChatConnection {
   // Counted so a read that found nothing live while a send claimed the thread is followed by another.
   let sends = 0
@@ -131,6 +138,15 @@ export function createResumableConnection({
     credentials: typeof credentials === 'function' ? credentials() : credentials,
     csrfToken: typeof csrfToken === 'function' ? csrfToken() : csrfToken,
   })
+
+  /**
+   * Get how long to wait before reading a polled thread again.
+   */
+  const pollDelay = (): number => {
+    const interval = typeof pollInterval === 'function' ? pollInterval() : pollInterval
+
+    return interval !== undefined && Number.isFinite(interval) && interval >= 0 ? interval : DEFAULT_POLL_INTERVAL
+  }
 
   /**
    * Determine if the error is a response the server refused.
@@ -146,6 +162,7 @@ export function createResumableConnection({
     request: FollowRequest,
   ): Promise<ReadOutcome> => {
     let end: ChatStreamPosition | null = null
+    let poll = false
     let progressed = false
     let delivering = false
     let failure: unknown = null
@@ -176,6 +193,7 @@ export function createResumableConnection({
         onEvent: (event, frame) => {
           if (isStreamEnd(event, frame)) {
             end = streamPosition(event)
+            poll = event.poll === true
 
             return
           }
@@ -214,7 +232,7 @@ export function createResumableConnection({
 
     // A sentinel answers the read, even where the connection dropped after it.
     if (end !== null) {
-      return { kind: 'caught-up', position: end }
+      return { kind: 'caught-up', position: end, poll }
     }
 
     return { kind: 'incomplete', progressed, failure }
@@ -263,6 +281,13 @@ export function createResumableConnection({
       // Nothing live is the end of the follow, unless a send claimed the thread after the server last looked.
       if (!outcome.position.live && sends === sendsBefore) {
         return
+      }
+
+      // A polled thread is read again with another bounded read, so no request waits on the run.
+      if (outcome.poll) {
+        await sleep(pollDelay(), request.signal)
+
+        continue
       }
 
       // The catch-up goes straight on to following; a follow that ran out its window waits a little first.

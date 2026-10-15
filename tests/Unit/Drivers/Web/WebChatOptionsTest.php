@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Enums\WebExecution;
+use Laravel\Converse\Enums\WebTransport;
 
 it('queues turns unless told not to or the queue connection is sync', function (array $config, string $driver, WebExecution $execution): void {
     config()->set('queue.default', 'turns');
@@ -33,3 +34,15 @@ it('never polls a live thread without pausing', function (array $config, int $mi
     'zero' => [['poll_milliseconds' => 0], 1],
     'negative' => [['poll_milliseconds' => -5], 1],
 ]);
+
+it('streams unless told to poll', function (array $config, bool $polls): void {
+    expect(WebChatOptions::fromConfig($config)->polls())->toBe($polls);
+})->with([
+    'streams by default' => [[], false],
+    'streams' => [['transport' => WebTransport::Stream->value], false],
+    'polls' => [['transport' => WebTransport::Poll->value], true],
+]);
+
+it('refuses a transport it does not know', function (): void {
+    WebChatOptions::fromConfig(['transport' => 'websocket']);
+})->throws(ValueError::class);

@@ -24,6 +24,7 @@ import {
   isFailure,
   request,
   silentRead,
+  upToDate,
 } from './streamDoubles'
 
 /** One read's script, handed the reader's `onEvent`. */
@@ -400,6 +401,71 @@ describe('following a thread', () => {
     expect(read).toHaveBeenCalledTimes(3)
 
     await ended
+  })
+
+  it('reads a polled thread again after two seconds, never following it, until nothing is live', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(
+      controller,
+      (onEvent) => {
+        emitAt(onEvent, 1, content('Hel'))
+        endReadWith(onEvent, { ...upToDate(1, true), poll: true })
+      },
+      (onEvent) => endReadWith(onEvent, { ...upToDate(1, true), poll: true }),
+      (onEvent) => {
+        emitAt(onEvent, 2, content('lo'))
+        endReadWith(onEvent, { ...upToDate(2), poll: true })
+      },
+    )
+
+    const { events, positions, ended } = follow(connect({ read }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(1999)
+
+    expect(read).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(await ended).toBeNull()
+    expect(urls(read)).toEqual([
+      '/chat/agent/conv-1/stream?offset=0&follow=0',
+      '/chat/agent/conv-1/stream?offset=1&follow=0',
+      '/chat/agent/conv-1/stream?offset=1&follow=0',
+    ])
+    expect(events).toEqual([content('Hel'), content('lo')])
+    expect(positions).toEqual([
+      { offset: 1, live: true },
+      { offset: 1, live: true },
+      { offset: 2, live: false },
+    ])
+  })
+
+  it('waits the poll interval it is given between reads of a polled thread', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(
+      controller,
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: true }),
+    )
+
+    const { ended } = follow(connect({ read, pollInterval: () => 500 }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(499)
+
+    expect(read).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await ended).toBeNull()
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   it('refuses a frame that carries no SSE id', async () => {

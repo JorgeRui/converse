@@ -90,6 +90,32 @@ it('catches up to where the thread was without waiting for more', function (): v
         ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 3, 'live' => true]);
 });
 
+it('answers a follow at once and asks the browser to poll where the connection polls', function (): void {
+    config()->set('converse.connections.web.transport', 'poll');
+
+    Sleep::fake();
+
+    liveRunWithEvents(2);
+
+    $stream = readStream('?offset=0');
+
+    expect(collect($stream['events'])->pluck('id')->all())->toBe(['1', '2'])
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => true]);
+
+    Sleep::assertNeverSlept();
+});
+
+it('answers a caught up poll with nothing new', function (): void {
+    config()->set('converse.connections.web.transport', 'poll');
+
+    liveRunWithEvents(2);
+
+    $stream = readStream('?offset=2');
+
+    expect($stream['events'])->toBeEmpty()
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => true]);
+});
+
 it('ends a follow right away when no run is live', function (): void {
     Sleep::fake();
 

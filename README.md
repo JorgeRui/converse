@@ -229,6 +229,7 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
     'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
     'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
+    'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
 ],
 ```
 
@@ -239,6 +240,12 @@ By default, Converse dispatches each turn to its [queue](#webhooks), so a queue 
 When the `queue` option is `false`, or the queue connection uses the `sync` driver, the turn runs after the response is sent instead and needs no worker. Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
 
 A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `poll_milliseconds` and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
+
+A stream holds a PHP worker for as long as its run is live, so many concurrent chats need as many free workers. When that is a concern, you may set `transport` to `poll`. The browser then reads the thread's new events every two seconds, and every request returns as soon as it has caught up, so no worker waits on a run. Answers arrive in batches rather than token by token, and the frontend's `pollInterval` option changes how often it asks:
+
+```ini
+CONVERSE_WEB_TRANSPORT=poll
+```
 
 ### Webhooks
 

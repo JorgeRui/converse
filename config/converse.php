@@ -18,6 +18,10 @@ return [
     | While a run is live, its stream pings every "heartbeat" seconds so that
     | a closed tab frees its worker quickly. Set it to zero to stop pinging.
     |
+    | A stream holds a worker for as long as its run is live. Set "transport"
+    | to "poll" and the browser asks for new events every few seconds
+    | instead, so that no request waits for the run to finish.
+    |
     */
 
     'connections' => [
@@ -42,6 +46,7 @@ return [
             'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
             'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
             'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
+            'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
         ],
 
     ],

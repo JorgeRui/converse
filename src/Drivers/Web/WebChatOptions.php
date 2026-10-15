@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Laravel\Converse\Enums\WebExecution;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
@@ -19,6 +20,7 @@ class WebChatOptions
         protected int $idleTimeoutSeconds,
         protected int $pollMilliseconds,
         protected int $heartbeatSeconds,
+        protected WebTransport $transport,
     ) {}
 
     /**
@@ -33,6 +35,7 @@ class WebChatOptions
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
             heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
+            transport: WebTransport::from((string) ($config['transport'] ?? WebTransport::Stream->value)),
         );
     }
 
@@ -62,6 +65,11 @@ class WebChatOptions
     public function heartbeatMilliseconds(): int
     {
         return max(0, $this->heartbeatSeconds * 1000);
+    }
+
+    public function polls(): bool
+    {
+        return $this->transport === WebTransport::Poll;
     }
 
     public function execution(): WebExecution

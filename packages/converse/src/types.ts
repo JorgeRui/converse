@@ -410,6 +410,10 @@ export type ChatStreamEnd = {
   reason: 'up-to-date'
   offset: number | string
   live: boolean
+  /**
+   * Set where the connection polls, so the thread is read again after an interval rather than followed.
+   */
+  poll?: boolean
 }
 
 export type ChatStreamFrame = {

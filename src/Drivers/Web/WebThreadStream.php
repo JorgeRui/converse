@@ -23,12 +23,23 @@ class WebThreadStream
      */
     public function open(Thread $thread, int $offset, bool $following, WebChatOptions $options): Generator
     {
-        return $this->rows($thread, $offset, $this->needsSnapshot($thread, $offset), $following, $options);
+        if ($following) {
+            $needsSnapshot = $this->needsSnapshot($thread, $offset, $this->runs->lastEventSequence($thread));
+
+            return $this->follow($thread, $offset, $needsSnapshot, $options);
+        }
+
+        $live = $this->runs->liveRun($thread) instanceof RunState;
+        $lastSequence = $this->runs->lastEventSequence($thread);
+
+        return $this->catchUp($thread, $offset, $this->needsSnapshot($thread, $offset, $lastSequence), $lastSequence, $live);
     }
 
-    protected function needsSnapshot(Thread $thread, int $offset): bool
+    protected function needsSnapshot(Thread $thread, int $offset, int $lastSequence): bool
     {
-        $lastSequence = $this->runs->lastEventSequence($thread);
+        if ($offset === $lastSequence) {
+            return false;
+        }
 
         if ($offset > $lastSequence) {
             return true;
@@ -37,26 +48,22 @@ class WebThreadStream
         $firstSequence = $this->runs->firstAvailableSequence($thread);
 
         if ($firstSequence === null) {
-            return $offset < $lastSequence;
+            return true;
         }
 
         return $offset < $firstSequence - 1;
     }
 
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, int>
      */
-    protected function rows(Thread $thread, int $offset, bool $needsSnapshot, bool $following, WebChatOptions $options): Generator
+    protected function resume(Thread $thread, int $offset, bool $needsSnapshot): Generator
     {
-        if ($needsSnapshot) {
-            $offset = yield from $this->snapshot($thread);
+        if (! $needsSnapshot) {
+            return $offset;
         }
 
-        if (! $following) {
-            return yield from $this->catchUp($thread, $offset);
-        }
-
-        return yield from $this->follow($thread, $offset, $options);
+        return yield from $this->snapshot($thread);
     }
 
     /**
@@ -78,14 +85,13 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{offset: int, live: bool}>
      */
-    protected function catchUp(Thread $thread, int $offset): Generator
+    protected function catchUp(Thread $thread, int $offset, bool $needsSnapshot, int $lastSequence, bool $live): Generator
     {
-        $live = $this->runs->liveRun($thread) instanceof RunState;
-        $lastSequence = $this->runs->lastEventSequence($thread);
+        $offset = yield from $this->resume($thread, $offset, $needsSnapshot);
 
         yield from $this->eventsUpTo($thread, $offset, $lastSequence);
 
-        return ['offset' => $lastSequence, 'live' => $live];
+        return ['offset' => max($offset, $lastSequence), 'live' => $live];
     }
 
     /**
@@ -109,8 +115,10 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
-    protected function follow(Thread $thread, int $offset, WebChatOptions $options): Generator
+    protected function follow(Thread $thread, int $offset, bool $needsSnapshot, WebChatOptions $options): Generator
     {
+        $offset = yield from $this->resume($thread, $offset, $needsSnapshot);
+
         return yield from $this->runs->followThread(
             $thread,
             $offset,
