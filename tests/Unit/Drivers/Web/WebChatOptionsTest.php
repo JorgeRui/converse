@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Enums\WebTransport;
+use Laravel\Converse\Exceptions\ConverseException;
 
 it('queues turns unless told not to or the queue connection is sync', function (array $config, string $driver, WebExecution $execution): void {
     config()->set('queue.default', 'turns');
@@ -36,7 +37,7 @@ it('never polls a live thread without pausing', function (array $config, int $mi
 ]);
 
 it('streams unless told to poll', function (array $config, bool $polls): void {
-    expect(WebChatOptions::fromConfig($config)->polls())->toBe($polls);
+    expect(WebChatOptions::fromConfig($config)->isPolling())->toBe($polls);
 })->with([
     'streams by default' => [[], false],
     'streams' => [['transport' => WebTransport::Stream->value], false],
@@ -45,4 +46,4 @@ it('streams unless told to poll', function (array $config, bool $polls): void {
 
 it('refuses a transport it does not know', function (): void {
     WebChatOptions::fromConfig(['transport' => 'websocket']);
-})->throws(ValueError::class);
+})->throws(ConverseException::class, 'Web transport [websocket] is not supported. Use [stream] or [poll].');

@@ -74,9 +74,6 @@ type ReadOutcome =
  */
 const DEFAULT_IDLE_ATTEMPTS = 5
 
-/**
- * How long, in milliseconds, a polled thread waits before it is read again.
- */
 const DEFAULT_POLL_INTERVAL = 2000
 
 /**
@@ -139,9 +136,6 @@ export function createResumableConnection({
     csrfToken: typeof csrfToken === 'function' ? csrfToken() : csrfToken,
   })
 
-  /**
-   * Get how long to wait before reading a polled thread again.
-   */
   const pollDelay = (): number => {
     const interval = typeof pollInterval === 'function' ? pollInterval() : pollInterval
 
@@ -283,7 +277,6 @@ export function createResumableConnection({
         return
       }
 
-      // A polled thread is read again with another bounded read, so no request waits on the run.
       if (outcome.poll) {
         await sleep(pollDelay(), request.signal)
 

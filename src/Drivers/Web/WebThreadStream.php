@@ -24,15 +24,10 @@ class WebThreadStream
     public function open(Thread $thread, int $offset, bool $following, WebChatOptions $options): Generator
     {
         if ($following) {
-            $needsSnapshot = $this->needsSnapshot($thread, $offset, $this->runs->lastEventSequence($thread));
-
-            return $this->follow($thread, $offset, $needsSnapshot, $options);
+            return $this->follow($thread, $offset, $this->needsSnapshot($thread, $offset, $this->runs->lastEventSequence($thread)), $options);
         }
 
-        $live = $this->runs->liveRun($thread) instanceof RunState;
-        $lastSequence = $this->runs->lastEventSequence($thread);
-
-        return $this->catchUp($thread, $offset, $this->needsSnapshot($thread, $offset, $lastSequence), $lastSequence, $live);
+        return $this->catchUp($thread, $offset);
     }
 
     protected function needsSnapshot(Thread $thread, int $offset, int $lastSequence): bool
@@ -57,18 +52,6 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, int>
      */
-    protected function resume(Thread $thread, int $offset, bool $needsSnapshot): Generator
-    {
-        if (! $needsSnapshot) {
-            return $offset;
-        }
-
-        return yield from $this->snapshot($thread);
-    }
-
-    /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, int>
-     */
     protected function snapshot(Thread $thread): Generator
     {
         $snapshot = $this->snapshots->for($thread);
@@ -85,13 +68,21 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{offset: int, live: bool}>
      */
-    protected function catchUp(Thread $thread, int $offset, bool $needsSnapshot, int $lastSequence, bool $live): Generator
+    protected function catchUp(Thread $thread, int $offset): Generator
     {
-        $offset = yield from $this->resume($thread, $offset, $needsSnapshot);
+        $live = $this->runs->liveRun($thread) instanceof RunState;
+        $lastSequence = $this->runs->lastEventSequence($thread);
+
+        if ($this->needsSnapshot($thread, $offset, $lastSequence)) {
+            $offset = yield from $this->snapshot($thread);
+
+            $live = $this->runs->liveRun($thread) instanceof RunState;
+            $lastSequence = $this->runs->lastEventSequence($thread);
+        }
 
         yield from $this->eventsUpTo($thread, $offset, $lastSequence);
 
-        return ['offset' => max($offset, $lastSequence), 'live' => $live];
+        return ['offset' => $lastSequence, 'live' => $live];
     }
 
     /**
@@ -117,7 +108,9 @@ class WebThreadStream
      */
     protected function follow(Thread $thread, int $offset, bool $needsSnapshot, WebChatOptions $options): Generator
     {
-        $offset = yield from $this->resume($thread, $offset, $needsSnapshot);
+        if ($needsSnapshot) {
+            $offset = yield from $this->snapshot($thread);
+        }
 
         return yield from $this->runs->followThread(
             $thread,

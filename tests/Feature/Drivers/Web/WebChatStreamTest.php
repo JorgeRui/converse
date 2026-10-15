@@ -232,6 +232,16 @@ it('sends the transcript as a snapshot when the offset is ahead of the thread', 
         ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => false]);
 });
 
+it('sends the transcript as a snapshot before following from an offset ahead of the thread', function (): void {
+    liveRunWithEvents(2, finish: true);
+
+    $stream = readStream('?offset=10');
+
+    expect(collect($stream['events'])->pluck('id')->all())->toBe(['2'])
+        ->and($stream['events'][0]['payload'])->toBe(['type' => 'MESSAGES_SNAPSHOT', 'messages' => []])
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => false]);
+});
+
 it('catches up only to where the thread was when the stream opened', function (): void {
     liveRunWithEvents(2);
     app()->instance(RunStore::class, new AppendingWhileReadingRunStore);

@@ -19,7 +19,7 @@ class WebChatStreamController
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
         $options = $request->driver()->options();
-        $rows = $this->threads->open($request->thread(), $request->offset(), $request->following() && ! $options->polls(), $options);
+        $rows = $this->threads->open($request->thread(), $request->offset(), $request->following() && ! $options->isPolling(), $options);
 
         return $this->stream($options, $this->serverSentEvents($rows, $options));
     }
@@ -77,7 +77,7 @@ class WebChatStreamController
     {
         $position = ['reason' => 'up-to-date', 'offset' => $offset, 'live' => $live];
 
-        if ($options->polls()) {
+        if ($options->isPolling()) {
             $position['poll'] = true;
         }
 

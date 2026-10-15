@@ -35,8 +35,14 @@ class WebChatOptions
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
             heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
-            transport: WebTransport::from((string) ($config['transport'] ?? WebTransport::Stream->value)),
+            transport: static::transport((string) ($config['transport'] ?? WebTransport::Stream->value)),
         );
+    }
+
+    protected static function transport(string $transport): WebTransport
+    {
+        return WebTransport::tryFrom($transport)
+            ?? throw new ConverseException("Web transport [{$transport}] is not supported. Use [stream] or [poll].");
     }
 
     /**
@@ -67,7 +73,7 @@ class WebChatOptions
         return max(0, $this->heartbeatSeconds * 1000);
     }
 
-    public function polls(): bool
+    public function isPolling(): bool
     {
         return $this->transport === WebTransport::Poll;
     }
