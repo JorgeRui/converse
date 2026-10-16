@@ -52,15 +52,19 @@ it('carries a tool approval through a GitHub reply', function (): void {
         ->and(githubBodies('PATCH')->contains(fn (string $body): bool => str_contains($body, 'Approved tool request')))->toBeTrue();
 });
 
-it('routes an approval reply from someone other than the requester as a normal comment', function (): void {
+it('keeps the approval for the requester when someone else replies first', function (): void {
     githubComment('@converse delete the deployment');
 
     githubComment('yes', 5002, 'someone-else');
 
     expect(githubBodies('POST'))->toHaveCount(2)
-        ->not->toContain('This approval request is invalid or has expired.')
-        ->and(githubBodies('POST')->last())->toContain('Reply `approve` or `reject` to answer.')
+        ->and(githubBodies('POST')->last())->toBe('This approval request is invalid or has expired.')
         ->and(githubBodies('PATCH'))->toBeEmpty();
+
+    githubComment('approve', 5003);
+
+    expect(githubBodies('POST'))->toContain('Deployment deleted.')
+        ->and(githubBodies('PATCH')->contains(fn (string $body): bool => str_contains($body, 'Approved tool request')))->toBeTrue();
 });
 
 it('reads an approval reply that mentions the bot', function (): void {

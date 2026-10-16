@@ -133,13 +133,7 @@ class AgentRunner
             return false;
         }
 
-        $continuation = $this->conversations->consumeApproval($thread, $token, $message->user()->id());
-
-        if (! $continuation instanceof ApprovalContinuation) {
-            return false;
-        }
-
-        $this->continueApproval($bot, $thread, $token, $continuation, $approved);
+        $this->decide($bot, $thread, $message->user(), $token, $approved);
 
         return true;
     }
@@ -168,11 +162,6 @@ class AgentRunner
             return;
         }
 
-        $this->continueApproval($bot, $thread, $token, $continuation, $approved);
-    }
-
-    protected function continueApproval(AgentBot $bot, Thread $thread, string $token, ApprovalContinuation $continuation, bool $approved): void
-    {
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
