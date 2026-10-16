@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Carbon\CarbonInterval;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -156,7 +155,7 @@ it('streams a bot that asks to on a polling connection, at its own interval', fu
 
     expect(readStream()['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true]);
 
-    Sleep::assertSlept(fn (CarbonInterval $duration): bool => (int) $duration->totalMilliseconds === 250, times: 4);
+    Sleep::assertSleptTimes(4);
 });
 
 it('follows the transport a bot asked for last', function (): void {

@@ -134,12 +134,12 @@ class Bot
 
     public function poll(?float $interval = null): static
     {
-        return $this->transport(WebTransport::Poll, $interval);
+        return $this->useWebTransport(WebTransport::Poll, $interval);
     }
 
     public function stream(?float $interval = null): static
     {
-        return $this->transport(WebTransport::Stream, $interval);
+        return $this->useWebTransport(WebTransport::Stream, $interval);
     }
 
     /** @internal */
@@ -294,7 +294,7 @@ class Bot
         }
     }
 
-    protected function transport(WebTransport $transport, ?float $interval): static
+    protected function useWebTransport(WebTransport $transport, ?float $interval): static
     {
         if ($interval !== null && $interval <= 0) {
             throw new InvalidBotException(ucfirst($transport->value)." interval [{$interval}] must be greater than zero.");
