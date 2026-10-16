@@ -69,10 +69,11 @@ trait RendersApprovalCards
     protected function approvalArgument(mixed $value): string
     {
         $value = match (true) {
+            $value === null => '',
             is_string($value) => $value,
             is_bool($value) => $value ? 'true' : 'false',
             is_scalar($value) => (string) $value,
-            default => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            default => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
         return $value === '' ? '—' : Str::limit($value, 300);

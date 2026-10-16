@@ -42,10 +42,11 @@ it('renders non scalar and empty arguments without failing', function (): void {
             'note' => '',
             'user' => null,
             'amount' => 12.5,
+            'reason' => ['text' => 'Late — damaged'],
         ]),
     ]));
 
-    expect($card->children()[0]->fallbackText())->toBe("Tool: refund\nitems: [\"a\",\"b\"]\nnote: —\nuser: null\namount: 12.5");
+    expect($card->children()[0]->fallbackText())->toBe("Tool: refund\nitems: [\"a\",\"b\"]\nnote: —\nuser: —\namount: 12.5\nreason: {\"text\":\"Late — damaged\"}");
 });
 
 it('shows every argument of a tool that carries a fallback', function (): void {
