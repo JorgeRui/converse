@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Web;
 use Generator;
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
@@ -23,11 +24,11 @@ class WebThreadStream
      */
     public function open(Thread $thread, int $offset, bool $following, WebChatOptions $options): Generator
     {
-        if ($following) {
-            return $this->follow($thread, $offset, $this->needsSnapshot($thread, $offset, $this->runs->lastEventSequence($thread)), $options);
+        if ($following && $options->transport() === WebTransport::Stream) {
+            return $this->follow($thread, $offset, $this->runs->lastEventSequence($thread), $options);
         }
 
-        return $this->catchUp($thread, $offset);
+        return $this->catchUp($thread, $offset, $this->runs->liveRun($thread) instanceof RunState, $this->runs->lastEventSequence($thread));
     }
 
     protected function needsSnapshot(Thread $thread, int $offset, int $lastSequence): bool
@@ -68,11 +69,8 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{offset: int, live: bool}>
      */
-    protected function catchUp(Thread $thread, int $offset): Generator
+    protected function catchUp(Thread $thread, int $offset, bool $live, int $lastSequence): Generator
     {
-        $live = $this->runs->liveRun($thread) instanceof RunState;
-        $lastSequence = $this->runs->lastEventSequence($thread);
-
         if ($this->needsSnapshot($thread, $offset, $lastSequence)) {
             $offset = yield from $this->snapshot($thread);
 
@@ -106,9 +104,9 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
-    protected function follow(Thread $thread, int $offset, bool $needsSnapshot, WebChatOptions $options): Generator
+    protected function follow(Thread $thread, int $offset, int $lastSequence, WebChatOptions $options): Generator
     {
-        if ($needsSnapshot) {
+        if ($this->needsSnapshot($thread, $offset, $lastSequence)) {
             $offset = yield from $this->snapshot($thread);
         }
 

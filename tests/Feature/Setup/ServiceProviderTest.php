@@ -72,6 +72,18 @@ it('loads bot definitions from routes/bot.php broadcasting-style', function (): 
     }
 });
 
+it('registers the web routes even when the web transport is one it does not know', function (): void {
+    config()->set('converse.connections.web.transport', 'websocket');
+
+    Route::setRoutes(new RouteCollection);
+
+    new ConverseServiceProvider($this->app)->boot();
+
+    Route::getRoutes()->refreshNameLookups();
+
+    expect(Route::getRoutes()->getByName('converse.web.stream'))->not->toBeNull();
+});
+
 it('leaves the webhook route to the route cache when the application has one', function (): void {
     $this->app->instance('routes.cached', true);
 

@@ -36,12 +36,12 @@ it('never polls a live thread without pausing', function (array $config, int $mi
     'negative' => [['poll_milliseconds' => -5], 1],
 ]);
 
-it('streams unless told to poll', function (array $config, bool $polls): void {
-    expect(WebChatOptions::fromConfig($config)->isPolling())->toBe($polls);
+it('streams unless told to poll', function (array $config, WebTransport $transport): void {
+    expect(WebChatOptions::fromConfig($config)->transport())->toBe($transport);
 })->with([
-    'streams by default' => [[], false],
-    'streams' => [['transport' => WebTransport::Stream->value], false],
-    'polls' => [['transport' => WebTransport::Poll->value], true],
+    'streams by default' => [[], WebTransport::Stream],
+    'streams' => [['transport' => 'stream'], WebTransport::Stream],
+    'polls' => [['transport' => 'poll'], WebTransport::Poll],
 ]);
 
 it('refuses a transport it does not know', function (): void {

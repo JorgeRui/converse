@@ -468,6 +468,49 @@ describe('following a thread', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'waits two seconds between reads of a polled thread when given a poll interval of %s',
+    async (pollInterval) => {
+      vi.useFakeTimers()
+
+      const controller = new AbortController()
+      const read = scripted(
+        controller,
+        (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }),
+        (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: true }),
+      )
+
+      const { ended } = follow(connect({ read, pollInterval }), controller, 0)
+
+      await vi.advanceTimersByTimeAsync(1999)
+
+      expect(read).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(await ended).toBeNull()
+      expect(read).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('stops waiting to poll again once the follow is aborted', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(controller, (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }))
+
+    const { ended } = follow(connect({ read }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(0)
+    controller.abort()
+
+    expect(await ended).toBeInstanceOf(DOMException)
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses a frame that carries no SSE id', async () => {
     const controller = new AbortController()
     const read = scripted(controller, (onEvent) => onEvent(content('Hi'), frame(null, null, content('Hi'))))

@@ -126,6 +126,7 @@ type ChatProps = {
     headers?: Record<string, string>;
     csrfToken?: string;
     credentials?: RequestCredentials;
+    pollInterval?: number;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
     onError?: (error: Error) => void;
@@ -137,7 +138,7 @@ type ChatProps = {
 };
 ```
 
-Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
+Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, `credentials`, and `pollInterval`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
 
 ```vue
 <Chat :chat :on-error="report" v-slot="{ messages, send, status }">
@@ -192,6 +193,7 @@ type UseChatOptions = {
     headers?: MaybeRefOrGetter<Record<string, string> | undefined>;
     csrfToken?: MaybeRefOrGetter<string | undefined>;
     credentials?: MaybeRefOrGetter<RequestCredentials | undefined>;
+    pollInterval?: MaybeRefOrGetter<number | undefined>;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
     onError?: (error: Error) => void;
@@ -203,7 +205,7 @@ Every option except the callbacks may be a plain value, a ref, or a getter, and 
 
 The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
 
-The `queue` option is read each time a message arrives while the thread is busy, so a ref you change applies to the next one. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read at the start of every request, so a ref you change reaches the next turn.
+The `queue` option is read each time a message arrives while the thread is busy, so a ref you change applies to the next one. The transport options (`connection`, `headers`, `csrfToken`, `credentials`, and `pollInterval`) are read at the start of every request, so a ref you change reaches the next turn.
 
 Each of these, except `onSessionChange`, is also a prop on `<Chat>`. On the component they are plain values rather than refs or getters, since Vue already tracks a prop.
 
@@ -503,7 +505,7 @@ useChat(source, {
 });
 ```
 
-A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This is how a turn may be driven over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
+A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This is how a turn may be driven over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, `credentials`, or `pollInterval` options, so pass those to the connection instead.
 
 ## License
 

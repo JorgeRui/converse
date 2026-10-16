@@ -139,7 +139,7 @@ export function createResumableConnection({
   const pollDelay = (): number => {
     const interval = typeof pollInterval === 'function' ? pollInterval() : pollInterval
 
-    return interval !== undefined && Number.isFinite(interval) && interval >= 0 ? interval : DEFAULT_POLL_INTERVAL
+    return interval !== undefined && Number.isFinite(interval) && interval > 0 ? interval : DEFAULT_POLL_INTERVAL
   }
 
   /**

@@ -58,6 +58,14 @@ function payloadMessage(id: string): AgUiMessage {
   return { id, role: 'assistant', content: 'Stored.' }
 }
 
+function polledRead(live: boolean): Response {
+  const sentinel = { reason: 'up-to-date', offset: 3, live, poll: true }
+
+  return new Response(`event: converse-stream-end\ndata: ${JSON.stringify(sentinel)}\n\n`, {
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
+}
+
 describe('<Chat>', () => {
   it('sends the turn through a connection it was given', async () => {
     const bodies: Record<string, unknown>[] = []
@@ -358,6 +366,30 @@ describe('the transport options', () => {
     expect(fetch.mock.calls.map((call) => call[1].headers['X-Persona'])).toEqual(['terse', 'chatty'])
 
     vi.unstubAllGlobals()
+    app.unmount()
+  })
+  it('reads a polled thread again after the poll interval it was given', async () => {
+    vi.useFakeTimers()
+
+    const fetch = vi.fn().mockResolvedValueOnce(polledRead(true)).mockResolvedValueOnce(polledRead(false))
+
+    vi.stubGlobal('fetch', fetch)
+
+    const { app } = mount({
+      chat: { endpoint: '/chat', streamEndpoint: '/chat/:thread/stream', threadId: 'conv-1', offset: 3 },
+      pollInterval: 500,
+    })
+
+    await vi.advanceTimersByTimeAsync(499)
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
     app.unmount()
   })
 })

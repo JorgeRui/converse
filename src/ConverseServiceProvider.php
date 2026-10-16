@@ -82,7 +82,7 @@ class ConverseServiceProvider extends ServiceProvider
         }
 
         foreach (WebDriver::connections() as $name => $config) {
-            $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
+            $this->registerWebRoutes($name, WebChatOptions::middlewareFrom($config));
         }
 
         Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');

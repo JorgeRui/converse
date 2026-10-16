@@ -6,6 +6,8 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\ChatProps;
+use Laravel\Converse\Drivers\Web\WebThreadSnapshot;
 use Laravel\Converse\Drivers\Web\WebThreadStream;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
@@ -114,6 +116,16 @@ it('answers a caught up poll with nothing new', function (): void {
 
     expect($stream['events'])->toBeEmpty()
         ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => true]);
+});
+
+it('reads a caught up poll in five queries', function (): void {
+    config()->set('converse.connections.web.transport', 'poll');
+
+    liveRunWithEvents(2);
+
+    $this->expectsDatabaseQueryCount(5);
+
+    readStream('?offset=2');
 });
 
 it('ends a follow right away when no run is live', function (): void {
@@ -242,6 +254,20 @@ it('sends the transcript as a snapshot before following from an offset ahead of 
         ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => false]);
 });
 
+it('catches up to where the thread is once its snapshot is sent', function (): void {
+    liveRunWithEvents(2, finish: true);
+    liveRunWithEvents(2, runId: 'run-2');
+
+    ThreadEvent::query()->where('run_id', 'run-1')->delete();
+
+    app()->bind(WebThreadSnapshot::class, FinishingWhileSnapshottingThreadSnapshot::class);
+
+    $stream = readStream('?offset=0&follow=0');
+
+    expect(collect($stream['events'])->pluck('id')->all())->toBe(['2', '3', '4', '5'])
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 5, 'live' => false]);
+});
+
 it('catches up only to where the thread was when the stream opened', function (): void {
     liveRunWithEvents(2);
     app()->instance(RunStore::class, new AppendingWhileReadingRunStore);
@@ -279,13 +305,19 @@ it('resumes from the id a reconnecting event source sends', function (): void {
     expect(collect(serverSentEvents($response)['events'])->pluck('id')->all())->toBe(['3']);
 });
 
-it('answers with an error instead of a stream when the thread cannot be read', function (): void {
+it('answers with an error instead of a stream when the thread cannot be read', function (string $transport, string $query): void {
+    config()->set('converse.connections.web.transport', $transport);
+
     app()->instance(RunStore::class, new UnreadableRunStore);
 
-    $this->get('/converse/support/web/thread-1/stream?offset=0')
+    $this->get('/converse/support/web/thread-1/stream'.$query)
         ->assertInternalServerError()
         ->assertHeaderMissing('X-Converse-Follow-Window-Milliseconds');
-});
+})->with([
+    'following' => ['stream', '?offset=0'],
+    'catching up' => ['stream', '?offset=0&follow=0'],
+    'polling' => ['poll', '?offset=0'],
+]);
 
 it('refuses a parsed stream that does not end with the end event', function (string $content): void {
     serverSentEvents(TestResponse::fromBaseResponse(new StreamedResponse(function () use ($content): void {
@@ -370,6 +402,19 @@ class AppendingWhileReadingRunStore extends DatabaseRunStore
         $this->append('run-1', [['type' => 'EVENT', 'run' => 'run-1', 'index' => $after + 3]]);
 
         return parent::readThread($thread, $after);
+    }
+}
+
+class FinishingWhileSnapshottingThreadSnapshot extends WebThreadSnapshot
+{
+    public function for(Thread $thread, int $perPage = ChatProps::PER_PAGE): array
+    {
+        $snapshot = parent::for($thread, $perPage);
+
+        $this->runs->append('run-2', [['type' => 'EVENT', 'run' => 'run-2', 'index' => 3]]);
+        $this->runs->finish('run-2', RunStatus::Completed);
+
+        return $snapshot;
     }
 }
 

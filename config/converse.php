@@ -19,7 +19,7 @@ return [
     | a closed tab frees its worker quickly. Set it to zero to stop pinging.
     |
     | A stream holds a worker for as long as its run is live. Set "transport"
-    | to "poll" and the browser asks for new events every few seconds
+    | to "poll" and the browser asks for new events every two seconds
     | instead, so that no request waits for the run to finish.
     |
     */

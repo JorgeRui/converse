@@ -10,11 +10,7 @@ use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
 {
-    /**
-     * @param  list<string>  $middleware
-     */
     public function __construct(
-        protected array $middleware,
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
@@ -29,28 +25,22 @@ class WebChatOptions
     public static function fromConfig(array $config): static
     {
         return new static(
-            middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
             heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
-            transport: static::transport((string) ($config['transport'] ?? WebTransport::Stream->value)),
+            transport: WebTransport::fromConfig($config),
         );
     }
 
-    protected static function transport(string $transport): WebTransport
-    {
-        return WebTransport::tryFrom($transport)
-            ?? throw new ConverseException("Web transport [{$transport}] is not supported. Use [stream] or [poll].");
-    }
-
     /**
+     * @param  array<string, mixed>  $config
      * @return list<string>
      */
-    public function middleware(): array
+    public static function middlewareFrom(array $config): array
     {
-        return $this->middleware;
+        return array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth'])));
     }
 
     public function runTimeoutSeconds(): int
@@ -73,9 +63,9 @@ class WebChatOptions
         return max(0, $this->heartbeatSeconds * 1000);
     }
 
-    public function isPolling(): bool
+    public function transport(): WebTransport
     {
-        return $this->transport === WebTransport::Poll;
+        return $this->transport;
     }
 
     public function execution(): WebExecution
