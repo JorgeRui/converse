@@ -44,7 +44,8 @@ function githubBodies(string $method): Collection
 it('carries a tool approval through a GitHub reply', function (): void {
     githubComment('@converse delete the deployment');
 
-    expect(githubBodies('POST')->first())->toContain('Reply `approve` or `reject` to answer.');
+    expect(githubBodies('POST')->first())->toContain('Reply `approve` or `reject` to answer.')
+        ->not->toContain('**Approve**');
 
     githubComment('approve', 5002);
 

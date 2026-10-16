@@ -18,7 +18,9 @@ use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
@@ -435,7 +437,11 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
 
     protected function approvalCard(Approval $approval): Card
     {
-        return parent::approvalCard($approval)->add(Text::make('Reply `approve` or `reject` to answer.'));
+        $card = parent::approvalCard($approval);
+
+        return $card->withChildren(...$card->children()
+            ->reject(fn (CardElement $element): bool => $element instanceof Actions)
+            ->push(Text::make('Reply `approve` or `reject` to answer.')));
     }
 
     protected function body(Card|Markdown|string $content): string
