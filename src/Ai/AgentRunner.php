@@ -157,7 +157,9 @@ class AgentRunner
         $continuation = $this->conversations->consumeApproval($thread, $token, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
-            $this->notify($thread, 'This approval request is invalid or has expired.');
+            $this->notify($thread, $this->conversations->pendingApproval($thread) === $token
+                ? 'Only the person who asked can answer this approval request.'
+                : 'This approval request is invalid or has expired.');
 
             return;
         }

@@ -59,7 +59,7 @@ it('keeps the approval for the requester when someone else replies first', funct
     githubComment('yes', 5002, 'someone-else');
 
     expect(githubBodies('POST'))->toHaveCount(2)
-        ->and(githubBodies('POST')->last())->toBe('This approval request is invalid or has expired.')
+        ->and(githubBodies('POST')->last())->toBe('Only the person who asked can answer this approval request.')
         ->and(githubBodies('PATCH'))->toBeEmpty();
 
     githubComment('approve', 5003);

@@ -71,7 +71,8 @@ it('refuses a Slack approval resumed by another user', function (): void {
 
     Converse::incoming('support', $approval);
 
-    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeFalse();
+    expect(slackRequests('chat.postMessage')->contains(fn ($request): bool => ($request['markdown_text'] ?? null) === 'Deployment deleted.'))->toBeFalse()
+        ->and(slackRequests('chat.postEphemeral')->contains(fn ($request): bool => ($request['text'] ?? null) === 'Only the person who asked can answer this approval request.'))->toBeTrue();
 });
 
 it('reads a Slack approval reply that mentions the bot', function (): void {
