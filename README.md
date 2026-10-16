@@ -242,15 +242,15 @@ When the `queue` option is `false`, or the queue connection uses the `sync` driv
 
 A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `stream_interval` seconds and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
 
-A stream holds a PHP worker for as long as its run is live, so many concurrent chats need as many free workers. When that is a concern, you may set `transport` to `poll`:
+A stream holds a PHP worker for as long as its run is live, so each open chat with a live run needs a free worker. To answer chats without holding a worker, set the `transport` option to `poll`:
 
 ```ini
 CONVERSE_WEB_TRANSPORT=poll
 ```
 
-The browser then reads the thread's new events every `poll_interval` seconds, and every request returns as soon as it has caught up, so no worker waits on a run. Answers arrive in batches rather than token by token. The `stream_interval`, `heartbeat`, and `idle_timeout` options only apply to `stream`. Polling needs a frontend package from the same release, since an older one asks again almost at once.
+The browser then reads the thread's new events every `poll_interval` seconds, and each request returns as soon as it has caught up. Answers arrive in batches rather than token by token. The `stream_interval`, `heartbeat`, and `idle_timeout` options apply only to `stream`.
 
-To choose the transport for a single bot's web chats, call its `poll` or `stream` method. Either one accepts an optional interval in seconds, used in place of the connection's `poll_interval` or `stream_interval`:
+To choose the transport per bot, call the `poll` or `stream` method. Both accept an interval in seconds, which replaces the connection's `poll_interval` or `stream_interval`:
 
 ```php
 Converse::agent('support', SupportAgent::class)
