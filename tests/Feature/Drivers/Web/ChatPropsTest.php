@@ -150,16 +150,25 @@ it('hands an older page the web searches, citations and usage its answers stream
         ->and($answer['usage'])->toBe(webSearchAnswerUsage());
 });
 
-it('leaves the offset and interrupts of the newest page to the page while scrolling', function (): void {
+it('answers an older page with only its messages', function (): void {
     seedHandlerTurns(3);
 
     $first = inertiaChat('helper')->json();
     $older = inertiaChat('helper', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
 
-    expect($older['props']['assistant'])->not->toHaveKeys(['offset', 'interrupts'])
-        ->and($older['props']['assistant']['threadId'])->toBe($first['props']['assistant']['threadId'])
+    expect($older['props']['assistant'])->toHaveKeys(['messages'])->toHaveCount(1)
         ->and($older['scrollProps']['assistant.messages']['currentPage'])->toBe($first['scrollProps']['assistant.messages']['nextPage'])
         ->and($older['mergeProps'])->toBe(['assistant.messages.data']);
+});
+
+it('opens on the newest page for a cursor outside an infinite scroll request', function (): void {
+    seedHandlerTurns(3);
+
+    $cursor = inertiaChat('helper')->json('scrollProps')['assistant.messages']['nextPage'];
+    $page = test()->get("/chat/helper?assistant_cursor={$cursor}", ['X-Inertia' => 'true'])->assertOk()->json();
+
+    expect($page['props']['assistant'])->toHaveKeys(['threadId', 'offset', 'endpoint', 'transcriptPath', 'capabilities'])
+        ->and(collect($page['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 3', 'turn 3']);
 });
 
 it('pages the thread the cursor came from, even when another thread is newer', function (): void {
@@ -172,8 +181,7 @@ it('pages the thread the cursor came from, even when another thread is newer', f
 
     $older = inertiaChat('helper', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
 
-    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
-        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2'])
+    expect(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2'])
         ->and($older['scrollProps']['assistant.messages']['nextPage'])->not->toBeNull();
 });
 
@@ -189,8 +197,7 @@ it('pages the agent thread the cursor came from, even when another thread is new
 
     $older = inertiaChat('support', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
 
-    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
-        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: one', 'one']);
+    expect(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: one', 'one']);
 });
 
 it('pages the current thread for a cursor naming a thread id the web driver rejects', function (): void {
@@ -202,8 +209,7 @@ it('pages the current thread for a cursor naming a thread id the web driver reje
 
     $older = inertiaChat('helper', cursor: $forged)->json();
 
-    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
-        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2']);
+    expect(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2']);
 });
 
 it('reads the thread id the chat shows', function (): void {
