@@ -27,13 +27,13 @@ it('reads the heartbeat interval from the config', function (array $config, int 
     'negative' => [['heartbeat' => -3], 0],
 ]);
 
-it('never polls a live thread without pausing', function (array $config, int $milliseconds): void {
-    expect(WebChatOptions::fromConfig($config)->pollMilliseconds())->toBe($milliseconds);
+it('never reads a followed thread again without pausing', function (array $config, int $milliseconds): void {
+    expect(WebChatOptions::fromConfig($config)->streamIntervalMilliseconds())->toBe($milliseconds);
 })->with([
     'every 100 milliseconds by default' => [[], 100],
-    'configured' => [['poll_milliseconds' => '250'], 250],
-    'zero' => [['poll_milliseconds' => 0], 1],
-    'negative' => [['poll_milliseconds' => -5], 1],
+    'configured' => [['stream_interval' => '0.25'], 250],
+    'zero' => [['stream_interval' => 0], 1],
+    'negative' => [['stream_interval' => -5], 1],
 ]);
 
 it('streams unless told to poll', function (array $config, WebTransport $transport): void {
@@ -42,6 +42,16 @@ it('streams unless told to poll', function (array $config, WebTransport $transpo
     'streams by default' => [[], WebTransport::Stream],
     'streams' => [['transport' => 'stream'], WebTransport::Stream],
     'polls' => [['transport' => 'poll'], WebTransport::Poll],
+]);
+
+it('asks a polling browser to wait the configured seconds, never less than a millisecond', function (array $config, int $milliseconds): void {
+    expect(WebChatOptions::fromConfig($config)->pollIntervalMilliseconds())->toBe($milliseconds);
+})->with([
+    'default' => [[], 2000],
+    'configured' => [['poll_interval' => '5'], 5000],
+    'fraction' => [['poll_interval' => 0.25], 250],
+    'zero' => [['poll_interval' => 0], 1],
+    'negative' => [['poll_interval' => -1], 1],
 ]);
 
 it('refuses a transport it does not know', function (): void {

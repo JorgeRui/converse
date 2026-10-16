@@ -29,7 +29,6 @@ export type UseChatOptions = {
    */
   csrfToken?: string
   credentials?: RequestCredentials
-  pollInterval?: number
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
   onError?: (error: Error) => void
@@ -98,7 +97,6 @@ export type ChatProps = {
    */
   csrfToken?: string
   credentials?: RequestCredentials
-  pollInterval?: number
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
   onError?: (error: Error) => void

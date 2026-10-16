@@ -75,7 +75,6 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     headers: toValue(options.headers),
     credentials: toValue(options.credentials),
     csrfToken: toValue(options.csrfToken),
-    pollInterval: toValue(options.pollInterval),
   }))
 
   const store: ChatStore = createChat({

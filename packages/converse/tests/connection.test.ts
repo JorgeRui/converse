@@ -314,13 +314,4 @@ describe('the transport a chat is given options for', () => {
       ),
     ).toThrow('A chat given its own [connection] never reads [headers]')
   })
-
-  it('refuses a poll interval for a connection it does not build', () => {
-    expect(() =>
-      transportFor(
-        () => payload(),
-        () => ({ connection: async () => {}, pollInterval: 1000 }),
-      ),
-    ).toThrow('A chat given its own [connection] never reads [pollInterval]')
-  })
 })

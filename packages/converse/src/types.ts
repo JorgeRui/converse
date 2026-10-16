@@ -410,7 +410,7 @@ export type ChatStreamEnd = {
   reason: 'up-to-date'
   offset: number | string
   live: boolean
-  poll?: boolean
+  poll?: number
 }
 
 export type ChatStreamFrame = {

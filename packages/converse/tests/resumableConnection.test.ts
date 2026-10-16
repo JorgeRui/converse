@@ -403,7 +403,7 @@ describe('following a thread', () => {
     await ended
   })
 
-  it('reads a polled thread again after two seconds, never following it, until nothing is live', async () => {
+  it('reads a polled thread again after the interval its sentinel asks for, never following it, until nothing is live', async () => {
     vi.useFakeTimers()
 
     const controller = new AbortController()
@@ -411,12 +411,12 @@ describe('following a thread', () => {
       controller,
       (onEvent) => {
         emitAt(onEvent, 1, content('Hel'))
-        endReadWith(onEvent, { ...upToDate(1, true), poll: true })
+        endReadWith(onEvent, { ...upToDate(1, true), poll: 2000 })
       },
-      (onEvent) => endReadWith(onEvent, { ...upToDate(1, true), poll: true }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(1, true), poll: 2000 }),
       (onEvent) => {
         emitAt(onEvent, 2, content('lo'))
-        endReadWith(onEvent, { ...upToDate(2), poll: true })
+        endReadWith(onEvent, { ...upToDate(2), poll: 2000 })
       },
     )
 
@@ -446,17 +446,18 @@ describe('following a thread', () => {
     ])
   })
 
-  it('waits the poll interval it is given between reads of a polled thread', async () => {
+  it('waits the interval each sentinel asks for between reads of a polled thread', async () => {
     vi.useFakeTimers()
 
     const controller = new AbortController()
     const read = scripted(
       controller,
-      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }),
-      (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: true }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 500 }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 1500 }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: 1500 }),
     )
 
-    const { ended } = follow(connect({ read, pollInterval: () => 500 }), controller, 0)
+    const { ended } = follow(connect({ read }), controller, 0)
 
     await vi.advanceTimersByTimeAsync(499)
 
@@ -464,32 +465,33 @@ describe('following a thread', () => {
 
     await vi.advanceTimersByTimeAsync(1)
 
-    expect(await ended).toBeNull()
     expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1499)
+
+    expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await ended).toBeNull()
+    expect(read).toHaveBeenCalledTimes(3)
   })
 
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-    'waits two seconds between reads of a polled thread when given a poll interval of %s',
-    async (pollInterval) => {
-      vi.useFakeTimers()
-
+  it.each([0, -1, Number.POSITIVE_INFINITY, '2000', true])(
+    'follows a thread whose sentinel asks to poll with %s',
+    async (poll) => {
       const controller = new AbortController()
       const read = scripted(
         controller,
-        (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }),
-        (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: true }),
+        (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll }),
+        (onEvent) => endReadWith(onEvent, upToDate(0)),
       )
 
-      const { ended } = follow(connect({ read, pollInterval }), controller, 0)
-
-      await vi.advanceTimersByTimeAsync(1999)
-
-      expect(read).toHaveBeenCalledTimes(1)
-
-      await vi.advanceTimersByTimeAsync(1)
-
-      expect(await ended).toBeNull()
-      expect(read).toHaveBeenCalledTimes(2)
+      expect(await follow(connect({ read }), controller, 0).ended).toBeNull()
+      expect(urls(read)).toEqual([
+        '/chat/agent/conv-1/stream?offset=0&follow=0',
+        '/chat/agent/conv-1/stream?offset=0&follow=1',
+      ])
     },
   )
 
@@ -497,7 +499,7 @@ describe('following a thread', () => {
     vi.useFakeTimers()
 
     const controller = new AbortController()
-    const read = scripted(controller, (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: true }))
+    const read = scripted(controller, (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 2000 }))
 
     const { ended } = follow(connect({ read }), controller, 0)
 

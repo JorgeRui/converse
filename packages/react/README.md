@@ -133,7 +133,6 @@ type ChatProps = {
     headers?: Record<string, string>;
     csrfToken?: string;
     credentials?: RequestCredentials;
-    pollInterval?: number;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
     onError?: (error: Error) => void;
@@ -148,7 +147,7 @@ type ChatProps = {
 };
 ```
 
-Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, `credentials`, and `pollInterval`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
+Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
 
 ```tsx
 <Chat chat={chat} onError={report}>
@@ -204,7 +203,6 @@ type UseChatOptions = {
     headers?: Record<string, string>;
     csrfToken?: string;
     credentials?: RequestCredentials;
-    pollInterval?: number;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
     onError?: (error: Error) => void;
@@ -216,7 +214,7 @@ The `history` option may be a value or a getter. It supplies the transcript when
 
 The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
 
-The `queue` option is read from the latest render each time a message arrives while the thread is busy, so it may change at runtime. The transport options (`connection`, `headers`, `csrfToken`, `credentials`, and `pollInterval`) are read from the latest render at the start of every request, so a changed one reaches the next turn.
+The `queue` option is read from the latest render each time a message arrives while the thread is busy, so it may change at runtime. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read from the latest render at the start of every request, so a changed one reaches the next turn.
 
 Each of these except `onSessionChange` is also a prop on `<Chat>`. On the component they are plain values rather than getters, since React re-renders on a prop change anyway.
 
@@ -540,11 +538,7 @@ Echo.private(`chat.${userId}`).listen("MessageSent", () => sync());
 
 By default, each message is sent as a JSON `POST` request to `payload.endpoint`, which claims a run for the thread and answers with the run's ID and the thread `offset` its events begin after. Every event on the thread, whichever tab or device sent the turn, is read with a `GET` request to `payload.streamEndpoint` as server-sent events, each carrying its position in the thread as its `id`. The chat keeps that read open while a run on the thread is live, so a turn another tab started keeps arriving after a reload, and its own prompt, which comes back on the same stream, is recognised rather than shown twice. Once nothing is live, the read ends. A dropped connection reconnects from the last event it applied. The CSRF token is discovered for you, from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
 
-When the web connection's `transport` is `poll`, the chat never holds the read open. It reads the thread's new events, then reads again two seconds later for as long as a run is live. You may change the interval with the `pollInterval` option, in milliseconds:
-
-```ts
-useChat(chat, { pollInterval: 1000 });
-```
+When the web connection's `transport` is `poll`, the server never holds the read open. Each read returns once it has caught up, and the chat reads again after the interval the server sends, for as long as a run is live.
 
 The payload's `streamEndpoint` is the `converse.{connection}.stream` route with `:thread` standing in for the thread ID, so the page never writes the URL out itself.
 
@@ -560,7 +554,7 @@ useChat(chat, {
 });
 ```
 
-A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This is how a turn may be driven over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, `credentials`, or `pollInterval` options, so pass those to the connection instead.
+A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This is how a turn may be driven over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
 
 ## License
 

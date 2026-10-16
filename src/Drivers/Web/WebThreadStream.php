@@ -113,7 +113,7 @@ class WebThreadStream
         return yield from $this->runs->followThread(
             $thread,
             $offset,
-            pollMilliseconds: $options->pollMilliseconds(),
+            intervalMilliseconds: $options->streamIntervalMilliseconds(),
             idleMilliseconds: $options->followWindowMilliseconds(),
             heartbeatMilliseconds: $options->heartbeatMilliseconds(),
         );

@@ -31,7 +31,6 @@ const props = withDefaults(
      */
     csrfToken?: string
     credentials?: RequestCredentials
-    pollInterval?: number
     onEvent?: (event: AgUiEvent) => void
     onFinish?: (message: ChatMessage) => void
     onError?: (error: Error) => void
@@ -58,7 +57,6 @@ const thread = useChat(() => props.chat, {
   headers: () => props.headers,
   csrfToken: () => props.csrfToken,
   credentials: () => props.credentials,
-  pollInterval: () => props.pollInterval,
   onEvent: (event) => props.onEvent?.(event),
   onFinish: (message) => props.onFinish?.(message),
   onError: (error) => props.onError?.(error),

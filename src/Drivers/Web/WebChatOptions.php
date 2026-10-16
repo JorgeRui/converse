@@ -14,9 +14,10 @@ class WebChatOptions
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
-        protected int $pollMilliseconds,
+        protected float $streamIntervalSeconds,
         protected int $heartbeatSeconds,
         protected WebTransport $transport,
+        protected float $pollIntervalSeconds,
     ) {}
 
     /**
@@ -28,9 +29,10 @@ class WebChatOptions
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
-            pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
+            streamIntervalSeconds: (float) ($config['stream_interval'] ?? 0.1),
             heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
             transport: WebTransport::fromConfig($config),
+            pollIntervalSeconds: (float) ($config['poll_interval'] ?? 2),
         );
     }
 
@@ -53,9 +55,9 @@ class WebChatOptions
         return $this->idleTimeoutSeconds;
     }
 
-    public function pollMilliseconds(): int
+    public function streamIntervalMilliseconds(): int
     {
-        return max(1, $this->pollMilliseconds);
+        return max(1, (int) round($this->streamIntervalSeconds * 1000));
     }
 
     public function heartbeatMilliseconds(): int
@@ -66,6 +68,11 @@ class WebChatOptions
     public function transport(): WebTransport
     {
         return $this->transport;
+    }
+
+    public function pollIntervalMilliseconds(): int
+    {
+        return max(1, (int) round($this->pollIntervalSeconds * 1000));
     }
 
     public function execution(): WebExecution

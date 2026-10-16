@@ -7,7 +7,7 @@
 
 import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Chat } from '../src/Chat'
 import type { ChatProps, ChatRenderProps } from '../src/types'
 
@@ -50,14 +50,6 @@ function storedMessage(id: string): ChatMessage {
 
 function payloadMessage(id: string): AgUiMessage {
   return { id, role: 'assistant', content: 'Stored.' }
-}
-
-function polledRead(live: boolean): Response {
-  const sentinel = { reason: 'up-to-date', offset: 3, live, poll: true }
-
-  return new Response(`event: converse-stream-end\ndata: ${JSON.stringify(sentinel)}\n\n`, {
-    headers: { 'Content-Type': 'text/event-stream' },
-  })
 }
 
 const holds: ChatConnection = () => new Promise(() => {})
@@ -219,30 +211,6 @@ describe('<Chat>', () => {
     })
 
     expect(latest.status).toBe('ready')
-  })
-
-  it('reads a polled thread again after the poll interval it was given', async () => {
-    vi.useFakeTimers()
-
-    const fetch = vi.fn().mockResolvedValueOnce(polledRead(true)).mockResolvedValueOnce(polledRead(false))
-
-    vi.stubGlobal('fetch', fetch)
-
-    renderChat({
-      chat: { endpoint: '/chat', streamEndpoint: '/chat/:thread/stream', threadId: 'conv-1', offset: 3 },
-      pollInterval: 500,
-    })
-
-    await act(() => vi.advanceTimersByTimeAsync(499))
-
-    expect(fetch).toHaveBeenCalledTimes(1)
-
-    await act(() => vi.advanceTimersByTimeAsync(1))
-
-    expect(fetch).toHaveBeenCalledTimes(2)
-
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
   })
 })
 

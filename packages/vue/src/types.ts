@@ -27,7 +27,6 @@ export type UseChatOptions = {
    */
   csrfToken?: MaybeRefOrGetter<string | undefined>
   credentials?: MaybeRefOrGetter<RequestCredentials | undefined>
-  pollInterval?: MaybeRefOrGetter<number | undefined>
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
   onError?: (error: Error) => void

@@ -53,7 +53,6 @@ export type ResumableConnectionOptions = {
    * advertises plus five seconds, or 45 seconds where it advertises none.
    */
   readIdleTimeout?: number
-  pollInterval?: number | (() => number | undefined)
 }
 
 /**
@@ -66,15 +65,13 @@ type FollowRequest = Pick<ChatAttachRequest, 'signal' | 'onEvent' | 'onUpToDate'
  * having applied a frame or not.
  */
 type ReadOutcome =
-  | { kind: 'caught-up'; position: ChatStreamPosition; poll: boolean }
+  | { kind: 'caught-up'; position: ChatStreamPosition; poll: number | null }
   | { kind: 'incomplete'; progressed: boolean; failure: unknown }
 
 /**
  * How many reads in a row may fail before the connection gives up.
  */
 const DEFAULT_IDLE_ATTEMPTS = 5
-
-const DEFAULT_POLL_INTERVAL = 2000
 
 /**
  * The most, in milliseconds, a follower waits before reconnecting, so tabs whose reads ended together spread out.
@@ -122,7 +119,6 @@ export function createResumableConnection({
   csrfToken,
   idleAttempts = DEFAULT_IDLE_ATTEMPTS,
   readIdleTimeout,
-  pollInterval,
 }: ResumableConnectionConfig): ChatConnection {
   // Counted so a read that found nothing live while a send claimed the thread is followed by another.
   let sends = 0
@@ -135,12 +131,6 @@ export function createResumableConnection({
     credentials: typeof credentials === 'function' ? credentials() : credentials,
     csrfToken: typeof csrfToken === 'function' ? csrfToken() : csrfToken,
   })
-
-  const pollDelay = (): number => {
-    const interval = typeof pollInterval === 'function' ? pollInterval() : pollInterval
-
-    return interval !== undefined && Number.isFinite(interval) && interval > 0 ? interval : DEFAULT_POLL_INTERVAL
-  }
 
   /**
    * Determine if the error is a response the server refused.
@@ -156,7 +146,7 @@ export function createResumableConnection({
     request: FollowRequest,
   ): Promise<ReadOutcome> => {
     let end: ChatStreamPosition | null = null
-    let poll = false
+    let poll: number | null = null
     let progressed = false
     let delivering = false
     let failure: unknown = null
@@ -187,7 +177,7 @@ export function createResumableConnection({
         onEvent: (event, frame) => {
           if (isStreamEnd(event, frame)) {
             end = streamPosition(event)
-            poll = event.poll === true
+            poll = pollInterval(event)
 
             return
           }
@@ -277,8 +267,8 @@ export function createResumableConnection({
         return
       }
 
-      if (outcome.poll) {
-        await sleep(pollDelay(), request.signal)
+      if (outcome.poll !== null) {
+        await sleep(outcome.poll, request.signal)
 
         continue
       }
@@ -458,6 +448,15 @@ function streamPosition(end: ChatStreamEnd): ChatStreamPosition {
   }
 
   return { offset, live: sentinel.live }
+}
+
+/**
+ * Get how long, in milliseconds, the sentinel asks the reader to wait before reading again, or null where it streams.
+ */
+function pollInterval(end: ChatStreamEnd): number | null {
+  const interval: unknown = end.poll
+
+  return typeof interval === 'number' && Number.isFinite(interval) && interval > 0 ? interval : null
 }
 
 /**

@@ -73,7 +73,7 @@ it('reads the thread from the start without an offset', function (): void {
 
 it('follows the thread until it goes quiet and says a run is still live', function (): void {
     config()->set('converse.connections.web.idle_timeout', 1);
-    config()->set('converse.connections.web.poll_milliseconds', 1);
+    config()->set('converse.connections.web.stream_interval', 0.001);
 
     liveRunWithEvents(2);
 
@@ -102,7 +102,7 @@ it('answers a follow at once and asks the browser to poll where the connection p
     $stream = readStream('?offset=0');
 
     expect(collect($stream['events'])->pluck('id')->all())->toBe(['1', '2'])
-        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => true]);
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => 2000]);
 
     Sleep::assertNeverSlept();
 });
@@ -115,7 +115,16 @@ it('answers a caught up poll with nothing new', function (): void {
     $stream = readStream('?offset=2');
 
     expect($stream['events'])->toBeEmpty()
-        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => true]);
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => 2000]);
+});
+
+it('asks the browser to poll at the interval the connection sets', function (): void {
+    config()->set('converse.connections.web.transport', 'poll');
+    config()->set('converse.connections.web.poll_interval', 0.5);
+
+    liveRunWithEvents(2);
+
+    expect(readStream('?offset=2')['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => 500]);
 });
 
 it('reads a caught up poll in five queries', function (): void {
@@ -161,7 +170,7 @@ it('follows a live run until it finishes', function (): void {
 
 it('pings a quiet follow of a live run so a closed tab is noticed', function (int $heartbeatSeconds, int $pings): void {
     config()->set('converse.connections.web.idle_timeout', 3);
-    config()->set('converse.connections.web.poll_milliseconds', 250);
+    config()->set('converse.connections.web.stream_interval', 0.25);
     config()->set('converse.connections.web.heartbeat', $heartbeatSeconds);
 
     liveRunWithEvents(1);

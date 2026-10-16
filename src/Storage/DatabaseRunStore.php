@@ -201,7 +201,7 @@ class DatabaseRunStore implements RunStore
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
-    public function followThread(Thread $thread, int $after, int $pollMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator
+    public function followThread(Thread $thread, int $after, int $intervalMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator
     {
         $threadId = $this->threadQuery($thread)->value('id');
 
@@ -240,7 +240,7 @@ class DatabaseRunStore implements RunStore
                 yield null;
             }
 
-            Sleep::for($pollMilliseconds)->milliseconds();
+            Sleep::for($intervalMilliseconds)->milliseconds();
         }
     }
 

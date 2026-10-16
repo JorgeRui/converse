@@ -82,7 +82,6 @@ export const connectionFor: AdapterConnections['connectionFor'] = connections.co
  */
 export type TransportOptions = ConnectionOptions & {
   connection?: ChatConnection
-  pollInterval?: number
 }
 
 /**
@@ -96,7 +95,6 @@ export function transportFor(source: () => ChatSource, options: () => TransportO
     headers: () => options().headers,
     credentials: () => options().credentials,
     csrfToken: () => options().csrfToken,
-    pollInterval: () => options().pollInterval,
   })
 
   const resolve = (): ChatConnection => {
@@ -137,15 +135,12 @@ export function assertTransportOptions(options: {
   headers?: unknown
   credentials?: unknown
   csrfToken?: unknown
-  pollInterval?: unknown
 }): void {
   if (options.connection === undefined) {
     return
   }
 
-  const ignored = (['headers', 'credentials', 'csrfToken', 'pollInterval'] as const).filter(
-    (name) => options[name] !== undefined,
-  )
+  const ignored = (['headers', 'credentials', 'csrfToken'] as const).filter((name) => options[name] !== undefined)
 
   // These build the default transport. A transport that was built elsewhere takes them from whoever built it.
   if (ignored.length > 0) {

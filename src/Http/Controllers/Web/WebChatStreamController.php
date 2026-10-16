@@ -22,14 +22,14 @@ class WebChatStreamController
         $options = $request->driver()->options();
         $rows = $this->threads->open($request->thread(), $request->offset(), $request->following(), $options);
 
-        return $this->stream($options, $this->serverSentEvents($rows, $options->transport()));
+        return $this->stream($options, $this->serverSentEvents($rows, $options));
     }
 
     /**
      * @param  Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>  $rows
      * @return Generator<int, string>
      */
-    protected function serverSentEvents(Generator $rows, WebTransport $transport): Generator
+    protected function serverSentEvents(Generator $rows, WebChatOptions $options): Generator
     {
         foreach ($rows as $row) {
             if ($this->isDisconnected()) {
@@ -41,7 +41,7 @@ class WebChatStreamController
 
         $position = $rows->getReturn();
 
-        yield $this->endOfStream($position['offset'], $position['live'], $transport);
+        yield $this->endOfStream($position['offset'], $position['live'], $options);
     }
 
     protected function isDisconnected(): bool
@@ -74,12 +74,12 @@ class WebChatStreamController
         return ": ping\n\n";
     }
 
-    protected function endOfStream(int $offset, bool $live, WebTransport $transport): string
+    protected function endOfStream(int $offset, bool $live, WebChatOptions $options): string
     {
         $position = ['reason' => 'up-to-date', 'offset' => $offset, 'live' => $live];
 
-        if ($transport === WebTransport::Poll) {
-            $position['poll'] = true;
+        if ($options->transport() === WebTransport::Poll) {
+            $position['poll'] = $options->pollIntervalMilliseconds();
         }
 
         return "event: converse-stream-end\n".$this->data($position);
