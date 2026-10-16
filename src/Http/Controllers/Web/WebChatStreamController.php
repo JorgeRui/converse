@@ -19,7 +19,7 @@ class WebChatStreamController
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
-        $options = $request->driver()->options();
+        $options = $request->options();
         $rows = $this->threads->open($request->thread(), $request->offset(), $request->following(), $options);
 
         return $this->stream($options, $this->serverSentEvents($rows, $options));

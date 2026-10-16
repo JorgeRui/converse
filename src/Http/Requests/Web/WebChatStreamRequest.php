@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Laravel\Converse\Drivers\Web\WebChatOptions;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatStreamRequest extends FormRequest
@@ -30,6 +32,18 @@ class WebChatStreamRequest extends FormRequest
     public function following(): bool
     {
         return $this->boolean('follow', true);
+    }
+
+    public function options(): WebChatOptions
+    {
+        $options = $this->driver()->options();
+        $transport = $this->bot()->webTransport();
+
+        if (! $transport instanceof WebTransport) {
+            return $options;
+        }
+
+        return $options->withTransport($transport, $this->bot()->webIntervalSeconds());
     }
 
     protected function prepareForValidation(): void

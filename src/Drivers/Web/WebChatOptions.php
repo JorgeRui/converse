@@ -74,6 +74,23 @@ class WebChatOptions
         return $this->transport;
     }
 
+    public function withTransport(WebTransport $transport, ?float $intervalSeconds = null): static
+    {
+        $options = clone $this;
+        $options->transport = $transport;
+
+        if ($intervalSeconds === null) {
+            return $options;
+        }
+
+        match ($transport) {
+            WebTransport::Stream => $options->streamIntervalSeconds = $intervalSeconds,
+            WebTransport::Poll => $options->pollIntervalSeconds = $intervalSeconds,
+        };
+
+        return $options;
+    }
+
     public function pollIntervalMilliseconds(): int
     {
         return max(1, (int) round($this->pollIntervalSeconds * 1000));

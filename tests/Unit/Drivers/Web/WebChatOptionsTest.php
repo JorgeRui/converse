@@ -54,6 +54,22 @@ it('asks a polling browser to wait the configured seconds, never less than a mil
     'negative' => [['poll_interval' => -1], 1],
 ]);
 
+it('derives a transport and its interval, leaving the options it came from untouched', function (): void {
+    $options = WebChatOptions::fromConfig([]);
+
+    $polling = $options->withTransport(WebTransport::Poll, 5);
+    $streaming = $options->withTransport(WebTransport::Stream, 0.25);
+
+    expect($polling->transport())->toBe(WebTransport::Poll)
+        ->and($polling->pollIntervalMilliseconds())->toBe(5000)
+        ->and($polling->streamIntervalMilliseconds())->toBe(100)
+        ->and($streaming->transport())->toBe(WebTransport::Stream)
+        ->and($streaming->streamIntervalMilliseconds())->toBe(250)
+        ->and($streaming->pollIntervalMilliseconds())->toBe(2000)
+        ->and($options->withTransport(WebTransport::Poll)->pollIntervalMilliseconds())->toBe(2000)
+        ->and($options->transport())->toBe(WebTransport::Stream);
+});
+
 it('refuses a transport it does not know', function (): void {
     WebChatOptions::fromConfig(['name' => 'web_polled', 'transport' => 'websocket']);
 })->throws(ConverseException::class, 'Web connection [web_polled] has an unsupported transport [websocket]. Use [stream] or [poll].');

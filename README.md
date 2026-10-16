@@ -250,6 +250,14 @@ CONVERSE_WEB_TRANSPORT=poll
 
 The browser then reads the thread's new events every `poll_interval` seconds, and every request returns as soon as it has caught up, so no worker waits on a run. Answers arrive in batches rather than token by token. The `stream_interval`, `heartbeat`, and `idle_timeout` options only apply to `stream`. Polling needs a frontend package from the same release, since an older one asks again almost at once.
 
+A bot may choose its own web chat transport with the `poll` and `stream` methods, whatever its connections set. Each takes an optional interval in seconds in place of the connection's `poll_interval` or `stream_interval`:
+
+```php
+Converse::agent('support', SupportAgent::class)
+    ->connection('web')
+    ->poll(5);
+```
+
 ### Webhooks
 
 Converse registers one webhook route for every bot and connection:

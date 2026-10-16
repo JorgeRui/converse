@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonInterval;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -125,6 +126,45 @@ it('asks the browser to poll at the interval the connection sets', function (): 
     liveRunWithEvents(2);
 
     expect(readStream('?offset=2')['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => 500]);
+});
+
+it('polls a bot that asks to on a streaming connection', function (?float $interval, int $milliseconds): void {
+    Converse::get('support')->poll($interval);
+
+    Sleep::fake();
+
+    liveRunWithEvents(2);
+
+    expect(readStream('?offset=0')['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true, 'poll' => $milliseconds]);
+
+    Sleep::assertNeverSlept();
+})->with([
+    'at the connection interval' => [null, 2000],
+    'at its own interval' => [5, 5000],
+    'at a fraction of a second' => [0.5, 500],
+]);
+
+it('streams a bot that asks to on a polling connection, at its own interval', function (): void {
+    config()->set('converse.connections.web.transport', 'poll');
+    config()->set('converse.connections.web.idle_timeout', 1);
+
+    Converse::get('support')->stream(0.25);
+
+    Sleep::fake(syncWithCarbon: true);
+
+    liveRunWithEvents(2);
+
+    expect(readStream()['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => true]);
+
+    Sleep::assertSlept(fn (CarbonInterval $duration): bool => (int) $duration->totalMilliseconds === 250, times: 4);
+});
+
+it('follows the transport a bot asked for last', function (): void {
+    Converse::get('support')->poll(5)->stream();
+
+    liveRunWithEvents(2, finish: true);
+
+    expect(readStream()['end'])->toBe(['reason' => 'up-to-date', 'offset' => 2, 'live' => false]);
 });
 
 it('reads a caught up poll in five queries', function (): void {
