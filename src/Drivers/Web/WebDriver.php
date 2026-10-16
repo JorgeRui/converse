@@ -37,6 +37,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     {
         return collect((array) config('converse.connections'))
             ->filter(fn (mixed $config): bool => is_array($config) && ($config['driver'] ?? null) === 'web')
+            ->map(fn (array $config, string $name): array => ['name' => $name] + $config)
             ->all();
     }
 

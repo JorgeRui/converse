@@ -55,5 +55,5 @@ it('asks a polling browser to wait the configured seconds, never less than a mil
 ]);
 
 it('refuses a transport it does not know', function (): void {
-    WebChatOptions::fromConfig(['transport' => 'websocket']);
-})->throws(ConverseException::class, 'Web transport [websocket] is not supported. Use [stream] or [poll].');
+    WebChatOptions::fromConfig(['name' => 'web_polled', 'transport' => 'websocket']);
+})->throws(ConverseException::class, 'Web connection [web_polled] has an unsupported transport [websocket]. Use [stream] or [poll].');

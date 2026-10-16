@@ -70,7 +70,7 @@ class InstallCommand extends Command
     protected function warnAboutQueueRetries(): void
     {
         try {
-            WebChatOptions::fromConfig(Config::array('converse.connections.web', []))->assertQueueOutlastsTurn();
+            WebChatOptions::fromConfig(['name' => 'web'] + Config::array('converse.connections.web', []))->assertQueueOutlastsTurn();
         } catch (ConverseException $converseException) {
             $this->components->warn($converseException->getMessage());
         }

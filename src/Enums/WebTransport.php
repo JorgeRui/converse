@@ -18,8 +18,9 @@ enum WebTransport: string
     public static function fromConfig(array $config): self
     {
         $transport = (string) ($config['transport'] ?? self::Stream->value);
+        $connection = (string) ($config['name'] ?? '');
 
         return self::tryFrom($transport)
-            ?? throw new ConverseException("Web transport [{$transport}] is not supported. Use [stream] or [poll].");
+            ?? throw new ConverseException("Web connection [{$connection}] has an unsupported transport [{$transport}]. Use [stream] or [poll].");
     }
 }

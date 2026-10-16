@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\ConverseServiceProvider;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 
 it('merges the default driver, storage, cache, queue, processing, callback, and schedule config', function (): void {
@@ -72,17 +73,11 @@ it('loads bot definitions from routes/bot.php broadcasting-style', function (): 
     }
 });
 
-it('registers the web routes even when the web transport is one it does not know', function (): void {
+it('refuses to boot a web connection with a transport it does not know', function (): void {
     config()->set('converse.connections.web.transport', 'websocket');
 
-    Route::setRoutes(new RouteCollection);
-
     new ConverseServiceProvider($this->app)->boot();
-
-    Route::getRoutes()->refreshNameLookups();
-
-    expect(Route::getRoutes()->getByName('converse.web.stream'))->not->toBeNull();
-});
+})->throws(ConverseException::class, 'Web connection [web] has an unsupported transport [websocket]. Use [stream] or [poll].');
 
 it('leaves the webhook route to the route cache when the application has one', function (): void {
     $this->app->instance('routes.cached', true);

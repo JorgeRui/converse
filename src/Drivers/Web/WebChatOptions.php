@@ -10,7 +10,11 @@ use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
 {
+    /**
+     * @param  list<string>  $middleware
+     */
     public function __construct(
+        protected array $middleware,
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
@@ -26,6 +30,7 @@ class WebChatOptions
     public static function fromConfig(array $config): static
     {
         return new static(
+            middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
@@ -37,12 +42,11 @@ class WebChatOptions
     }
 
     /**
-     * @param  array<string, mixed>  $config
      * @return list<string>
      */
-    public static function middlewareFrom(array $config): array
+    public function middleware(): array
     {
-        return array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth'])));
+        return $this->middleware;
     }
 
     public function runTimeoutSeconds(): int
