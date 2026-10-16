@@ -24,6 +24,7 @@ import {
   isFailure,
   request,
   silentRead,
+  upToDate,
 } from './streamDoubles'
 
 /** One read's script, handed the reader's `onEvent`. */
@@ -400,6 +401,116 @@ describe('following a thread', () => {
     expect(read).toHaveBeenCalledTimes(3)
 
     await ended
+  })
+
+  it('reads a polled thread again after the interval its sentinel asks for, never following it, until nothing is live', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(
+      controller,
+      (onEvent) => {
+        emitAt(onEvent, 1, content('Hel'))
+        endReadWith(onEvent, { ...upToDate(1, true), poll: 2000 })
+      },
+      (onEvent) => endReadWith(onEvent, { ...upToDate(1, true), poll: 2000 }),
+      (onEvent) => {
+        emitAt(onEvent, 2, content('lo'))
+        endReadWith(onEvent, { ...upToDate(2), poll: 2000 })
+      },
+    )
+
+    const { events, positions, ended } = follow(connect({ read }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(1999)
+
+    expect(read).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(await ended).toBeNull()
+    expect(urls(read)).toEqual([
+      '/chat/agent/conv-1/stream?offset=0&follow=0',
+      '/chat/agent/conv-1/stream?offset=1&follow=0',
+      '/chat/agent/conv-1/stream?offset=1&follow=0',
+    ])
+    expect(events).toEqual([content('Hel'), content('lo')])
+    expect(positions).toEqual([
+      { offset: 1, live: true },
+      { offset: 1, live: true },
+      { offset: 2, live: false },
+    ])
+  })
+
+  it('waits the interval each sentinel asks for between reads of a polled thread', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(
+      controller,
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 500 }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 1500 }),
+      (onEvent) => endReadWith(onEvent, { ...upToDate(0), poll: 1500 }),
+    )
+
+    const { ended } = follow(connect({ read }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(499)
+
+    expect(read).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1499)
+
+    expect(read).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await ended).toBeNull()
+    expect(read).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([0, -1, Number.POSITIVE_INFINITY, '2000', true])(
+    'follows a thread whose sentinel asks to poll with %s',
+    async (poll) => {
+      const controller = new AbortController()
+      const read = scripted(
+        controller,
+        (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll }),
+        (onEvent) => endReadWith(onEvent, upToDate(0)),
+      )
+
+      expect(await follow(connect({ read }), controller, 0).ended).toBeNull()
+      expect(urls(read)).toEqual([
+        '/chat/agent/conv-1/stream?offset=0&follow=0',
+        '/chat/agent/conv-1/stream?offset=0&follow=1',
+      ])
+    },
+  )
+
+  it('stops waiting to poll again once the follow is aborted', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(controller, (onEvent) => endReadWith(onEvent, { ...upToDate(0, true), poll: 2000 }))
+
+    const { ended } = follow(connect({ read }), controller, 0)
+
+    await vi.advanceTimersByTimeAsync(0)
+    controller.abort()
+
+    expect(await ended).toBeInstanceOf(DOMException)
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(read).toHaveBeenCalledTimes(1)
   })
 
   it('refuses a frame that carries no SSE id', async () => {

@@ -15,8 +15,12 @@ return [
     | route at "/converse/{bot}/{connection}", wrapped in the middleware you
     | list, which should authenticate the user the conversation belongs to.
     |
-    | While a run is live, its stream pings every "heartbeat" seconds so that
-    | a closed tab frees its worker quickly. Set it to zero to stop pinging.
+    | While a run is live, its stream pings every "stream_heartbeat" seconds,
+    | so a closed tab frees its worker quickly. Set it to zero to stop it.
+    |
+    | A stream holds a worker for as long as its run is live. Set "transport"
+    | to "poll" and the browser asks for new events every "poll_interval"
+    | seconds instead, so that no request waits for the run to finish.
     |
     */
 
@@ -40,8 +44,10 @@ return [
             'queue' => env('CONVERSE_WEB_QUEUE', true),
             'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
             'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
-            'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
-            'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
+            'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
+            'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
+            'stream_heartbeat' => env('CONVERSE_WEB_STREAM_HEARTBEAT', 2),
+            'poll_interval' => env('CONVERSE_WEB_POLL_INTERVAL', 2),
         ],
 
     ],

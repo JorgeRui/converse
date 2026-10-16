@@ -7,6 +7,7 @@ namespace Laravel\Converse\Http\Controllers\Web;
 use Generator;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebThreadStream;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,17 +19,17 @@ class WebChatStreamController
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
-        $options = $request->driver()->options();
+        $options = $request->options();
         $rows = $this->threads->open($request->thread(), $request->offset(), $request->following(), $options);
 
-        return $this->stream($options, $this->serverSentEvents($rows));
+        return $this->stream($options, $this->serverSentEvents($rows, $options));
     }
 
     /**
      * @param  Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>  $rows
      * @return Generator<int, string>
      */
-    protected function serverSentEvents(Generator $rows): Generator
+    protected function serverSentEvents(Generator $rows, WebChatOptions $options): Generator
     {
         foreach ($rows as $row) {
             if ($this->isDisconnected()) {
@@ -40,7 +41,7 @@ class WebChatStreamController
 
         $position = $rows->getReturn();
 
-        yield $this->endOfStream($position['offset'], $position['live']);
+        yield $this->endOfStream($position['offset'], $position['live'], $options);
     }
 
     protected function isDisconnected(): bool
@@ -73,9 +74,15 @@ class WebChatStreamController
         return ": ping\n\n";
     }
 
-    protected function endOfStream(int $offset, bool $live): string
+    protected function endOfStream(int $offset, bool $live, WebChatOptions $options): string
     {
-        return "event: converse-stream-end\n".$this->data(['reason' => 'up-to-date', 'offset' => $offset, 'live' => $live]);
+        $position = ['reason' => 'up-to-date', 'offset' => $offset, 'live' => $live];
+
+        if ($options->transport() === WebTransport::Poll) {
+            $position['poll'] = $options->pollIntervalMilliseconds();
+        }
+
+        return "event: converse-stream-end\n".$this->data($position);
     }
 
     /**

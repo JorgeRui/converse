@@ -27,6 +27,7 @@ use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
 
@@ -44,6 +45,10 @@ class Bot
     protected Collection $handlers;
 
     protected ?int $debounce = null;
+
+    protected ?WebTransport $webTransport = null;
+
+    protected ?float $webInterval = null;
 
     /** @var array<int, class-string|object> */
     protected array $middleware = [];
@@ -125,6 +130,28 @@ class Bot
     public function debounceSeconds(): int
     {
         return $this->debounce ?? (int) config('converse.processing.debounce');
+    }
+
+    public function poll(?float $interval = null): static
+    {
+        return $this->useWebTransport(WebTransport::Poll, $interval);
+    }
+
+    public function stream(?float $interval = null): static
+    {
+        return $this->useWebTransport(WebTransport::Stream, $interval);
+    }
+
+    /** @internal */
+    public function webTransport(): ?WebTransport
+    {
+        return $this->webTransport;
+    }
+
+    /** @internal */
+    public function webIntervalSeconds(): ?float
+    {
+        return $this->webInterval;
     }
 
     /**
@@ -265,6 +292,18 @@ class Bot
                 $this->slots[$slot] = [$handler, $method];
             }
         }
+    }
+
+    protected function useWebTransport(WebTransport $transport, ?float $interval): static
+    {
+        if ($interval !== null && $interval <= 0) {
+            throw new InvalidBotException(ucfirst($transport->value)." interval [{$interval}] must be greater than zero.");
+        }
+
+        $this->webTransport = $transport;
+        $this->webInterval = $interval;
+
+        return $this;
     }
 
     protected function registrar(): BotRegistrar

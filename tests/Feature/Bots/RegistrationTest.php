@@ -51,6 +51,13 @@ it('requires a non-negative debounce', function (): void {
     Converse::bot('invalid')->debounce(-1);
 })->throws(InvalidBotException::class, 'Debounce [-1] must be a non-negative integer');
 
+it('requires a web interval greater than zero', function (string $transport, float $interval, string $message): void {
+    expect(fn () => Converse::bot('invalid')->{$transport}($interval))->toThrow(InvalidBotException::class, $message);
+})->with([
+    'polling every zero seconds' => ['poll', 0, 'Poll interval [0] must be greater than zero.'],
+    'streaming every negative second' => ['stream', -1, 'Stream interval [-1] must be greater than zero.'],
+]);
+
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 

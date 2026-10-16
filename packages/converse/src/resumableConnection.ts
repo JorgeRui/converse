@@ -65,7 +65,7 @@ type FollowRequest = Pick<ChatAttachRequest, 'signal' | 'onEvent' | 'onUpToDate'
  * having applied a frame or not.
  */
 type ReadOutcome =
-  | { kind: 'caught-up'; position: ChatStreamPosition }
+  | { kind: 'caught-up'; position: ChatStreamPosition; poll: number | null }
   | { kind: 'incomplete'; progressed: boolean; failure: unknown }
 
 /**
@@ -146,6 +146,7 @@ export function createResumableConnection({
     request: FollowRequest,
   ): Promise<ReadOutcome> => {
     let end: ChatStreamPosition | null = null
+    let poll: number | null = null
     let progressed = false
     let delivering = false
     let failure: unknown = null
@@ -176,6 +177,7 @@ export function createResumableConnection({
         onEvent: (event, frame) => {
           if (isStreamEnd(event, frame)) {
             end = streamPosition(event)
+            poll = pollInterval(event)
 
             return
           }
@@ -214,7 +216,7 @@ export function createResumableConnection({
 
     // A sentinel answers the read, even where the connection dropped after it.
     if (end !== null) {
-      return { kind: 'caught-up', position: end }
+      return { kind: 'caught-up', position: end, poll }
     }
 
     return { kind: 'incomplete', progressed, failure }
@@ -263,6 +265,12 @@ export function createResumableConnection({
       // Nothing live is the end of the follow, unless a send claimed the thread after the server last looked.
       if (!outcome.position.live && sends === sendsBefore) {
         return
+      }
+
+      if (outcome.poll !== null) {
+        await sleep(outcome.poll, request.signal)
+
+        continue
       }
 
       // The catch-up goes straight on to following; a follow that ran out its window waits a little first.
@@ -440,6 +448,15 @@ function streamPosition(end: ChatStreamEnd): ChatStreamPosition {
   }
 
   return { offset, live: sentinel.live }
+}
+
+/**
+ * Get how long, in milliseconds, the sentinel asks the reader to wait before reading again, or null where it streams.
+ */
+function pollInterval(end: ChatStreamEnd): number | null {
+  const interval: unknown = end.poll
+
+  return typeof interval === 'number' && Number.isFinite(interval) && interval > 0 ? interval : null
 }
 
 /**

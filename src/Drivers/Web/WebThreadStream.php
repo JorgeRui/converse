@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Web;
 use Generator;
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
@@ -23,12 +24,18 @@ class WebThreadStream
      */
     public function open(Thread $thread, int $offset, bool $following, WebChatOptions $options): Generator
     {
-        return $this->rows($thread, $offset, $this->needsSnapshot($thread, $offset), $following, $options);
+        if ($following && $options->transport() === WebTransport::Stream) {
+            return $this->follow($thread, $offset, $this->runs->lastEventSequence($thread), $options);
+        }
+
+        return $this->catchUp($thread, $offset, $this->runs->liveRun($thread) instanceof RunState, $this->runs->lastEventSequence($thread));
     }
 
-    protected function needsSnapshot(Thread $thread, int $offset): bool
+    protected function needsSnapshot(Thread $thread, int $offset, int $lastSequence): bool
     {
-        $lastSequence = $this->runs->lastEventSequence($thread);
+        if ($offset === $lastSequence) {
+            return false;
+        }
 
         if ($offset > $lastSequence) {
             return true;
@@ -37,26 +44,10 @@ class WebThreadStream
         $firstSequence = $this->runs->firstAvailableSequence($thread);
 
         if ($firstSequence === null) {
-            return $offset < $lastSequence;
+            return true;
         }
 
         return $offset < $firstSequence - 1;
-    }
-
-    /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
-     */
-    protected function rows(Thread $thread, int $offset, bool $needsSnapshot, bool $following, WebChatOptions $options): Generator
-    {
-        if ($needsSnapshot) {
-            $offset = yield from $this->snapshot($thread);
-        }
-
-        if (! $following) {
-            return yield from $this->catchUp($thread, $offset);
-        }
-
-        return yield from $this->follow($thread, $offset, $options);
     }
 
     /**
@@ -78,10 +69,14 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{offset: int, live: bool}>
      */
-    protected function catchUp(Thread $thread, int $offset): Generator
+    protected function catchUp(Thread $thread, int $offset, bool $live, int $lastSequence): Generator
     {
-        $live = $this->runs->liveRun($thread) instanceof RunState;
-        $lastSequence = $this->runs->lastEventSequence($thread);
+        if ($this->needsSnapshot($thread, $offset, $lastSequence)) {
+            $offset = yield from $this->snapshot($thread);
+
+            $live = $this->runs->liveRun($thread) instanceof RunState;
+            $lastSequence = $this->runs->lastEventSequence($thread);
+        }
 
         yield from $this->eventsUpTo($thread, $offset, $lastSequence);
 
@@ -109,14 +104,18 @@ class WebThreadStream
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
-    protected function follow(Thread $thread, int $offset, WebChatOptions $options): Generator
+    protected function follow(Thread $thread, int $offset, int $lastSequence, WebChatOptions $options): Generator
     {
+        if ($this->needsSnapshot($thread, $offset, $lastSequence)) {
+            $offset = yield from $this->snapshot($thread);
+        }
+
         return yield from $this->runs->followThread(
             $thread,
             $offset,
-            pollMilliseconds: $options->pollMilliseconds(),
+            intervalMilliseconds: $options->streamIntervalMilliseconds(),
             idleMilliseconds: $options->followWindowMilliseconds(),
-            heartbeatMilliseconds: $options->heartbeatMilliseconds(),
+            heartbeatMilliseconds: $options->streamHeartbeatMilliseconds(),
         );
     }
 }

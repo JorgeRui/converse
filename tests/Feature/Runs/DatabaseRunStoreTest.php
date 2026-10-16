@@ -279,7 +279,7 @@ it('follows a live thread with three queries per poll', function (): void {
         $queries++;
     });
 
-    $events = $this->store->followThread($this->thread, 1, pollMilliseconds: 100, idleMilliseconds: 1000);
+    $events = $this->store->followThread($this->thread, 1, intervalMilliseconds: 100, idleMilliseconds: 1000);
 
     expect(iterator_to_array($events))->toBeEmpty()
         ->and($events->getReturn())->toBe(['offset' => 1, 'live' => true]);

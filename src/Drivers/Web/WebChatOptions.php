@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Laravel\Converse\Enums\WebExecution;
+use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
@@ -17,8 +18,10 @@ class WebChatOptions
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
-        protected int $pollMilliseconds,
-        protected int $heartbeatSeconds,
+        protected float $streamIntervalSeconds,
+        protected int $streamHeartbeatSeconds,
+        protected WebTransport $transport,
+        protected float $pollIntervalSeconds,
     ) {}
 
     /**
@@ -31,8 +34,10 @@ class WebChatOptions
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
-            pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
-            heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
+            streamIntervalSeconds: (float) ($config['stream_interval'] ?? 0.1),
+            streamHeartbeatSeconds: (int) ($config['stream_heartbeat'] ?? 2),
+            transport: WebTransport::fromConfig($config),
+            pollIntervalSeconds: (float) ($config['poll_interval'] ?? 2),
         );
     }
 
@@ -54,14 +59,24 @@ class WebChatOptions
         return $this->idleTimeoutSeconds;
     }
 
-    public function pollMilliseconds(): int
+    public function streamIntervalMilliseconds(): int
     {
-        return max(1, $this->pollMilliseconds);
+        return max(1, (int) round($this->streamIntervalSeconds * 1000));
     }
 
-    public function heartbeatMilliseconds(): int
+    public function streamHeartbeatMilliseconds(): int
     {
-        return max(0, $this->heartbeatSeconds * 1000);
+        return max(0, $this->streamHeartbeatSeconds * 1000);
+    }
+
+    public function transport(): WebTransport
+    {
+        return $this->transport;
+    }
+
+    public function pollIntervalMilliseconds(): int
+    {
+        return max(1, (int) round($this->pollIntervalSeconds * 1000));
     }
 
     public function execution(): WebExecution
@@ -77,6 +92,26 @@ class WebChatOptions
     public function followWindowMilliseconds(): int
     {
         return max(1, $this->idleTimeoutSeconds) * 1000;
+    }
+
+    public function withTransport(WebTransport $transport, ?float $intervalSeconds = null): static
+    {
+        $options = clone $this;
+        $options->transport = $transport;
+
+        if ($intervalSeconds === null) {
+            return $options;
+        }
+
+        if ($transport === WebTransport::Poll) {
+            $options->pollIntervalSeconds = $intervalSeconds;
+
+            return $options;
+        }
+
+        $options->streamIntervalSeconds = $intervalSeconds;
+
+        return $options;
     }
 
     public function assertQueueOutlastsTurn(): void
