@@ -124,3 +124,16 @@ it('neutralizes mentions and html in card text while keeping markdown and code',
         '<sub>@janedoe</sub>',
     ]));
 });
+
+it('keeps link destinations from breaking out into mentions', function (): void {
+    $card = Card::make()
+        ->add(Link::make('View', 'https://example.com/x) @janedoe'))
+        ->add(Image::make("https://example.com/a.png)\n@janedoe"))
+        ->add(Actions::make(LinkButton::make('Open', 'https://example.com/<y> (z)')));
+
+    expect(CardRenderer::render($card))->toBe(implode("\n\n", [
+        '[View](https://example.com/x%29%20@janedoe)',
+        '![](https://example.com/a.png%29%0A@janedoe)',
+        '- [Open](https://example.com/%3Cy%3E%20%28z%29)',
+    ]));
+});

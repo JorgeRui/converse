@@ -59,7 +59,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     public function renderImage(Image $image): string
     {
-        return '!['.static::label($image->alt() ?? '').']('.$image->url().')';
+        return '!['.static::label($image->alt() ?? '').']('.static::destination($image->url()).')';
     }
 
     public function renderDivider(Divider $divider): string
@@ -138,7 +138,12 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
     protected static function link(string $label, string $url): string
     {
-        return '['.static::label($label).']('.$url.')';
+        return '['.static::label($label).']('.static::destination($url).')';
+    }
+
+    protected static function destination(string $url): string
+    {
+        return strtr($url, [' ' => '%20', '(' => '%28', ')' => '%29', '<' => '%3C', '>' => '%3E', "\n" => '%0A', "\r" => '%0D']);
     }
 
     protected static function label(string $text): string
