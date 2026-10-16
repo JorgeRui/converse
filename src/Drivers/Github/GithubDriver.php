@@ -432,7 +432,7 @@ class GithubDriver extends Driver implements EncodesThreadIds, ReceivesWebhooks,
 
     protected function path(Thread $thread, string $path): string
     {
-        return 'repos/'.$thread->channel()->id().'/'.$path;
+        return $this->repositoryPath($thread->channel()->id()).'/'.$path;
     }
 
     protected function approvalCard(Approval $approval): Card
