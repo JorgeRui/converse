@@ -19,12 +19,12 @@ it('queues turns unless told not to or the queue connection is sync', function (
 ]);
 
 it('reads the heartbeat interval from the config', function (array $config, int $milliseconds): void {
-    expect(WebChatOptions::fromConfig($config)->heartbeatMilliseconds())->toBe($milliseconds);
+    expect(WebChatOptions::fromConfig($config)->streamHeartbeatMilliseconds())->toBe($milliseconds);
 })->with([
     'every two seconds by default' => [[], 2000],
-    'configured' => [['heartbeat' => '3'], 3000],
-    'disabled' => [['heartbeat' => 0], 0],
-    'negative' => [['heartbeat' => -3], 0],
+    'configured' => [['stream_heartbeat' => '3'], 3000],
+    'disabled' => [['stream_heartbeat' => 0], 0],
+    'negative' => [['stream_heartbeat' => -3], 0],
 ]);
 
 it('never reads a followed thread again without pausing', function (array $config, int $milliseconds): void {

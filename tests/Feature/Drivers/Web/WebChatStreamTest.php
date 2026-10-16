@@ -210,7 +210,7 @@ it('follows a live run until it finishes', function (): void {
 it('pings a quiet follow of a live run so a closed tab is noticed', function (int $heartbeatSeconds, int $pings): void {
     config()->set('converse.connections.web.idle_timeout', 3);
     config()->set('converse.connections.web.stream_interval', 0.25);
-    config()->set('converse.connections.web.heartbeat', $heartbeatSeconds);
+    config()->set('converse.connections.web.stream_heartbeat', $heartbeatSeconds);
 
     liveRunWithEvents(1);
 

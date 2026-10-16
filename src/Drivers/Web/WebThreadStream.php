@@ -115,7 +115,7 @@ class WebThreadStream
             $offset,
             intervalMilliseconds: $options->streamIntervalMilliseconds(),
             idleMilliseconds: $options->followWindowMilliseconds(),
-            heartbeatMilliseconds: $options->heartbeatMilliseconds(),
+            heartbeatMilliseconds: $options->streamHeartbeatMilliseconds(),
         );
     }
 }

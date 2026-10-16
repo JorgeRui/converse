@@ -227,9 +227,9 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
     'queue' => env('CONVERSE_WEB_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
-    'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
-    'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
     'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
+    'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
+    'stream_heartbeat' => env('CONVERSE_WEB_STREAM_HEARTBEAT', 2),
     'poll_interval' => env('CONVERSE_WEB_POLL_INTERVAL', 2),
 ],
 ```
@@ -240,7 +240,7 @@ By default, Converse dispatches each turn to its [queue](#webhooks), so a queue 
 
 When the `queue` option is `false`, or the queue connection uses the `sync` driver, the turn runs after the response is sent instead and needs no worker. Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
 
-A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `stream_interval` seconds and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
+A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `stream_interval` seconds and pings every `stream_heartbeat` seconds, so a closed tab frees its worker quickly. You may set `stream_heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
 
 A stream holds a PHP worker for as long as its run is live, so each open chat with a live run needs a free worker. To answer chats without holding a worker, set the `transport` option to `poll`:
 
@@ -248,7 +248,7 @@ A stream holds a PHP worker for as long as its run is live, so each open chat wi
 CONVERSE_WEB_TRANSPORT=poll
 ```
 
-The browser then reads the thread's new events every `poll_interval` seconds, and each request returns as soon as it has caught up. Answers arrive in batches rather than token by token. The `stream_interval`, `heartbeat`, and `idle_timeout` options apply only to `stream`.
+The browser then reads the thread's new events every `poll_interval` seconds, and each request returns as soon as it has caught up. Answers arrive in batches rather than token by token. The `stream_interval` and `stream_heartbeat` options apply only to `stream`.
 
 To choose the transport per bot, call the `poll` or `stream` method. Both accept an interval in seconds, which replaces the connection's `poll_interval` or `stream_interval`:
 
