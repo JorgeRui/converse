@@ -11,40 +11,35 @@ use Inertia\PropertyContext;
 use Inertia\ProvidesInertiaProperty;
 use Inertia\ScrollMetadata;
 use Inertia\ScrollProp;
+use Inertia\Support\Header;
 use Laravel\Converse\Thread;
 
 class InertiaChatProps extends ChatProps implements ProvidesInertiaProperty
 {
     /**
-     * @return array{threadId: string, offset?: int, endpoint: string, streamEndpoint: string, messages: ScrollProp<mixed>, interrupts?: list<array<string, mixed>>, transcriptPath: string, capabilities: array<string, bool>}
+     * @return array{threadId?: string, offset?: int, endpoint?: string, streamEndpoint?: string, messages: ScrollProp<mixed>, interrupts?: list<array<string, mixed>>, transcriptPath?: string, capabilities?: array<string, bool>}
      */
     public function toInertiaProperty(PropertyContext $prop): array
     {
         $pageName = str_replace('.', '_', $prop->key).'_cursor';
-        $cursor = $this->requestedCursor($prop->request, $pageName);
+        $transcriptPath = "{$prop->key}.messages";
+        $cursor = $this->requestedCursor($prop->request, $pageName, $transcriptPath);
 
         if ($cursor instanceof Cursor) {
-            return $this->olderPage($cursor, $pageName, "{$prop->key}.messages");
+            return $this->olderPage($cursor, $pageName);
         }
 
-        return $this->payload($this->scroll($this->snapshot(), $pageName), "{$prop->key}.messages");
+        return $this->payload($this->scroll($this->snapshot(), $pageName), $transcriptPath);
     }
 
     /**
-     * @return array{threadId: string, endpoint: string, streamEndpoint: string, messages: ScrollProp<mixed>, transcriptPath: string, capabilities: array<string, bool>}
+     * @return array{messages: ScrollProp<mixed>}
      */
-    protected function olderPage(Cursor $cursor, string $pageName, string $transcriptPath): array
+    protected function olderPage(Cursor $cursor, string $pageName): array
     {
-        $thread = $this->cursorThread($cursor);
+        $page = $this->transcript->page($this->cursorThread($cursor), $this->perPage, $cursor);
 
-        return [
-            'threadId' => (string) $thread->id(),
-            'endpoint' => $this->driver->url($this->bot),
-            'streamEndpoint' => $this->driver->streamUrl($this->bot),
-            'messages' => $this->scroll($this->transcript->page($thread, $this->perPage, $cursor), $pageName, $cursor),
-            'transcriptPath' => $transcriptPath,
-            'capabilities' => $this->capabilities(),
-        ];
+        return ['messages' => $this->scroll($page, $pageName, $cursor)];
     }
 
     /**
@@ -70,10 +65,19 @@ class InertiaChatProps extends ChatProps implements ProvidesInertiaProperty
         return $this->thread->withId($threadId);
     }
 
-    protected function requestedCursor(Request $request, string $pageName): ?Cursor
+    protected function requestedCursor(Request $request, string $pageName, string $transcriptPath): ?Cursor
     {
         $cursor = $request->input($pageName);
 
-        return is_string($cursor) ? Cursor::fromEncoded($cursor) : null;
+        if (! is_string($cursor) || ! $this->requestsOnly($request, $transcriptPath)) {
+            return null;
+        }
+
+        return Cursor::fromEncoded($cursor);
+    }
+
+    protected function requestsOnly(Request $request, string $transcriptPath): bool
+    {
+        return in_array($transcriptPath, explode(',', (string) $request->header(Header::PARTIAL_ONLY)));
     }
 }
