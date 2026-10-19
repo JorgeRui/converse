@@ -893,7 +893,6 @@ A driver extends `Laravel\Converse\Drivers\Driver` and implements interfaces fro
 | --- | --- |
 | `ReceivesWebhooks` | Verifies inbound webhooks. Without it, the webhook route answers 404. |
 | `IssuesWebhookSecrets` | Tells `converse:webhook-secret` that the platform issues its own secret. |
-| `EncodesThreadIds` | Chooses how a channel and thread are stored as one string, which must start with the channel's encoding and a `:`. Without it, Converse URL-encodes both parts. |
 | `SupportsEditMessages`, `SupportsAddReactions`, ... | Enables the matching [capability](#capabilities). |
 
 A driver that downloads attachments may use the `downloader` method, which enforces trusted hosts, size limits, and timeouts:
