@@ -335,6 +335,14 @@ it('exposes the database form of an address', function (): void {
         ->toEqual(new Thread('slack', 'team:general', 'th:read'));
 });
 
+it('round trips GitHub addresses through the database form', function (): void {
+    $thread = new Thread('github', 'laravel/converse', '2:review:7');
+
+    expect($thread->externalId())->toBe('laravel%2Fconverse:2%3Areview%3A7')
+        ->and(Thread::fromExternalId('github', $thread->externalId()))->toEqual($thread)
+        ->and(Thread::decode($thread->encode()))->toEqual($thread);
+});
+
 it('narrows to a channel and widens back into a thread', function (): void {
     $thread = new Thread('slack', 'C1', 'T1', new User('U1'), bot: 'demo');
 

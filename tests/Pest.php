@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
@@ -20,6 +21,7 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
+use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\ThreadEvent;
@@ -53,6 +55,55 @@ function bindConnection(Driver $driver, string $connection): void
 function payload(string $name): array
 {
     return File::json(__DIR__."/Fixtures/{$name}.json");
+}
+
+function githubPrivateKey(): string
+{
+    static $privateKey = null;
+
+    if ($privateKey === null) {
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    }
+
+    return $privateKey;
+}
+
+function githubPublicKey(): string
+{
+    return openssl_pkey_get_details(openssl_pkey_get_private(githubPrivateKey()))['key'];
+}
+
+/**
+ * @param  array<string, mixed>  $config
+ */
+function githubApp(array $config = []): GithubDriver
+{
+    return new GithubDriver(['name' => 'github', 'driver' => 'github', 'app_id' => '12345', 'private_key' => githubPrivateKey(), ...$config]);
+}
+
+/**
+ * @param  array<string, mixed>  $responses
+ */
+function githubFake(array $responses = []): void
+{
+    Http::fake([
+        '*/app' => Http::response(['slug' => 'converse']),
+        '*/app/installations?per_page=1' => Http::response([['id' => 678]]),
+        '*/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test']),
+        '*/repos/*/installation' => Http::response(['id' => 678]),
+        ...$responses,
+    ]);
+}
+
+/**
+ * @return Collection<int, ClientRequest>
+ */
+function githubRequests(): Collection
+{
+    return collect(Http::recorded())
+        ->map(fn (array $exchange): ClientRequest => $exchange[0])
+        ->reject(fn (ClientRequest $request): bool => str_contains($request->url(), 'api.github.com/app') || str_ends_with($request->url(), '/installation'))
+        ->values();
 }
 
 function signedSlackRequest(string $content, ?string $secret = 'secret', ?int $timestamp = null): Request

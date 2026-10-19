@@ -22,6 +22,8 @@ class Approval implements Arrayable, JsonSerializable
     /** @var array<int, string> */
     protected const array REJECTING_REPLIES = ['no', 'n', 'nope', 'stop', 'cancel', 'deny', 'denied', 'reject', 'rejected'];
 
+    protected const string LEADING_MENTIONS = '/^(?:\s*(?:<@[^>]+>|@[\w.\-\[\]]+))+/u';
+
     /** @var Collection<int, ApprovalTool> */
     protected Collection $tools;
 
@@ -88,7 +90,7 @@ class Approval implements Arrayable, JsonSerializable
     /** @internal */
     public static function decisionFromReply(string $reply): ?bool
     {
-        $reply = Str::lower(trim($reply, " \t\n\r\0\x0B.!"));
+        $reply = Str::lower(trim((string) preg_replace(static::LEADING_MENTIONS, '', $reply), " \t\n\r\0\x0B.!"));
 
         return match (true) {
             in_array($reply, static::APPROVING_REPLIES, true) => true,

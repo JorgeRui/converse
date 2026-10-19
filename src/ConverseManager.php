@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Support\MultipleInstanceManager;
+use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
@@ -106,6 +107,14 @@ class ConverseManager extends MultipleInstanceManager
         }
 
         return ['name' => $name] + $config;
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createGithubDriver(array $config): GithubDriver
+    {
+        return new GithubDriver($config);
     }
 
     /**

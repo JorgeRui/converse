@@ -48,6 +48,9 @@ it('reads a decision from a plain text reply', function (string $reply, ?bool $e
     ['Cancel', false],
     ['reject', false],
     ['yes, but only the first one', null],
+    ['<@UBOT> approve', true],
+    ['@converse[bot] reject', false],
+    ['@converse @janedoe yes', true],
     ['what does that tool do?', null],
     ['', null],
 ]);

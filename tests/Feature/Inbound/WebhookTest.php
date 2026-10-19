@@ -49,6 +49,21 @@ it('acknowledges verified webhooks and queues the payload', function (): void {
     );
 });
 
+it('acknowledges signed GitHub webhooks and queues the payload', function (): void {
+    config()->set('converse.connections.github.webhook_secret', 'shh');
+
+    Converse::bot('demo')->connection('github');
+
+    $content = (string) json_encode(['zen' => 'Keep it logically awesome.']);
+
+    $this->call('POST', '/converse/demo/github', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $content, 'shh'),
+    ], $content)->assertNoContent();
+
+    Bus::assertDispatched(HandleInboundEvent::class, fn (HandleInboundEvent $job): bool => $job->chatConnection() === 'github');
+});
+
 it('answers Slack verification challenges without dispatching a job', function (): void {
     config()->set('converse.connections.slack.webhook_secret', 'secret');
 

@@ -6,6 +6,7 @@
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
+    - [GitHub](#github)
     - [Web](#web)
     - [Webhooks](#webhooks)
     - [Pruning](#pruning)
@@ -40,7 +41,7 @@
 
 ## Introduction
 
-Laravel Converse provides one API for building chat bots on Slack, Telegram, and the web. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
+Laravel Converse provides one API for building chat bots on Slack, Telegram, GitHub, and the web. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai). You may drive a bot with an AI agent in one line, and Converse handles conversation memory, typing indicators, thread-aware tools, and tool approvals.
 
@@ -118,6 +119,14 @@ Each chat platform is a "connection" in the `connections` array of your `config/
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+    ],
+
+    'github' => [
+        'driver' => 'github',
+        'app_id' => env('GITHUB_APP_ID'),
+        'private_key' => env('GITHUB_PRIVATE_KEY'),
+        'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
+        'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
 ],
 ```
@@ -215,6 +224,76 @@ curl -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
 ```
 
 By default, a Telegram bot only sees group messages that mention it. To receive every group message, send `/setprivacy` to BotFather and choose "Disable".
+
+### GitHub
+
+On GitHub, the repository is the channel, each issue or pull request is a thread, and every comment is a message. The body of an issue or pull request is the first message in its thread. Comments on a pull request's "Files changed" tab form their own threads, so a reply your bot posts there lands under the review comment it answers:
+
+| Conversation | Channel | Thread |
+| --- | --- | --- |
+| Issue or pull request conversation | `laravel/converse` | `42` |
+| Pull request review comment | `laravel/converse` | `42:review:{root comment ID}` |
+
+Your bot comments as a GitHub App, which has its own `{slug}[bot]` identity, receives higher rate limits than a user, and may be installed on many accounts. GitHub signs every webhook with a secret you choose. You may generate one using the `converse:webhook-secret` Artisan command, which writes it to your environment file:
+
+```shell
+php artisan converse:webhook-secret github
+```
+
+GitHub sends the secret in the `X-Hub-Signature-256` header of every delivery, and Converse rejects any request whose signature does not match.
+
+#### Creating a GitHub App
+
+To create the app, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Configure the app as follows:
+
+- **Webhook URL**: your [webhook URL](#webhooks), such as `https://your-app.laravel.cloud/converse/support/github`.
+- **Webhook secret**: the value of `GITHUB_WEBHOOK_SECRET`.
+- **Repository permissions**: set **Issues** and **Pull requests** to "Read and write". **Metadata** is "Read-only" by default.
+- **Subscribe to events**: check **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
+- **Where can this GitHub App be installed?**: choose "Any account" to install the app on accounts other than your own.
+
+After creating the app, note its "App ID", click **Generate a private key**, and install the app on the repositories your bot serves. Then, place the App ID and the private key in your environment file. Wrap the key in double quotes so it may span several lines, or point to the key file instead:
+
+```ini
+GITHUB_APP_ID=123456
+GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
+MIIEpAIBAAKCAQEA...
+-----END RSA PRIVATE KEY-----"
+
+# Or...
+GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
+```
+
+Converse signs a short-lived token with your private key, exchanges it for an installation access token, and caches that token until shortly before it expires. Converse reads the installation ID from each webhook delivery and looks it up for repositories it has not heard from, so one app may serve every account it is installed on. Calls that name no repository, such as looking up a user, use the installation that last delivered a webhook, or the app's first installation until one does. Converse drops a cached installation or token GitHub rejects and looks it up again, so reinstalling the app needs no intervention.
+
+Converse resolves the app's `{slug}[bot]` login automatically and treats both `@{slug}` and `@{slug}[bot]` as mentions of your bot.
+
+#### GitHub Platform Differences
+
+GitHub renders comments as GitHub Flavored Markdown. A plain string is posted as literal text, so Markdown punctuation is escaped and `@` handles do not notify anyone; send `Markdown` for formatting and [mentions](#sending-messages). A [card](#cards) is rendered as Markdown: link buttons become links and every other control becomes a bold label. You may post your own Markdown in place of a card using a [raw payload](#raw-platform-payloads) with a `body` key.
+
+Because GitHub has no buttons, [tool approval](#tool-approvals) cards ask the requester to reply with `approve` or `reject`. The reply may mention the bot, such as `@support approve`.
+
+Your bot may add and remove the eight reactions GitHub offers:
+
+| `Emoji` | GitHub reaction |
+| --- | --- |
+| `ThumbsUp` | `+1` |
+| `ThumbsDown` | `-1` |
+| `Laugh` | `laugh` |
+| `Thinking` | `confused` |
+| `Heart` | `heart` |
+| `Party` | `hooray` |
+| `Rocket` | `rocket` |
+| `Eyes` | `eyes` |
+
+GitHub has no typing indicators, attachments, ephemeral messages, or direct messages, it does not deliver reaction events, and the body of an issue or pull request may be edited but not deleted. You may check any feature ahead of time using the [capabilities](#capabilities) API.
+
+If your repositories live on GitHub Enterprise Server, point the `GITHUB_API_URL` environment variable at your instance's API root:
+
+```ini
+GITHUB_API_URL=https://github.example.com/api/v3
+```
 
 ### Web
 
@@ -473,7 +552,7 @@ $thread->send('Deployment complete.');
 $thread->send(Markdown::make('**Deployed** - see the [notes](https://example.com).'));
 ```
 
-The `sendEphemeral` method sends a message only the triggering user can see. On platforms without ephemeral messages, Converse sends a direct message instead.
+The `sendEphemeral` method sends a message only the triggering user can see. On platforms without ephemeral messages, Converse sends a direct message instead. On platforms with neither, such as GitHub, it throws an `UnsupportedCapabilityException`.
 
 To mention a user, embed the `mention` method's result in a `Markdown` message:
 
@@ -565,7 +644,7 @@ if ($thread->supports(Capability::EditMessage)) {
 
 ## Cards
 
-Cards are structured messages that each driver renders natively. Slack receives Block Kit, and Telegram receives formatted text with an inline keyboard:
+Cards are structured messages that each driver renders natively. Slack receives Block Kit, Telegram receives formatted text with an inline keyboard, and GitHub receives GitHub Flavored Markdown:
 
 ```php
 use Laravel\Converse\Cards\Actions;
@@ -637,6 +716,14 @@ Card::make('Release notes')
     ->withRaw('slack', ['blocks' => [
         ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*Version 2.0* has shipped.']],
     ]]);
+```
+
+GitHub takes the comment's Markdown in a `body` key:
+
+```php
+Card::make('Release notes')
+    ->withChildren(Text::make('Version 2.0 has shipped.'))
+    ->withRaw('github', ['body' => "> [!TIP]\n> **Version 2.0** has shipped."]);
 ```
 
 ## Attachments

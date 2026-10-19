@@ -234,7 +234,7 @@ it('refuses an approval resumed by another user', function (): void {
         value: $card->children()[1]->children()[0]->value(),
     ));
 
-    $this->converse->assertSent('This approval request is invalid or has expired.');
+    $this->converse->assertSent('Only the person who asked can answer this approval request.');
 
     expect($this->converse->sent())->toHaveCount(2);
 });

@@ -38,6 +38,14 @@ return [
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         ],
 
+        'github' => [
+            'driver' => 'github',
+            'app_id' => env('GITHUB_APP_ID'),
+            'private_key' => env('GITHUB_PRIVATE_KEY'),
+            'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
+            'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
+        ],
+
         'web' => [
             'driver' => 'web',
             'middleware' => ['web', 'auth'],
