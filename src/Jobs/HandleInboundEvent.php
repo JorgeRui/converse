@@ -67,8 +67,14 @@ class HandleInboundEvent implements ShouldQueue
                 $concurrency->dispatch($bot, $event, fn (Message $message): Message => $action->handle($driver, $message, $deadline));
             }
         } catch (RateLimitedException $rateLimitedException) {
-            if ($this->job instanceof SyncJob || $this->rateLimits + 1 >= max(1, (int) config('converse.processing.max_attempts'))) {
+            if ($this->job instanceof SyncJob) {
                 throw $rateLimitedException;
+            }
+
+            if ($this->rateLimits + 1 >= max(1, (int) config('converse.processing.max_attempts'))) {
+                $this->fail($rateLimitedException);
+
+                return;
             }
 
             static::dispatch($this->bot, $this->chatConnection, $this->payload, $this->rateLimits + 1)->delay($rateLimitedException->retryAfter());

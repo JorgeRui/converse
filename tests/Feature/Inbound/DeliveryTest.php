@@ -29,6 +29,7 @@ beforeEach(function (): void {
     DirectMessageHandler::$callback = function (Message $message): void {
         $this->handled[] = $message->text();
     };
+    LifecycleHandler::$callback = null;
 
     Converse::bot('demo', DirectMessageHandler::class)
         ->connection('telegram');
@@ -187,8 +188,11 @@ it('fails a rate limited event once it runs out of attempts', function (): void 
     };
     Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
 
-    expect(fn () => app()->call([new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'), 1), 'handle']))
-        ->toThrow(RateLimitedException::class);
+    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'), 1)->withFakeQueueInteractions();
+
+    app()->call($job->handle(...));
+
+    $job->assertFailedWith(RateLimitedException::class);
 
     Bus::assertNotDispatched(HandleInboundEvent::class);
 });

@@ -74,6 +74,7 @@ class ConcurrencyManager
 
             if ($queued) {
                 $this->coordinator->markArrival($message->thread());
+                $this->coordinator->clearFailure($message->thread());
             }
 
             if ($this->coordinator->isScheduled($message->thread())) {

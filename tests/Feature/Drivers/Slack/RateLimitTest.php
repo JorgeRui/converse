@@ -49,6 +49,29 @@ it('treats a posting limit as a rate limit', function (): void {
         ->toThrow(fn (RateLimitedException $exception): Expectation => expect($exception->retryAfter())->toBe(60));
 });
 
+it('waits out a short posting limit and sends again', function (): void {
+    Http::fake(['slack.com/*' => Http::sequence()
+        ->push(['ok' => false, 'error' => 'rate_limited'], 200, ['Retry-After' => '2'])
+        ->push(['ok' => true, 'ts' => '1700.1']),
+    ]);
+
+    $sent = $this->driver->sendMessage(new Thread('slack', 'C123'), 'Hello');
+
+    expect($sent->id())->toBe('1700.1');
+
+    Http::assertSentCount(2);
+    Sleep::assertSlept(fn (CarbonInterval $duration): bool => $duration->totalSeconds === 2.0);
+});
+
+it('throws a posting limit that is still in place after waiting it out', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'rate_limited'], 200, ['Retry-After' => '2'])]);
+
+    expect(fn () => $this->driver->sendMessage(new Thread('slack', 'C123'), 'Hello'))
+        ->toThrow(fn (RateLimitedException $exception): Expectation => expect($exception->retryAfter())->toBe(2));
+
+    Http::assertSentCount(2);
+});
+
 it('throws every rate limit when waiting inline is turned off', function (): void {
     config()->set('converse.processing.rate_limit_wait', 0);
 

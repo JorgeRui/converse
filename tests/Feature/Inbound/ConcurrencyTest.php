@@ -420,7 +420,7 @@ it('drops a batch that keeps failing and tells the thread', function (): void {
     expect(fn () => Converse::incoming('demo', queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class)
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(1)
-        ->and(fn () => Converse::incoming('demo', queued($this->thread, 'Second', '2')))->toThrow(RuntimeException::class)
+        ->and(fn () => Converse::incoming('demo', queued($this->thread, 'First', '1')))->toThrow(RuntimeException::class)
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 
     $this->fake->assertSent('Something went wrong while handling that message.');
@@ -711,6 +711,29 @@ it('drops a batch that stays rate limited without telling the thread', function 
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 
     $this->fake->assertNothingSent();
+});
+
+it('gives a message that joins a rate limited batch its own attempts', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+    Bus::fake([ProcessPendingMessages::class]);
+    $this->manager = app(ConcurrencyManager::class);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+
+    DirectMessageHandler::$callback = function (): void {
+        throw rateLimited(1);
+    };
+
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
+
+    new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager);
+
+    expect(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(2)
+        ->and(app(ThreadCoordinator::class)->failures($this->thread->withBot('demo')))->toBe(1)
+        ->and(fn () => new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager))->toThrow(RateLimitedException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 
 it('fails a rate limited turn at once on the sync queue', function (): void {

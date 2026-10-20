@@ -28,7 +28,11 @@ trait RetriesRateLimits
 
     protected function inlineRateLimitDelay(Throwable $exception): ?int
     {
-        $delay = $exception instanceof RequestException ? $this->rateLimitDelay($exception->response) : null;
+        $delay = match (true) {
+            $exception instanceof RequestException => $this->rateLimitDelay($exception->response),
+            $exception instanceof RateLimitedException => $exception->retryAfter(),
+            default => null,
+        };
 
         return $delay !== null && $delay <= (int) config('converse.processing.rate_limit_wait', 5) ? $delay : null;
     }

@@ -84,14 +84,14 @@ function githubApp(array $config = []): GithubDriver
     return new GithubDriver(['name' => 'github', 'driver' => 'github', 'app_id' => '12345', 'private_key' => githubPrivateKey(), ...$config]);
 }
 
-/**
- * @param  array<string, mixed>  $responses
- */
 function rateLimited(int $retryAfter): RateLimitedException
 {
     return new RateLimitedException('Slack API call [chat.postMessage] failed with status [429] and error [ratelimited].', new ClientResponse(new Response(429)), $retryAfter);
 }
 
+/**
+ * @param  array<string, mixed>  $responses
+ */
 function githubFake(array $responses = []): void
 {
     Http::fake([

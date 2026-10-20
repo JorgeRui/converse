@@ -14,6 +14,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
@@ -53,6 +54,7 @@ use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Exceptions\InvalidCardException;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -857,7 +859,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    protected function api(string $method, array $params, bool $asForm = false): array
+    protected function api(string $method, array $params, bool $asForm = false, bool $retry = true): array
     {
         $request = Http::withToken($this->token('bot_token'))
             ->timeout(static::API_TIMEOUT)
@@ -879,11 +881,19 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         }
 
         if (! is_array($result) || ($result['ok'] ?? false) !== true) {
-            throw $this->requestFailed(sprintf(
+            $exception = $this->requestFailed(sprintf(
                 'Slack API call [%s] failed with error [%s].',
                 $method,
                 is_array($result) ? ($result['error'] ?? 'unknown error') : 'invalid response',
             ), $response);
+
+            if (! $retry || ! $exception instanceof RateLimitedException || ! $this->waitsOutRateLimit($exception)) {
+                throw $exception;
+            }
+
+            Sleep::for($exception->retryAfter())->seconds();
+
+            return $this->api($method, $params, $asForm, false);
         }
 
         return $result;
