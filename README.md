@@ -412,6 +412,22 @@ Converse registers one webhook route for every bot and connection:
 
 Converse verifies and acknowledges each webhook at once, then handles it in a queued `HandleInboundEvent` job. You may choose the queue connection and name with the `queue` options in your configuration file.
 
+### Rate Limits
+
+When Slack, Telegram, or GitHub rate limits a request, Converse waits as long as the platform asks and sends the request again, as long as that wait is within the `processing.rate_limit_wait` option, which defaults to 5 seconds. When the platform asks for a longer wait, Converse queues the turn again to run once the wait has passed, up to `processing.max_attempts` times, and drops it without the usual failure message once those attempts run out. On the `sync` queue connection, which cannot delay a job, the turn fails at once instead. A turn that runs again calls its handler or agent again, so anything it sent before the limit is sent again.
+
+Outside a turn, such as in your own jobs, a rate limited request throws a `RateLimitedException`, whose `retryAfter` method returns the number of seconds to wait:
+
+```php
+use Laravel\Converse\Exceptions\RateLimitedException;
+
+try {
+    $thread->send('Your deployment finished.');
+} catch (RateLimitedException $exception) {
+    $this->release($exception->retryAfter());
+}
+```
+
 ### Pruning
 
 Converse keeps threads and the event log of web runs for the number of days in the `storage.retention` option (`CONVERSE_STORAGE_RETENTION`, 60 by default). The `ThreadEvent` and `Thread` models are prunable: events are pruned once their run ended before the retention period, and threads once they have been idle that long and have no subscription, along with their transcript and staged attachments. Since the `model:prune` command only discovers the models in your `app/Models` directory, name Converse's models when you schedule it in your application's `routes/console.php` file:

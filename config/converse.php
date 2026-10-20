@@ -161,6 +161,7 @@ return [
         'dedupe_ttl' => env('CONVERSE_PROCESSING_DEDUPE_TTL', 86400),
         'approval_ttl' => env('CONVERSE_PROCESSING_APPROVAL_TTL', 3600),
         'max_attempts' => env('CONVERSE_PROCESSING_MAX_ATTEMPTS', 3),
+        'rate_limit_wait' => env('CONVERSE_PROCESSING_RATE_LIMIT_WAIT', 5),
     ],
 
     /*

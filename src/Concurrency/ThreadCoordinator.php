@@ -78,11 +78,11 @@ class ThreadCoordinator
         return $this->counter($this->threadKey('failure', $thread)) ?? 0;
     }
 
-    public function markFailure(Thread $thread): int
+    public function markFailure(Thread $thread, int $retryAfter = 0): int
     {
         $failures = $this->failures($thread) + 1;
 
-        $this->cache->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds());
+        $this->cache->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds($retryAfter));
 
         return $failures;
     }

@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -32,6 +33,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
@@ -47,6 +49,8 @@ use Throwable;
 
 class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
+    use RetriesRateLimits;
+
     /** @var array<string, string> */
     protected const array MEDIA = [
         'photo' => 'image/jpeg',
@@ -224,6 +228,7 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
         try {
             $response = Http::timeout((int) config('converse.attachments.timeout'))
                 ->setHandler($this->handler())
+                ->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...))
                 ->attach($field, $attachment->contents(), $attachment->label())
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
                 ->throw();
@@ -647,6 +652,7 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
         try {
             $response = Http::timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
+                ->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...))
                 ->asJson()
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)
                 ->throw();
@@ -661,12 +667,24 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
 
     protected function rejected(string $method, RequestException $requestException): DriverRequestException
     {
-        return new DriverRequestException($this->scrub(sprintf(
+        return $this->requestFailed($this->scrub(sprintf(
             'Telegram API call [%s] failed with status [%d] and error [%s].',
             $method,
             $requestException->response->status(),
             (string) $requestException->response->json('description', 'unknown error'),
         )), $requestException->response);
+    }
+
+    /** @see https://core.telegram.org/bots/api#responseparameters */
+    protected function rateLimitDelay(Response $response): ?int
+    {
+        if (! $response->tooManyRequests() && $response->json('error_code') !== 429) {
+            return null;
+        }
+
+        $retryAfter = $response->json('parameters.retry_after');
+
+        return is_numeric($retryAfter) ? max(0, (int) $retryAfter) : static::RATE_LIMIT_FALLBACK;
     }
 
     protected function scrubbed(Throwable $throwable): Throwable

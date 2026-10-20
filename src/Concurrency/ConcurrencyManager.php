@@ -16,6 +16,7 @@ use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Transcribable;
 use Laravel\Converse\Exceptions\InterruptedException;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
@@ -114,9 +115,11 @@ class ConcurrencyManager
             return;
         }
 
-        $this->coordinator->withThreadLock($thread, function () use ($bot, $thread): void {
-            $this->drain($bot, $thread);
-        });
+        $retryAfter = $this->coordinator->withThreadLock($thread, fn (): ?int => $this->drain($bot, $thread));
+
+        if (is_int($retryAfter)) {
+            $this->queue(new ProcessPendingMessages($thread)->delay($retryAfter));
+        }
     }
 
     protected function process(Bot $bot, BotEvent $event): void
@@ -196,7 +199,7 @@ class ConcurrencyManager
         }
     }
 
-    protected function drain(Bot $bot, Thread $thread): void
+    protected function drain(Bot $bot, Thread $thread): ?int
     {
         while (($batch = $this->batch($thread)) instanceof Collection) {
             [$message, $others] = $this->driving($batch);
@@ -211,14 +214,22 @@ class ConcurrencyManager
 
                 throw $interruptedException;
             } catch (Throwable $throwable) {
-                $this->giveUp($bot, $message, $others);
+                $retryAfter = $throwable instanceof RateLimitedException ? $throwable->retryAfter() : null;
 
-                throw $throwable;
+                if ($this->giveUp($bot, $message, $others, $retryAfter) || $retryAfter === null || $this->queuesSynchronously()) {
+                    throw $throwable;
+                }
+
+                $this->coordinator->markScheduled($thread, $retryAfter);
+
+                return $retryAfter;
             }
 
             $this->coordinator->clearFailure($thread);
             $this->complete($others->concat([$message]));
         }
+
+        return null;
     }
 
     /**
@@ -236,18 +247,29 @@ class ConcurrencyManager
     /**
      * @param  Collection<int, Message>  $others
      */
-    protected function giveUp(Bot $bot, Message $message, Collection $others): void
+    protected function giveUp(Bot $bot, Message $message, Collection $others, ?int $retryAfter = null): bool
     {
-        if ($this->coordinator->markFailure($message->thread()) < $this->attempts()) {
-            return;
+        if ($this->coordinator->markFailure($message->thread(), $retryAfter ?? 0) < $this->attempts()) {
+            return false;
         }
 
         $this->coordinator->clearFailure($message->thread());
         $this->complete($others->concat([$message]));
 
-        rescue(function () use ($bot, $message): void {
-            $this->threadFor($bot, $message)->send(static::FAILURE_MESSAGE);
-        }, report: false);
+        if ($retryAfter === null) {
+            rescue(function () use ($bot, $message): void {
+                $this->threadFor($bot, $message)->send(static::FAILURE_MESSAGE);
+            }, report: false);
+        }
+
+        return true;
+    }
+
+    protected function queuesSynchronously(): bool
+    {
+        $connection = config('converse.queue.connection') ?? config('queue.default');
+
+        return config("queue.connections.{$connection}.driver") === 'sync';
     }
 
     protected function attempts(): int
