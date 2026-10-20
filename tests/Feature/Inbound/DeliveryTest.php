@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Support\Facades\Bus;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Message;
@@ -163,38 +163,53 @@ it('marks an event processed only after its handler succeeds', function (): void
     expect($this->handled)->toBe(['Hello there']);
 });
 
-it('queues a rate limited event again once the platform allows it', function (): void {
-    Bus::fake([HandleInboundEvent::class]);
+it('releases a rate limited event until the platform allows it', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     LifecycleHandler::$callback = function (): void {
         throw rateLimited(45);
     };
     Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
 
-    app()->call([new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query')), 'handle']);
+    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'))->withFakeQueueInteractions();
 
-    Bus::assertDispatched(HandleInboundEvent::class, fn (HandleInboundEvent $job): bool => $job->delay === 45
-        && $job->rateLimits() === 1
-        && $job->payload() === payload('telegram/callback_query'));
+    app()->call($job->handle(...));
+
+    $job->assertReleased(delay: 45);
+    $job->assertNotFailed();
 });
 
-it('fails a rate limited event once it runs out of attempts', function (): void {
+it('fails a rate limited event on its last attempt', function (): void {
     config()->set('converse.processing.max_attempts', 2);
 
-    Bus::fake([HandleInboundEvent::class]);
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     LifecycleHandler::$callback = function (): void {
         throw rateLimited(45);
     };
     Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
 
-    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'), 1)->withFakeQueueInteractions();
+    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'))->withFakeQueueInteractions();
+    $job->job->attempts = 2;
 
     app()->call($job->handle(...));
 
     $job->assertFailedWith(RateLimitedException::class);
+    $job->assertNotReleased();
+});
 
-    Bus::assertNotDispatched(HandleInboundEvent::class);
+it('fails the inbound job on its first exception while allowing rate limited attempts', function (): void {
+    config()->set('converse.processing.max_attempts', 4);
+
+    $queue = new class extends SyncQueue
+    {
+        public function payloadFor(object $job): array
+        {
+            return json_decode($this->createPayload($job, ''), true);
+        }
+    };
+    $queue->setContainer(app());
+
+    expect($queue->payloadFor(new HandleInboundEvent('demo', 'telegram', [])))
+        ->toMatchArray(['maxTries' => 4, 'maxExceptions' => 1]);
 });
 
 it('fails a rate limited event at once on the sync queue', function (): void {

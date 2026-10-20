@@ -72,6 +72,20 @@ it('throws a posting limit that is still in place after waiting it out', functio
     Http::assertSentCount(2);
 });
 
+it('sends a request at most three times when rate limits of both shapes follow each other', function (): void {
+    Http::fake(['slack.com/*' => Http::sequence()
+        ->push(['ok' => false, 'error' => 'ratelimited'], 429, ['Retry-After' => '1'])
+        ->push(['ok' => false, 'error' => 'rate_limited'], 200, ['Retry-After' => '1'])
+        ->push(['ok' => false, 'error' => 'ratelimited'], 429, ['Retry-After' => '1'])
+        ->push(['ok' => true, 'ts' => '1700.1']),
+    ]);
+
+    expect(fn () => $this->driver->sendMessage(new Thread('slack', 'C123'), 'Hello'))
+        ->toThrow(fn (RateLimitedException $exception): Expectation => expect($exception->retryAfter())->toBe(1));
+
+    Http::assertSentCount(3);
+});
+
 it('throws every rate limit when waiting inline is turned off', function (): void {
     config()->set('converse.processing.rate_limit_wait', 0);
 

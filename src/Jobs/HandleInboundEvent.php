@@ -7,6 +7,7 @@ namespace Laravel\Converse\Jobs;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Attributes\MaxExceptions;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Jobs\SyncJob;
 use Laravel\Converse\Actions\StageInboundAttachmentsAction;
@@ -16,6 +17,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 
+#[MaxExceptions(1)]
 class HandleInboundEvent implements ShouldQueue
 {
     use Dispatchable;
@@ -26,7 +28,7 @@ class HandleInboundEvent implements ShouldQueue
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function __construct(protected string $bot, protected string $chatConnection, protected array $payload, protected int $rateLimits = 0)
+    public function __construct(protected string $bot, protected string $chatConnection, protected array $payload)
     {
         $this->onConverseQueue();
     }
@@ -49,9 +51,9 @@ class HandleInboundEvent implements ShouldQueue
         return $this->payload;
     }
 
-    public function rateLimits(): int
+    public function tries(): int
     {
-        return $this->rateLimits;
+        return max(1, (int) config('converse.processing.max_attempts'));
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, StageInboundAttachmentsAction $action): void
@@ -71,13 +73,13 @@ class HandleInboundEvent implements ShouldQueue
                 throw $rateLimitedException;
             }
 
-            if ($this->rateLimits + 1 >= max(1, (int) config('converse.processing.max_attempts'))) {
+            if ($this->attempts() >= $this->tries()) {
                 $this->fail($rateLimitedException);
 
                 return;
             }
 
-            static::dispatch($this->bot, $this->chatConnection, $this->payload, $this->rateLimits + 1)->delay($rateLimitedException->retryAfter());
+            $this->release($rateLimitedException->retryAfter());
         }
     }
 }

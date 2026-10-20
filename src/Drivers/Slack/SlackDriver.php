@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Slack;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
@@ -864,7 +865,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         $request = Http::withToken($this->token('bot_token'))
             ->timeout(static::API_TIMEOUT)
             ->setHandler($this->handler())
-            ->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...));
+            ->when($retry, fn (PendingRequest $request): PendingRequest => $request->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...)));
 
         try {
             $response = ($asForm ? $request->asForm() : $request->asJson())
