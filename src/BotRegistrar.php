@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Closure;
+use Illuminate\Auth\AuthManager;
 use Illuminate\Container\Container;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
@@ -30,6 +32,9 @@ class BotRegistrar
     protected Collection $bots;
 
     protected ?ConverseFake $fake = null;
+
+    /** @var (Closure(Request, string): ?object)|null */
+    protected ?Closure $userResolver = null;
 
     public function __construct(protected ConverseManager $manager)
     {
@@ -70,6 +75,22 @@ class BotRegistrar
         }
 
         return $bot;
+    }
+
+    /**
+     * @param  Closure(Request, string): ?object  $callback
+     */
+    public function resolveUsersUsing(Closure $callback): void
+    {
+        $this->userResolver = $callback;
+    }
+
+    /** @internal */
+    public function webUser(Request $request, WebDriver $driver): ?object
+    {
+        return $this->userResolver instanceof Closure
+            ? ($this->userResolver)($request, $driver->connection())
+            : (Container::getInstance()->make(AuthManager::class)->userResolver())($driver->options()->guard());
     }
 
     public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
