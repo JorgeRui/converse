@@ -6,6 +6,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
@@ -88,6 +89,25 @@ it('describes the sender by id even before they have spoken in the thread', func
     });
 });
 
+it('reports an anonymous sender as no known sender', function (): void {
+    Converse::fake();
+
+    app(ThreadContext::class)->for(new Thread('fake', 'C1', 'T1', User::anonymous()), function (): void {
+        expect(new GetUser()->handle(new Request))->toBe('The active thread has no known sender.');
+    });
+});
+
+it('describes the known sender by id on a platform without user lookups', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    $thread = new Thread('bare', 'C1', 'T1', new User('U1', 'Jane'));
+
+    app(ThreadContext::class)->for($thread, function (): void {
+        expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U1'])), true))->toMatchArray(['id' => 'U1', 'name' => 'Jane'])
+            ->and(new GetUser()->handle(new Request(['user_id' => 'U2'])))->toBe('User [U2] has not been seen in the active thread.');
+    });
+});
+
 it('refuses to look up a user that has not been seen in the active thread', function (): void {
     Converse::fake()->withUsers(new User('U7', 'Ada Lovelace', 'ada'));
 
@@ -96,6 +116,6 @@ it('refuses to look up a user that has not been seen in the active thread', func
 
     $context->for($thread, function (): void {
         expect(new GetUser()->handle(new Request(['user_id' => 'U7'])))
-            ->toBe('User [U7] has not been seen in the active thread. Use [ListUsers] to see who is here.');
+            ->toBe('User [U7] has not been seen in the active thread.');
     });
 });

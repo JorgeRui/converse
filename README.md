@@ -805,7 +805,9 @@ A `HandlesFallback` handler runs only when the agent does not handle the event.
 
 ### Agent Tools
 
-Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. You may remove tools with the `withoutTools` method:
+Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse registers only the tools a thread can use. A tool that needs a [capability](#capabilities), such as adding a reaction, registers only where the driver supports it, and a direct message gets no `ListUsers`, `GetChannel`, `Subscribe`, or `Unsubscribe` tool. A web agent gets none of the default tools, since a web chat has one user and no channel, and Converse's transcript does not hold the agent's turns.
+
+You may remove more tools with the `withoutTools` method:
 
 ```php
 use Laravel\Converse\Ai\Tools\Subscribe;
@@ -833,6 +835,24 @@ The `cards` toolset lets the agent send and edit [cards](#cards). It is not in t
 
 ```php
 return Converse::tools()->cards();
+```
+
+You may conditionally register a tool for a thread by implementing a `shouldRegister` method on the tool. Converse leaves the tool out unless the method returns `true`, whether the tool comes from Converse or from the agent's `tools` method. The container injects any other dependencies the method accepts:
+
+```php
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
+
+class PinMessage implements Tool
+{
+    public function shouldRegister(Thread $thread): bool
+    {
+        return $thread->supports(Capability::EditMessage);
+    }
+
+    // ...
+}
 ```
 
 The agent may pass native payloads through the `raw` parameter, a JSON object keyed by platform. When a user clicks a control on an agent's card, the click returns to the agent as a new turn.
@@ -912,6 +932,7 @@ A driver extends `Laravel\Converse\Drivers\Driver` and implements interfaces fro
 | `ReceivesWebhooks` | Verifies inbound webhooks. Without it, the webhook route answers 404. |
 | `IssuesWebhookSecrets` | Tells `converse:webhook-secret` that the platform issues its own secret. |
 | `SupportsEditMessages`, `SupportsAddReactions`, ... | Enables the matching [capability](#capabilities). |
+| `SuppliesAgentHistory` | Tells Converse that its transcript does not hold the agent's turns, so agents get no `ListMessages` tool. |
 
 A driver that downloads attachments may use the `downloader` method, which enforces trusted hosts, size limits, and timeouts:
 
