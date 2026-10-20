@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
@@ -22,6 +24,7 @@ use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Github\GithubDriver;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\ThreadEvent;
@@ -84,6 +87,11 @@ function githubApp(array $config = []): GithubDriver
 /**
  * @param  array<string, mixed>  $responses
  */
+function rateLimited(int $retryAfter): RateLimitedException
+{
+    return new RateLimitedException('Slack API call [chat.postMessage] failed with status [429] and error [ratelimited].', new ClientResponse(new Response(429)), $retryAfter);
+}
+
 function githubFake(array $responses = []): void
 {
     Http::fake([

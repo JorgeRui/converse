@@ -8,10 +8,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Jobs\SyncJob;
 use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 
 class HandleInboundEvent implements ShouldQueue
@@ -24,7 +26,7 @@ class HandleInboundEvent implements ShouldQueue
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function __construct(protected string $bot, protected string $chatConnection, protected array $payload)
+    public function __construct(protected string $bot, protected string $chatConnection, protected array $payload, protected int $rateLimits = 0)
     {
         $this->onConverseQueue();
     }
@@ -47,6 +49,11 @@ class HandleInboundEvent implements ShouldQueue
         return $this->payload;
     }
 
+    public function rateLimits(): int
+    {
+        return $this->rateLimits;
+    }
+
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, StageInboundAttachmentsAction $action): void
     {
         $bot = $registrar->get($this->bot);
@@ -55,8 +62,16 @@ class HandleInboundEvent implements ShouldQueue
 
         $deadline = microtime(true) + max(1.0, $this->timeout / 2);
 
-        foreach ($driver->events($this->payload) as $event) {
-            $concurrency->dispatch($bot, $event, fn (Message $message): Message => $action->handle($driver, $message, $deadline));
+        try {
+            foreach ($driver->events($this->payload) as $event) {
+                $concurrency->dispatch($bot, $event, fn (Message $message): Message => $action->handle($driver, $message, $deadline));
+            }
+        } catch (RateLimitedException $rateLimitedException) {
+            if ($this->job instanceof SyncJob || $this->rateLimits + 1 >= max(1, (int) config('converse.processing.max_attempts'))) {
+                throw $rateLimitedException;
+            }
+
+            static::dispatch($this->bot, $this->chatConnection, $this->payload, $this->rateLimits + 1)->delay($rateLimitedException->retryAfter());
         }
     }
 }

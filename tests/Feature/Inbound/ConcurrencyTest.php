@@ -6,7 +6,6 @@ use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -650,13 +649,7 @@ it('queues one turn naming the bot and thread it belongs to', function (): void 
         && $job->settled() === 0);
 });
 
-function rateLimited(int $retryAfter): RateLimitedException
-{
-    return new RateLimitedException('Slack API call [chat.postMessage] failed with status [429] and error [ratelimited].', new Response(new GuzzleHttp\Psr7\Response(429)), $retryAfter);
-}
-
 it('queues a rate limited turn again once the platform allows it', function (): void {
-    config()->set('converse.queue.connection', 'redis');
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);
 
@@ -680,7 +673,6 @@ it('queues a rate limited turn again once the platform allows it', function (): 
 });
 
 it('answers a rate limited turn once the limit passes', function (): void {
-    config()->set('converse.queue.connection', 'redis');
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);
 
@@ -702,7 +694,6 @@ it('answers a rate limited turn once the limit passes', function (): void {
 });
 
 it('drops a batch that stays rate limited without telling the thread', function (): void {
-    config()->set('converse.queue.connection', 'redis');
     config()->set('converse.processing.max_attempts', 2);
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);

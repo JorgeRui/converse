@@ -107,7 +107,7 @@ class ConcurrencyManager
         $this->queue($job);
     }
 
-    public function processPending(Thread $thread, int $settled): void
+    public function processPending(Thread $thread, int $settled, bool $synchronous = false): void
     {
         $bot = $this->registrar->get((string) $thread->bot());
 
@@ -115,7 +115,7 @@ class ConcurrencyManager
             return;
         }
 
-        $retryAfter = $this->coordinator->withThreadLock($thread, fn (): ?int => $this->drain($bot, $thread));
+        $retryAfter = $this->coordinator->withThreadLock($thread, fn (): ?int => $this->drain($bot, $thread, $synchronous));
 
         if (is_int($retryAfter)) {
             $this->queue(new ProcessPendingMessages($thread)->delay($retryAfter));
@@ -199,7 +199,7 @@ class ConcurrencyManager
         }
     }
 
-    protected function drain(Bot $bot, Thread $thread): ?int
+    protected function drain(Bot $bot, Thread $thread, bool $synchronous): ?int
     {
         while (($batch = $this->batch($thread)) instanceof Collection) {
             [$message, $others] = $this->driving($batch);
@@ -216,7 +216,7 @@ class ConcurrencyManager
             } catch (Throwable $throwable) {
                 $retryAfter = $throwable instanceof RateLimitedException ? $throwable->retryAfter() : null;
 
-                if ($this->giveUp($bot, $message, $others, $retryAfter) || $retryAfter === null || $this->queuesSynchronously()) {
+                if ($this->giveUp($bot, $message, $others, $retryAfter) || $retryAfter === null || $synchronous) {
                     throw $throwable;
                 }
 
@@ -263,13 +263,6 @@ class ConcurrencyManager
         }
 
         return true;
-    }
-
-    protected function queuesSynchronously(): bool
-    {
-        $connection = config('converse.queue.connection') ?? config('queue.default');
-
-        return config("queue.connections.{$connection}.driver") === 'sync';
     }
 
     protected function attempts(): int

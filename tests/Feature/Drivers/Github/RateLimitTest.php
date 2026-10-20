@@ -54,6 +54,16 @@ it('waits a minute for a secondary rate limit without a retry header', function 
         ->and(githubRequests())->toHaveCount(1);
 });
 
+it('does not ask for a new installation token when the token request is rate limited', function (): void {
+    githubFake(['*/app/installations/*/access_tokens' => Http::response(['message' => 'API rate limit exceeded.'], 429, ['retry-after' => '30'])]);
+
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Shipped.'))
+        ->toThrow(fn (RateLimitedException $exception): Expectation => expect($exception->retryAfter())->toBe(30));
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens'));
+});
+
 it('does not mistake a forbidden request for a rate limit', function (): void {
     githubFake(['api.github.com/repos/*/issues/*/comments' => Http::response(['message' => 'Resource not accessible by integration'], 403)]);
 
