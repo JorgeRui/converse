@@ -4,6 +4,10 @@ providers:
   - Laravel\Converse\ConverseServiceProvider
   - Workbench\App\Providers\WorkbenchServiceProvider
 
+migrations:
+  - database/migrations
+  - vendor/laravel/ai/database/migrations
+
 workbench:
   install: true
   health: false
