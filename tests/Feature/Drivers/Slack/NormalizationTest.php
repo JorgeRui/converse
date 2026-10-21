@@ -251,7 +251,7 @@ it('normalizes slash commands', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('slack/slash_command')));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('status')
+        ->and($event->name())->toBe('status')
         ->and($event->text())->toBe('production')
         ->and($event->eventId())->toBe('13345224609.738474920.8088930838d88f008e1')
         ->and($event->isDirectMessage())->toBeFalse()

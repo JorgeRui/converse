@@ -38,7 +38,7 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
 
     public function handleCommand(Command $command): void
     {
-        $command->thread()->send("Ran {$command->command()} with [{$command->text()}].");
+        $command->thread()->send("Ran {$command->name()} with [{$command->text()}].");
     }
 
     public function handleMessage(Message $message): void

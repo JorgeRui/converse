@@ -106,7 +106,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
 
         return new Command(
             thread: $thread,
-            command: Str::ltrim($command, '/'),
+            name: Str::ltrim($command, '/'),
             user: $this->user($user),
             text: Str::trim($arguments),
             eventId: $messageId,

@@ -257,7 +257,7 @@ class DatabaseConversationStore implements ConversationStore
                 'role' => MessageRole::User,
                 'external_id' => $command->eventId(),
                 'external_user' => $command->user()->toArray(),
-                'text' => trim('/'.$command->command().' '.$command->text()),
+                'text' => trim('/'.$command->name().' '.$command->text()),
                 'type' => MessageType::Command,
                 'external_sent_at' => Date::now(),
                 'status' => MessageStatus::Completed,

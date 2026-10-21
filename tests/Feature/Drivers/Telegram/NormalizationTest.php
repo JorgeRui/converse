@@ -60,7 +60,7 @@ it('normalizes a bot command into a command event', function (): void {
     [$event] = iterator_to_array($this->driver->events(payload('telegram/command')));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('status')
+        ->and($event->name())->toBe('status')
         ->and($event->text())->toBe('production')
         ->and($event->isDirectMessage())->toBeTrue();
 });
@@ -74,7 +74,7 @@ it('normalizes bot commands in media captions', function (): void {
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('inspect')
+        ->and($event->name())->toBe('inspect')
         ->and($event->text())->toBe('photo');
 });
 
@@ -196,6 +196,6 @@ it('normalizes a bot command separated from its arguments by a newline', functio
     [$event] = iterator_to_array($this->driver->events($payload));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('status')
+        ->and($event->name())->toBe('status')
         ->and($event->text())->toBe('production');
 });

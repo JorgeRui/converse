@@ -884,9 +884,9 @@ use Laravel\Converse\BotEvents\Command;
  */
 public function handleCommand(Command $command): void
 {
-    match ($command->command()) {
+    match ($command->name()) {
         'deploy' => DeployApplication::dispatch($command->thread()),
-        default => $command->thread()->send("Unknown command [/{$command->command()}]."),
+        default => $command->thread()->send("Unknown command [/{$command->name()}]."),
     };
 }
 ```

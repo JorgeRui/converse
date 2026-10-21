@@ -30,7 +30,7 @@ class SupportBot implements HandlesActions, HandlesCommands, HandlesFallback, Ha
 
     public function handleCommand(Command $command): void
     {
-        static::$handled[] = 'command:'.$command->command();
+        static::$handled[] = 'command:'.$command->name();
     }
 
     public function handleAction(Action $action): void
