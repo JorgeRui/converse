@@ -414,9 +414,9 @@ Converse verifies and acknowledges each webhook at once, then handles it in a qu
 
 ### Rate Limits
 
-When Slack, Telegram, or GitHub rate limits a request, Converse waits as long as the platform asks before trying again. If that wait is no longer than the `processing.rate_limit_wait` option, 5 seconds by default, the job pauses and sends the same request again.
+Converse waits out the rate limits of Slack, Telegram, and GitHub for as long as the platform asks. A short wait pauses the job, which then sends the same request again. You may change the longest wait it pauses for using the `processing.rate_limit_wait` option, which defaults to 5 seconds.
 
-When the platform asks for a longer wait, Converse queues the turn again to run once the wait has passed, up to `processing.max_attempts` times, and drops it without the usual failure message once those attempts run out. Actions, reactions, commands, and other events are released back onto the queue the same way. A job that runs synchronously, such as on the `sync`, `deferred`, or `background` queue connection, cannot be delayed, so it fails at once instead.
+A longer wait sends the turn back to the [queue](#webhooks) to run once the wait has passed, up to `processing.max_attempts` times. Once those attempts run out, the turn is dropped without the usual failure message. Actions, reactions, commands, and other events are released back onto the queue the same way. A job on the `sync`, `deferred`, or `background` queue connection cannot be delayed, so it fails at once instead.
 
 A turn that runs again calls its handler again, so anything it sent before the limit is sent again. An agent's finished reply is kept instead and sent on the next attempt without running the agent again, unless a new message joined the turn in the meantime.
 
