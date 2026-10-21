@@ -5,6 +5,7 @@
 - [Configuration](#configuration)
     - [Webhooks](#webhooks)
     - [Queues](#queues)
+    - [Database and Cache](#database-and-cache)
 - [Platforms](#platforms)
     - [Slack](#slack)
     - [Telegram](#telegram)
@@ -52,6 +53,7 @@
 - [Custom Drivers](#custom-drivers)
 - [Pruning Threads](#pruning-threads)
 - [Testing](#testing)
+    - [Testing Web Chats](#testing-web-chats)
 
 <a name="introduction"></a>
 ## Introduction
@@ -142,6 +144,16 @@ By default, Converse's queued jobs, which answer your bots' messages, will time 
 ```ini
 CONVERSE_PROCESSING_TIMEOUT=180
 CONVERSE_PROCESSING_LOCK_TTL=210
+```
+
+<a name="database-and-cache"></a>
+### Database and Cache
+
+Converse stores threads and their messages using your application's default database connection. In addition, Converse uses your application's default cache store to coordinate turns, such as by locking each thread while a turn is running. So, the cache store must support [atomic locks](/docs/{{version}}/cache#atomic-locks), and when your queue workers run on more than one server, every worker should use the same cache store. If you would like Converse to use another database connection or cache store, you may set the `CONVERSE_DB_CONNECTION` and `CONVERSE_CACHE_STORE` environment variables:
+
+```ini
+CONVERSE_DB_CONNECTION=pgsql
+CONVERSE_CACHE_STORE=redis
 ```
 
 <a name="platforms"></a>
@@ -365,6 +377,12 @@ php artisan converse:chat support
 
 Chatting from the terminal does not require a chat platform, a deployment, or a queue worker. Each line you type reaches the bot as a direct message, and a line that starts with `/` reaches the bot as a slash command. For agent bots, the command also displays each tool the agent invokes. You may type `/help` to view the commands provided by the chat itself. To leave the chat, type `exit` or press the escape key.
 
+If your application only registers one bot, you may omit the bot's name. In addition, you may pass a message as the second argument. The command will send the message, display the bot's reply, and exit:
+
+```shell
+php artisan converse:chat support "Where is my order?"
+```
+
 <a name="debouncing-messages"></a>
 ### Debouncing Messages
 
@@ -375,6 +393,8 @@ Converse::agent('support', SupportAgent::class)
     ->connection('slack')
     ->debounce(3);
 ```
+
+If you would like every bot to wait before starting a turn, you may set the `CONVERSE_PROCESSING_DEBOUNCE` environment variable to the number of seconds instead.
 
 <a name="middleware"></a>
 ### Middleware
@@ -448,7 +468,7 @@ You may create an agent using the AI SDK's `make:agent` Artisan command. Typical
 php artisan make:bot SupportAgent --agent
 ```
 
-Once registered as a bot using the `agent` method, the agent will answer mentions, direct messages, and messages in subscribed threads, and Converse will show a typing indicator while the agent works. Unlike a handler bot, an agent bot does not wait for the current turn to finish. If a user sends a message while the agent is answering, Converse will stop the turn and start a new one with every waiting message.
+Once registered as a bot using the `agent` method, the agent will answer mentions, direct messages, and messages in subscribed threads, and Converse will show a typing indicator while the agent works. Unlike a handler bot, an agent bot does not wait for the current turn to finish. If a user sends a message while the agent is answering, Converse will stop the turn and start a new one with every waiting message. However, stopping a turn will not undo the work of any tool the agent has already invoked.
 
 On Slack, Telegram, and the `converse:chat` command, agent bots do not answer slash commands. If you would like your bot to respond to slash commands, you may [combine the agent with a handler](#combining-agents-and-handlers) that implements the `HandlesCommands` contract. On the `web` connection, a message that starts with `/` is only treated as a slash command when the bot's handler implements `HandlesCommands`. Otherwise, the message reaches the agent as an ordinary message.
 
@@ -560,7 +580,7 @@ public function shouldRegister(Thread $thread): bool
 }
 ```
 
-Outside of a Converse turn, such as during an eval, the `shouldRegister` method is not invoked and the tool is always registered.
+Outside of a Converse turn, such as during an eval, the `shouldRegister` method is not invoked and the tool is always registered. However, the groups returned by `Converse::tools` will be empty, since their tools require a thread.
 
 <a name="using-the-current-thread-in-tools"></a>
 #### Using the Current Thread in Tools
@@ -625,17 +645,19 @@ public function tools(): iterable
 }
 ```
 
-The user who sent the request may also approve or reject the request by replying with a word such as `yes`, `approve`, `no`, or `reject`. On platforms without buttons, replying is the only way to respond to the request.
+If you invoke the `requireApproval` method without any arguments, every tool in the group will require approval.
+
+Only the user whose message started the turn may approve or reject the request. On [scheduled](#scheduled-turns) and [prompted](#prompting-agents) turns, any user in the thread may respond. In addition to clicking a button, a user may respond by replying with a word such as `yes`, `approve`, `no`, or `reject`. On platforms without buttons, replying is the only way to respond to the request.
 
 The approval request displays each of the tool's arguments in full. If the arguments are too large for the platform to display, Converse will not run the tool and will inform the user in the thread instead.
 
-By default, a pending approval will expire after one hour. You may change this duration, in seconds, using the `CONVERSE_PROCESSING_APPROVAL_TTL` environment variable:
+On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, using the `CONVERSE_PROCESSING_APPROVAL_TTL` environment variable:
 
 ```ini
 CONVERSE_PROCESSING_APPROVAL_TTL=7200
 ```
 
-Converse dispatches the `ApprovalRequested` and `ApprovalResolved` events, which you may listen for in order to record each decision. Typically, these listeners should be registered in the `boot` method of your application's `AppServiceProvider`:
+When an approval is requested or resolved on a chat platform, Converse dispatches the `ApprovalRequested` and `ApprovalResolved` events, which you may listen for in order to record each decision. Typically, these listeners should be registered in the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use Illuminate\Support\Facades\Event;
@@ -653,6 +675,8 @@ public function boot(): void
 }
 ```
 
+On the `web` connection, the browser displays and answers approval requests instead, as described in the [web chat documentation](#approving-tools-in-the-browser).
+
 <a name="scheduled-turns"></a>
 ### Scheduled Turns
 
@@ -667,11 +691,13 @@ Converse::agent('support', SupportAgent::class)
     ->dailyAt('09:00');
 ```
 
-The `in` method accepts a channel ID, a channel name such as `#general`, or a username such as `@taylor`, which will send the turn as a direct message. You may invoke the `in` method more than once to send the turn to several destinations. Since the bot must already listen on the given connection, you should invoke the `connection` method before the `schedule` method.
+The `in` method accepts a channel ID or a channel name such as `#general`. On Slack, the method also accepts a username such as `@taylor`, which will send the turn as a direct message. You may invoke the `in` method more than once to send the turn to several destinations. Since the bot must already listen on the given connection, you should invoke the `connection` method before the `schedule` method.
 
 When the prompt only asks for a report under a condition, such as "Post the failed deployments, if there are any", the agent may decide that there is nothing to report. In this case, Converse will not send a message.
 
 If a user replies in a thread started by a scheduled turn, the agent will answer without requiring a mention.
+
+If you would like to disable every schedule, such as on your local machine, you may set the `CONVERSE_SCHEDULES_ENABLED` environment variable to `false`.
 
 By default, schedules use your application's timezone. You may change the timezone of every schedule using the `CONVERSE_SCHEDULES_TIMEZONE` environment variable, or chain the `timezone` method onto a single schedule:
 
@@ -788,7 +814,7 @@ Converse passes the following events from the `Laravel\Converse\BotEvents` names
 
 </div>
 
-The `user` method of an event returns a `Laravel\Converse\User` instance, which provides the `id`, `name`, `username`, and `isBot` methods. The `name` and `username` methods return `null` when the platform does not provide the value.
+The `user` method of an event returns a `Laravel\Converse\User` instance, which provides the `id`, `name`, `username`, `isBot`, and `isAnonymous` methods. The `name` and `username` methods return `null` when the platform does not provide the value, while the `isAnonymous` method returns `true` for the user of a scheduled turn or a guest.
 
 The `command` method of a `Command` event returns the command's name without its leading slash:
 
@@ -1095,7 +1121,7 @@ The fallback text will be displayed in notifications and anywhere the platform i
 
 </div>
 
-Cards and their elements are immutable. Each method that changes them, such as `withLabel` or `primary`, returns a new instance. So, you should chain these method calls or assign the result to a variable.
+Cards and their elements are immutable. Each method that changes them, such as `withLabel` or `primary`, returns a new instance. So, you should chain these methods or assign the result to a variable.
 
 <a name="handling-button-clicks"></a>
 ### Handling Button Clicks
@@ -1117,7 +1143,9 @@ public function handleAction(Action $action): void
 
     Order::findOrFail($action->value())->refund();
 
-    $action->thread()->edit($action->messageId(), "Refund for order #{$action->value()} approved.");
+    if ($action->messageId() !== null) {
+        $action->thread()->edit($action->messageId(), "Refund for order #{$action->value()} approved.");
+    }
 }
 ```
 
@@ -1129,6 +1157,27 @@ Button::make('approve-refund')
     ->withCallbackUrl('https://example.com/webhooks/refunds')
     ->once();
 ```
+
+Each request contains a JSON body with the `type`, `actionId`, `value`, `user`, `threadId`, `messageId`, and `deliveryId` fields. The `deliveryId` value, which is also sent in the `Converse-Delivery` header, stays the same when a failed delivery is retried, so you may use it to ignore duplicate deliveries.
+
+The receiving application should verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
+
+```php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/webhooks/refunds', function (Request $request) {
+    $payload = $request->header('Converse-Timestamp').'.'.$request->header('Converse-Nonce').'.'.$request->getContent();
+
+    $signature = 'v1='.hash_hmac('sha256', $payload, config('services.converse.signing_secret'));
+
+    abort_unless(hash_equals($signature, (string) $request->header('Converse-Signature')), 403);
+
+    // ...
+});
+```
+
+If your Converse application does not define the `CONVERSE_CALLBACKS_SIGNING_SECRET` variable, the secret is the full value of its `APP_KEY` variable, including the `base64:` prefix.
 
 <a name="menus"></a>
 ### Menus
@@ -1189,6 +1238,7 @@ Before your bot receives a message, Converse will download and store each file a
 foreach ($message->attachments() as $attachment) {
     $name = $attachment->name();
     $mimeType = $attachment->mimeType();
+    $contents = $attachment->contents();
 
     $attachment->store('exports/'.$name);
 }
@@ -1371,7 +1421,7 @@ By default, Converse will dispatch each web turn to your queue, so a [queue work
 > [!WARNING]
 > The [`retry_after`](/docs/{{version}}/queues#job-expiration) value of your queue connection must be greater than the `run_timeout` value. Otherwise, a second worker could start a slow turn while the first worker is still running it.
 
-When the `queue` option is `false`, or your queue connection uses the `sync` driver, Converse will run the turn after sending the response, so you do not need a queue worker. Running a turn after the response requires a server that runs PHP-FPM, such as [Laravel Herd](https://herd.laravel.com) or a server provisioned by [Laravel Forge](https://forge.laravel.com), since the `php artisan serve` command cannot finish a response early.
+When the `queue` option is `false`, or your queue connection uses the `sync` driver, Converse will run the turn after sending the response, so you do not need a queue worker. Running a turn after the response requires a server that runs PHP-FPM, such as [Laravel Herd](https://herd.laravel.com) or a server provisioned by [Laravel Forge](https://forge.laravel.com), since the `php artisan serve` command is unable to finish a response early.
 
 <a name="streaming-and-polling"></a>
 #### Streaming and Polling
@@ -1733,7 +1783,7 @@ class DiscordDriver extends Driver implements ReceivesWebhooks
 
 The driver's configuration array is available via the `$this->config` property.
 
-For each feature the platform supports, a driver implements the matching interface from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. Each interface enables the [capability](#capabilities) of the same name. If the platform's message history does not include the agent's own replies, the driver should implement the `SuppliesAgentHistory` interface, and Converse will not provide agents with the `ListMessages` tool.
+For each feature the platform supports, a driver implements the matching interface from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. Each interface enables the [capability](#capabilities) of the same name. If the platform expects an immediate answer to some webhooks, such as a verification challenge, the driver may implement the `SupportsCreateInlineResponses` interface, whose `createInlineResponse` method may return the response to send. If the platform's message history does not include the agent's own replies, the driver should implement the `SuppliesAgentHistory` interface, and Converse will not provide agents with the `ListMessages` tool.
 
 <a name="pruning-threads"></a>
 ## Pruning Threads
@@ -1822,14 +1872,29 @@ $fake->assertReactionRemoved(Emoji::Eyes);
 $fake->assertAttachmentSent();
 $fake->assertDirectMessageSent('slack', 'U0000001');
 
+// Assert a typing indicator status was shown...
+$fake->assertStatus('Searching the docs...');
+
 // Assert a tool approval was requested or resolved...
 $fake->assertApprovalRequested();
+$fake->assertApprovalRequested('SendMessage');
 $fake->assertApprovalResolved(approved: true);
 ```
 
 Most assertions also have an opposite, such as `assertNotSent`, `assertNotEdited`, `assertNotDeleted`, `assertReactionNotAdded`, `assertAttachmentNotSent`, and `assertNoApprovalRequested`.
 
-To test an agent bot without calling your AI provider, you should [fake the agent](/docs/{{version}}/ai-sdk#testing-agents) before sending the event:
+If you need to inspect a message more closely, you may pass a closure to the `assertSent`, `assertNotSent`, `assertEdited`, `assertNotEdited`, `assertAttachmentSent`, `assertAttachmentNotSent`, and `assertDirectMessageSent` assertions. The closure receives the message's content, which is a string, a `Markdown` instance, or a card, along with the thread it was sent to:
+
+```php
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Thread;
+
+$fake->assertSent(function (mixed $content, Thread $thread) {
+    return $content instanceof Card && $thread->channel()->id() === 'C0123456789';
+});
+```
+
+To test an agent bot without sending requests to your AI provider, you should [fake the agent](/docs/{{version}}/ai-sdk#testing-agents) before sending the event:
 
 ```php
 use App\Ai\Agents\SupportAgent;
@@ -1873,3 +1938,30 @@ $fake = Converse::fake()
     ->withUsers(new User('U0000001', name: 'Jane'))
     ->withAttachmentContents('F0000001', 'Invoice contents');
 ```
+
+<a name="testing-web-chats"></a>
+### Testing Web Chats
+
+Since a [web chat](#web-chat) receives each message through an HTTP request, you may test a web chat by sending the message to the bot's `web` connection route as an authenticated user. Then, you may read the thread's messages from the `Converse::chat` method:
+
+```php
+use App\Ai\Agents\Assistant;
+use App\Models\User;
+use Laravel\Converse\Facades\Converse;
+
+test('the assistant answers in the web chat', function () {
+    Assistant::fake(['Hello, Jane!']);
+
+    $this->actingAs(User::factory()->create());
+
+    $this->postJson('/converse/assistant/web', [
+        'messages' => [['id' => 'message-1', 'role' => 'user', 'content' => 'Hello']],
+    ])->assertAccepted();
+
+    $messages = collect(Converse::chat('assistant')->toArray()['messages']);
+
+    expect($messages->firstWhere('role', 'assistant')['content'])->toBe('Hello, Jane!');
+});
+```
+
+When your tests use the `sync` queue driver, the turn will have finished by the time the request returns.
