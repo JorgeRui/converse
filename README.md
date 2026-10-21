@@ -48,6 +48,7 @@
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
+    - [Allowing Guests](#allowing-guests)
 - [Custom Drivers](#custom-drivers)
 - [Pruning Threads](#pruning-threads)
 - [Testing](#testing)
@@ -481,6 +482,19 @@ Converse::agent('support', fn (BotEvent $message) => new SupportAgent($message->
     ->connection('slack');
 ```
 
+On the [`web` connection](#web-chat), the closure may also receive the user the chat belongs to by declaring a `$participant` argument. Typically, this is your application's authenticated user, so you may pass the user to your agent and its tools, such as to only return the user's own records:
+
+```php
+use App\Ai\Agents\Assistant;
+use App\Models\User;
+
+Converse::agent('assistant', fn (?User $participant) => new Assistant($participant))
+    ->connection('web');
+```
+
+> [!WARNING]
+> Web turns run on your queue, where no user is authenticated, so `auth()->user()` will return `null` within your agent and its tools. Instead, you should pass the `$participant` to your agent. The `$participant` will be `null` for [guests](#allowing-guests) and on other connections.
+
 <a name="agent-tools"></a>
 ### Agent Tools
 
@@ -497,6 +511,8 @@ Converse provides each agent bot with tools that act on the current thread. Usin
 | `cards` | `SendCard`, `EditCard` | No |
 
 </div>
+
+Converse only registers the tools that the current thread may use. For example, the reaction tools are only registered when the platform supports [reactions](#capabilities), and agents do not receive the `ListUsers`, `GetChannel`, `Subscribe`, or `Unsubscribe` tools in direct messages. Since a web chat has a single user and no channel, agents on the `web` connection do not receive any of the default tools.
 
 If you would like to remove some of the default tools from an agent bot, you may use the `withoutTools` method:
 
@@ -528,6 +544,23 @@ public function tools(): iterable
 ```
 
 The card tools allow the agent to send [cards](#cards) with buttons. When a user clicks one of these buttons, the click will reach the agent as a new turn. If you would like to handle these clicks using your own code instead, you may [combine the agent with a handler](#combining-agents-and-handlers) that implements the `HandlesActions` contract. Tool approval buttons will continue to be handled by Converse.
+
+You may also conditionally register your own tools by defining a `shouldRegister` method on the tool. The method receives the current thread, and Converse will only provide the tool to the agent when the method returns `true`. Any other dependencies type-hinted on the method will be injected by the [service container](/docs/{{version}}/container):
+
+```php
+use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
+
+/**
+ * Determine if the tool should be registered for the given thread.
+ */
+public function shouldRegister(Thread $thread): bool
+{
+    return $thread->supports(Capability::EditMessage);
+}
+```
+
+Outside of a Converse turn, such as during an eval, the `shouldRegister` method is not invoked and the tool is always registered.
 
 <a name="using-the-current-thread-in-tools"></a>
 #### Using the Current Thread in Tools
@@ -593,6 +626,8 @@ public function tools(): iterable
 ```
 
 The user who sent the request may also approve or reject the request by replying with a word such as `yes`, `approve`, `no`, or `reject`. On platforms without buttons, replying is the only way to respond to the request.
+
+The approval request displays each of the tool's arguments in full. If the arguments are too large for the platform to display, Converse will not run the tool and will inform the user in the thread instead.
 
 By default, a pending approval will expire after one hour. You may change this duration, in seconds, using the `CONVERSE_PROCESSING_APPROVAL_TTL` environment variable:
 
@@ -1198,9 +1233,9 @@ Converse::agent('assistant', Assistant::class)
 
 An agent on the `web` connection must use the AI SDK's `RemembersConversations` trait, since Converse reads the messages that the browser displays from the agent's stored conversation.
 
-The `web` connection registers routes for sending messages, streaming the thread's events, and cancelling a turn. These routes use the middleware in the connection's `middleware` configuration option, which is `['web', 'auth']` by default. Your [bot middleware](#middleware) will run for web turns as well.
+The `web` connection registers routes for sending messages, streaming the thread's events, and cancelling a turn. These routes use the middleware in the connection's `middleware` configuration option, which is `['web']` by default. Your [bot middleware](#middleware) will run for web turns as well.
 
-Next, pass the result of the `Converse::chat` method to your page. The result contains the authenticated user's latest thread with the bot, along with the URLs of the bot's routes. Since these routes require an authenticated user, you should add the `auth` middleware to the page's route:
+Next, pass the result of the `Converse::chat` method to your page. The result contains the authenticated user's latest thread with the bot, along with the URLs of the bot's routes. Since a chat belongs to the [authenticated user](#identifying-web-users), you should add the `auth` middleware to the page's route. When no user is authenticated, the `chat` method will throw an `AuthenticationException`, and the bot's routes will respond with a `401` status code, unless you [allow guests](#allowing-guests):
 
 ```php
 use Illuminate\Support\Facades\Route;
@@ -1318,7 +1353,9 @@ The `web` connection is defined in your application's `config/converse.php` conf
 ```php
 'web' => [
     'driver' => 'web',
-    'middleware' => ['web', 'auth'],
+    'middleware' => ['web'],
+    'guard' => env('CONVERSE_WEB_GUARD'),
+    'guests' => env('CONVERSE_WEB_GUESTS', false),
     'queue' => env('CONVERSE_WEB_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
@@ -1550,7 +1587,33 @@ If you would like to run code whenever a request fails, you may pass an `onError
 <a name="identifying-web-users"></a>
 ### Identifying Web Users
 
-On the `web` connection, the `user` method of each bot event returns the authenticated user, built from the user's identifier and `name` attribute. If you would like to customize the user that is provided to your bots, you may define a `toConverseUser` method on your `User` model:
+By default, a web chat belongs to the user authenticated by your application's default guard. If you would like to use a different guard, such as the guard for your administration panel, you may set the `guard` option of the `web` connection. Then, you should protect the page that renders the chat using the same guard, such as with the `auth:admin` middleware:
+
+```php
+'guard' => 'admin',
+```
+
+If a chat should belong to something other than the authenticated user, such as the user's current team member, you may provide a closure to the `Converse` facade's `resolveUsersUsing` method. The closure receives the incoming request and the name of the web connection. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider`:
+
+```php
+use App\Models\TeamMember;
+use Illuminate\Http\Request;
+use Laravel\Converse\Facades\Converse;
+
+/**
+ * Bootstrap any application services.
+ */
+public function boot(): void
+{
+    Converse::resolveUsersUsing(function (Request $request, string $connection): ?TeamMember {
+        return $request->user()?->currentTeamMember;
+    });
+}
+```
+
+Since the resolver determines whose chat a request may access, it should only return a user that the request is allowed to chat as. When a resolver is defined, the `guard` option is ignored, so you should retrieve the user from the guard you need, such as `$request->user('admin')`.
+
+On the `web` connection, the `user` method of each bot event returns the resolved user, built from the user's identifier and `name` attribute. If you would like to customize the user that is provided to your bots, you may define a `toConverseUser` method on your `User` model:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -1566,6 +1629,34 @@ public function toConverseUser(): ConverseUser
         username: $this->email,
     );
 }
+```
+
+<a name="allowing-guests"></a>
+### Allowing Guests
+
+By default, Converse refuses chats from visitors who are not signed in. If you would like to allow guests to chat, you may set the `guests` option of the `web` connection to `true`. Since a guest chat runs your agent for anyone who visits your page, you should also rate limit the connection's routes:
+
+```php
+'middleware' => ['web', 'throttle:30,1'],
+'guests' => true,
+```
+
+The `auth` and `verified` middleware will reject guests before they reach Converse, so you should remove these middleware from the route of the page that renders the chat. A guest's chat belongs to the guest's session, and the `user` method of each bot event will return an anonymous user.
+
+You may also allow guests for a single bot using the `allowGuests` method. This method takes precedence over the `guests` option of each web connection the bot uses:
+
+```php
+Converse::agent('sales', SalesAgent::class)
+    ->connection('web')
+    ->allowGuests();
+```
+
+Or, you may pass `false` to refuse guests even when the connection allows them:
+
+```php
+Converse::agent('billing', BillingAgent::class)
+    ->connection('web')
+    ->allowGuests(false);
 ```
 
 <a name="custom-drivers"></a>
@@ -1642,7 +1733,7 @@ class DiscordDriver extends Driver implements ReceivesWebhooks
 
 The driver's configuration array is available via the `$this->config` property.
 
-For each feature the platform supports, a driver implements the matching interface from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. Each interface enables the [capability](#capabilities) of the same name.
+For each feature the platform supports, a driver implements the matching interface from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. Each interface enables the [capability](#capabilities) of the same name. If the platform's message history does not include the agent's own replies, the driver should implement the `SuppliesAgentHistory` interface, and Converse will not provide agents with the `ListMessages` tool.
 
 <a name="pruning-threads"></a>
 ## Pruning Threads
@@ -1723,15 +1814,17 @@ $fake->assertNothingSent();
 $fake->assertEdited('approved');
 $fake->assertDeleted();
 
-// Assert a reaction was added...
+// Assert a reaction was added or removed...
 $fake->assertReactionAdded(Emoji::Eyes);
+$fake->assertReactionRemoved(Emoji::Eyes);
 
 // Assert an attachment or a direct message was sent...
 $fake->assertAttachmentSent();
 $fake->assertDirectMessageSent('slack', 'U0000001');
 
-// Assert a tool approval was requested...
+// Assert a tool approval was requested or resolved...
 $fake->assertApprovalRequested();
+$fake->assertApprovalResolved(approved: true);
 ```
 
 Most assertions also have an opposite, such as `assertNotSent`, `assertNotEdited`, `assertNotDeleted`, `assertReactionNotAdded`, `assertAttachmentNotSent`, and `assertNoApprovalRequested`.
