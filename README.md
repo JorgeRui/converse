@@ -81,12 +81,14 @@ php artisan converse:install
 
 The `converse:install` command will publish Converse's configuration file, the `routes/bot.php` file where you will register your bots, and the Converse and AI SDK migrations. The command will also create an `Assistant` agent in your application's `app/Ai/Agents` directory, register the agent as the `assistant` bot, and offer to run your database migrations.
 
-During installation, the command will first ask if you plan to build a web chat. If you answer yes, the command will register the `assistant` bot on the `web` connection and, in an Inertia application that uses Vue or React, scaffold the chat described in the [web chat documentation](#web-chat). Otherwise, the `assistant` bot will not listen on any platform until you add its connections to your `routes/bot.php` file. If you would like to skip the web chat question entirely, you may pass the `--without-web` option.
+During installation, the command will first ask whether you plan to build a web chat. Answering yes registers the `assistant` bot on the `web` connection. In an Inertia application that uses Vue or React, the command also adds the chat page described in the [web chat documentation](#web-chat). Otherwise, the `assistant` bot will not listen on any platform until you add its connections to your `routes/bot.php` file. You may skip the web chat question by passing the `--without-web` option.
 
 The `Assistant` agent uses the AI SDK's default provider, so you should add your provider's credentials, such as the `OPENAI_API_KEY` environment variable, as described in the [AI SDK documentation](/docs/{{version}}/ai-sdk#configuration).
 
 > [!WARNING]
-> Converse handles incoming messages on your queue, so your bots will not reply unless a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) is running.
+> Converse handles messages from chat platforms and the web chat on your queue, so your bots reply to those messages only while a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) is running.
+
+Once Converse is installed, you may chat with the `assistant` bot from your terminal by running `php artisan converse:chat assistant`. The bot's agent calls your AI provider, so you should first [configure the AI SDK](/docs/{{version}}/ai-sdk#configuration). The [terminal chat documentation](#chatting-from-the-terminal) covers the command in detail.
 
 <a name="configuration"></a>
 ## Configuration
@@ -115,10 +117,15 @@ Converse's configuration file is located at `config/converse.php`. Within this f
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
         'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
+
+    'web' => [
+        'driver' => 'web',
+        // ...
+    ],
 ],
 ```
 
-Since each connection represents a single account, you may define several connections that use the same driver, such as two Slack connections for two different Slack workspaces. The configuration file also contains a `web` connection, which is covered in the [web chat documentation](#web-chat).
+Since each connection represents a single account, you may define several connections that use the same driver, such as two Slack connections for two different Slack workspaces. The `web` connection's options are covered in the [web chat documentation](#web-chat).
 
 <a name="webhooks"></a>
 ### Webhooks
@@ -170,7 +177,7 @@ Converse includes drivers for Slack, Telegram, and GitHub. Each platform require
 <a name="slack"></a>
 ### Slack
 
-Slack sends a verification request to your webhook URL when you create a Slack App, so your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks), before you create the app. While developing, you may expose your local application using a tunnel such as `ngrok`.
+Slack sends a verification request to your webhook URL when you create a Slack App, so your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks), before you create the app. While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
 
 To create the Slack App, open [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App**. Choose **From a manifest**, and select your workspace. Then, paste the following manifest, replacing `support` with your bot's name and each URL with your bot's [webhook URL](#webhooks):
 
@@ -252,8 +259,6 @@ To create the Slack App, open [api.slack.com/apps](https://api.slack.com/apps) a
 }
 ```
 
-Agent bots do not answer slash commands, so your bot will only answer the manifest's `/support` command if you attach a [handler](#combining-agents-and-handlers) that implements the `HandlesCommands` contract.
-
 Once the Slack App has been created, Slack will warn you that the request URL is not verified. This warning is expected, since Converse rejects Slack's verification request until you add the Slack App's signing secret to your application.
 
 Next, install the Slack App in your workspace. Copy the "Bot User OAuth Token" from the **Install App** page and the "Signing Secret" from the **Basic Information** page, and add both values to your application's environment variables:
@@ -266,6 +271,8 @@ SLACK_WEBHOOK_SECRET=your-signing-secret
 Once you have redeployed your application, click **Click here to verify** in the warning on the **App Manifest** page. Slack will send the verification request again, and Converse will answer it.
 
 Finally, invite the bot to each channel it should read by sending `/invite @support` in the channel. The bot receives direct messages without an invitation. If you change the Slack App's scopes in the future, you should reinstall the Slack App in your workspace.
+
+Your bot answers the manifest's `/support` slash command only when its [handler](#creating-handlers) implements the `HandlesCommands` contract, since agent bots do not answer slash commands. Otherwise, you may remove the `slash_commands` entry from the manifest.
 
 <a name="telegram"></a>
 ### Telegram
@@ -354,7 +361,32 @@ Your bot may add and remove the eight reactions GitHub offers, which correspond 
 <a name="defining-bots"></a>
 ## Defining Bots
 
-Bots are registered in your application's `routes/bot.php` file using the `Converse` facade. Each bot has a name, the connections it listens on, and either an AI agent or a handler that answers its messages. A bot answered by an agent is an "agent bot", while a bot answered by your own code is a "handler bot":
+Bots are registered in your application's `routes/bot.php` file using the `Converse` facade. The `converse:install` command has already registered the `assistant` bot in this file:
+
+```php
+use App\Ai\Agents\Assistant;
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('assistant', Assistant::class)
+    ->connections([
+        'web',
+        // 'slack',
+        // 'telegram',
+    ]);
+```
+
+Each bot has a name, the [connections](#configuration) it listens on, and either an AI agent or a handler that answers its messages:
+
+<div class="content-list" markdown="1">
+
+- An **agent bot** answers messages using an [AI agent](#ai-agents) and is registered using the `agent` method, like the `assistant` bot. Agent bots are ideal for open-ended conversations, such as answering support questions.
+- A **handler bot** answers messages using a [handler](#handlers), a class you write, and is registered using the `bot` method. Handler bots are ideal for predictable tasks, such as running a deployment when a user types `/deploy`.
+
+</div>
+
+An agent bot may also let a handler receive some events, such as slash commands. The [combining agents and handlers](#combining-agents-and-handlers) documentation explains how.
+
+You may generate an agent using the `make:bot` Artisan command with the `--agent` option, or a handler using the same command without it. The [agent bots](#agent-bots) and [creating handlers](#creating-handlers) documentation covers each in detail. Next, register each class as a bot. The `connection` method accepts one or more connection names, while the `connections` method accepts an array:
 
 ```php
 use App\Ai\Agents\SupportAgent;
@@ -387,7 +419,7 @@ php artisan converse:chat support
 
 Chatting from the terminal does not require a chat platform, a deployment, or a queue worker. For agent bots, the command also displays each tool the agent invokes.
 
-Each line you type reaches the bot as a direct message. Since the handler generated by the `make:bot` command only implements `HandlesMentions`, you should also implement `HandlesDirectMessages`, `HandlesMessages`, or `HandlesFallback` before chatting with a handler bot.
+Each line you type reaches the bot as a direct message, so a handler bot answers it only when its handler [receives direct messages](#creating-handlers).
 
 A line that starts with `/` reaches the bot as a slash command, except for the chat's own commands, which you may list by typing `/help`. To leave the chat, type `exit` or press the escape key. The command will then display the conversation's ID, which you may pass to the `--thread` option to resume the conversation later.
 
@@ -416,7 +448,7 @@ If you would like every bot to wait before starting a turn, you may set the `CON
 <a name="middleware"></a>
 ### Middleware
 
-Middleware may inspect, change, or drop a bot event before your bot receives it. To create middleware, run the `make:bot-middleware` Artisan command. The new middleware will be placed in your application's `app/Bots/Middleware` directory:
+Middleware may inspect, change, or drop a bot event before your bot receives it. To create a new middleware, use the `make:bot-middleware` Artisan command. The new middleware will be placed in your application's `app/Bots/Middleware` directory:
 
 ```shell
 php artisan make:bot-middleware EnsureUserIsEmployee
@@ -487,17 +519,17 @@ Any agent written with the [Laravel AI SDK](/docs/{{version}}/ai-sdk) may answer
 <a name="agent-bots"></a>
 ### Agent Bots
 
-You may create an agent using the AI SDK's `make:agent` Artisan command. Typically, an agent that talks in a chat should use the AI SDK's [`RemembersConversations`](/docs/{{version}}/ai-sdk#remembering-conversations) trait, so that each thread remembers its earlier messages. If you would like to create an agent that already uses the trait, you may pass the `--agent` option to Converse's `make:bot` command:
+An agent that answers a bot's messages should use the AI SDK's [`RemembersConversations`](/docs/{{version}}/ai-sdk#remembering-conversations) trait, so that the agent remembers each thread's earlier messages. The `make:bot` command's `--agent` option creates an agent that already uses the trait. You may also create an agent using the AI SDK's `make:agent` Artisan command and add the trait yourself:
 
 ```shell
 php artisan make:bot SupportAgent --agent
 ```
 
-Once registered as a bot using the `agent` method, the agent will answer mentions, direct messages, and messages in subscribed threads, and Converse will show a typing indicator while the agent works. Unlike a handler bot, an agent bot does not wait for the current turn to finish. If a user sends a message while the agent is answering, Converse will stop the turn and start a new one with every waiting message. However, stopping a turn will not undo the work of any tool the agent has already invoked.
+Once registered as a bot using the `agent` method, the agent will answer mentions, direct messages, and messages in subscribed threads, and Converse will show a typing indicator while the agent works. Unlike a handler bot, an agent bot does not wait for the current turn to finish. A message that arrives while the agent is answering stops the turn, and Converse starts a new one with every waiting message. However, stopping a turn will not undo the work of any tool the agent has already invoked.
 
-On Slack, Telegram, and the `converse:chat` command, agent bots do not answer slash commands. If you would like your bot to respond to slash commands, you may [combine the agent with a handler](#combining-agents-and-handlers) that implements the `HandlesCommands` contract. On the `web` connection, a message that starts with `/` is only treated as a slash command when the bot's handler implements `HandlesCommands`. Otherwise, the message reaches the agent as an ordinary message.
+On Slack, Telegram, and the `converse:chat` command, agent bots do not answer slash commands. To respond to slash commands, you may [combine the agent with a handler](#combining-agents-and-handlers) that implements the `HandlesCommands` contract. On the `web` connection, a message that starts with `/` is only treated as a slash command when the bot's handler implements `HandlesCommands`. Otherwise, the message reaches the agent as an ordinary message.
 
-By default, an agent bot subscribes to each thread it is mentioned in, so follow-up messages do not need another mention. If you would like to disable this behavior, you may invoke the `unsubscribeFromMentions` method:
+By default, an agent bot subscribes to each thread it is mentioned in, so follow-up messages do not need another mention. You may disable this behavior by invoking the `unsubscribeFromMentions` method:
 
 ```php
 use App\Ai\Agents\SupportAgent;
@@ -597,7 +629,7 @@ public function tools(): iterable
 }
 ```
 
-The card tools allow the agent to send [cards](#cards) with buttons. When a user clicks one of these buttons, the click will reach the agent as a new turn. If you would like to handle these clicks using your own code instead, you may [combine the agent with a handler](#combining-agents-and-handlers) that implements the `HandlesActions` contract. Tool approval buttons will continue to be handled by Converse.
+The card tools allow the agent to send [cards](#cards) with buttons. When a user clicks one of these buttons, the click will reach the agent as a new turn. You may handle these clicks using your own code instead by [combining the agent with a handler](#combining-agents-and-handlers) that implements the [`HandlesActions`](#handling-button-clicks) contract. Tool approval buttons will continue to be handled by Converse.
 
 On Slack, you may also return the `SendEphemeralMessage` tool from your agent's `tools` method, which sends a message that only the user who started the turn may see. Unlike the grouped tools, the tool [requires approval](#tool-approvals) by default. If you would like the agent to send ephemeral messages without asking, you may invoke the tool's `withoutApproval` method:
 
@@ -617,7 +649,7 @@ public function tools(): iterable
 }
 ```
 
-You may also conditionally register your own tools by defining a `shouldRegister` method on the tool. The method receives the current thread, and Converse will only provide the tool to the agent when the method returns `true`. Any other dependencies type-hinted on the method will be injected by the [service container](/docs/{{version}}/container):
+Your agent's own [tools](/docs/{{version}}/ai-sdk#tools) are provided alongside Converse's tools. You may register one of these tools conditionally by defining a `shouldRegister` method on the tool. The method receives the current thread, and Converse will only provide the tool to the agent when the method returns `true`. Any other dependencies type-hinted on the method will be injected by the [service container](/docs/{{version}}/container):
 
 ```php
 use Laravel\Converse\Enums\Capability;
@@ -632,12 +664,12 @@ public function shouldRegister(Thread $thread): bool
 }
 ```
 
-Outside of a Converse turn, such as during an eval, the `shouldRegister` method is not invoked and the tool is always registered. However, the groups returned by `Converse::tools` will be empty, since their tools require a thread.
+Converse only invokes the `shouldRegister` method while a bot is answering a thread. Prompting the agent yourself, such as by calling `(new SupportAgent)->prompt('...')`, always registers the tool. However, the groups returned by `Converse::tools` will be empty, since their tools require a thread.
 
 <a name="using-the-current-thread-in-tools"></a>
 #### Using the Current Thread in Tools
 
-Your own tools may also interact with the current thread, such as by sending a card. You may access the thread by resolving the `Laravel\Converse\ThreadContext` class from the [service container](/docs/{{version}}/container) and invoking its `thread` method. The `thread` method will return `null` when the agent is running outside of a Converse turn, such as during an eval:
+Your own tools may also interact with the current thread, such as by sending a card. You may access the thread by resolving the `Laravel\Converse\ThreadContext` class from the [service container](/docs/{{version}}/container) and invoking its `thread` method. The `thread` method will return `null` when you prompt the agent yourself instead of through a bot:
 
 ```php
 use App\Models\Order;
@@ -699,9 +731,11 @@ public function tools(): iterable
 
 If you invoke the `requireApproval` method without any arguments, every tool in the group that supports approval will require it. The `threadContext` tools and the `UpdateStatus` tool never require approval.
 
-Only the user whose message started the turn may approve or reject the request. On [scheduled](#scheduled-turns) and [prompted](#prompting-agents) turns, any user in the thread may respond. In addition to clicking a button, a user may respond by replying with a word such as `yes`, `approve`, `no`, or `reject`. On platforms without buttons, replying is the only way to respond to the request.
+Only the user whose message started the turn may answer the request. On [scheduled](#scheduled-turns) and [prompted](#prompting-agents) turns, which no user started, any user in the thread may answer it.
 
-The approval request displays each of the tool's arguments in full. If the arguments are too large for the platform to display, Converse will not run the tool and will inform the user in the thread instead.
+Users may answer by clicking a button or by replying with a single word, such as `yes` or `approve` to approve the request, or `no` or `reject` to reject it. On platforms without buttons, such as [GitHub](#github-platform-differences), replying is the only option.
+
+The approval card displays each of the tool's arguments in full. Converse does not run a tool whose arguments are too large for the platform to display. Instead, Converse tells the user in the thread that the request was too large to review.
 
 On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, using the `CONVERSE_PROCESSING_APPROVAL_TTL` environment variable:
 
@@ -746,15 +780,13 @@ Converse::agent('support', SupportAgent::class)
     ->dailyAt('09:00');
 ```
 
-The `in` method accepts a channel ID or a channel name such as `#general`. On Slack, the method also accepts a username such as `@taylor`, which will send the turn as a direct message. You may invoke the `in` method more than once to send the turn to several destinations. Since the bot must already listen on the given connection, you should invoke the `connection` method before the `in` method.
+The optional second argument names the schedule, which you may pass to the `converse:schedule:run` command. The name defaults to the bot's name, so a bot with several schedules should name each one.
 
-When the prompt only asks for a report under a condition, such as "Post the failed deployments, if there are any", the agent may decide that there is nothing to report. In this case, Converse will not send a message.
+The `in` method accepts a channel ID or name, such as `#general`. On Slack, it also accepts a username, such as `@taylor`, to send a direct message. You may invoke the `in` method several times to send the turn to several destinations, but only after the bot's `connection` method.
 
-If a user replies in a thread that the bot started, such as the thread of a scheduled turn, the agent will answer without requiring a mention.
+The agent may decide that a turn has nothing to report, such as when asked to "post any failed deployments" and none failed. In that case, Converse sends no message. Users may reply in the thread of a scheduled turn without mentioning the bot.
 
-If you would like to disable every schedule, such as on your local machine, you may set the `CONVERSE_SCHEDULES_ENABLED` environment variable to `false`.
-
-By default, schedules use your application's timezone. You may change the timezone of every schedule using the `CONVERSE_SCHEDULES_TIMEZONE` environment variable, or chain the `timezone` method onto a single schedule:
+Schedules use your application's timezone by default. You may change the timezone of every schedule using the `CONVERSE_SCHEDULES_TIMEZONE` environment variable, or chain the `timezone` method onto a single schedule:
 
 ```php
 ->weekdays()
@@ -762,7 +794,7 @@ By default, schedules use your application's timezone. You may change the timezo
 ->timezone('Europe/Lisbon');
 ```
 
-If you omit the schedule's name, the schedule will be named after the bot. Since a bot may not have two schedules with the same name, you should name each schedule when a bot has more than one.
+You may disable every schedule, such as on your local machine, by setting the `CONVERSE_SCHEDULES_ENABLED` environment variable to `false`.
 
 > [!NOTE]
 > Scheduled turns require a running [scheduler](/docs/{{version}}/scheduling#running-the-scheduler) and queue worker.
@@ -852,6 +884,8 @@ Converse provides the following handler contracts, each of which lives within th
 </div>
 
 If a message matches more than one contract, only the first matching method in the table above will be invoked. Converse will ignore any events triggered by your bot itself.
+
+The handler generated by the `make:bot` command only implements `HandlesMentions`. To chat with a handler bot [from your terminal](#chatting-from-the-terminal), where each line arrives as a direct message, you should also implement `HandlesDirectMessages`, `HandlesMessages`, or `HandlesFallback`.
 
 <a name="bot-events"></a>
 ### Bot Events
@@ -943,7 +977,7 @@ The `others` method returns the same messages without the newest one.
 <a name="combining-agents-and-handlers"></a>
 ### Combining Agents and Handlers
 
-If you would like an agent bot to handle some events with your own code, you may pass a handler to the agent bot's `handler` method:
+You may pass a handler to an agent bot's `handler` method so that your own code handles some of the bot's events, such as slash commands:
 
 ```php
 use App\Ai\Agents\SupportAgent;
