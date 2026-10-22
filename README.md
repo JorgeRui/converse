@@ -1395,12 +1395,12 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 In addition to chat platforms, Converse may serve a chat within your own application's pages. A web chat consists of a bot on the `web` connection and the `Chat` component from the `@laravel/converse-react` or `@laravel/converse-vue` package.
 
-If you answered yes to the web chat question when running the `converse:install` command, the chat has already been scaffolded for you. The command registered the `assistant` bot on the `web` connection, published a chat page, added the `/chat` routes, and offered to install and build the frontend package using your application's package manager.
+The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
 
 <a name="rendering-the-chat"></a>
 ### Rendering the Chat
 
-If you did not scaffold the chat during installation, you may set it up yourself. First, add the `web` connection to your bot:
+To set up the chat yourself, first add the `web` connection to your bot:
 
 ```php
 use App\Ai\Agents\Assistant;
@@ -1412,7 +1412,7 @@ Converse::agent('assistant', Assistant::class)
 
 An agent on the `web` connection must use the AI SDK's `RemembersConversations` trait, since Converse reads the messages that the browser displays from the agent's stored conversation.
 
-Of course, handler bots also work on the `web` connection. On this connection, every message is a direct message. When the handler implements neither `HandlesDirectMessages` nor `HandlesMessages`, these messages will reach its `handleMention` method.
+Of course, handler bots also work on the `web` connection. On this connection, every message is a direct message. A handler that implements neither `HandlesDirectMessages` nor `HandlesMessages` will receive these messages in its `handleMention` method.
 
 The `web` connection registers routes for sending messages, streaming the thread's events, and cancelling a turn. These routes use the middleware in the connection's `middleware` configuration option, which is `['web']` by default. Your [bot middleware](#middleware) will run for web turns as well.
 
@@ -1528,7 +1528,7 @@ The chat's `status` value contains the chat's current state, which may be `ready
 
 Since the messages a user sends during a turn are [queued](#sending-messages-from-the-browser) by default, you do not need to disable the form while the bot is answering.
 
-Each message's `content` property contains the message's full text. When a turn uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
+Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
 Converse sends Markdown to the browser, not HTML. While an answer is still arriving, its Markdown may be incomplete, such as a link that has not been closed yet. To display it, you may use the package's `renderStreamingMarkdown` function, which escapes the text and returns an HTML string that you may render using `dangerouslySetInnerHTML` in React or `v-html` in Vue:
 
@@ -1643,13 +1643,13 @@ Converse will run the turn after sending the response when the `queue` option is
 <a name="streaming-and-polling"></a>
 #### Streaming and Polling
 
-By default, the browser reads each turn's events from a stream, which occupies a PHP worker for as long as the turn is active. If you would like to answer chats without occupying a worker, you may set the `CONVERSE_WEB_TRANSPORT` environment variable to `poll`:
+By default, the browser reads each turn's events from a stream, which occupies a PHP worker for as long as the turn is active. You may answer chats without occupying a worker by setting the `CONVERSE_WEB_TRANSPORT` environment variable to `poll`:
 
 ```ini
 CONVERSE_WEB_TRANSPORT=poll
 ```
 
-When polling, the browser will request the thread's new events every `poll_interval` seconds, and answers will arrive in batches instead of token by token. You may also choose the transport for a single bot using the bot's `poll` or `stream` method. Both methods accept an interval in seconds:
+With polling, the browser will request the thread's new events every `poll_interval` seconds, and answers will arrive in batches instead of token by token. You may also choose the transport for a single bot using the bot's `poll` or `stream` method. Both methods accept an interval in seconds:
 
 ```php
 use App\Ai\Agents\Assistant;
@@ -1725,7 +1725,7 @@ Route::post('/chat/new', function () {
 })->middleware('auth')->name('chat.new');
 ```
 
-Since the flashed value only lasts for one request, the chat will start one new thread. Once the user has sent a message in that thread, reloading the page will continue it.
+Since the flashed value lasts for only one request, the chat will start one new thread. Once the user has sent a message in that thread, reloading the page will continue it.
 
 On Inertia pages, you should render the button within Inertia's `Form` component and reset the `chat.messages` prop when the form is submitted. Otherwise, since the `InfiniteScroll` component keeps its position across visits to the same page, the new thread would display the older messages of the previous thread:
 
@@ -1752,7 +1752,7 @@ import { Form } from "@inertiajs/vue3";
 <a name="sending-messages-from-the-browser"></a>
 ### Sending Messages From the Browser
 
-In addition to the composer, you may send a message yourself by passing its text to the chat's `send` function. By default, the messages a user sends during a turn will be held in the browser and sent when the turn finishes. The chat's `queued` value contains these waiting messages. Since they only exist in the browser, reloading the page will discard them.
+In addition to the composer, you may send a message yourself by passing its text to the chat's `send` function. By default, the messages a user sends during a turn will be held in the browser and sent when the turn finishes. The chat's `queued` value contains these waiting messages. Since they exist only in the browser, reloading the page will discard them.
 
 You may change this behavior using the `queue` prop of the `Chat` component, which accepts one of the following values:
 
@@ -1821,7 +1821,7 @@ Such an event needs no payload, since the `sync` function reads the changes from
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
 
-When a [tool requires approval](#tool-approvals), the message's `status` property becomes `awaiting_approval`, and its `approvals` property lists each tool call that is waiting. You should render the approvals on the message that requested them, invoking the `approve` or `reject` function with the approval's ID:
+A message that waits on a [tool approval](#tool-approvals) has the `awaiting_approval` status, and its `approvals` property lists each tool call that is waiting. You should render the approvals on the message that requested them, invoking the `approve` or `reject` function with the approval's ID:
 
 ```tsx tab=React
 <Chat chat={chat}>
@@ -1873,7 +1873,7 @@ Since handler bots do not pause for approval, the `can.approve` value is `false`
 
 The chat's `pendingApprovals` value contains the approvals of the newest message that is awaiting approval, so you may also render them outside of the transcript, such as above the form.
 
-When a turn waits on several tool calls, you should answer all of them at once using the chat's `respond` function, which accepts a decision keyed by each approval's ID:
+For a turn that waits on several tool calls, you should answer all of them at once using the chat's `respond` function, which accepts a decision keyed by each approval's ID:
 
 ```ts
 await respond({
@@ -1921,7 +1921,7 @@ After a failed request, the message remains on screen and the chat's `error` val
 </Chat>
 ```
 
-In addition to the `error` message, the chat's `errorCode` value contains a code that your code may check, such as `approval_mismatch` when the user answers an approval request that is no longer pending. For a request that the server rejects with a `422` status code, such as from your web connection's middleware, the `validationErrors` value contains the validation errors, keyed by field name. The `clearError` function clears all three values.
+In addition to the `error` message, the chat's `errorCode` value contains a machine-readable code, such as `approval_mismatch` when the user answers an approval request that is no longer pending. For a request that the server rejects with a `422` status code, such as from your web connection's middleware, the `validationErrors` value contains the validation errors, keyed by field name. The `clearError` function clears all three values.
 
 To run code whenever a request fails, you may pass an `onError` function to the `Chat` component:
 
@@ -1936,13 +1936,13 @@ To run code whenever a request fails, you may pass an `onError` function to the 
 <a name="identifying-web-users"></a>
 ### Identifying Web Users
 
-By default, a web chat belongs to the user authenticated by your application's default guard. If you would like to use a different guard, such as the guard for your administration panel, you may set the `guard` option of the `web` connection. Then, you should protect the page that renders the chat using the same guard, such as with the `auth:admin` middleware:
+By default, a web chat belongs to the user authenticated by your application's default guard. You may use a different guard, such as the guard for your administration panel, by setting the `guard` option of the `web` connection. Then, you should protect the page that renders the chat using the same guard, such as with the `auth:admin` middleware:
 
 ```php
 'guard' => 'admin',
 ```
 
-If a chat should belong to something other than the authenticated user, such as the user's current team member, you may provide a closure to the `Converse` facade's `resolveUsersUsing` method. The closure receives the incoming request and the name of the web connection. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider`:
+A chat may also belong to something other than the authenticated user, such as the user's current team member. To resolve it, you may provide a closure to the `Converse` facade's `resolveUsersUsing` method. The closure receives the incoming request and the name of the web connection. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use App\Models\TeamMember;
@@ -1960,9 +1960,9 @@ public function boot(): void
 }
 ```
 
-The resolver should return an Eloquent model or an object with an `id` property. Since the resolver determines whose chat a request may access, it should only return a user that the request is allowed to chat as. When a resolver is defined, the `guard` option is ignored, so you should retrieve the user from the guard you need, such as `$request->user('admin')`.
+The resolver should return an Eloquent model or an object with an `id` property. Since the resolver determines whose chat a request may access, it should return only a user that the request is allowed to chat as. Converse ignores the `guard` option once a resolver is defined, so you should retrieve the user from the guard you need, such as `$request->user('admin')`.
 
-On the `web` connection, the `user` method of each bot event returns the resolved user, built from the user's identifier and `name` attribute. If you would like to customize the user that is provided to your bots, you may define a `toConverseUser` method on your `User` model, or on the model returned by your resolver:
+On the `web` connection, the `user` method of each bot event returns the resolved user, built from the user's identifier and `name` attribute. You may customize the user that is provided to your bots by defining a `toConverseUser` method on your `User` model, or on the model returned by your resolver:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -2014,7 +2014,7 @@ Converse::agent('billing', BillingAgent::class)
     ->allowGuests(false);
 ```
 
-Since each web connection has its own routes and options, you may also define a second web connection for guests, such as one with a stricter rate limit, while signed-in users continue to use the `web` connection:
+Since each web connection has its own routes and options, you may also define a second web connection for guests, such as one with a stricter rate limit. Signed-in users may continue to use the `web` connection:
 
 ```php
 'guest' => [
