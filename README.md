@@ -1277,7 +1277,7 @@ Each request contains a JSON body with the `type`, `actionId`, `value`, `user`, 
 
 Converse stores each callback button in your cache for 30 days. After the first click on a `once` button, or after the button expires, a click will reach your bot as an ordinary `Action` event. Therefore, your `handleAction` method should ignore the actions it does not recognize.
 
-Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable. By default, the secret is the full value of your application's `APP_KEY` variable, including the `base64:` prefix. The receiving application should store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
+Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. The receiving application should store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
 
 ```php
 use Illuminate\Http\Request;
