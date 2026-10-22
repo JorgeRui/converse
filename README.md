@@ -1439,7 +1439,7 @@ npm install @laravel/converse-react
 npm install @laravel/converse-vue
 ```
 
-Finally, render the `Chat` component. The component receives the chat from your page and provides the thread's `messages`, along with a `composer` that holds the text the user is typing. The composer's `submit` function will send the draft and clear the input. In addition, the `isAwaitingContent` function returns `true` while an answer has started but has no content yet, so you may display a "Thinking..." indicator:
+Finally, render the `Chat` component. The component receives the chat from your page and provides the thread's `messages`, along with a `composer` that holds the text the user is typing. The composer's `submit` function will send the draft and clear the input, while its `clear` function empties the draft without sending it. In addition, the `isAwaitingContent` function returns `true` while an answer has started but has no content yet, so you may display a "Thinking..." indicator:
 
 ```tsx tab=React
 import { Chat } from "@laravel/converse-react";
@@ -1815,6 +1815,8 @@ function onThreadChanged() {
 </template>
 ```
 
+Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
 
@@ -1868,6 +1870,8 @@ When a [tool requires approval](#tool-approvals), the message's `status` propert
 
 Since handler bots do not pause for approval, the `can.approve` value is `false` for them.
 
+The chat's `pendingApprovals` value contains the approvals of the newest message that is awaiting approval, so you may also render them outside of the transcript, such as above the form.
+
 When a turn waits on several tool calls, you should answer all of them at once using the chat's `respond` function, which accepts a decision keyed by each approval's ID:
 
 ```ts
@@ -1915,6 +1919,8 @@ After a failed request, the message remains on screen and the chat's `error` val
     </div>
 </Chat>
 ```
+
+In addition to the `error` message, the chat's `errorCode` value contains a code that your code may check, such as `approval_mismatch` when the user answers an approval request that is no longer pending. For a request that the server rejects with a `422` status code, such as from your web connection's middleware, the `validationErrors` value contains the validation errors, keyed by field name. The `clearError` function clears all three values.
 
 To run code whenever a request fails, you may pass an `onError` function to the `Chat` component:
 
