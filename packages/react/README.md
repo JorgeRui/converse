@@ -178,7 +178,7 @@ return (
 );
 ```
 
-Submitting clears the draft automatically. The hook also returns the `clear` and `reset` methods.
+Submitting clears the draft automatically. The hook also returns the `clear` method, which empties the draft without sending it.
 
 ## Anchoring The Transcript
 

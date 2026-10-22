@@ -152,7 +152,7 @@ const { draft, submit } = useChatComposer(chat.store);
 </template>
 ```
 
-Submitting clears the draft automatically. The composable also returns the `clear` and `reset` methods.
+Submitting clears the draft automatically. The composable also returns the `clear` method, which empties the draft without sending it.
 
 ## Anchoring The Transcript
 
