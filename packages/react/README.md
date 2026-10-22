@@ -15,14 +15,8 @@
 - [Status](#status)
 - [Messages](#messages)
 - [Sending](#sending)
-- [Approvals](#approvals)
-- [Errors](#errors)
-- [Inertia](#inertia)
 - [The Composer](#the-composer)
 - [Anchoring The Transcript](#anchoring-the-transcript)
-- [Waiting For A Turn](#waiting-for-a-turn)
-- [Markdown](#markdown)
-- [Syncing Other Tabs](#syncing-other-tabs)
 - [The Transport](#the-transport)
 - [License](#license)
 
@@ -78,45 +72,7 @@ export default function Thread({ chat }: { chat: ChatPayload }) {
 }
 ```
 
-On the server, [Laravel Converse](https://github.com/laravel/converse) registers the bot on a web connection and renders the payload:
-
-```php
-// routes/bot.php
-use App\Ai\Agents\Assistant;
-use Laravel\Converse\Facades\Converse;
-
-Converse::agent('assistant', Assistant::class)->connection('web');
-```
-
-The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
-
-```php
-// routes/web.php
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
-use Laravel\Converse\Facades\Converse;
-
-Route::get('/chat', fn (Request $request) => Inertia::render('Chat', [
-    'chat' => Converse::chat('assistant', new: $request->session()->has('new_conversation')),
-]))->middleware('auth')->name('chat');
-
-Route::post('/chat/new', fn () => to_route('chat')->with('new_conversation', true))
-    ->middleware('auth')
-    ->name('chat.new');
-```
-
-Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams the thread's events from a given offset, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
-
-A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one. You should use Inertia's `<Form>` for the button, so the visit may [reset the paged transcript](#inertia):
-
-```tsx
-<Form action="/chat/new" method="post" options={{ reset: ["chat.messages"] }}>
-    <button type="submit">New conversation</button>
-</Form>
-```
-
-The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.
+The [Laravel Converse documentation](https://github.com/laravel/converse#web-chat) covers the server side of the web chat, along with rendering the `<Chat>` component, approvals, errors, paging older messages, and starting new conversations. This README is the reference for the package's API.
 
 ## The `<Chat>` Component
 
@@ -220,13 +176,7 @@ Each of these except `onSessionChange` is also a prop on `<Chat>`. On the compon
 
 ## Status
 
-You may use the `status` value to disable submit controls:
-
-```tsx
-<button disabled={status !== "ready"} onClick={() => send(draft)}>
-    Send
-</button>
-```
+The `status` value is one of the following:
 
 | Status      | Meaning                                                      |
 | ----------- | ------------------------------------------------------------ |
@@ -302,7 +252,7 @@ The `parts` property is the same answer as an ordered list. You may render it in
 </section>
 ```
 
-A part is added when its content arrives, so a message that is still thinking has none at all. See [Waiting For A Turn](#waiting-for-a-turn). The `renderStreamingMarkdown` helper is covered under [Markdown](#markdown). The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
+A part is added when its content arrives, so a message that is still thinking has none at all. The [Laravel Converse documentation](https://github.com/laravel/converse#rendering-the-chat) covers the `isAwaitingContent` and `renderStreamingMarkdown` helpers. The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
 
 Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 
@@ -310,131 +260,9 @@ Messages sent from the browser are rendered immediately. The send itself answers
 
 ## Sending
 
-The `send` method takes the message, and resolves `false` when the chat did not keep it:
+The [Laravel Converse documentation](https://github.com/laravel/converse#sending-messages-from-the-browser) covers the `send` and `cancel` methods and the `queue` modes. Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
 
-```ts
-await send("What changed in this release?");
-```
-
-Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
-
-By default, messages sent during a run are queued and sent once the run finishes. The `queued` value holds the waiting messages, each with the `id` of the user message rendered for it and its `content`, so you may mark those messages as waiting. The queue lives in the browser, so messages still waiting when the page reloads are lost.
-
-```ts
-useChat(source, { queue: "drop" });
-```
-
-The `drop` mode ignores messages sent while busy, and `send` resolves `false` for them. The `interrupt` mode stops the current run on the server, waits for the stop to be accepted, then sends the new message. A provider call already in flight still finishes and is billed, and anything a tool already did stays done.
-
-The same rule covers a message the server refuses because another tab's run holds the thread: the chat follows that run to its end, then sends the message, drops it, or stops that run first and sends it. The message is never lost silently, and a dropped one is handed back to the composer's draft.
-
-You may cancel a run manually using the `cancel` method. The partial answer remains on screen:
-
-```tsx
-<footer>{streaming && <button onClick={cancel}>Cancel</button>}</footer>
-```
-
-## Approvals
-
-A tool call may pause for a human. The message's `status` becomes `awaiting_approval`, and its `approvals` describe what that turn is waiting on:
-
-```tsx
-<Chat chat={chat}>
-    {({ messages, can, approve, reject, streaming }) =>
-        messages.map((message) => (
-            <article key={message.id}>
-                {/* the rest of the message */}
-
-                {can.approve &&
-                    message.approvals.map((approval) => (
-                        <div key={approval.id}>
-                            <p>{approval.tool}</p>
-                            {approval.reason && <p>{approval.reason}</p>}
-                            <pre>
-                                {JSON.stringify(approval.arguments, null, 2)}
-                            </pre>
-
-                            <button
-                                disabled={streaming}
-                                onClick={() => approve(approval.id)}
-                            >
-                                Approve
-                            </button>
-                            <button
-                                disabled={streaming}
-                                onClick={() => reject(approval.id)}
-                            >
-                                Reject
-                            </button>
-                        </div>
-                    ))}
-            </article>
-        ))
-    }
-</Chat>
-```
-
-You should render them on the message that asked rather than at the page level, so the request stays next to the tool call that raised it. The `can.approve` value reports whether the server allows it for this thread.
-
-The top-level `pendingApprovals` holds the same approvals for the paused message, which is convenient for a banner or for disabling the composer:
-
-```tsx
-<input disabled={pendingApprovals.length > 0} />
-```
-
-The `approve` and `reject` methods each resume the run with a single decision. You may answer several at once using the `respond` method:
-
-```ts
-await respond({
-    "call-1": { action: "approve" },
-    "call-2": { action: "reject" },
-});
-```
-
-A resume sends decisions, not another user message. A decision approves or rejects the call as the model made it: it carries no changed arguments and no reason. The server may refuse decisions that no longer match the paused tool calls, answering with the approvals still waiting, which the chat puts back on the message.
-
-## Errors
-
-A failed request leaves the message on screen and populates three values:
-
-```tsx
-const { error, errorCode, validationErrors, retry, clearError } =
-    useChat(chat);
-```
-
-The `error` value is the message, while `errorCode` names the reason when the server gave one, such as `approval_mismatch` for a resume that no longer matches the pause.
-
-The `validationErrors` value is keyed by field, taken straight from a 422 response.
-
-The `retry` method replays the failed request, keeping the prompt, while `clearError` dismisses the error without resending.
-
-## Inertia
-
-The package does not depend on Inertia, so the same hook works in a React application mounted from Blade. The transcript is read from the latest payload or `history` option, so partial reloads and prepended pages update the existing chat.
-
-For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia 3's `<InfiniteScroll>`:
-
-```tsx
-<Chat chat={chat}>
-    {({ messages, infiniteScrollProps }) => (
-        infiniteScrollProps ? (
-            <InfiniteScroll {...infiniteScrollProps}>
-                {messages.map((message) => (
-                    <article key={message.id}>{/* the message */}</article>
-                ))}
-            </InfiniteScroll>
-        ) : (
-            messages.map((message) => (
-                <article key={message.id}>{/* the message */}</article>
-            ))
-        )
-    )}
-</Chat>
-```
-
-It carries `data`, `reverse`, `preserveUrl`, and a `buffer` that starts fetching before the reader reaches the top. On an Inertia 3 page, `Converse::chat` sends the newest page of the transcript (50 messages unless you call `perPage`) as a scroll prop and names its path, so `<InfiniteScroll>` loads older pages as the reader scrolls up and the chat renders them above the newest. It is `null` when the payload does not name where the transcript lives, as in an application without Inertia, which receives the newest page as a plain array that the second branch renders.
-
-Nest only the messages in `<InfiniteScroll>`, and pass `reset: ['chat.messages']` to the visit that starts a new conversation (Inertia's `<Form>` takes it through `options`, `<Link>` cannot): `<InfiniteScroll>` keeps its cursors across visits to the same page, so a new conversation must not load the previous thread's older pages.
+The `queue` mode also covers a message the server refuses because another tab's run holds the thread: the chat follows that run to its end, then sends the message, drops it, or stops that run first and sends it. The message is never lost silently, and a dropped one is handed back to the composer's draft.
 
 ## The Composer
 
@@ -486,52 +314,6 @@ You may pass an `offset` to change the distance from the top of the container:
 
 ```ts
 useTranscriptScroll({ offset: 48 });
-```
-
-## Waiting For A Turn
-
-A turn is added the moment it is sent, and a part is only added once its content arrives, so there is a stretch where the answer exists with nothing in it. The `isAwaitingContent` helper is true for exactly that stretch:
-
-```jsx
-<Chat chat={chat}>
-    {({ messages, isAwaitingContent }) =>
-        messages.map((message) => (
-            <div key={message.id}>
-                {isAwaitingContent(message) && <p>Thinking…</p>}
-            </div>
-        ))
-    }
-</Chat>
-```
-
-It becomes false at the first token, tool call, or citation, and is false for a turn that failed or paused before saying anything. You may import it from the package to use it outside the render prop.
-
-## Markdown
-
-Markdown often arrives before links or code fences are complete. The `renderStreamingMarkdown` helper escapes the input and renders a small subset for partial strings:
-
-```tsx
-import { renderStreamingMarkdown } from "@laravel/converse-react";
-
-<div
-    dangerouslySetInnerHTML={{
-        __html: renderStreamingMarkdown(message.content),
-    }}
-/>;
-```
-
-It is a convenience, not a requirement. You may use it, `marked`, or nothing at all. The server never sends HTML.
-
-## Syncing Other Tabs
-
-A chat stops reading the thread once nothing on it is live, so an idle page holds no connection open, and a turn sent from another tab or device appears on the next send or reload. The `sync` function catches up on the thread from the offset already read, and follows any run that is live until it finishes. Calling it while a read is in flight reuses that read, so you may call it on an interval, when the window regains focus, or from a broadcast:
-
-```ts
-const { sync } = useChat(chat);
-
-setInterval(() => sync(), 5000);
-
-Echo.private(`chat.${userId}`).listen("MessageSent", () => sync());
 ```
 
 ## The Transport
