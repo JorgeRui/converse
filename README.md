@@ -1277,7 +1277,7 @@ Each request contains a JSON body with the `type`, `actionId`, `value`, `user`, 
 
 Converse stores each callback button in your cache for 30 days. After the first click on a `once` button, or after the button expires, a click will reach your bot as an ordinary `Action` event. Therefore, your `handleAction` method should ignore the actions it does not recognize.
 
-Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. The receiving application should store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
+Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. Without this secret, sending a card with a callback button will throw an `InvalidActionCallbackException`. The receiving application should store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
 
 ```php
 use Illuminate\Http\Request;
@@ -1361,7 +1361,7 @@ foreach ($message->attachments() as $attachment) {
 }
 ```
 
-By default, Converse stores up to 5 files per message, each up to 10 MB, and allows only images, PDF files, plain text files, and CSV files. Converse checks each file's MIME type against the file's contents. You may change these limits using the `attachments` options in your application's `config/converse.php` configuration file, where the allowed MIME types may contain wildcards such as `image/*`.
+By default, Converse stores up to 5 files per message, each up to 10 MB, and allows only images, PDF files, plain text files, and CSV files. Converse checks each file's MIME type against the file's contents. You may change these limits using the `attachments` options in your application's `config/converse.php` configuration file, where the allowed MIME types may contain wildcards such as `image/*`. The same limits apply to files sent to a bot's [`web` connection](#web-chat), which rejects a message that exceeds them with a `422` status code.
 
 Converse will not store files that fail these checks. You may retrieve the skipped files using the message's `unavailableAttachments` method, and the reason each file was skipped using its `unavailable` method:
 
@@ -1921,7 +1921,7 @@ After a failed request, the message remains on screen and the chat's `error` val
 </Chat>
 ```
 
-In addition to the `error` message, the chat's `errorCode` value contains a machine-readable code, such as `approval_mismatch` when the user answers an approval request that is no longer pending. For a request that the server rejects with a `422` status code, such as from your web connection's middleware, the `validationErrors` value contains the validation errors, keyed by field name. The `clearError` function clears all three values.
+In addition to the `error` message, the chat's `errorCode` value contains a machine-readable code, such as `approval_mismatch` when the user answers an approval request that is no longer pending. For a request that the server rejects with a `422` status code, the `validationErrors` value contains the validation errors, keyed by field name. For example, the server rejects a message carrying a file that exceeds your [attachment limits](#attachments). The `clearError` function clears all three values.
 
 To run code whenever a request fails, you may pass an `onError` function to the `Chat` component:
 
