@@ -82,7 +82,7 @@ class SerializedEventBot implements HandlesCommands, HandlesDirectMessages
 {
     public function handleCommand(Command $command): void
     {
-        $command->thread()->send("Command {$command->command()} with {$command->text()} from {$command->user()->name()} on {$command->thread()->bot()}.");
+        $command->thread()->send("Command {$command->name()} with {$command->text()} from {$command->user()->name()} on {$command->thread()->bot()}.");
     }
 
     public function handleDirectMessage(Message $message): void

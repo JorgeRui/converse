@@ -81,7 +81,7 @@ it('turns a leading slash into a command event', function (): void {
     [$event] = iterator_to_array(terminalDriver()->events(['text' => '/refund  order 1042 ']));
 
     expect($event)->toBeInstanceOf(Command::class)
-        ->and($event->command())->toBe('refund')
+        ->and($event->name())->toBe('refund')
         ->and($event->text())->toBe('order 1042')
         ->and($event->isDirectMessage())->toBeTrue();
 });

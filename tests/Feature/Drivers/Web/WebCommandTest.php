@@ -120,7 +120,7 @@ class CommandsAndMessagesBot implements HandlesCommands, HandlesDirectMessages
 {
     public function handleCommand(Command $command): void
     {
-        $command->thread()->send("Command {$command->command()} with {$command->text()}.");
+        $command->thread()->send("Command {$command->name()} with {$command->text()}.");
     }
 
     public function handleDirectMessage(Message $message): void

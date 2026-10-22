@@ -39,7 +39,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $command->thread();
 
-        match ($command->command()) {
+        match ($command->name()) {
             'start', 'help' => $thread->send($this->help()),
             'ping' => $thread->send('pong'),
             'docs' => $this->docs($command),
@@ -58,7 +58,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'ephemeral' => $thread->sendEphemeral('Only you can see this. Telegram falls back to a direct message.'),
             'dm' => $this->directMessage($command),
             'event' => $this->event($command),
-            default => $thread->send("Unknown command [/{$command->command()}]. Try /help."),
+            default => $thread->send("Unknown command [/{$command->name()}]. Try /help."),
         };
     }
 
@@ -356,7 +356,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $command->thread()->send(sprintf(
             "command: %s\ntext: %s\nevent id: %s\nthread: %s\nrestored: %s",
-            $command->command(),
+            $command->name(),
             $command->text() === '' ? '(none)' : $command->text(),
             $command->eventId() ?? 'none',
             (string) $command->thread(),

@@ -19,7 +19,7 @@ class Command implements BotEvent, Transcribable
     /** @param  array<string, mixed>  $raw */
     public function __construct(
         protected Thread $thread,
-        protected string $command,
+        protected string $name,
         protected User $user,
         protected string $text = '',
         protected ?string $eventId = null,
@@ -33,9 +33,9 @@ class Command implements BotEvent, Transcribable
         $conversations->storeCommand($this);
     }
 
-    public function command(): string
+    public function name(): string
     {
-        return $this->command;
+        return $this->name;
     }
 
     public function text(): string

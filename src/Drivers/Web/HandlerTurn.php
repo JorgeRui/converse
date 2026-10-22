@@ -113,7 +113,7 @@ class HandlerTurn implements Turn
     protected function text(): string
     {
         return $this->event instanceof Command
-            ? trim('/'.$this->event->command().' '.$this->event->text())
+            ? trim('/'.$this->event->name().' '.$this->event->text())
             : $this->event->text();
     }
 }

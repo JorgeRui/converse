@@ -477,7 +477,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
     {
         return new Command(
             thread: new Thread($this->connection(), (string) ($payload['channel_id'] ?? '')),
-            command: Str::ltrim((string) $payload['command'], '/'),
+            name: Str::ltrim((string) $payload['command'], '/'),
             user: new User(
                 id: (string) ($payload['user_id'] ?? ''),
                 username: $payload['user_name'] ?? null,

@@ -67,7 +67,7 @@ class RoutingHandler implements HandlesActions, HandlesCommands, HandlesDirectMe
 
     public function handleCommand(Command $command): void
     {
-        static::$handled[] = 'command:'.$command->command();
+        static::$handled[] = 'command:'.$command->name();
     }
 }
 
@@ -125,6 +125,7 @@ function message(array $overrides = []): Message
 }
 
 beforeEach(function (): void {
+    config()->set('converse.callbacks.signing_secret', 'callback-secret');
     Converse::fake();
 
     RoutingHandler::$handled = [];
