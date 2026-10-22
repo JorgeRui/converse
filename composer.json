@@ -44,7 +44,7 @@
     },
     "require-dev": {
         "inertiajs/inertia-laravel": "^3.5.2",
-        "larastan/larastan": "^3.13.0",
+        "larastan/larastan": "^3.13.1",
         "laravel/mcp": "^1.1.1",
         "laravel/pint": "^1.32.1",
         "mockery/mockery": "^1.6.15",
