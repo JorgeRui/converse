@@ -164,15 +164,15 @@ Web chats use the `web` connection's `run_timeout` option instead, as described 
 <a name="rate-limits"></a>
 ### Rate Limits
 
-Converse waits out the rate limits of Slack, Telegram, and GitHub for as long as each platform asks. For a short wait, Converse pauses the job and then sends the same request again. You may change the longest wait that pauses the job, in seconds, using the `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` environment variable, which defaults to 5 seconds:
+Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit using the `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` environment variable:
 
 ```ini
 CONVERSE_PROCESSING_RATE_LIMIT_WAIT=10
 ```
 
-For a longer wait, Converse releases the job back onto your [queue](#queues) to run once the wait has passed, up to the number of attempts in the `CONVERSE_PROCESSING_MAX_ATTEMPTS` environment variable, which defaults to 3. Once those attempts run out, Converse drops the turn without sending the usual failure message. Actions, reactions, and commands are released back onto the queue in the same way. Since a job on the `sync`, `deferred`, or `background` queue connection cannot be delayed, such a job fails immediately instead.
+For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using the `CONVERSE_PROCESSING_MAX_ATTEMPTS` environment variable. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately.
 
-A handler bot's turn that runs again will invoke the handler again, so anything the handler sent before the rate limit will be sent again. An agent's finished reply is kept instead, and Converse sends it on the next attempt without prompting the agent again, unless a new message joined the turn in the meantime.
+A handler runs again from the start, so it will send anything it sent before the rate limit a second time. For an agent bot, Converse keeps the agent's finished reply and sends it on the next attempt without prompting the agent again, unless a new message joined the turn in the meantime.
 
 Outside of a turn, such as in your own jobs, a rate limited request will throw a `RateLimitedException`. The exception's `retryAfter` method returns the number of seconds to wait:
 
