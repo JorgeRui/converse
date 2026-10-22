@@ -2065,7 +2065,7 @@ In Vue, you should pass the payload as a getter, so that partial reloads and old
 <a name="custom-drivers"></a>
 ## Custom Drivers
 
-If you would like to support another chat platform, you may register a custom driver using the `Converse` facade's `extend` method. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider`:
+You may support another chat platform by registering a custom driver using the `Converse` facade's `extend` method. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use App\Bots\Drivers\DiscordDriver;
@@ -2136,7 +2136,7 @@ class DiscordDriver extends Driver implements ReceivesWebhooks
 
 The driver's configuration array is available via the `$this->config` property.
 
-The `events` method should yield a bot event for each message in the payload. To let Converse ignore duplicate webhooks, you should give each message its platform ID using the `withId` method, and give each bot event the platform's event ID using the `withEventId` method. In addition, the bot's own messages should be marked using the `isSelf` argument of their `User`, so that Converse ignores them:
+The `events` method should yield a bot event for each message in the payload. To let Converse ignore duplicate webhooks, you should give each message its platform ID using the `withId` method, and give each bot event the platform's event ID using the `withEventId` method. In addition, you should mark the bot's own messages using the `isSelf` argument of their `User`, so that Converse ignores them:
 
 ```php
 use DateTimeImmutable;
@@ -2172,9 +2172,9 @@ For each feature the platform supports, a driver implements the matching interfa
 <a name="pruning-threads"></a>
 ## Pruning Threads
 
-Converse keeps threads and web chat events for the number of days in the `CONVERSE_STORAGE_RETENTION` environment variable, which defaults to 60. A thread will be pruned, along with its messages and stored attachments, once it has had no activity for that many days and has no subscription. Converse does not prune the conversations that the AI SDK stores for your agents.
+Converse keeps threads and web chat events for the number of days in the `CONVERSE_STORAGE_RETENTION` environment variable, which defaults to 60. A thread, along with its messages and stored attachments, becomes prunable once it has had no activity for that many days and has no subscription. Converse does not prune the conversations that the AI SDK stores for your agents.
 
-The `Thread` and `ThreadEvent` models are [prunable](/docs/{{version}}/eloquent#pruning-models). However, since the `model:prune` command only finds the models in your application's `app/Models` directory, you should pass Converse's models to the command when scheduling it in your application's `routes/console.php` file:
+The `Thread` and `ThreadEvent` models are [prunable](/docs/{{version}}/eloquent#pruning-models). However, since the `model:prune` command finds only the models in your application's `app/Models` directory, you should pass Converse's models to the command when scheduling it in your application's `routes/console.php` file:
 
 ```php
 use Illuminate\Support\Facades\Schedule;
@@ -2189,7 +2189,7 @@ Schedule::command('model:prune', [
 <a name="testing"></a>
 ## Testing
 
-When testing your bots, you typically will not want to send messages to Slack or Telegram. You may use the `Converse` facade's `fake` method to record what your bots send instead of sending it. Then, you may send an incoming event to your bot using the `incoming` method and make assertions against the fake.
+In your tests, you typically will not want to send messages to Slack or Telegram. You may use the `Converse` facade's `fake` method to record what your bots send instead of sending it. Then, you may send an incoming event to your bot using the `incoming` method and make assertions against the fake.
 
 Since Converse stores incoming messages in your database and handles them on your queue, your tests should use the `RefreshDatabase` trait and the `sync` queue driver:
 
@@ -2267,7 +2267,7 @@ $fake->assertApprovalResolved(approved: true);
 
 Most assertions also have an opposite, such as `assertNotSent`, `assertNotEdited`, `assertNotDeleted`, `assertReactionNotAdded`, `assertAttachmentNotSent`, and `assertNoApprovalRequested`.
 
-If you need to inspect a message more closely, you may pass a closure to the `assertSent`, `assertNotSent`, `assertEdited`, `assertNotEdited`, `assertAttachmentSent`, `assertAttachmentNotSent`, and `assertDirectMessageSent` assertions. The closure receives the message's content, which is a string, a `Markdown` instance, or a card, along with the thread it was sent to:
+To inspect a message more closely, you may pass a closure to the `assertSent`, `assertNotSent`, `assertEdited`, `assertNotEdited`, `assertAttachmentSent`, `assertAttachmentNotSent`, and `assertDirectMessageSent` assertions. The closure receives the message's content, which is a string, a `Markdown` instance, or a card, along with the thread it was sent to:
 
 ```php
 use Laravel\Converse\Cards\Card;
@@ -2320,7 +2320,7 @@ Converse::incoming('support', new Action(
 $fake->assertEdited('approved');
 ```
 
-When an agent's tools look up users or download attachments, you may give the fake the data it should return using the `withUsers` and `withAttachmentContents` methods. In addition, the `withUsers` and `withChannels` methods provide the users and channels that the `@user` and `#channel` destinations of your [schedules](#scheduled-turns) resolve to:
+For agents whose tools look up users or download attachments, you may give the fake the data it should return using the `withUsers` and `withAttachmentContents` methods. In addition, the `withUsers` and `withChannels` methods provide the users and channels that the `@user` and `#channel` destinations of your [schedules](#scheduled-turns) resolve to:
 
 ```php
 use Laravel\Converse\Channel;
@@ -2379,4 +2379,4 @@ public function test_the_assistant_answers_in_the_web_chat(): void
 }
 ```
 
-When your tests use the `sync` queue driver, the turn will have finished by the time the request returns.
+With the `sync` queue driver, the turn will have finished by the time the request returns.
