@@ -1415,7 +1415,7 @@ Of course, handler bots also work on the `web` connection. On this connection, e
 
 The `web` connection registers routes for sending messages, streaming the thread's events, and cancelling a turn. These routes use the middleware in the connection's `middleware` configuration option, which is `['web']` by default. Your [bot middleware](#middleware) will run for web turns as well.
 
-Next, pass the result of the `Converse::chat` method to your page. The result contains the authenticated user's latest thread with the bot, along with the URLs of the bot's routes. Since a chat belongs to the [authenticated user](#identifying-web-users), you should add the `auth` middleware to the page's route. Unless you [allow guests](#allowing-guests), when no user is authenticated, the `chat` method will throw an `AuthenticationException` and the bot's routes will respond with a `401` status code:
+Next, pass the chat's props to your page using the `Converse::chat` method. These props contain the authenticated user's latest thread with the bot, along with the URLs of the bot's routes. Since a chat belongs to the [authenticated user](#identifying-web-users), you should add the `auth` middleware to the page's route. Unless you [allow guests](#allowing-guests), when no user is authenticated, the `chat` method will throw an `AuthenticationException` and the bot's routes will respond with a `401` status code:
 
 ```php
 use Illuminate\Support\Facades\Route;
@@ -1501,7 +1501,31 @@ defineProps<{ chat: ChatPayload }>();
 </template>
 ```
 
-The chat's `status` value contains the chat's current state, which may be `ready`, `submitted`, `streaming`, `resuming`, or `error`. For example, you may display a loading indicator while the status is `submitted` or `streaming`. Since the messages a user sends during a turn are [queued](#sending-messages-from-the-browser) by default, you do not need to disable the form while the bot is answering.
+To scroll each new prompt into view as the answer arrives, see the [scrolling the transcript](#scrolling-the-transcript) documentation.
+
+The chat's `status` value contains the chat's current state, which may be `ready`, `submitted`, `streaming`, `resuming`, or `error`. For example, you may display a loading indicator while the status is `submitted` or `streaming`:
+
+```tsx tab=React
+<Chat chat={chat}>
+    {({ messages, composer, status }) => (
+        <>
+            {/* ... */}
+
+            {(status === "submitted" || status === "streaming") && <p>Answering...</p>}
+        </>
+    )}
+</Chat>
+```
+
+```vue tab=Vue
+<Chat :chat v-slot="{ messages, composer, status }">
+    <!-- ... -->
+
+    <p v-if="status === 'submitted' || status === 'streaming'">Answering...</p>
+</Chat>
+```
+
+Since the messages a user sends during a turn are [queued](#sending-messages-from-the-browser) by default, you do not need to disable the form while the bot is answering.
 
 Each message's `content` property contains the message's full text. When a turn uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
@@ -1535,19 +1559,27 @@ import { renderStreamingMarkdown } from "@laravel/converse-vue";
 <a name="scrolling-the-transcript"></a>
 #### Scrolling the Transcript
 
-By default, the `Chat` component scrolls each new prompt to the top of the transcript and holds it there while the answer arrives. For this to work, you should pass the `composer.container` value to your scrollable element as its `ref`, add the package's `promptAttribute` to each user message, and render an empty element with the `composer.spacerStyle` style at the end of the scrollable element. The chat scaffolded by the `converse:install` command already does this:
+Like most AI chat interfaces, the `Chat` component may scroll each new prompt to the top of the transcript and hold it there while the answer arrives below it. This way, the user reads the answer from its first line instead of following the bottom of the transcript as it grows.
+
+To enable this behavior, pass the `composer.container` value to your scrollable element as its `ref`, add the package's `promptAttribute` to each user message, and render an empty element with the `composer.spacerStyle` style at the end of the scrollable element. The spacer gives the newest prompt enough room to reach the top of the transcript.
+
+Since the transcript must scroll instead of the page, a full-page chat typically places the scrollable element above the form in a flex column that fills the screen. The chat scaffolded by the `converse:install` command already uses this layout:
 
 ```tsx tab=React
 import { promptAttribute } from "@laravel/converse-react";
 
-<div ref={composer.container} className="overflow-y-auto">
-    {messages.map((message) => (
-        <div key={message.id} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
-            {message.content}
-        </div>
-    ))}
+<div className="flex h-dvh flex-col">
+    <div ref={composer.container} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
+        {messages.map((message) => (
+            <div key={message.id} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
+                {message.content}
+            </div>
+        ))}
 
-    <div style={composer.spacerStyle} />
+        <div style={composer.spacerStyle} />
+    </div>
+
+    <form>{/* ... */}</form>
 </div>
 ```
 
@@ -1557,21 +1589,27 @@ import { promptAttribute } from "@laravel/converse-vue";
 </script>
 
 <template>
-    <div :ref="composer.container" class="overflow-y-auto">
-        <div
-            v-for="message in messages"
-            :key="message.id"
-            v-bind="message.role === 'user' ? { [promptAttribute]: '' } : {}"
-        >
-            {{ message.content }}
+    <div class="flex h-dvh flex-col">
+        <div :ref="composer.container" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
+            <div
+                v-for="message in messages"
+                :key="message.id"
+                v-bind="message.role === 'user' ? { [promptAttribute]: '' } : {}"
+            >
+                {{ message.content }}
+            </div>
+
+            <div :style="composer.spacerStyle" />
         </div>
 
-        <div :style="composer.spacerStyle" />
+        <form><!-- ... --></form>
     </div>
 </template>
 ```
 
-If you would like to leave the scroll position alone, such as for a chat in a sidebar, you may pass `false` to the `anchorPrompts` prop of the `Chat` component.
+The prompt is anchored 24 pixels below the top of the scrollable element, so you should space your messages at least that far apart, as the `gap-6` class does above. Otherwise, the end of the previous message will remain visible above the prompt. Within a layout that has its own header, such as a starter kit's app layout, the column should fill the space below the header instead of the whole screen.
+
+To leave the scroll position alone, such as for a chat in a sidebar, you may pass `false` to the `anchorPrompts` prop of the `Chat` component.
 
 <a name="running-web-turns"></a>
 ### Running Web Turns
@@ -1599,7 +1637,7 @@ By default, Converse will dispatch each web turn to your queue, so a [queue work
 > [!WARNING]
 > The [`retry_after`](/docs/{{version}}/queues#job-expiration) value of your queue connection must be greater than the `run_timeout` value. Otherwise, Converse will throw an exception when a user sends a message.
 
-When the `queue` option is `false`, or your queue connection uses the `sync` driver, Converse will run the turn after sending the response, so you do not need a queue worker. Running a turn after the response requires a server that runs PHP-FPM, such as [Laravel Herd](https://herd.laravel.com) or a server provisioned by [Laravel Forge](https://forge.laravel.com), since the `php artisan serve` command is unable to finish a response early. When a turn runs after the response, the `run_timeout` option is not enforced.
+Converse will run the turn after sending the response when the `queue` option is `false` or your queue connection uses the `sync` driver, so you do not need a queue worker. However, this does not work with the `php artisan serve` command, since it is unable to finish a response early. Locally, you may use [Laravel Herd](https://herd.laravel.com) instead. The `run_timeout` option is not enforced for turns that run after the response.
 
 <a name="streaming-and-polling"></a>
 #### Streaming and Polling
@@ -1624,7 +1662,7 @@ Converse::agent('assistant', Assistant::class)
 <a name="paginating-messages"></a>
 ### Paginating Messages
 
-When your application uses Inertia 3, `Converse::chat` sends the newest 50 messages of the thread as an Inertia scroll prop. You may change the number of messages using the `perPage` method:
+In an [Inertia](https://inertiajs.com) application, `Converse::chat` sends the newest 50 messages of the thread as an Inertia scroll prop. You may change the number of messages using the `perPage` method:
 
 ```php
 'chat' => Converse::chat('assistant')->perPage(20),
@@ -1636,17 +1674,13 @@ To load older messages as the user scrolls up, pass the chat's `infiniteScrollPr
 import { InfiniteScroll } from "@inertiajs/react";
 
 <Chat chat={chat}>
-    {({ messages, infiniteScrollProps }) => {
-        const transcript = messages.map((message) => (
-            <article key={message.id}>{message.content}</article>
-        ));
-
-        return infiniteScrollProps ? (
-            <InfiniteScroll {...infiniteScrollProps}>{transcript}</InfiniteScroll>
-        ) : (
-            transcript
-        );
-    }}
+    {({ messages, infiniteScrollProps }) => (
+        <InfiniteScroll {...infiniteScrollProps!}>
+            {messages.map((message) => (
+                <article key={message.id}>{message.content}</article>
+            ))}
+        </InfiniteScroll>
+    )}
 </Chat>
 ```
 
@@ -1657,22 +1691,16 @@ import { InfiniteScroll } from "@inertiajs/vue3";
 
 <template>
     <Chat :chat v-slot="{ messages, infiniteScrollProps }">
-        <InfiniteScroll v-if="infiniteScrollProps" v-bind="infiniteScrollProps">
+        <InfiniteScroll v-bind="infiniteScrollProps!">
             <article v-for="message in messages" :key="message.id">
                 {{ message.content }}
             </article>
         </InfiniteScroll>
-
-        <template v-else>
-            <article v-for="message in messages" :key="message.id">
-                {{ message.content }}
-            </article>
-        </template>
     </Chat>
 </template>
 ```
 
-Without Inertia, `infiniteScrollProps` is `null` and the chat only contains the newest page of messages. The chat may be converted to an array or JSON, so you may also pass it to a Blade view or return it from a route.
+Without Inertia, `infiniteScrollProps` is `null` and the chat's props contain only the newest page of messages. The `ChatProps` instance returned by the `Converse::chat` method implements the `Illuminate\Contracts\Support\Arrayable` and `Jsonable` contracts, so you may also pass it to a Blade view or return it from a route.
 
 <a name="starting-new-threads"></a>
 ### Starting New Threads
@@ -1745,11 +1773,47 @@ For example, to interrupt the current turn when the user sends a message:
 <Chat :chat queue="interrupt">
 ```
 
-When a message is dropped, the `send` function resolves to `false`. When a turn is interrupted, it will stop at its next event. However, you will still be billed for the tokens your AI provider has already generated.
+The `send` function resolves to `false` for a dropped message, and an interrupted turn stops at its next event. However, you will still be billed for the tokens your AI provider has already generated.
 
 You may also stop a turn yourself using the `cancel` function. The partial answer will remain on screen.
 
-A chat only reads the thread while a turn is running, so the messages a user sends from another tab or device will appear after the next send or page reload. If you would like to display them sooner, you may invoke the chat's `sync` function, such as on an interval or when the window regains focus.
+A chat reads the thread only while a turn is running, so the messages a user sends from another tab or device will appear after the next send or page reload. To display them sooner, you may invoke the chat's `sync` function, which is also passed to the `Chat` component's ref. For example, you may invoke it whenever your application learns that the thread has changed, such as from a [broadcast event](/docs/{{version}}/broadcasting) listener:
+
+```tsx tab=React
+import { Chat, type ChatPayload, type ChatRef } from "@laravel/converse-react";
+import { useRef } from "react";
+
+export default function ChatPage({ chat }: { chat: ChatPayload }) {
+    const conversation = useRef<ChatRef>(null);
+
+    function onThreadChanged() {
+        conversation.current?.sync();
+    }
+
+    return <Chat chat={chat} ref={conversation}>{/* ... */}</Chat>;
+}
+```
+
+```vue tab=Vue
+<script setup lang="ts">
+import { Chat, type ChatPayload } from "@laravel/converse-vue";
+import { useTemplateRef } from "vue";
+
+defineProps<{ chat: ChatPayload }>();
+
+const conversation = useTemplateRef("conversation");
+
+function onThreadChanged() {
+    conversation.value?.sync();
+}
+</script>
+
+<template>
+    <Chat ref="conversation" :chat>
+        <!-- ... -->
+    </Chat>
+</template>
+```
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
@@ -1816,9 +1880,43 @@ await respond({
 <a name="handling-errors"></a>
 ### Handling Errors
 
-When a request fails, the message remains on screen and the chat's `error` value contains the error message. You may send the failed request again using the `retry` function, or dismiss the error using the `clearError` function. However, since handler bots do not replay failed turns, you should check the `can.retry` value before offering to retry.
+After a failed request, the message remains on screen and the chat's `error` value contains the error message. You may send the failed request again using the `retry` function, or dismiss the error using the `clearError` function. However, since handler bots do not replay failed turns, you should check the `can.retry` value before offering to retry:
 
-If you would like to run code whenever a request fails, you may pass an `onError` function to the `Chat` component:
+```tsx tab=React
+<Chat chat={chat}>
+    {({ messages, composer, error, can, retry, clearError }) => (
+        <>
+            {/* ... */}
+
+            {error && (
+                <div>
+                    <p>{error}</p>
+
+                    {can.retry && <button onClick={() => retry()}>Retry</button>}
+
+                    <button onClick={() => clearError()}>Dismiss</button>
+                </div>
+            )}
+        </>
+    )}
+</Chat>
+```
+
+```vue tab=Vue
+<Chat :chat v-slot="{ messages, composer, error, can, retry, clearError }">
+    <!-- ... -->
+
+    <div v-if="error">
+        <p>{{ error }}</p>
+
+        <button v-if="can.retry" @click="retry()">Retry</button>
+
+        <button @click="clearError()">Dismiss</button>
+    </div>
+</Chat>
+```
+
+To run code whenever a request fails, you may pass an `onError` function to the `Chat` component:
 
 ```tsx tab=React
 <Chat chat={chat} onError={(error) => console.error(error)}>
@@ -1878,7 +1976,7 @@ public function toConverseUser(): ConverseUser
 <a name="allowing-guests"></a>
 ### Allowing Guests
 
-By default, Converse refuses chats from visitors who are not signed in. If you would like to allow guests to chat, you may set the `guests` option of the `web` connection to `true`. Since a guest chat runs your agent for anyone who visits your page, you should also rate limit the connection's routes:
+By default, Converse refuses chats from visitors who are not signed in. You may allow guests to chat by setting the `guests` option of the `web` connection to `true`. Since a guest chat runs your agent for anyone who visits your page, you should also rate limit the connection's routes:
 
 ```php
 'middleware' => ['web', 'throttle:30,1'],
@@ -1907,6 +2005,27 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('billing', BillingAgent::class)
     ->connection('web')
     ->allowGuests(false);
+```
+
+Since each web connection has its own routes and options, you may also define a second web connection for guests, such as one with a stricter rate limit, while signed-in users continue to use the `web` connection:
+
+```php
+'guest' => [
+    'driver' => 'web',
+    'middleware' => ['web', 'throttle:10,1'],
+    'guests' => true,
+],
+```
+
+Then, register the bot on both connections, and pass the guest connection's name to the `Converse::chat` method on the page that guests visit:
+
+```php
+Converse::agent('sales', SalesAgent::class)
+    ->connection('web', 'guest');
+```
+
+```php
+'chat' => Converse::chat('sales', connection: 'guest'),
 ```
 
 <a name="custom-drivers"></a>
