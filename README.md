@@ -1362,7 +1362,17 @@ foreach ($message->attachments() as $attachment) {
 
 By default, Converse stores up to 5 files per message, each up to 10 MB, and only allows images, PDF files, plain text files, and CSV files. Converse checks each file's MIME type against the file's contents. You may change these limits using the `attachments` options in your application's `config/converse.php` configuration file, where the allowed MIME types may contain wildcards such as `image/*`.
 
-Files that fail these checks will not be stored. However, you may determine which files were skipped using the message's `unavailableAttachments` method, and each skipped file's `unavailable` method returns the reason. Since GitHub does not send attachments to your bot, the `attachments` method always returns an empty collection on GitHub.
+Files that fail these checks will not be stored. You may retrieve the skipped files using the message's `unavailableAttachments` method, and the reason each file was skipped using its `unavailable` method:
+
+```php
+foreach ($message->unavailableAttachments() as $attachment) {
+    $message->thread()->send(
+        "I skipped {$attachment->name()}: {$attachment->unavailable()}."
+    );
+}
+```
+
+Since GitHub does not send attachments to your bot, the `attachments` method always returns an empty collection on GitHub.
 
 > [!WARNING]
 > Since your users upload these files, Converse will refuse to store them on a publicly accessible disk.
