@@ -9,8 +9,6 @@
 
 - [Introduction](#introduction)
 - [Installation](#installation)
-- [Chatting With An Agent](#chatting-with-an-agent)
-- [The `<Chat>` Component](#the-chat-component)
 - [The `useChat` Composable](#the-usechat-composable)
 - [Status](#status)
 - [Messages](#messages)
@@ -18,14 +16,16 @@
 - [The Composer](#the-composer)
 - [Anchoring The Transcript](#anchoring-the-transcript)
 - [The Transport](#the-transport)
+- [`<Chat>` Props](#chat-props)
 - [License](#license)
 
 ## Introduction
 
-Easily build chat interfaces for [Laravel AI](https://github.com/laravel/ai) agents in your Vue application.
+This package provides the Vue components for the web chat of [Laravel Converse](https://github.com/laravel/converse).
 
-> [!WARNING]
-> This is an early preview, not a finished package. It is not in its final form: names, props, options, and the shape of the payload will change, and they will change without a deprecation path or a migration guide. Do not build anything on it that you are not prepared to rewrite.
+**To add a chat to your application, follow the [web chat documentation](https://github.com/laravel/converse#web-chat).** It covers the server side, the `<Chat>` component, streaming, approvals, errors, and paging older messages.
+
+This README documents the lower-level API that the `<Chat>` component is built on, for building your own chat component using the `useChat` composable.
 
 ## Installation
 
@@ -34,92 +34,6 @@ npm install @laravel/converse-vue
 ```
 
 Requires Vue 3.5 or later.
-
-## Chatting With An Agent
-
-Laravel Converse manages the client-side state for a conversation with a Converse bot. It tracks messages, streamed responses, pending approvals, queued prompts, and errors while you render the interface.
-
-Your Laravel application stores the thread. Each message is sent as a JSON `POST` request that claims a run for the thread, and the thread's AG-UI events, every turn on it included, are read from one stream that every open tab follows and a reloaded page picks back up.
-
-To get started, pass the chat payload returned by your controller to the `<Chat>` component:
-
-```vue
-<script setup lang="ts">
-import { Chat } from "@laravel/converse-vue";
-import type { ChatPayload } from "@laravel/converse-vue";
-
-defineProps<{ chat: ChatPayload }>();
-</script>
-
-<template>
-    <Chat :chat v-slot="{ messages, send, status }">
-        <div v-for="message in messages" :key="message.id">
-            <strong>{{ message.role }}</strong>
-            <p>{{ message.content }}</p>
-        </div>
-
-        <button :disabled="status !== 'ready'" @click="send('Hello!')">
-            Send
-        </button>
-    </Chat>
-</template>
-```
-
-The [Laravel Converse documentation](https://github.com/laravel/converse#web-chat) covers the server side of the web chat, along with rendering the `<Chat>` component, approvals, errors, paging older messages, and starting new conversations. This README is the reference for the package's API.
-
-## The `<Chat>` Component
-
-The `<Chat>` component takes the chat payload and hands you the thread in its default slot. Every option `useChat` accepts, except `onSessionChange`, is also a prop, so a page rarely needs to reach for the composable just to pass a single callback:
-
-```ts
-type ChatProps = {
-    chat: ChatSource;
-
-    // Forwarded to `useChat`
-    connection?: ChatConnection;
-    history?: ChatMessage[];
-    queue?: "queue" | "drop" | "interrupt";
-    headers?: Record<string, string>;
-    csrfToken?: string;
-    credentials?: RequestCredentials;
-    onEvent?: (event: AgUiEvent) => void;
-    onFinish?: (message: ChatMessage) => void;
-    onError?: (error: Error) => void;
-
-    // The component's own
-    anchorPrompts?: boolean;
-    hasPrevious?: boolean;
-    loadPrevious?: () => void;
-};
-```
-
-Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
-
-```vue
-<Chat :chat :on-error="report" v-slot="{ messages, send, status }">
-    <!-- ... -->
-</Chat>
-```
-
-The `anchorPrompts` prop scrolls each new prompt to the top of the transcript and holds it there. It defaults to `true`. You may turn it off for a chat in a sidebar, where reserving a viewport of room under the prompt is worse than leaving the scroll alone. The `hasPrevious` and `loadPrevious` props are passed straight through to the slot, for a page driving pagination itself rather than nesting `<InfiniteScroll>`.
-
-A template ref reaches the chat from the script, such as from a timer, with the slot's values already unwrapped:
-
-```vue
-<script setup lang="ts">
-import { useTemplateRef } from "vue";
-
-const thread = useTemplateRef("thread");
-</script>
-
-<template>
-    <Chat ref="thread" :chat v-slot="{ messages }">
-        <!-- ... -->
-    </Chat>
-
-    <button @click="thread?.reset()">Start over</button>
-</template>
-```
 
 ## The `useChat` Composable
 
@@ -155,13 +69,11 @@ type UseChatOptions = {
 };
 ```
 
-Every option except the callbacks may be a plain value, a ref, or a getter, and `connection` a value or a ref. The `history` option supplies the transcript when it does not come from the payload, which is read again whenever it is absent.
+Every option except the callbacks may be a plain value, a ref, or a getter, while `connection` may be a value or a ref. The `history` option supplies the transcript when it does not come from the payload. While the option is absent, the chat falls back to the payload's transcript.
 
-The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
+The `onEvent` callback receives every AG-UI event as it arrives, the `onFinish` callback receives the completed message, and the `onError` callback receives anything the transport threw.
 
 The `queue` option is read each time a message arrives while the thread is busy, so a ref you change applies to the next one. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read at the start of every request, so a ref you change reaches the next turn.
-
-Each of these, except `onSessionChange`, is also a prop on `<Chat>`. On the component they are plain values rather than refs or getters, since Vue already tracks a prop.
 
 ## Status
 
@@ -175,21 +87,11 @@ The `status` value is one of the following:
 | `resuming`  | Rejoined a run already in flight, replaying the events it already wrote |
 | `error`     | The last request failed                                      |
 
-A separate `streaming` boolean is also returned. The `can` object exposes what the thread supports: `can.approve`, `can.stream`, and `can.retry`. A handler bot neither pauses for approval nor replays a failed turn, so both are `false` for it.
+A separate `streaming` boolean is also returned. The `can` object exposes what the thread supports: `can.approve`, `can.stream`, and `can.retry`. A handler bot neither pauses for approval nor replays a failed turn, so `can.approve` and `can.retry` are `false` for it.
 
 ## Messages
 
-The `content` property is the answer with the streamed fragments already joined, which is all a simple transcript needs:
-
-```vue
-<template>
-    <article v-for="message in messages" :key="message.id">
-        <p>{{ message.content }}</p>
-    </article>
-</template>
-```
-
-The `parts` property is the same answer as an ordered list. You may render it instead when a turn uses tools, reasoning, or search, so each piece appears where it arrived rather than collected at the end:
+Each message's `content` property holds the answer as one string. The `parts` property holds the same answer as an ordered list. For a turn that uses tools, reasoning, or search, you may render the parts instead, so each piece appears where it arrived:
 
 ```vue
 <template>
@@ -223,13 +125,13 @@ A part is added when its content arrives, so a message that is still thinking ha
 
 Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 
-Messages sent from the browser are rendered immediately. The send itself answers with the run, not the message: the thread's stream hands the prompt back under its stored ID, naming the local copy as `clientMessageId`, so the local copy is kept rather than rendered twice and takes the stored ID once the run finishes.
+A message sent from the browser is rendered immediately. Once the server stores it, the message takes its stored ID and keeps the local one as `clientMessageId`.
 
 ## Sending
 
 The [Laravel Converse documentation](https://github.com/laravel/converse#sending-messages-from-the-browser) covers the `send` and `cancel` methods and the `queue` modes. Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
 
-The `queue` mode also covers a message the server refuses because another tab's run holds the thread: the chat follows that run to its end, then sends the message, drops it, or stops that run first and sends it. The message is never lost silently, and a dropped one is handed back to the composer's draft.
+The `queue` mode also applies to a message the server refuses because another tab's run holds the thread. Depending on the mode, the chat sends the message once that run finishes, drops it, or stops that run first and then sends it. A dropped message returns to the composer's draft, so it is never lost silently.
 
 ## The Composer
 
@@ -281,13 +183,9 @@ useTranscriptScroll({ offset: 48 });
 
 ## The Transport
 
-By default, each message is sent as a JSON `POST` request to `payload.endpoint`, which claims a run for the thread and answers with the run's ID and the thread `offset` its events begin after. Every event on the thread, whichever tab or device sent the turn, is read with a `GET` request to `payload.streamEndpoint` as server-sent events, each carrying its position in the thread as its `id`. The chat keeps that read open while a run on the thread is live, so a turn another tab started keeps arriving after a reload, and its own prompt, which comes back on the same stream, is recognised rather than shown twice. Once nothing is live, the read ends. A dropped connection reconnects from the last event it applied. The CSRF token is discovered for you, from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
+By default, each message is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run for the thread. While a run is live, the chat reads the thread's events as server-sent events from the payload's `streamEndpoint`, whichever tab or device sent the turn. A dropped connection resumes from the last event it applied. The CSRF token is read from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
 
-When the web connection uses the `poll` transport, the server never holds the read open. Each read returns once it has caught up, and the chat reads again after the interval the server sends, for as long as a run is live.
-
-The payload's `streamEndpoint` is the `converse.{connection}.stream` route with `:thread` standing in for the thread ID, so the page never writes the URL out itself.
-
-The payload's `offset` is the thread position its transcript was rendered at. A chat that reads one follows the thread from there on mount, so a reloaded page picks up an answer that was still arriving without replaying the ones it already shows. The `status` value is `resuming` while that catch-up is in flight, the `session` value holds the thread ID and the offset read so far, and `onSessionChange` reports each move of it. A message sent while a turn from another tab is answering waits for it, as `queue` says, and `cancel` stops whichever run is answering.
+A reloaded page follows the thread from the payload's `offset`, so an answer that was still arriving continues without replaying what the page already shows. The `status` value is `resuming` during that catch-up, and the `onSessionChange` callback reports the thread and offset the chat has read so far.
 
 You may send the request yourself by passing a `connection`:
 
@@ -299,7 +197,37 @@ useChat(source, {
 });
 ```
 
-A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This is how a turn may be driven over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
+A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This way, you may drive a turn over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
+
+## `<Chat>` Props
+
+The `<Chat>` component takes the chat payload and hands you the thread in its default slot. Every option `useChat` accepts, except `onSessionChange`, is also a prop, so a page rarely needs to reach for the composable just to pass a single callback:
+
+```ts
+type ChatProps = {
+    chat: ChatSource;
+
+    // Forwarded to `useChat`
+    connection?: ChatConnection;
+    history?: ChatMessage[];
+    queue?: "queue" | "drop" | "interrupt";
+    headers?: Record<string, string>;
+    csrfToken?: string;
+    credentials?: RequestCredentials;
+    onEvent?: (event: AgUiEvent) => void;
+    onFinish?: (message: ChatMessage) => void;
+    onError?: (error: Error) => void;
+
+    // The component's own
+    anchorPrompts?: boolean;
+    hasPrevious?: boolean;
+    loadPrevious?: () => void;
+};
+```
+
+The `hasPrevious` and `loadPrevious` props are passed straight through to the slot, for a page driving pagination itself rather than nesting `<InfiniteScroll>`. The `anchorPrompts` prop is covered in the [Laravel Converse documentation](https://github.com/laravel/converse#scrolling-the-transcript).
+
+A template ref on `<Chat>` receives the same values as the slot, already unwrapped, so you may use them from your script.
 
 ## License
 
