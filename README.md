@@ -50,6 +50,7 @@
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
     - [Allowing Guests](#allowing-guests)
+    - [Building Your Own Chat](#building-your-own-chat)
 - [Custom Drivers](#custom-drivers)
 - [Pruning Threads](#pruning-threads)
 - [Testing](#testing)
@@ -2033,6 +2034,33 @@ Converse::agent('sales', SalesAgent::class)
 ```php
 'chat' => Converse::chat('sales', connection: 'guest'),
 ```
+
+<a name="building-your-own-chat"></a>
+### Building Your Own Chat
+
+The `Chat` component is the recommended way to render a chat. However, the component is built on the `useChat` hook and composable, which return the same chat values without rendering anything. You may use them directly to build your own chat component, wiring up the composer and the [transcript scrolling](#scrolling-the-transcript) yourself:
+
+```tsx tab=React
+import { useChat, type ChatPayload } from "@laravel/converse-react";
+
+export default function ChatPage({ chat }: { chat: ChatPayload }) {
+    const { messages, send, status } = useChat(chat);
+
+    // ...
+}
+```
+
+```vue tab=Vue
+<script setup lang="ts">
+import { useChat, type ChatPayload } from "@laravel/converse-vue";
+
+const props = defineProps<{ chat: ChatPayload }>();
+
+const { messages, send, status } = useChat(() => props.chat);
+</script>
+```
+
+In Vue, you should pass the payload as a getter, so that partial reloads and older pages of messages update the transcript. The [React](https://github.com/laravel/converse/tree/0.x/packages/react#readme) and [Vue](https://github.com/laravel/converse/tree/0.x/packages/vue#readme) packages document every option `useChat` accepts.
 
 <a name="custom-drivers"></a>
 ## Custom Drivers
