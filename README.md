@@ -23,6 +23,7 @@
 - [Handlers](#handlers)
     - [Creating Handlers](#creating-handlers)
     - [Bot Events](#bot-events)
+    - [Identifying Platform Users](#identifying-platform-users)
     - [Subscriptions](#subscriptions)
     - [Batched Messages](#batched-messages)
     - [Combining Agents and Handlers](#combining-agents-and-handlers)
@@ -356,6 +357,8 @@ The body of an issue or pull request is the first message in its thread. Comment
 GitHub renders comments as GitHub Flavored Markdown. Converse posts a plain string as literal text, so Markdown characters will be escaped and `@` handles will not notify anyone. To format a comment or mention a user, you should send a [`Markdown` instance](#sending-messages). [Cards](#cards) are also rendered as Markdown. Link buttons become links, and other controls become bold labels.
 
 Since GitHub does not offer buttons, [tool approval](#tool-approvals) requests ask the user to reply with a word such as `approve` or `reject`. The reply may mention the bot, such as `@support approve`.
+
+On GitHub, the `id` method of an event's [user](#bot-events) returns the user's login, such as `taylorotwell`, since GitHub identifies the author of a comment by login.
 
 Your bot may add and remove the eight reactions GitHub offers, which correspond to the following `Emoji` enum cases: `ThumbsUp`, `ThumbsDown`, `Laugh`, `Thinking`, `Heart`, `Party`, `Rocket`, and `Eyes`. However, GitHub does not send reaction events to your bot. In addition, your bot may edit the body of an issue or pull request, but it may not delete it. The [capabilities](#capabilities) table lists the other features GitHub does not support.
 
@@ -943,6 +946,66 @@ public function handleReaction(Reaction $reaction): void
 }
 ```
 
+<a name="identifying-platform-users"></a>
+### Identifying Platform Users
+
+Each platform identifies a user by its own ID, such as `U0123456789` on Slack or a login on GitHub, so the same person has a different ID on each platform. To recognize the person as one of your application's users, you may store each platform ID in a model that belongs to the user, such as a `ConnectedAccount` model, and look it up using the event's connection and user:
+
+```php
+use Laravel\Converse\Contracts\BotEvent;
+
+/**
+ * Find the user who sent the given bot event.
+ */
+public static function userFor(BotEvent $event): ?User
+{
+    if ($event->user()->isAnonymous()) {
+        return null;
+    }
+
+    return static::query()
+        ->where('connection', $event->thread()->connection())
+        ->where('platform_user_id', $event->user()->id())
+        ->first()
+        ?->user;
+}
+```
+
+A [middleware](#middleware) may then drop the events of people your application does not know yet, and send them a link to sign in. Since a [`LinkButton`](#link-buttons) opens a URL without reaching your bot, a signed URL that carries the connection and the platform ID allows the signed-in user to claim the platform account:
+
+```php
+use Illuminate\Support\Facades\URL;
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\LinkButton;
+
+$url = URL::temporarySignedRoute('accounts.connect', now()->addMinutes(30), [
+    'connection' => $event->thread()->connection(),
+    'id' => $event->user()->id(),
+]);
+
+$event->thread()->sendEphemeral(
+    Card::make('Connect your account')
+        ->withChildren(Actions::make(LinkButton::make('Sign in', $url)))
+        ->withFallback("Sign in to connect your account: {$url}"),
+    $event->user(),
+);
+```
+
+An agent bot's closure may receive both the web chat's [`$participant`](#agent-bots) and the newest `$message`, so a single bot may resolve its user on every connection:
+
+```php
+use App\Ai\Agents\SupportAgent;
+use App\Models\ConnectedAccount;
+use App\Models\User;
+use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('support', fn (?User $participant, BotEvent $message) => new SupportAgent(
+    $participant ?? ConnectedAccount::userFor($message),
+))->connection('web', 'slack', 'telegram');
+```
+
 <a name="subscriptions"></a>
 ### Subscriptions
 
@@ -1012,6 +1075,20 @@ $issue = Converse::bot('support')->thread('github', 'laravel/converse', '42');
 ```
 
 The `bot` method returns any registered bot, whether it is an agent bot or a handler bot. Like the `in` method of a [schedule](#scheduled-turns), the `thread` method will resolve a channel name such as `#support` to its ID.
+
+To reply to a thread later, such as when a long-running job finishes, you may store the thread's `connection`, `channel()->id()`, and `id` values, then pass them back to the `thread` method:
+
+```php
+$order->update([
+    'chat_connection' => $thread->connection(),
+    'chat_channel' => $thread->channel()->id(),
+    'chat_thread' => $thread->id(),
+]);
+
+Converse::bot('support')
+    ->thread($order->chat_connection, $order->chat_channel, $order->chat_thread)
+    ->send('Your order has shipped.');
+```
 
 <a name="sending-messages"></a>
 ### Sending Messages
