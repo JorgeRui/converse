@@ -292,14 +292,13 @@ Converse verifies each Telegram webhook using a secret that you register with Te
 php artisan converse:webhook-secret telegram
 ```
 
-Next, register the bot's webhook URL and secret with Telegram, replacing the token, the URL, and the secret with your own values:
+Next, register the bot's [webhook URL](#webhooks) and secret with Telegram using the `converse:webhook-register` Artisan command, which accepts the bot's name and the connection:
 
 ```shell
-curl -X POST "https://api.telegram.org/bot<your-bot-token>/setWebhook" \
-    -d "url=https://example.com/converse/support/telegram" \
-    -d "secret_token=<your-webhook-secret>" \
-    -d "allowed_updates=[\"message\",\"edited_message\",\"channel_post\",\"edited_channel_post\",\"callback_query\",\"message_reaction\"]"
+php artisan converse:webhook-register support telegram
 ```
+
+If you later regenerate the webhook secret, run the `converse:webhook-register` command again so that Telegram sends the new secret.
 
 By default, Telegram's privacy mode limits a bot to the group messages meant for it, such as commands and replies to the bot's messages. To receive every group message, send `/setprivacy` to BotFather, choose "Disable", and then remove the bot from each group and add it back. In addition, Telegram sends reaction events only to bots that are group administrators.
 
@@ -2302,6 +2301,7 @@ For each feature the platform supports, a driver implements the matching interfa
 <div class="content-list" markdown="1">
 
 - `SupportsCreateInlineResponses`: The platform expects an immediate answer to some webhooks, such as a verification challenge. The driver's `createInlineResponse` method may return the response to send.
+- `RegistersWebhooks`: The platform accepts its webhook URL through an API call. The driver's `registerWebhook` method receives the URL, so the `converse:webhook-register` Artisan command can register it.
 - `SuppliesAgentHistory`: Agents receive their history from elsewhere, such as their remembered conversation, so Converse will not provide them with the `ListMessages` tool.
 
 </div>
