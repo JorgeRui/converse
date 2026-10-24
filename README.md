@@ -298,6 +298,8 @@ Next, register the bot's [webhook URL](#webhooks) and secret with Telegram using
 php artisan converse:webhook-register support telegram
 ```
 
+The command registers the webhook URL of the environment it runs in, based on that environment's `APP_URL`. Therefore, you should run the command in every environment your bot runs on. For example, if your application is deployed on Laravel Cloud, run the command from your environment's **Commands** tab. Since Telegram allows only one webhook URL per bot, each environment should use its own bot token.
+
 If you later regenerate the webhook secret, run the `converse:webhook-register` command again so that Telegram sends the new secret.
 
 By default, Telegram's privacy mode limits a bot to the group messages meant for it, such as commands and replies to the bot's messages. To receive every group message, send `/setprivacy` to BotFather, choose "Disable", and then remove the bot from each group and add it back. In addition, Telegram sends reaction events only to bots that are group administrators.
