@@ -122,7 +122,7 @@ class ConverseServiceProvider extends ServiceProvider
             $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
         }
 
-        Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+        Route::name('converse.webhook')->match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class);
     }
 
     /**
@@ -135,9 +135,9 @@ class ConverseServiceProvider extends ServiceProvider
             ->middleware([ExpectsJsonOrEventStream::class, ...$middleware])
             ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
             ->group(function () use ($connection): void {
-                Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
-                Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'))->name('stream');
-                Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
+                Route::name('send')->post('/', WebChatController::class)->defaults('connection', $connection);
+                Route::name('stream')->get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'));
+                Route::name('cancel')->post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection);
             });
     }
 

@@ -585,7 +585,11 @@ class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Su
                 ->when($token !== null, fn (PendingRequest $http): PendingRequest => $http->withToken((string) $token))
                 ->timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
-                ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
+                ->send($method, $this->url($path), match (true) {
+                    $method === 'GET' => ['query' => $payload],
+                    $payload === [] => [],
+                    default => ['json' => $payload],
+                })
                 ->throw();
         } catch (RequestException $requestException) {
             if (static::isTooLong($requestException->response)) {

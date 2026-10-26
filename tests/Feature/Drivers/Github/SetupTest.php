@@ -114,6 +114,7 @@ it('creates a github app from a manifest', function (): void {
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app-manifests/abc/conversions'
         && $request->method() === 'POST'
+        && $request->body() === ''
         && ! $request->hasHeader('Authorization'));
 });
 
