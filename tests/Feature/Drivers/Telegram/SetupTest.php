@@ -201,7 +201,7 @@ it('refuses to register new credentials without an environment file', function (
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Bot token', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('No environment file was found')
+        ->expectsOutputToContain('Converse cannot write to an environment file')
         ->assertFailed();
 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));

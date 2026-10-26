@@ -25,10 +25,12 @@ use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\SetupCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\WebTransport;
+use Laravel\Converse\Http\Controllers\GithubManifestController;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
@@ -73,6 +75,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiters();
         $this->registerRoutes();
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'converse');
         $this->registerBots();
         $this->registerSchedules();
 
@@ -123,6 +126,7 @@ class ConverseServiceProvider extends ServiceProvider
         }
 
         Route::name('converse.webhook')->match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class);
+        Route::name('converse.github.manifest')->get('/converse/{bot}/{connection}/manifest/{state}', GithubManifestController::class)->where('state', GithubDriver::STATE_PATTERN);
     }
 
     /**

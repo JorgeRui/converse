@@ -6,9 +6,9 @@ use Dotenv\Dotenv;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Support\CallbackServer;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 
 beforeEach(function (): void {
@@ -29,37 +29,36 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     File::deleteDirectory($this->environment);
+
+    Str::createRandomStringsNormally();
 });
 
 /**
- * @param  array<string, mixed>|null  $query
+ * @param  array<string, string>|null  $query
  */
-function fakeBrowser(?array $query = ['code' => 'abc']): CallbackServer
+function fakeBrowser(?array $query = ['code' => 'abc']): stdClass
 {
-    $server = new class extends CallbackServer
-    {
-        public ?array $query = null;
+    $browser = new stdClass;
+    $browser->url = route('converse.github.manifest', ['bot' => 'support', 'connection' => 'github', 'state' => str_repeat('s', 40)]);
+    $browser->page = null;
 
-        public string $page = '';
+    Str::createRandomStringsUsing(fn (int $length): string => str_repeat('s', $length));
 
-        public function url(): string
-        {
-            return 'http://127.0.0.1:8123';
+    Sleep::fake(syncWithCarbon: true);
+
+    Sleep::whenFakingSleep(function () use ($browser, $query): void {
+        if ($browser->page !== null) {
+            return;
         }
 
-        public function await(string $page, string $done, int $seconds = 900): ?array
-        {
-            $this->page = $page;
+        $browser->page = test()->get($browser->url)->assertOk()->getContent();
 
-            return $this->query === null ? null : $this->query + ['state' => Str::betweenFirst($page, 'state=', '"')];
+        if ($query !== null) {
+            test()->get($browser->url.'?'.http_build_query($query))->assertOk();
         }
-    };
+    });
 
-    $server->query = $query;
-
-    app()->instance(CallbackServer::class, $server);
-
-    return $server;
+    return $browser;
 }
 
 /**
@@ -89,7 +88,7 @@ it('creates a github app from a manifest', function (): void {
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('http://127.0.0.1:8123')
+        ->expectsOutputToContain($browser->url)
         ->expectsOutputToContain('Created the Acme Support GitHub App.')
         ->expectsOutputToContain('Saved [GITHUB_APP_ID], [GITHUB_PRIVATE_KEY] and [GITHUB_WEBHOOK_SECRET] to your environment file.')
         ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
@@ -103,7 +102,7 @@ it('creates a github app from a manifest', function (): void {
             'name' => 'Acme Support',
             'url' => 'https://bots.example.com',
             'hook_attributes' => ['url' => 'https://bots.example.com/converse/support/github', 'active' => true],
-            'redirect_url' => 'http://127.0.0.1:8123/callback',
+            'redirect_url' => $browser->url,
             'public' => false,
         ])
         ->and(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
@@ -111,6 +110,8 @@ it('creates a github app from a manifest', function (): void {
             'GITHUB_PRIVATE_KEY' => Str::replace("\n", '\n', trim(githubPrivateKey())),
             'GITHUB_WEBHOOK_SECRET' => 'hook-secret',
         ]);
+
+    $this->get($browser->url)->assertNotFound();
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app-manifests/abc/conversions'
         && $request->method() === 'POST'
@@ -149,9 +150,54 @@ it('refuses a callback github did not send', function (?array $query): void {
     Http::assertNothingSent();
 })->with([
     'no callback' => [null],
-    'forged state' => [['code' => 'abc', 'state' => 'forged']],
     'no code' => [[]],
+    'malformed code' => [['code' => '../app']],
 ]);
+
+it('only serves the manifest page it is waiting on', function (): void {
+    Converse::bot('sales', MessageHandler::class)->connection('telegram');
+
+    fakeBrowser();
+
+    fakeGithub();
+
+    $probed = false;
+
+    Sleep::whenFakingSleep(function () use (&$probed): void {
+        $state = str_repeat('s', 40);
+
+        test()->get('/converse/support/github/manifest/'.str_repeat('x', 40))->assertNotFound();
+        test()->get("/converse/nobody/github/manifest/{$state}")->assertNotFound();
+        test()->get("/converse/sales/github/manifest/{$state}")->assertNotFound();
+        test()->get("/converse/sales/telegram/manifest/{$state}")->assertNotFound();
+
+        $probed = true;
+    });
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect($probed)->toBeTrue();
+});
+
+it('refuses to create an app it could not save', function (): void {
+    File::chmod($this->environment.'/.env', 0444);
+
+    $browser = fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsOutputToContain('Converse cannot write to an environment file')
+        ->assertFailed();
+
+    expect($browser->page)->toBeNull();
+
+    Http::assertNothingSent();
+});
 
 it('reports a manifest github rejects', function (): void {
     fakeBrowser();

@@ -29,6 +29,11 @@ class Setup
         return $this->bot;
     }
 
+    public function connection(): string
+    {
+        return $this->connection;
+    }
+
     public function url(): string
     {
         return $this->url ??= rtrim($this->askForUrl(), '/');
@@ -55,12 +60,10 @@ class Setup
             return;
         }
 
-        $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
-        $names = '['.$variables->keys()->join('], [', '] and [').']';
+        $this->ensureEnvironmentIsWritable($values->keys()->all());
 
-        if (! File::isFile($this->environmentFile)) {
-            throw new RuntimeException("No environment file was found at [{$this->environmentFile}]. Set {$names} in your environment instead.");
-        }
+        $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
+        $names = $this->names($values->keys()->all());
 
         File::put($this->environmentFile, (string) preg_replace(
             '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
@@ -81,6 +84,16 @@ class Setup
         }
     }
 
+    /**
+     * @param  array<int, string>  $keys
+     */
+    public function ensureEnvironmentIsWritable(array $keys): void
+    {
+        if (! File::isFile($this->environmentFile) || ! File::isWritable($this->environmentFile)) {
+            throw new RuntimeException("Converse cannot write to an environment file at [{$this->environmentFile}]. Set {$this->names($keys)} in your environment instead.");
+        }
+    }
+
     protected function config(string $key): string
     {
         return (string) config("converse.connections.{$this->connection}.{$key}");
@@ -89,6 +102,14 @@ class Setup
     protected function variable(string $key): string
     {
         return Str::upper(str_replace('-', '_', Str::snake($this->connection)).'_'.$key);
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     */
+    protected function names(array $keys): string
+    {
+        return '['.collect($keys)->map($this->variable(...))->join('], [', '] and [').']';
     }
 
     protected function askForUrl(): string

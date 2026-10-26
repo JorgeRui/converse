@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Github\Concerns;
 
-use Illuminate\Container\Container;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Setup;
-use Laravel\Converse\Support\CallbackServer;
 use Laravel\Prompts\Elements\Element;
+use Symfony\Component\HttpFoundation\Response;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
@@ -21,6 +22,8 @@ use function Laravel\Prompts\text;
 
 trait ConfiguresGithubApp
 {
+    protected const int MANIFEST_TTL = 900;
+
     public function setup(Setup $setup): void
     {
         $app = $this->currentApp();
@@ -95,49 +98,93 @@ trait ConfiguresGithubApp
             transform: fn (string $owner): string => trim($owner),
         );
 
-        $server = $this->callbackServer();
-        $state = Str::random(32);
-        $page = $this->manifestPage($setup, $owner, $server->url().'/callback', $state);
+        $setup->ensureEnvironmentIsWritable(['app_id', 'private_key', 'webhook_secret']);
+
+        $state = Str::random(40);
+        $page = route('converse.github.manifest', ['bot' => $setup->bot()->name(), 'connection' => $setup->connection(), 'state' => $state]);
+
+        $this->cache()->put($this->manifestCacheKey($state), $this->manifest($setup, $owner, $page, $state), static::MANIFEST_TTL);
 
         callout('Create your GitHub App', [
             Element::numberedList([
-                'Open '.Element::link($server->url(), 'this page').' to continue on GitHub',
+                'Open '.Element::link($page, 'this page').' to continue on GitHub',
                 'Review the name and choose Create GitHub App',
             ]),
         ]);
 
-        $query = spin(fn (): ?array => $server->await(
-            $page,
-            '<p>Your GitHub App is ready. You may close this tab and return to your terminal.</p>',
-        ), 'Waiting for GitHub...');
+        $code = spin(fn (): ?string => $this->awaitManifestCode($state), 'Waiting for GitHub...');
 
-        if ($query === null || ($query['state'] ?? null) !== $state || ! is_string($query['code'] ?? null)) {
+        if ($code === null) {
             throw new DriverException('GitHub did not create the app. Run the command again to retry.');
         }
 
-        $created = (array) $this->request('POST', "app-manifests/{$query['code']}/conversions", [], null)->json();
+        $created = (array) $this->request('POST', "app-manifests/{$code}/conversions", [], null)->json();
 
         info("Created the {$created['name']} GitHub App.");
 
         return $created;
     }
 
-    protected function manifestPage(Setup $setup, string $owner, string $callback, string $state): string
+    public function manifestResponse(Request $request, string $state): Response
     {
-        $manifest = (string) json_encode([
-            'name' => Str::limit(config('app.name').' '.Str::headline($setup->bot()->name()), 34, ''),
-            'url' => $setup->url(),
-            'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
-            'redirect_url' => $callback,
-            'public' => false,
-            'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
-            'default_events' => ['issues', 'issue_comment', 'pull_request', 'pull_request_review_comment'],
-        ]);
+        $manifest = $this->cache()->get($this->manifestCacheKey($state));
 
-        $action = $this->webUrl($owner === '' ? 'settings/apps/new' : "organizations/{$owner}/settings/apps/new").'?state='.$state;
+        abort_unless(is_array($manifest), 404);
 
-        return '<form method="post" action="'.e($action).'"><input type="hidden" name="manifest" value="'.e($manifest).'"></form>'
-            .'<script>document.forms[0].submit()</script>';
+        $code = $request->query('code');
+
+        if (! is_string($code) || preg_match('/^[A-Za-z0-9]+$/', $code) !== 1) {
+            return response()->view('converse::github.manifest', $manifest);
+        }
+
+        $this->cache()->put($this->manifestCacheKey($state), [...$manifest, 'code' => $code], static::MANIFEST_TTL);
+
+        return response()->view('converse::github.created');
+    }
+
+    /**
+     * @return array{action: string, manifest: string}
+     */
+    protected function manifest(Setup $setup, string $owner, string $page, string $state): array
+    {
+        return [
+            'action' => $this->webUrl($owner === '' ? 'settings/apps/new' : "organizations/{$owner}/settings/apps/new").'?state='.$state,
+            'manifest' => (string) json_encode([
+                'name' => Str::limit(config('app.name').' '.Str::headline($setup->bot()->name()), 34, ''),
+                'url' => $setup->url(),
+                'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
+                'redirect_url' => $page,
+                'public' => false,
+                'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
+                'default_events' => ['issues', 'issue_comment', 'pull_request', 'pull_request_review_comment'],
+            ]),
+        ];
+    }
+
+    protected function awaitManifestCode(string $state): ?string
+    {
+        $deadline = now()->addSeconds(static::MANIFEST_TTL);
+
+        try {
+            while (now()->isBefore($deadline)) {
+                $code = $this->cache()->get($this->manifestCacheKey($state))['code'] ?? null;
+
+                if (is_string($code)) {
+                    return $code;
+                }
+
+                Sleep::for(1)->second();
+            }
+
+            return null;
+        } finally {
+            $this->cache()->forget($this->manifestCacheKey($state));
+        }
+    }
+
+    protected function manifestCacheKey(string $state): string
+    {
+        return $this->cacheKey('github-manifest', null, $this->connection(), $state);
     }
 
     protected function webUrl(string $path): string
@@ -145,10 +192,5 @@ trait ConfiguresGithubApp
         $api = Str::rtrim((string) ($this->config['base_url'] ?? static::BASE_URL), '/');
 
         return (Str::endsWith($api, '/api/v3') ? Str::beforeLast($api, '/api/v3') : Str::replaceFirst('://api.', '://', $api)).'/'.$path;
-    }
-
-    protected function callbackServer(): CallbackServer
-    {
-        return Container::getInstance()->make(CallbackServer::class);
     }
 }
