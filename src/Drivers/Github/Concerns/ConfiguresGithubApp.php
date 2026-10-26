@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Github\Concerns;
 
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\DriverException;
@@ -22,7 +24,7 @@ use function Laravel\Prompts\text;
 
 trait ConfiguresGithubApp
 {
-    protected const int MANIFEST_TTL = 900;
+    protected const int MANIFEST_TTL = 300;
 
     public function setup(Setup $setup): void
     {
@@ -103,16 +105,18 @@ trait ConfiguresGithubApp
         $state = Str::random(40);
         $page = route('converse.github.manifest', ['bot' => $setup->bot()->name(), 'connection' => $setup->connection(), 'state' => $state]);
 
-        $this->cache()->put($this->manifestCacheKey($state), $this->manifest($setup, $owner, $page, $state), static::MANIFEST_TTL);
+        $expires = now()->addSeconds(static::MANIFEST_TTL);
+
+        $this->cache()->put($this->manifestCacheKey($state), [...$this->manifest($setup, $owner, $page, $state), 'expires_at' => $expires->getTimestamp()], $expires);
 
         callout('Create your GitHub App', [
             Element::numberedList([
-                'Open '.Element::link($page, 'this page').' to continue on GitHub',
+                'Open '.Element::link($page, 'this page').' within five minutes to continue on GitHub',
                 'Review the name and choose Create GitHub App',
             ]),
         ]);
 
-        $code = spin(fn (): ?string => $this->awaitManifestCode($state), 'Waiting for GitHub...');
+        $code = spin(fn (): ?string => $this->awaitManifestCode($state, $expires), 'Waiting for GitHub...');
 
         if ($code === null) {
             throw new DriverException('GitHub did not create the app. Run the command again to retry.');
@@ -137,7 +141,7 @@ trait ConfiguresGithubApp
             return response()->view('converse::github.manifest', $manifest);
         }
 
-        $this->cache()->put($this->manifestCacheKey($state), [...$manifest, 'code' => $code], static::MANIFEST_TTL);
+        $this->cache()->put($this->manifestCacheKey($state), [...$manifest, 'code' => $code], Date::createFromTimestamp((int) ($manifest['expires_at'] ?? 0)));
 
         return response()->view('converse::github.created');
     }
@@ -161,12 +165,10 @@ trait ConfiguresGithubApp
         ];
     }
 
-    protected function awaitManifestCode(string $state): ?string
+    protected function awaitManifestCode(string $state, CarbonInterface $expires): ?string
     {
-        $deadline = now()->addSeconds(static::MANIFEST_TTL);
-
         try {
-            while (now()->isBefore($deadline)) {
+            while (now()->isBefore($expires)) {
                 $code = $this->cache()->get($this->manifestCacheKey($state))['code'] ?? null;
 
                 if (is_string($code)) {

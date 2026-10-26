@@ -154,6 +154,26 @@ it('refuses a callback github did not send', function (?array $query): void {
     'malformed code' => [['code' => '../app']],
 ]);
 
+it('refuses a callback that arrives after five minutes', function (): void {
+    $browser = fakeBrowser(null);
+
+    fakeGithub();
+
+    Sleep::whenFakingSleep(function () use ($browser): void {
+        $this->travel(5)->minutes();
+
+        $this->get($browser->url.'?code=abc')->assertNotFound();
+    });
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsOutputToContain('GitHub did not create the app. Run the command again to retry.')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+});
+
 it('only serves the manifest page it is waiting on', function (): void {
     Converse::bot('sales', MessageHandler::class)->connection('telegram');
 
