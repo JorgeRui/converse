@@ -63,6 +63,9 @@ class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, 
         'animation' => Attachment::DEFAULT_MIME_TYPE,
     ];
 
+    /** @var array<int, string> */
+    protected const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
+
     public function verify(Request $request): bool
     {
         $secret = $this->token('webhook_secret');

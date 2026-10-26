@@ -16,9 +16,6 @@ use function Laravel\Prompts\password;
 
 trait ConfiguresTelegramBot
 {
-    /** @var array<int, string> */
-    protected const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
-
     public function setup(Setup $setup): void
     {
         $telegram = $this->withToken($this->askForToken());
