@@ -23,7 +23,6 @@ use Laravel\Converse\Console\InstallCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\SetupCommand;
-use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
@@ -186,7 +185,6 @@ class ConverseServiceProvider extends ServiceProvider
             ScheduleListCommand::class,
             ScheduleRunCommand::class,
             SetupCommand::class,
-            WebhookSecretCommand::class,
         ]);
     }
 }

@@ -303,17 +303,12 @@ The command walks you through creating the bot with [@BotFather](https://t.me/bo
 <a name="configuring-telegram-manually"></a>
 #### Configuring Telegram Manually
 
-Alternatively, you may configure the bot yourself. To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token and its username, without the `@`, to your application's `.env` file:
+Alternatively, you may configure the bot yourself. To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token, its username without the `@`, and a random webhook secret to your application's `.env` file. Telegram accepts letters, numbers, underscores, and hyphens in the secret:
 
 ```ini
 TELEGRAM_BOT_TOKEN=123456789:your-bot-token
 TELEGRAM_BOT_USERNAME=support_bot
-```
-
-Converse verifies each Telegram webhook using a secret that you register with Telegram. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
-
-```shell
-php artisan converse:webhook-secret telegram
+TELEGRAM_WEBHOOK_SECRET=your-random-secret
 ```
 
 Next, register the bot's webhook URL and secret with Telegram, replacing the token, the URL, and the secret with your own values:
@@ -345,31 +340,23 @@ The command links to a page that creates a GitHub App for your account or organi
 <a name="configuring-github-manually"></a>
 #### Configuring GitHub Manually
 
-Alternatively, you may create the GitHub App yourself. Converse verifies each GitHub webhook using a secret that you add to your GitHub App. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
-
-```shell
-php artisan converse:webhook-secret github
-```
-
-<a name="creating-a-github-app"></a>
-#### Creating a GitHub App
-
-To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
+Alternatively, you may create the GitHub App yourself. To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
 
 <div class="content-list" markdown="1">
 
 - **Webhook URL**: Your bot's [webhook URL](#webhooks), such as `https://example.com/converse/support/github`.
-- **Webhook secret**: The value of your `GITHUB_WEBHOOK_SECRET` environment variable.
+- **Webhook secret**: A random string, which Converse uses to verify each webhook.
 - **Repository permissions**: "Read and write" for **Issues** and **Pull requests**, and "Read-only" for **Metadata**.
 - **Subscribe to events**: **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
 - **Where can this GitHub App be installed?**: "Any account" if the app should serve accounts other than your own.
 
 </div>
 
-Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID and the private key to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
+Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID, the private key, and the webhook secret to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
 
 ```ini
 GITHUB_APP_ID=123456
+GITHUB_WEBHOOK_SECRET=your-random-secret
 GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
 MIIEpAIBAAKCAQEA...
 -----END RSA PRIVATE KEY-----"

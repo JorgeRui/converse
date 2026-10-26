@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 
 beforeEach(function (): void {
@@ -68,6 +71,19 @@ it('connects a new bot and registers its webhook', function (): void {
         && $request['url'] === 'https://bots.example.com/converse/support/telegram'
         && $request['secret_token'] === $secret
         && $request['allowed_updates'] === ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction']);
+});
+
+it('registers the webhook at the path of the webhook route', function (): void {
+    Route::setRoutes(new RouteCollection);
+    Route::post('/hooks/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsOutputToContain('Telegram will deliver messages to [https://bots.example.com/hooks/support/telegram].')
+        ->assertSuccessful();
 });
 
 it('refuses a token Telegram does not accept', function (string $token, string $error): void {
