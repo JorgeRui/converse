@@ -32,10 +32,21 @@ class CallbackServer
 
             stream_set_timeout($client, 2);
 
-            $target = explode(' ', (string) fgets($client))[1] ?? '/';
-            $callback = parse_url($target, PHP_URL_PATH) === '/callback';
+            $line = @fgets($client);
 
-            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n".($callback ? $done : $page));
+            if ($line === false) {
+                fclose($client);
+
+                continue;
+            }
+
+            $target = explode(' ', $line)[1] ?? '/';
+            $callback = parse_url($target, PHP_URL_PATH) === '/callback';
+            $body = $callback ? $done : $page;
+
+            while (! in_array(@fgets($client), ["\r\n", "\n", false], true));
+
+            @fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ".strlen($body)."\r\nConnection: close\r\n\r\n".$body);
             fclose($client);
 
             if ($callback) {

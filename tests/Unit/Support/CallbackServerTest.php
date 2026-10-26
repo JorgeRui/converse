@@ -24,6 +24,16 @@ it('serves the page until the browser returns to the callback', function (): voi
         ->and(stream_get_contents($callback))->toEndWith('<p>Done</p>');
 });
 
+it('closes connections the browser opens without sending a request', function (): void {
+    $server = new CallbackServer;
+
+    $preconnect = stream_socket_client(str_replace('http://', 'tcp://', $server->url()));
+    browserRequest($server, '/callback?code=abc&state=xyz');
+
+    expect($server->await('<p>Continue</p>', '<p>Done</p>'))->toBe(['code' => 'abc', 'state' => 'xyz'])
+        ->and(stream_get_contents($preconnect))->toBe('');
+});
+
 it('listens on a local port', function (): void {
     expect((new CallbackServer)->url())->toMatch('#^http://127\.0\.0\.1:\d+$#');
 });
