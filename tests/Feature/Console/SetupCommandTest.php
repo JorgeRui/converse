@@ -90,6 +90,21 @@ it('refuses to run in production without being forced', function (): void {
     Http::assertNothingSent();
 });
 
+it('runs in production when forced', function (): void {
+    config()->set('converse.connections.telegram.bot_token', '123:valid');
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram');
+
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['username' => 'support_bot']])]);
+
+    $this->app['env'] = 'production';
+
+    $this->artisan('converse:setup', ['connection' => 'telegram', '--force' => true])
+        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+});
+
 it('refuses to run when no connection can be set up', function (): void {
     config()->set('converse.connections', ['web' => ['driver' => 'web']]);
 

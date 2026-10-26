@@ -870,13 +870,14 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ProvidesSetup,
             throw new InvalidCardException("Slack API call [{$method}] rejected the message as too long.");
         }
 
-        if (! is_array($response) || ($response['ok'] ?? false) !== true) {
-            throw new DriverException(rtrim(sprintf(
-                'Slack API call [%s] failed with error [%s]. %s',
-                $method,
-                is_array($response) ? ($response['error'] ?? 'unknown error') : 'invalid response',
-                collect(is_array($response) ? (array) ($response['errors'] ?? []) : [])->pluck('message')->implode(' '),
-            )));
+        if (! is_array($response)) {
+            throw new DriverException("Slack API call [{$method}] failed with error [invalid response].");
+        }
+
+        if (($response['ok'] ?? false) !== true) {
+            $details = collect((array) ($response['errors'] ?? []))->pluck('message')->implode(' ');
+
+            throw new DriverException(rtrim(sprintf('Slack API call [%s] failed with error [%s]. %s', $method, $response['error'] ?? 'unknown error', $details)));
         }
 
         return $response;

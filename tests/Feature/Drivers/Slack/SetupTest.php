@@ -116,7 +116,7 @@ it('refuses a bot token slack does not accept', function (string $token, string 
     'revoked' => ['xoxb-revoked', 'Slack did not accept this token.'],
 ]);
 
-it('points the existing slack app at the new url', function (): void {
+it('points the existing slack app at the new url and restores its event subscriptions', function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-valid');
     config()->set('converse.connections.slack.webhook_secret', 'existing-secret');
 
@@ -126,16 +126,20 @@ it('points the existing slack app at the new url', function (): void {
         ->expectsConfirmation('Keep using @support in Acme?', 'yes')
         ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->doesntExpectOutputToContain('Saved')
         ->assertSuccessful();
 
     expect(sentManifest('apps.manifest.update'))->toBe([
         'display_information' => ['name' => 'Custom'],
         'features' => ['slash_commands' => [['command' => '/support', 'url' => 'https://tunnel.example.com/converse/support-team/slack']]],
         'settings' => [
-            'event_subscriptions' => ['request_url' => 'https://tunnel.example.com/converse/support-team/slack'],
-            'interactivity' => ['request_url' => 'https://tunnel.example.com/converse/support-team/slack'],
+            'event_subscriptions' => [
+                'request_url' => 'https://tunnel.example.com/converse/support-team/slack',
+                'bot_events' => ['app_mention', 'message.channels', 'message.groups', 'message.im', 'message.mpim', 'reaction_added', 'reaction_removed'],
+            ],
+            'interactivity' => ['is_enabled' => true, 'request_url' => 'https://tunnel.example.com/converse/support-team/slack'],
         ],
-    ])->and(File::get($this->environment.'/.env'))->toContain('SLACK_WEBHOOK_SECRET="existing-secret"');
+    ]);
 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.create'));
 });

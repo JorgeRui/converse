@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Github;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
@@ -574,14 +575,14 @@ class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Su
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function request(string $method, string $path, array $payload, string $token): Response
+    protected function request(string $method, string $path, array $payload, ?string $token): Response
     {
         try {
-            return Http::withToken($token)
-                ->withHeaders([
-                    'Accept' => 'application/vnd.github+json',
-                    'X-GitHub-Api-Version' => static::API_VERSION,
-                ])
+            return Http::withHeaders([
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => static::API_VERSION,
+            ])
+                ->when($token !== null, fn (PendingRequest $http): PendingRequest => $http->withToken((string) $token))
                 ->timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])

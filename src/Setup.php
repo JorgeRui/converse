@@ -4,35 +4,39 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Env;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Laravel\Prompts\Elements\Element;
+use RuntimeException;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\info;
 use function Laravel\Prompts\text;
+use function Laravel\Prompts\warning;
 
 class Setup
 {
-    protected ?string $webhookUrl = null;
+    protected ?string $url = null;
 
     protected ?string $webhookSecret = null;
 
-    public function __construct(protected Bot $bot, protected string $connection) {}
+    public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile) {}
 
     public function bot(): Bot
     {
         return $this->bot;
     }
 
-    protected function config(string $key): string
+    public function url(): string
     {
-        return (string) config("converse.connections.{$this->connection}.{$key}");
+        return $this->url ??= rtrim($this->askForUrl(), '/');
     }
 
     public function webhookUrl(): string
     {
-        return $this->webhookUrl ??= rtrim($this->publicUrl(), '/')."/converse/{$this->bot->name()}/{$this->connection}";
+        return $this->url().route('converse.webhook', ['bot' => $this->bot->name(), 'connection' => $this->connection], false);
     }
 
     public function webhookSecret(): string
@@ -43,24 +47,51 @@ class Setup
     /**
      * @param  array<string, string>  $values
      */
-    public function env(array $values): void
+    public function writeEnvironment(array $values): void
     {
-        $values = collect($values);
-        $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
+        $values = collect($values)->reject(fn (string $value, string $key): bool => $value === $this->config($key));
 
-        Env::writeVariables($variables->all(), app()->environmentFilePath(), overwrite: true);
+        if ($values->isEmpty()) {
+            return;
+        }
+
+        $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
+        $names = '['.$variables->keys()->join('], [', '] and [').']';
+
+        if (! File::isFile($this->environmentFile)) {
+            throw new RuntimeException("No environment file was found at [{$this->environmentFile}]. Set {$names} in your environment instead.");
+        }
+
+        File::put($this->environmentFile, (string) preg_replace(
+            '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
+            '$1=',
+            File::get($this->environmentFile),
+        ));
+
+        Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
 
         config($values->mapWithKeys(fn (string $value, string $key): array => ["converse.connections.{$this->connection}.{$key}" => $value])->all());
 
-        info('Saved ['.$variables->keys()->join('], [', '] and [').'] to your environment file.');
+        Container::getInstance()->make(ConverseManager::class)->forgetInstance($this->connection);
+
+        info("Saved {$names} to your environment file.");
+
+        if ($this->url !== null && parse_url($this->url, PHP_URL_HOST) !== parse_url((string) config('app.url'), PHP_URL_HOST)) {
+            warning("If [{$this->url}] serves another copy of your application, such as a Laravel Cloud deployment, set {$names} in its environment too.");
+        }
     }
 
-    public function variable(string $key): string
+    protected function config(string $key): string
+    {
+        return (string) config("converse.connections.{$this->connection}.{$key}");
+    }
+
+    protected function variable(string $key): string
     {
         return Str::upper(str_replace('-', '_', Str::snake($this->connection)).'_'.$key);
     }
 
-    protected function publicUrl(): string
+    protected function askForUrl(): string
     {
         if ($this->urlError((string) config('app.url')) !== null) {
             callout('Give your application a public URL', [
@@ -86,7 +117,7 @@ class Setup
 
     protected function urlError(string $url): ?string
     {
-        $host = (string) parse_url($url, PHP_URL_HOST);
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
 
         return match (true) {
             parse_url($url, PHP_URL_SCHEME) !== 'https' || $host === '' => 'The URL must start with [https://].',

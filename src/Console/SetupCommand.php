@@ -18,10 +18,8 @@ use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Setup;
 use RuntimeException;
 
-use function Laravel\Prompts\error;
 use function Laravel\Prompts\intro;
 use function Laravel\Prompts\select;
-use function Laravel\Prompts\warning;
 
 #[Signature('converse:setup {connection? : The chat platform connection to set up}
                             {--bot= : The bot that answers on the connection}
@@ -33,10 +31,21 @@ class SetupCommand extends Command
 
     public function handle(BotRegistrar $registrar, ConverseManager $manager): int
     {
+        try {
+            return $this->connect($registrar, $manager);
+        } catch (ConverseException|HttpClientException|RuntimeException $exception) {
+            $this->components->error($exception->getMessage());
+
+            return static::FAILURE;
+        }
+    }
+
+    protected function connect(BotRegistrar $registrar, ConverseManager $manager): int
+    {
         $drivers = $this->drivers($manager);
 
         if ($drivers->isEmpty()) {
-            error('None of your connections can be set up from the terminal.');
+            $this->components->error('None of your connections can be set up from the terminal.');
 
             return static::FAILURE;
         }
@@ -45,30 +54,28 @@ class SetupCommand extends Command
         $driver = $drivers->get($connection);
 
         if (! $driver instanceof ProvidesSetup) {
-            error("The [{$connection}] connection cannot be set up from the terminal. Choose one of [{$drivers->keys()->implode(', ')}].");
+            $this->components->error("The [{$connection}] connection cannot be set up from the terminal. Choose one of [{$drivers->keys()->implode(', ')}].");
 
             return static::FAILURE;
         }
 
         $bot = $this->bot($registrar, $connection);
 
-        if (! $bot instanceof Bot || ! $this->confirmToProceed()) {
+        if (! $bot instanceof Bot) {
+            return static::FAILURE;
+        }
+
+        if (! $this->confirmToProceed()) {
             return static::FAILURE;
         }
 
         intro("Connecting the {$bot->name()} bot to {$connection}");
 
         if ($this->laravel->configurationIsCached()) {
-            warning('Your configuration is cached. Run [php artisan config:clear] afterwards so your application reads the new credentials.');
+            $this->components->warn('Your configuration is cached. Run [php artisan config:clear] afterwards so your application reads the new credentials.');
         }
 
-        try {
-            $driver->setup(new Setup($bot, $connection));
-        } catch (ConverseException|HttpClientException|RuntimeException $exception) {
-            error($exception->getMessage());
-
-            return static::FAILURE;
-        }
+        $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath()));
 
         return static::SUCCESS;
     }
@@ -89,7 +96,7 @@ class SetupCommand extends Command
         $bots = $registrar->bots()->filter(fn (Bot $bot): bool => $bot->hasConnection($connection));
 
         if ($bots->isEmpty()) {
-            error("No bot is registered on the [{$connection}] connection. Add ->connection('{$connection}') to a bot in [routes/bot.php].");
+            $this->components->error("No bot is registered on the [{$connection}] connection. Add ->connection('{$connection}') to a bot in [routes/bot.php].");
 
             return null;
         }
@@ -99,7 +106,7 @@ class SetupCommand extends Command
             : select('Which bot should answer on this connection?', $bots->keys()->all())));
 
         if (! $bots->has($name)) {
-            error("The [{$name}] bot is not registered on the [{$connection}] connection.");
+            $this->components->error("The [{$name}] bot is not registered on the [{$connection}] connection.");
 
             return null;
         }

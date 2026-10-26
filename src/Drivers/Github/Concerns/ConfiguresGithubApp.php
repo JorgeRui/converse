@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Github\Concerns;
 
+use Illuminate\Container\Container;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Setup;
@@ -32,9 +31,9 @@ trait ConfiguresGithubApp
             return;
         }
 
-        $created = $this->createApp($setup, $setup->webhookUrl());
+        $created = $this->createApp($setup);
 
-        $setup->env([
+        $setup->writeEnvironment([
             'app_id' => (string) $created['id'],
             'private_key' => Str::replace("\n", '\n', trim((string) $created['pem'])),
             'webhook_secret' => (string) $created['webhook_secret'],
@@ -57,9 +56,7 @@ trait ConfiguresGithubApp
     {
         $url = $setup->webhookUrl();
 
-        if ($this->token('webhook_secret') === '') {
-            $setup->env(['webhook_secret' => $setup->webhookSecret()]);
-        }
+        $setup->writeEnvironment(['webhook_secret' => $setup->webhookSecret()]);
 
         $this->sendAsApp('PATCH', 'app/hook/config', ['url' => $url, 'content_type' => 'json', 'secret' => $setup->webhookSecret()]);
 
@@ -89,7 +86,7 @@ trait ConfiguresGithubApp
     /**
      * @return array<string, mixed>
      */
-    protected function createApp(Setup $setup, string $url): array
+    protected function createApp(Setup $setup): array
     {
         $owner = text(
             label: 'Which organization should own the GitHub App?',
@@ -98,8 +95,9 @@ trait ConfiguresGithubApp
             transform: fn (string $owner): string => trim($owner),
         );
 
-        $server = app(CallbackServer::class);
+        $server = $this->callbackServer();
         $state = Str::random(32);
+        $page = $this->manifestPage($setup, $owner, $server->url().'/callback', $state);
 
         callout('Create your GitHub App', [
             Element::numberedList([
@@ -109,7 +107,7 @@ trait ConfiguresGithubApp
         ]);
 
         $query = spin(fn (): ?array => $server->await(
-            $this->manifestPage($setup->bot()->name(), $url, $owner, $server->url().'/callback', $state),
+            $page,
             '<p>Your GitHub App is ready. You may close this tab and return to your terminal.</p>',
         ), 'Waiting for GitHub...');
 
@@ -117,26 +115,19 @@ trait ConfiguresGithubApp
             throw new DriverException('GitHub did not create the app. Run the command again to retry.');
         }
 
-        try {
-            $created = (array) Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => static::API_VERSION])
-                ->send('POST', $this->url("app-manifests/{$query['code']}/conversions"))
-                ->throw()
-                ->json();
-        } catch (RequestException $requestException) {
-            throw $this->rejected('POST', 'app-manifests/{code}/conversions', $requestException);
-        }
+        $created = (array) $this->request('POST', "app-manifests/{$query['code']}/conversions", [], null)->json();
 
         info("Created the {$created['name']} GitHub App.");
 
         return $created;
     }
 
-    protected function manifestPage(string $bot, string $url, string $owner, string $callback, string $state): string
+    protected function manifestPage(Setup $setup, string $owner, string $callback, string $state): string
     {
         $manifest = (string) json_encode([
-            'name' => Str::limit(config('app.name').' '.Str::headline($bot), 34, ''),
-            'url' => Str::before($url, '/converse/'),
-            'hook_attributes' => ['url' => $url, 'active' => true],
+            'name' => Str::limit(config('app.name').' '.Str::headline($setup->bot()->name()), 34, ''),
+            'url' => $setup->url(),
+            'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
             'redirect_url' => $callback,
             'public' => false,
             'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
@@ -153,6 +144,11 @@ trait ConfiguresGithubApp
     {
         $api = Str::rtrim((string) ($this->config['base_url'] ?? static::BASE_URL), '/');
 
-        return ($api === static::BASE_URL ? 'https://github.com' : Str::beforeLast($api, '/api/v3')).'/'.$path;
+        return (Str::endsWith($api, '/api/v3') ? Str::beforeLast($api, '/api/v3') : Str::replaceFirst('://api.', '://', $api)).'/'.$path;
+    }
+
+    protected function callbackServer(): CallbackServer
+    {
+        return Container::getInstance()->make(CallbackServer::class);
     }
 }

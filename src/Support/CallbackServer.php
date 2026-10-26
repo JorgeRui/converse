@@ -30,6 +30,8 @@ class CallbackServer
                 continue;
             }
 
+            stream_set_timeout($client, 2);
+
             $target = explode(' ', (string) fgets($client))[1] ?? '/';
             $callback = parse_url($target, PHP_URL_PATH) === '/callback';
 

@@ -37,7 +37,7 @@ trait ConfiguresSlackApp
     {
         $identity = $this->identity();
         $keep = $identity !== null && confirm("Keep using @{$identity['user']} in {$identity['team']}?", hint: 'Choose no to create a new Slack app.');
-        $configuration = $this->withToken($this->askForConfigurationToken());
+        $configuration = $this->withConfig(['bot_token' => $this->askForConfigurationToken()]);
 
         if ($keep) {
             $slack = $this;
@@ -47,13 +47,13 @@ trait ConfiguresSlackApp
             $manifest = $this->manifest($setup->bot()->name());
             $created = $configuration->api('apps.manifest.create', ['manifest' => json_encode(Arr::except($manifest, 'settings'))], true);
             $secret = (string) Arr::get($created, 'credentials.signing_secret');
-            $slack = $this->withToken($this->askForBotToken((string) $created['app_id']));
+            $slack = $this->withConfig(['bot_token' => $this->askForBotToken((string) $created['app_id'])]);
             $identity = $slack->identity() ?? throw new DriverException('Slack did not accept the bot token.');
         }
 
         $url = $setup->webhookUrl();
 
-        $setup->env(['bot_token' => $slack->token('bot_token'), 'webhook_secret' => $secret]);
+        $setup->writeEnvironment(['bot_token' => $slack->token('bot_token'), 'webhook_secret' => $secret]);
 
         spin(fn (): array => $configuration->api('apps.manifest.update', [
             'app_id' => $identity['app_id'],
@@ -131,7 +131,7 @@ trait ConfiguresSlackApp
             return 'A bot token starts with [xoxb-]. Copy the Bot User OAuth Token again.';
         }
 
-        return $this->withToken($token)->identity() === null ? 'Slack did not accept this token. Copy the Bot User OAuth Token again.' : null;
+        return $this->withConfig(['bot_token' => $token])->identity() === null ? 'Slack did not accept this token. Copy the Bot User OAuth Token again.' : null;
     }
 
     protected function askForSigningSecret(string $appId): string
@@ -180,6 +180,8 @@ trait ConfiguresSlackApp
      */
     protected function withUrl(array $manifest, string $url): array
     {
+        data_fill($manifest, 'settings.event_subscriptions.bot_events', static::EVENTS);
+        data_fill($manifest, 'settings.interactivity.is_enabled', true);
         data_set($manifest, 'settings.event_subscriptions.request_url', $url);
         data_set($manifest, 'settings.interactivity.request_url', $url);
 
@@ -188,10 +190,5 @@ trait ConfiguresSlackApp
         }
 
         return $manifest;
-    }
-
-    protected function withToken(string $token): static
-    {
-        return new static(['bot_token' => $token] + $this->config);
     }
 }

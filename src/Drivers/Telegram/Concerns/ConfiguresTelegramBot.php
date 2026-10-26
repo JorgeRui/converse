@@ -18,11 +18,14 @@ trait ConfiguresTelegramBot
 {
     public function setup(Setup $setup): void
     {
-        $telegram = $this->withToken($this->askForToken());
+        $current = $this->currentUsername();
+        $telegram = $current !== null && confirm("Keep using @{$current}?", hint: 'Choose no to connect a different bot.')
+            ? $this
+            : $this->withConfig(['bot_token' => $this->askForToken()]);
         $username = $telegram->username();
         $url = $setup->webhookUrl();
 
-        $setup->env([
+        $setup->writeEnvironment([
             'bot_token' => $telegram->token('bot_token'),
             'bot_username' => $username,
             'webhook_secret' => $setup->webhookSecret(),
@@ -41,12 +44,6 @@ trait ConfiguresTelegramBot
 
     protected function askForToken(): string
     {
-        $username = $this->currentUsername();
-
-        if ($username !== null && confirm("Keep using @{$username}?", hint: 'Choose no to connect a different bot.')) {
-            return $this->token('bot_token');
-        }
-
         callout('Create your Telegram bot', [
             Element::numberedList([
                 'Open '.Element::link('https://t.me/BotFather', '@BotFather').' in Telegram',
@@ -84,7 +81,7 @@ trait ConfiguresTelegramBot
         }
 
         try {
-            $this->withToken($token)->username();
+            $this->withConfig(['bot_token' => $token])->username();
         } catch (DriverRequestException) {
             return 'Telegram did not accept this token. Copy it again from BotFather.';
         }
@@ -95,10 +92,5 @@ trait ConfiguresTelegramBot
     protected function username(): string
     {
         return (string) ($this->api('getMe', [])['username'] ?? '');
-    }
-
-    protected function withToken(string $token): static
-    {
-        return new static(['bot_token' => $token] + $this->config);
     }
 }

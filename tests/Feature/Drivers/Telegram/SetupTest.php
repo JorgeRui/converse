@@ -6,6 +6,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 
@@ -98,6 +99,9 @@ it('refuses a url chat platforms cannot reach', function (string $url, string $e
     'herd site' => ['https://converse.test', 'Chat platforms cannot reach [converse.test]. Deploy to Laravel Cloud'],
     'localhost' => ['https://localhost:8000', 'Chat platforms cannot reach [localhost].'],
     'private network' => ['https://192.168.1.20', 'Chat platforms cannot reach [192.168.1.20].'],
+    'loopback' => ['https://127.0.0.1', 'Chat platforms cannot reach [127.0.0.1].'],
+    'ipv6 loopback' => ['https://[::1]', 'Chat platforms cannot reach [::1].'],
+    'mdns host' => ['https://converse.local', 'Chat platforms cannot reach [converse.local].'],
 ]);
 
 it('builds the webhook url from the public url', function (): void {
@@ -124,7 +128,9 @@ it('keeps the configured bot and its webhook secret', function (): void {
         ->doesntExpectOutputToContain('@BotFather')
         ->assertSuccessful();
 
-    expect(setupEnv())->toContain('TELEGRAM_WEBHOOK_SECRET="existing-secret"');
+    expect(setupEnv())
+        ->toContain('TELEGRAM_BOT_USERNAME="support_bot"')
+        ->not->toContain('TELEGRAM_WEBHOOK_SECRET');
 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
         && $request['secret_token'] === 'existing-secret');
@@ -142,4 +148,76 @@ it('asks for a new token when the configured one stopped working', function (): 
         ->assertSuccessful();
 
     expect(setupEnv())->toContain('TELEGRAM_BOT_TOKEN="123:valid"');
+});
+
+it('reminds you to copy the credentials to a different host', function (): void {
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://acme.laravel.cloud')
+        ->expectsOutputToContain('If [https://acme.laravel.cloud] serves another copy of your application')
+        ->assertSuccessful();
+});
+
+it('registers the webhook without an environment file when nothing changed', function (): void {
+    File::delete($this->environment.'/.env');
+
+    config()->set('converse.connections.telegram.bot_token', '123:valid');
+    config()->set('converse.connections.telegram.bot_username', 'support_bot');
+    config()->set('converse.connections.telegram.webhook_secret', 'existing-secret');
+
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
+});
+
+it('refuses to register new credentials without an environment file', function (): void {
+    File::delete($this->environment.'/.env');
+
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsOutputToContain('No environment file was found')
+        ->assertFailed();
+
+    Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
+});
+
+it('names the variables after the connection', function (): void {
+    config()->set('converse.connections.telegram-sales', ['driver' => 'telegram']);
+
+    Converse::bot('sales', MessageHandler::class)->connection('telegram-sales');
+
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram-sales'])
+        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(setupEnv())
+        ->toContain('TELEGRAM_SALES_BOT_TOKEN="123:valid"')
+        ->toContain('TELEGRAM_SALES_BOT_USERNAME="support_bot"')
+        ->toContain('TELEGRAM_SALES_WEBHOOK_SECRET=');
+});
+
+it('forgets the resolved connection once the credentials change', function (): void {
+    $before = app(ConverseManager::class)->instance('telegram');
+
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(app(ConverseManager::class)->instance('telegram'))->not->toBe($before);
 });
