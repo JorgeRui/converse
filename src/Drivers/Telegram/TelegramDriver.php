@@ -21,6 +21,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -33,6 +34,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Telegram\Concerns\ConfiguresTelegramBot;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
@@ -45,8 +47,10 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
+    use ConfiguresTelegramBot;
+
     /** @var array<string, string> */
     protected const array MEDIA = [
         'photo' => 'image/jpeg',

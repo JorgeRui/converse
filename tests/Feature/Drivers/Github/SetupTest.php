@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+use Dotenv\Dotenv;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Support\CallbackServer;
+use Laravel\Converse\Tests\Fixtures\MessageHandler;
+
+beforeEach(function (): void {
+    $this->environment = sys_get_temp_dir().'/converse-env-'.Str::random(8);
+
+    File::makeDirectory($this->environment);
+    File::put($this->environment.'/.env', "APP_KEY=base64:key\n");
+
+    $this->app->useEnvironmentPath($this->environment);
+
+    config()->set('app.name', 'Acme');
+    config()->set('app.url', 'https://bots.example.com');
+    config()->set('converse.connections.github.app_id');
+    config()->set('converse.connections.github.private_key');
+
+    Converse::bot('support', MessageHandler::class)->connection('github');
+});
+
+afterEach(function (): void {
+    File::deleteDirectory($this->environment);
+});
+
+/**
+ * @param  array<string, mixed>|null  $query
+ */
+function fakeBrowser(?array $query = ['code' => 'abc']): CallbackServer
+{
+    $server = new class extends CallbackServer
+    {
+        public ?array $query = null;
+
+        public string $page = '';
+
+        public function url(): string
+        {
+            return 'http://127.0.0.1:8123';
+        }
+
+        public function await(string $page, string $done, int $seconds = 900): ?array
+        {
+            $this->page = $page;
+
+            return $this->query === null ? null : $this->query + ['state' => Str::betweenFirst($page, 'state=', '"')];
+        }
+    };
+
+    $server->query = $query;
+
+    app()->instance(CallbackServer::class, $server);
+
+    return $server;
+}
+
+/**
+ * @param  array<string, mixed>  $responses
+ */
+function fakeGithub(array $responses = []): void
+{
+    Http::fake($responses + [
+        '*/app-manifests/abc/conversions' => Http::response([
+            'id' => 42,
+            'slug' => 'acme-support',
+            'name' => 'Acme Support',
+            'pem' => githubPrivateKey(),
+            'webhook_secret' => 'hook-secret',
+            'html_url' => 'https://github.com/apps/acme-support',
+        ], 201),
+        '*/app' => Http::response(['name' => 'Acme Support', 'slug' => 'acme-support']),
+        '*' => Http::response(),
+    ]);
+}
+
+it('creates a github app from a manifest', function (): void {
+    $browser = fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsOutputToContain('http://127.0.0.1:8123')
+        ->expectsOutputToContain('Created the Acme Support GitHub App.')
+        ->expectsOutputToContain('Saved [GITHUB_APP_ID], [GITHUB_PRIVATE_KEY] and [GITHUB_WEBHOOK_SECRET] to your environment file.')
+        ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
+        ->expectsOutputToContain('Acme Support is ready. Install it, then mention @acme-support in an issue to try it out.')
+        ->assertSuccessful();
+
+    $manifest = json_decode(html_entity_decode(Str::betweenFirst($browser->page, 'value="', '"')), true);
+
+    expect($browser->page)->toContain('action="https://github.com/settings/apps/new?state=')
+        ->and($manifest)->toMatchArray([
+            'name' => 'Acme Support',
+            'url' => 'https://bots.example.com',
+            'hook_attributes' => ['url' => 'https://bots.example.com/converse/support/github', 'active' => true],
+            'redirect_url' => 'http://127.0.0.1:8123/callback',
+            'public' => false,
+        ])
+        ->and(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
+            'GITHUB_APP_ID' => '42',
+            'GITHUB_PRIVATE_KEY' => Str::replace("\n", '\n', trim(githubPrivateKey())),
+            'GITHUB_WEBHOOK_SECRET' => 'hook-secret',
+        ]);
+
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app-manifests/abc/conversions'
+        && $request->method() === 'POST'
+        && $request->body() === '');
+});
+
+it('creates the app for an organization on github enterprise server', function (): void {
+    config()->set('converse.connections.github.base_url', 'https://ghe.example.com/api/v3');
+
+    $browser = fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Which organization should own the GitHub App?', 'laravel')
+        ->assertSuccessful();
+
+    expect($browser->page)->toContain('action="https://ghe.example.com/organizations/laravel/settings/apps/new?state=');
+
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://ghe.example.com/api/v3/app-manifests/abc/conversions');
+});
+
+it('refuses a callback github did not send', function (?array $query): void {
+    fakeBrowser($query);
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsOutputToContain('GitHub did not create the app. Run the command again to retry.')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+})->with([
+    'no callback' => [null],
+    'forged state' => [['code' => 'abc', 'state' => 'forged']],
+    'no code' => [[]],
+]);
+
+it('reports a manifest github rejects', function (): void {
+    fakeBrowser();
+
+    fakeGithub(['*/app-manifests/abc/conversions' => Http::response(['message' => 'Name is already taken'], 422)]);
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsOutputToContain('GitHub API call [POST app-manifests/{code}/conversions] failed with status [422] and error [Name is already taken].')
+        ->assertFailed();
+});
+
+it('points the existing github app at the new url without touching its credentials', function (): void {
+    config()->set('converse.connections.github.app_id', '42');
+    config()->set('converse.connections.github.private_key', githubPrivateKey());
+    config()->set('converse.connections.github.webhook_secret', 'existing-secret');
+
+    File::append($this->environment.'/.env', 'GITHUB_PRIVATE_KEY="'.githubPrivateKey()."\"\nGITHUB_WEBHOOK_SECRET=existing-secret\n");
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->doesntExpectOutputToContain('Saved')
+        ->expectsOutputToContain('GitHub will deliver events to [https://tunnel.example.com/converse/support/github].')
+        ->expectsOutputToContain('Acme Support is ready. Mention @acme-support in an issue to try it out.')
+        ->assertSuccessful();
+
+    expect(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
+        'GITHUB_PRIVATE_KEY' => githubPrivateKey(),
+        'GITHUB_WEBHOOK_SECRET' => 'existing-secret',
+    ]);
+
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app/hook/config'
+        && $request->method() === 'PATCH'
+        && $request->data() === ['url' => 'https://tunnel.example.com/converse/support/github', 'content_type' => 'json', 'secret' => 'existing-secret']);
+});
+
+it('saves a webhook secret for an existing app that has none', function (): void {
+    config()->set('converse.connections.github.app_id', '42');
+    config()->set('converse.connections.github.private_key', githubPrivateKey());
+    config()->set('converse.connections.github.webhook_secret');
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->expectsOutputToContain('Saved [GITHUB_WEBHOOK_SECRET] to your environment file.')
+        ->assertSuccessful();
+
+    $secret = Dotenv::parse(File::get($this->environment.'/.env'))['GITHUB_WEBHOOK_SECRET'];
+
+    expect($secret)->toHaveLength(64);
+
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app/hook/config' && $request['secret'] === $secret);
+});
+
+it('creates a new app when the configured key no longer works', function (): void {
+    config()->set('converse.connections.github.app_id', '42');
+    config()->set('converse.connections.github.private_key', 'not-a-key');
+
+    fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'app-manifests/abc/conversions'));
+});

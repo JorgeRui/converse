@@ -179,7 +179,20 @@ Converse includes drivers for Slack, Telegram, and GitHub. Each platform require
 <a name="slack"></a>
 ### Slack
 
-Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
+The quickest way to connect a Slack bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `slack` connection](#webhooks):
+
+```shell
+php artisan converse:setup slack
+```
+
+The command will ask for a Slack app configuration token, which you may generate under **Your App Configuration Tokens** at [api.slack.com/apps](https://api.slack.com/apps). Converse uses the token to create the Slack App from its manifest and does not save it. After you install the app in your workspace and paste its bot token, the command will write the `SLACK_BOT_TOKEN` and `SLACK_WEBHOOK_SECRET` variables to your `.env` file, ask for your application's public URL, and point the app's request URLs at your bot's webhook URL. Slack verifies the webhook URL immediately, so the command fails if your application cannot answer it.
+
+You may run the command again whenever your application's public URL changes. It will offer to keep the Slack App you already configured and update its request URLs.
+
+<a name="configuring-slack-manually"></a>
+#### Configuring Slack Manually
+
+Alternatively, you may create the Slack App yourself. Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Laravel Herd](https://herd.laravel.com), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
 
 To create the Slack App, open [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App**. Choose **From a manifest**, and select your workspace. Then, paste the following manifest, replacing `support` with your bot's name and each URL with your bot's [webhook URL](#webhooks):
 
@@ -279,7 +292,20 @@ Your bot answers the manifest's `/support` slash command only when its [handler]
 <a name="telegram"></a>
 ### Telegram
 
-To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token and its username, without the `@`, to your application's `.env` file:
+The quickest way to connect a Telegram bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `telegram` connection](#webhooks). Telegram delivers messages to a public HTTPS URL. The best way to get one is to deploy your application to [Laravel Cloud](https://cloud.laravel.com), which gives every application a free `laravel.cloud` URL. Alternatively, you may expose your local application using a tunnel such as [Laravel Herd](https://herd.laravel.com), [Expose](https://expose.dev), [Ngrok](https://ngrok.com/), or [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
+
+```shell
+php artisan converse:setup telegram
+```
+
+The command will walk you through creating the bot with [@BotFather](https://t.me/botfather) and verify the token you paste. Then, it will write the `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` variables to your `.env` file and register your bot's webhook URL with Telegram.
+
+You may run the command again whenever your application's public URL changes, such as after restarting a tunnel. It will offer to keep the bot you already configured. If more than one bot is registered on the connection, the command will ask which bot should answer it, or you may pass the `--bot` option.
+
+<a name="configuring-telegram-manually"></a>
+#### Configuring Telegram Manually
+
+Alternatively, you may configure the bot yourself. To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token and its username, without the `@`, to your application's `.env` file:
 
 ```ini
 TELEGRAM_BOT_TOKEN=123456789:your-bot-token
@@ -310,7 +336,17 @@ On Telegram, each chat is a channel. In a group with topics enabled, each topic 
 
 On GitHub, the repository is the channel, each issue or pull request is a thread, and each comment is a message. Your bot posts comments as a GitHub App.
 
-Converse verifies each GitHub webhook using a secret that you add to your GitHub App. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
+The quickest way to connect a GitHub bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `github` connection](#webhooks):
+
+```shell
+php artisan converse:setup github
+```
+
+The command will open a page that creates a GitHub App for your user or organization from Converse's manifest, with the permissions, events, and webhook URL your bot needs. Once you confirm on GitHub, the command will write the `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, and `GITHUB_WEBHOOK_SECRET` variables to your `.env` file. Finally, the command will link to the page where you may install the app on your repositories.
+
+You may run the command again whenever your application's public URL changes. It will offer to keep the GitHub App you already configured and update its webhook URL.
+
+Alternatively, you may create the GitHub App yourself. Converse verifies each GitHub webhook using a secret that you add to your GitHub App. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
 
 ```shell
 php artisan converse:webhook-secret github
@@ -2283,6 +2319,31 @@ For each feature the platform supports, a driver implements the matching interfa
 - `SuppliesAgentHistory`: Agents receive their history from elsewhere, such as their remembered conversation, so Converse will not provide them with the `ListMessages` tool.
 
 </div>
+
+A driver may also implement the `ProvidesSetup` interface, which lets the `converse:setup` Artisan command connect the platform. The interface's `setup` method receives a `Laravel\Converse\Setup` instance, while you may use [Laravel Prompts](/docs/{{version}}/prompts) to ask the user for anything the platform requires:
+
+```php
+use Laravel\Converse\Setup;
+
+use function Laravel\Prompts\password;
+
+/**
+ * Connect the platform to the bot.
+ */
+public function setup(Setup $setup): void
+{
+    $token = password('Bot token', required: true);
+
+    $setup->env([
+        'bot_token' => $token,
+        'webhook_secret' => $setup->webhookSecret(),
+    ]);
+
+    // Register $setup->webhookUrl() with the platform...
+}
+```
+
+The `webhookUrl` method asks for your application's public URL, then returns the bot's webhook URL, while the `webhookSecret` method returns the connection's configured secret or a new random one. The `env` method writes each value to the environment variable named after the connection and the configuration key, such as `DISCORD_BOT_TOKEN`, and makes the value available to the connection immediately.
 
 <a name="pruning-threads"></a>
 ## Pruning Threads
