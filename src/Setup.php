@@ -8,14 +8,20 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Laravel\Prompts\Concerns\Colors;
 use Laravel\Prompts\Elements\ElementContract;
 use RuntimeException;
 
 use function Laravel\Prompts\callout;
+use function Laravel\Prompts\info;
+use function Laravel\Prompts\note;
 use function Laravel\Prompts\text;
+use function Laravel\Prompts\warning;
 
 class Setup
 {
+    use Colors;
+
     protected ?string $url = null;
 
     protected ?string $webhookSecret = null;
@@ -61,23 +67,28 @@ class Setup
             return;
         }
 
-        $this->ensureEnvironmentIsWritable($values->keys()->all());
-
         $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
 
-        File::put($this->environmentFile, (string) preg_replace(
-            '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
-            '$1=',
-            File::get($this->environmentFile),
-        ));
+        if ($this->environmentIsWritable()) {
+            File::put($this->environmentFile, (string) preg_replace(
+                '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
+                '$1=',
+                File::get($this->environmentFile),
+            ));
 
-        Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
+            Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
+
+            $this->written = array_values(array_unique([...$this->written, ...$values->keys()->all()]));
+            info("Wrote the following variables to [{$this->environmentPath()}]: ".PHP_EOL.PHP_EOL.$variables->keys()->map(fn (string $key): string => $this->yellow($key))->implode(PHP_EOL));
+        } else {
+            warning("Cannot write to [{$this->environmentPath()}]. Add these to your environment:");
+
+            note($variables->map(fn (string $value, string $variable): string => "{$variable}=\"{$value}\"")->implode(PHP_EOL));
+        }
 
         config($values->mapWithKeys(fn (string $value, string $key): array => ["converse.connections.{$this->connection}.{$key}" => $value])->all());
 
         Container::getInstance()->make(ConverseManager::class)->forgetInstance($this->connection);
-
-        $this->written = array_values(array_unique([...$this->written, ...$values->keys()->all()]));
     }
 
     /**
@@ -88,7 +99,9 @@ class Setup
         $content = [];
 
         if ($this->written !== [] && ! $this->hostIsAppUrlHost()) {
-            $content[] = "If [{$this->host()}] is a separate deployment, set {$this->names($this->written)} there too.";
+            $names = collect($this->written)->map($this->variable(...))->map($this->cyan(...))->join(', ', ' and ');
+
+            $content[] = 'If '.$this->cyan($this->host())." is a separate deployment, set {$names} there too.";
         }
 
         if ($next !== null) {
@@ -104,14 +117,14 @@ class Setup
 
     protected function host(): string
     {
-        return $this->url === null ? null : parse_url($this->url, PHP_URL_HOST);
+        return $this->hostOfUrl((string) $this->url);
     }
 
     protected function hostIsAppUrlHost(): bool
     {
         $host = $this->host();
 
-        return $host === null || $host === parse_url((string) config('app.url'), PHP_URL_HOST);
+        return $host === '' || $host === $this->hostOfUrl((string) config('app.url'));
     }
 
     /**
@@ -119,9 +132,19 @@ class Setup
      */
     public function ensureEnvironmentIsWritable(array $keys): void
     {
-        if (! File::isFile($this->environmentFile) || ! File::isWritable($this->environmentFile)) {
-            throw new RuntimeException("Cannot write to [{$this->environmentFile}]. Set {$this->names($keys)} in your environment instead.");
+        if (! $this->environmentIsWritable()) {
+            throw new RuntimeException("Cannot write to [{$this->environmentPath()}]. Set {$this->names($keys)} in your environment instead.");
         }
+    }
+
+    protected function environmentIsWritable(): bool
+    {
+        return File::isFile($this->environmentFile) && File::isWritable($this->environmentFile);
+    }
+
+    protected function environmentPath(): string
+    {
+        return Str::chopStart($this->environmentFile, base_path().DIRECTORY_SEPARATOR);
     }
 
     protected function config(string $key): string
@@ -157,7 +180,7 @@ class Setup
         );
     }
 
-    protected function hostOfUrl(string $url)
+    protected function hostOfUrl(string $url): string
     {
         return trim((string) parse_url($url, PHP_URL_HOST), '[]');
     }

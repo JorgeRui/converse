@@ -53,6 +53,9 @@ trait ConfiguresSlackApp
         'reaction_removed',
     ];
 
+    /**
+     * @return array<int, string>
+     */
     public function setupRequirements(): array
     {
         return ['Permission to install apps in Slack workspace'];

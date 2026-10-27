@@ -54,9 +54,7 @@ class SetupCommand extends Command
 
         $connection = (string) ($this->argument('connection') ?? select(
             'Which connection would you like to set up?',
-            $drivers->keys()->mapWithKeys(fn ($key) => [
-                $key => $this->driverLabel($key),
-            ]),
+            $drivers->keys()->mapWithKeys(fn (string $key): array => [$key => $this->driverLabel($key)])->all(),
         ));
         $driver = $drivers->get($connection);
 

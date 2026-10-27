@@ -204,7 +204,7 @@ it('registers the webhook without an environment file when nothing changed', fun
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
 });
 
-it('refuses to register new credentials without an environment file', function (): void {
+it('prints new credentials and registers the webhook without an environment file', function (): void {
     File::delete($this->environment.'/.env');
 
     fakeTelegram();
@@ -213,9 +213,13 @@ it('refuses to register new credentials without an environment file', function (
         ->expectsQuestion('Token', '123:valid')
         ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->expectsOutputToContain('Cannot write to [')
-        ->assertFailed();
+        ->expectsOutputToContain('TELEGRAM_BOT_TOKEN="123:valid"')
+        ->assertSuccessful();
 
-    Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
+    expect(File::exists($this->environment.'/.env'))->toBeFalse();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
+        && $request['secret_token'] === config('converse.connections.telegram.webhook_secret'));
 });
 
 it('names the variables after the connection', function (): void {

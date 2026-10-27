@@ -16,6 +16,9 @@ use function Laravel\Prompts\password;
 
 trait ConfiguresTelegramBot
 {
+    /**
+     * @return array<int, string>
+     */
     public function setupRequirements(): array
     {
         return [
