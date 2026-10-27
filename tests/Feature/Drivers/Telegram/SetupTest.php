@@ -53,9 +53,8 @@ it('connects a new bot and registers its webhook', function (): void {
         ->expectsOutputToContain('@BotFather')
         ->expectsQuestion('Bot token', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Saved [TELEGRAM_BOT_TOKEN], [TELEGRAM_BOT_USERNAME] and [TELEGRAM_WEBHOOK_SECRET] to your environment file.')
-        ->expectsOutputToContain('Telegram will deliver messages to [https://bots.example.com/converse/support/telegram].')
-        ->expectsOutputToContain('@support_bot is ready. Send it a message to try it out.')
+        ->expectsOutputToContain('Send it a message to try it.')
+        ->expectsOutputToContain('@support_bot is ready.')
         ->assertSuccessful();
 
     $secret = config()->string('converse.connections.telegram.webhook_secret');
@@ -82,8 +81,10 @@ it('registers the webhook at the path of the webhook route', function (): void {
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Bot token', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Telegram will deliver messages to [https://bots.example.com/hooks/support/telegram].')
         ->assertSuccessful();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
+        && $request['url'] === 'https://bots.example.com/hooks/support/telegram');
 });
 
 it('refuses a token Telegram does not accept', function (string $token, string $error): void {
@@ -97,7 +98,7 @@ it('refuses a token Telegram does not accept', function (string $token, string $
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
 })->with([
     'malformed' => ['not-a-token', 'A bot token looks like [123456789:AAH...]'],
-    'revoked' => ['123:revoked', 'Telegram did not accept this token.'],
+    'revoked' => ['123:revoked', 'Telegram rejected this token.'],
 ]);
 
 it('refuses a url chat platforms cannot reach', function (string $url, string $error): void {
@@ -112,12 +113,12 @@ it('refuses a url chat platforms cannot reach', function (string $url, string $e
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
 })->with([
     'plain http' => ['http://bots.example.com', 'The URL must start with [https://].'],
-    'herd site' => ['https://converse.test', 'Chat platforms cannot reach [converse.test]. Deploy to Laravel Cloud'],
-    'localhost' => ['https://localhost:8000', 'Chat platforms cannot reach [localhost].'],
-    'private network' => ['https://192.168.1.20', 'Chat platforms cannot reach [192.168.1.20].'],
-    'loopback' => ['https://127.0.0.1', 'Chat platforms cannot reach [127.0.0.1].'],
-    'ipv6 loopback' => ['https://[::1]', 'Chat platforms cannot reach [::1].'],
-    'mdns host' => ['https://converse.local', 'Chat platforms cannot reach [converse.local].'],
+    'herd site' => ['https://converse.test', '[converse.test] is not reachable from the internet. Use a tunnel or deployed URL.'],
+    'localhost' => ['https://localhost:8000', '[localhost] is not reachable from the internet.'],
+    'private network' => ['https://192.168.1.20', '[192.168.1.20] is not reachable from the internet.'],
+    'loopback' => ['https://127.0.0.1', '[127.0.0.1] is not reachable from the internet.'],
+    'ipv6 loopback' => ['https://[::1]', '[::1] is not reachable from the internet.'],
+    'mdns host' => ['https://converse.local', '[converse.local] is not reachable from the internet.'],
 ]);
 
 it('builds the webhook url from the public url', function (): void {
@@ -172,7 +173,7 @@ it('reminds you to copy the credentials to a different host', function (): void 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Bot token', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://acme.laravel.cloud')
-        ->expectsOutputToContain('If [https://acme.laravel.cloud] serves another copy of your application')
+        ->expectsOutputToContain('If [acme.laravel.cloud] is a separate deployment, set [TELEGRAM_BOT_TOKEN], [TELEGRAM_BOT_USERNAME] and [TELEGRAM_WEBHOOK_SECRET] there too.')
         ->assertSuccessful();
 });
 
@@ -201,7 +202,7 @@ it('refuses to register new credentials without an environment file', function (
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Bot token', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Converse cannot write to an environment file')
+        ->expectsOutputToContain('Cannot write to [')
         ->assertFailed();
 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));

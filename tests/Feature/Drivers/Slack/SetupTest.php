@@ -69,8 +69,6 @@ it('creates a slack app and lets slack verify the application', function (): voi
         ->expectsOutputToContain('A1/install-on-team')
         ->expectsQuestion('Bot token', 'xoxb-valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Saved [SLACK_BOT_TOKEN] and [SLACK_WEBHOOK_SECRET] to your environment file.')
-        ->expectsOutputToContain('Slack will deliver events to [https://bots.example.com/converse/support-team/slack].')
         ->expectsOutputToContain('@support is live in Acme.')
         ->assertSuccessful();
 
@@ -95,7 +93,7 @@ it('refuses a configuration token that is not one', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsQuestion('App configuration token', 'xoxe-1-refresh')
-        ->expectsOutputToContain('An app configuration token starts with [xoxe.].')
+        ->expectsOutputToContain('Paste the access token starting with [xoxe.], not the refresh token.')
         ->assertFailed();
 
     Http::assertNothingSent();
@@ -113,7 +111,7 @@ it('refuses a bot token slack does not accept', function (string $token, string 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.update'));
 })->with([
     'user token' => ['xoxp-user', 'A bot token starts with [xoxb-].'],
-    'revoked' => ['xoxb-revoked', 'Slack did not accept this token.'],
+    'revoked' => ['xoxb-revoked', 'Slack rejected this token.'],
 ]);
 
 it('points the existing slack app at the new url and restores its event subscriptions', function (): void {

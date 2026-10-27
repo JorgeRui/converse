@@ -28,7 +28,7 @@ it('refuses a connection that cannot be set up from the terminal', function (): 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
     $this->artisan('converse:setup', ['connection' => 'web'])
-        ->expectsOutputToContain('The [web] connection cannot be set up from the terminal. Choose one of [slack, telegram, github].')
+        ->expectsOutputToContain('The [web] connection does not support terminal setup. Choose one of [slack, telegram, github].')
         ->assertFailed();
 
     Http::assertNothingSent();
@@ -38,7 +38,7 @@ it('refuses a connection that is not registered on any bot', function (): void {
     Converse::bot('support', MessageHandler::class)->connection('slack');
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsOutputToContain("No bot is registered on the [telegram] connection. Add ->connection('telegram') to a bot in [routes/bot.php].")
+        ->expectsOutputToContain("No bot uses the [telegram] connection. Add ->connection('telegram') to a bot in [routes/bot.php].")
         ->assertFailed();
 });
 
@@ -47,7 +47,7 @@ it('refuses a bot that is not registered on the connection', function (): void {
     Converse::bot('sales', MessageHandler::class)->connection('slack');
 
     $this->artisan('converse:setup', ['connection' => 'telegram', '--bot' => 'sales'])
-        ->expectsOutputToContain('The [sales] bot is not registered on the [telegram] connection.')
+        ->expectsOutputToContain('The [sales] bot does not use the [telegram] connection.')
         ->assertFailed();
 });
 
@@ -67,7 +67,7 @@ it('asks which connection and bot to set up', function (): void {
     $this->artisan('converse:setup')
         ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales'])
         ->expectsChoice('Which bot should answer on this connection?', 'sales', ['support', 'sales'])
-        ->expectsOutputToContain('Connecting the sales bot to telegram')
+        ->expectsOutputToContain('Connecting sales to telegram')
         ->expectsConfirmation('Keep using @sales_bot?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
@@ -94,7 +94,7 @@ it('refuses to run when no connection can be set up', function (): void {
     config()->set('converse.connections', ['web' => ['driver' => 'web']]);
 
     $this->artisan('converse:setup')
-        ->expectsOutputToContain('None of your connections can be set up from the terminal.')
+        ->expectsOutputToContain('None of your connections support terminal setup.')
         ->assertFailed();
 });
 

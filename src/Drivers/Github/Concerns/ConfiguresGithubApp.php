@@ -17,8 +17,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
-use function Laravel\Prompts\info;
-use function Laravel\Prompts\outro;
 use function Laravel\Prompts\spin;
 use function Laravel\Prompts\text;
 
@@ -30,7 +28,7 @@ trait ConfiguresGithubApp
     {
         $app = $this->currentApp();
 
-        if ($app !== null && confirm("Keep using the {$app['name']} GitHub App?", hint: 'Choose no to create a new GitHub App.')) {
+        if ($app !== null && confirm("Keep using the {$app['name']} GitHub App?", hint: 'Choose no to create a new one.')) {
             $this->repoint($setup, $app);
 
             return;
@@ -44,14 +42,7 @@ trait ConfiguresGithubApp
             'webhook_secret' => (string) $created['webhook_secret'],
         ]);
 
-        callout('Install your GitHub App', [
-            Element::numberedList([
-                'Open '.Element::link("{$created['html_url']}/installations/new", 'the install page').' and choose where to install '.$created['name'],
-                'Pick the repositories your bot should answer in',
-            ]),
-        ]);
-
-        outro("{$created['name']} is ready. Install it, then mention @{$created['slug']} in an issue to try it out.");
+        $setup->finish("{$created['name']} is ready.", 'Install it using '.Element::link("{$created['html_url']}/installations/new", 'this link').'.');
     }
 
     /**
@@ -65,9 +56,7 @@ trait ConfiguresGithubApp
 
         $this->sendAsApp('PATCH', 'app/hook/config', ['url' => $url, 'content_type' => 'json', 'secret' => $setup->webhookSecret()]);
 
-        info("GitHub will deliver events to [{$url}].");
-
-        outro("{$app['name']} is ready. Mention @{$app['slug']} in an issue to try it out.");
+        $setup->finish("{$app['name']} is ready.", "Mention @{$app['slug']} in an issue to try it.");
     }
 
     /**
@@ -96,7 +85,7 @@ trait ConfiguresGithubApp
         $owner = text(
             label: 'Which organization should own the GitHub App?',
             placeholder: 'laravel',
-            hint: 'Leave it empty to create the app on your personal account.',
+            hint: 'Leave empty for your personal account.',
             transform: fn (string $owner): string => trim($owner),
         );
 
@@ -111,22 +100,18 @@ trait ConfiguresGithubApp
 
         callout('Create your GitHub App', [
             Element::numberedList([
-                'Open '.Element::link($page, 'this page').' within five minutes to continue on GitHub',
-                'Review the name and choose Create GitHub App',
+                'Open '.Element::link($page, 'this page').' within five minutes',
+                'Choose Create GitHub App',
             ]),
         ]);
 
         $code = spin(fn (): ?string => $this->awaitManifestCode($state, $expires), 'Waiting for GitHub...');
 
         if ($code === null) {
-            throw new DriverException('GitHub did not create the app. Run the command again to retry.');
+            throw new DriverException('GitHub did not create the app. Run the command again.');
         }
 
-        $created = (array) $this->request('POST', "app-manifests/{$code}/conversions", [], null)->json();
-
-        info("Created the {$created['name']} GitHub App.");
-
-        return $created;
+        return (array) $this->request('POST', "app-manifests/{$code}/conversions", [], null)->json();
     }
 
     public function manifestResponse(Request $request, string $state): Response

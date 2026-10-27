@@ -10,8 +10,6 @@ use Laravel\Prompts\Elements\Element;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
-use function Laravel\Prompts\info;
-use function Laravel\Prompts\outro;
 use function Laravel\Prompts\password;
 
 trait ConfiguresTelegramBot
@@ -37,18 +35,16 @@ trait ConfiguresTelegramBot
             'allowed_updates' => static::UPDATES,
         ]);
 
-        info("Telegram will deliver messages to [{$url}].");
-
-        outro("@{$username} is ready. Send it a message to try it out.");
+        $setup->finish("@{$username} is ready.", 'Send it a message to try it.');
     }
 
     protected function askForToken(): string
     {
         callout('Create your Telegram bot', [
             Element::numberedList([
-                'Open '.Element::link('https://t.me/BotFather', '@BotFather').' in Telegram',
-                'Send /newbot and choose a name and a username for your bot',
-                'Paste the token BotFather replies with below',
+                'Message '.Element::link('https://t.me/BotFather', '@BotFather').' in Telegram',
+                'Send `/newbot` and choose a name and username',
+                'Paste the token it replies with below',
             ]),
         ]);
 
@@ -77,13 +73,13 @@ trait ConfiguresTelegramBot
     protected function tokenError(string $token): ?string
     {
         if (preg_match('/^\d+:[\w-]+$/', $token) !== 1) {
-            return 'A bot token looks like [123456789:AAH...]. Copy it again from BotFather.';
+            return 'A bot token looks like [123456789:AAH...].';
         }
 
         try {
             $this->withConfig(['bot_token' => $token])->username();
         } catch (DriverRequestException) {
-            return 'Telegram did not accept this token. Copy it again from BotFather.';
+            return 'Telegram rejected this token.';
         }
 
         return null;

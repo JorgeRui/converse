@@ -45,7 +45,7 @@ class SetupCommand extends Command
         $drivers = $this->drivers($manager);
 
         if ($drivers->isEmpty()) {
-            $this->components->error('None of your connections can be set up from the terminal.');
+            $this->components->error('None of your connections support terminal setup.');
 
             return static::FAILURE;
         }
@@ -54,7 +54,7 @@ class SetupCommand extends Command
         $driver = $drivers->get($connection);
 
         if (! $driver instanceof ProvidesSetup) {
-            $this->components->error("The [{$connection}] connection cannot be set up from the terminal. Choose one of [{$drivers->keys()->implode(', ')}].");
+            $this->components->error("The [{$connection}] connection does not support terminal setup. Choose one of [{$drivers->keys()->implode(', ')}].");
 
             return static::FAILURE;
         }
@@ -69,10 +69,10 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        intro("Connecting the {$bot->name()} bot to {$connection}");
+        intro("Connecting {$bot->name()} to {$connection}");
 
         if ($this->laravel->configurationIsCached()) {
-            $this->components->warn('Your configuration is cached. Run [php artisan config:clear] afterwards so your application reads the new credentials.');
+            $this->components->warn('Your configuration is cached. Run [php artisan config:clear] when setup finishes.');
         }
 
         $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath()));
@@ -96,7 +96,7 @@ class SetupCommand extends Command
         $bots = $registrar->bots()->filter(fn (Bot $bot): bool => $bot->hasConnection($connection));
 
         if ($bots->isEmpty()) {
-            $this->components->error("No bot is registered on the [{$connection}] connection. Add ->connection('{$connection}') to a bot in [routes/bot.php].");
+            $this->components->error("No bot uses the [{$connection}] connection. Add ->connection('{$connection}') to a bot in [routes/bot.php].");
 
             return null;
         }
@@ -106,7 +106,7 @@ class SetupCommand extends Command
             : select('Which bot should answer on this connection?', $bots->keys()->all())));
 
         if (! $bots->has($name)) {
-            $this->components->error("The [{$name}] bot is not registered on the [{$connection}] connection.");
+            $this->components->error("The [{$name}] bot does not use the [{$connection}] connection.");
 
             return null;
         }

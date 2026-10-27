@@ -89,10 +89,8 @@ it('creates a github app from a manifest', function (): void {
         ->expectsQuestion('Which organization should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain($browser->url)
-        ->expectsOutputToContain('Created the Acme Support GitHub App.')
-        ->expectsOutputToContain('Saved [GITHUB_APP_ID], [GITHUB_PRIVATE_KEY] and [GITHUB_WEBHOOK_SECRET] to your environment file.')
         ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
-        ->expectsOutputToContain('Acme Support is ready. Install it, then mention @acme-support in an issue to try it out.')
+        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
     $manifest = json_decode(html_entity_decode(Str::betweenFirst($browser->page, 'value="', '"')), true);
@@ -144,7 +142,7 @@ it('refuses a callback github did not send', function (?array $query): void {
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('GitHub did not create the app. Run the command again to retry.')
+        ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
 
     Http::assertNothingSent();
@@ -168,7 +166,7 @@ it('refuses a callback that arrives after five minutes', function (): void {
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('GitHub did not create the app. Run the command again to retry.')
+        ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
 
     Http::assertNothingSent();
@@ -211,7 +209,7 @@ it('refuses to create an app it could not save', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsOutputToContain('Converse cannot write to an environment file')
+        ->expectsOutputToContain('Cannot write to [')
         ->assertFailed();
 
     expect($browser->page)->toBeNull();
@@ -244,8 +242,8 @@ it('points the existing github app at the new url without touching its credentia
         ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
-        ->expectsOutputToContain('GitHub will deliver events to [https://tunnel.example.com/converse/support/github].')
-        ->expectsOutputToContain('Acme Support is ready. Mention @acme-support in an issue to try it out.')
+        ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
+        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
     expect(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
@@ -268,7 +266,6 @@ it('saves a webhook secret for an existing app that has none', function (): void
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
-        ->expectsOutputToContain('Saved [GITHUB_WEBHOOK_SECRET] to your environment file.')
         ->assertSuccessful();
 
     $secret = Dotenv::parse(File::get($this->environment.'/.env'))['GITHUB_WEBHOOK_SECRET'];
