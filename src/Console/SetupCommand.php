@@ -88,7 +88,7 @@ class SetupCommand extends Command
             ),
         ]);
 
-        $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath()));
+        $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath(), $this->driverLabel($driver->platform())));
 
         return static::SUCCESS;
     }

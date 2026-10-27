@@ -13,10 +13,8 @@ use Laravel\Prompts\Elements\ElementContract;
 use RuntimeException;
 
 use function Laravel\Prompts\callout;
-use function Laravel\Prompts\info;
 use function Laravel\Prompts\note;
 use function Laravel\Prompts\text;
-use function Laravel\Prompts\warning;
 
 class Setup
 {
@@ -26,10 +24,13 @@ class Setup
 
     protected ?string $webhookSecret = null;
 
+    /** @var array<string, string> */
+    protected array $changed = [];
+
     /** @var array<int, string> */
     protected array $written = [];
 
-    public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile) {}
+    public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile, protected string $platform) {}
 
     public function bot(): Bot
     {
@@ -69,6 +70,8 @@ class Setup
 
         $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
 
+        $this->changed = [...$this->changed, ...$variables->all()];
+
         if ($this->environmentIsWritable()) {
             File::put($this->environmentFile, (string) preg_replace(
                 '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
@@ -78,12 +81,7 @@ class Setup
 
             Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
 
-            $this->written = array_values(array_unique([...$this->written, ...$values->keys()->all()]));
-            info("Wrote the following variables to [{$this->environmentPath()}]: ".PHP_EOL.PHP_EOL.$variables->keys()->map(fn (string $key): string => $this->yellow($key))->implode(PHP_EOL));
-        } else {
-            warning("Cannot write to [{$this->environmentPath()}]. Add these to your environment:");
-
-            note($variables->map(fn (string $value, string $variable): string => "{$variable}=\"{$value}\"")->implode(PHP_EOL));
+            $this->written = array_values(array_unique([...$this->written, ...$variables->keys()->all()]));
         }
 
         config($values->mapWithKeys(fn (string $value, string $key): array => ["converse.connections.{$this->connection}.{$key}" => $value])->all());
@@ -98,10 +96,8 @@ class Setup
     {
         $content = [];
 
-        if ($this->written !== [] && ! $this->hostIsAppUrlHost()) {
-            $names = collect($this->written)->map($this->variable(...))->map($this->cyan(...))->join(', ', ' and ');
-
-            $content[] = 'If '.$this->cyan($this->host())." is a separate deployment, set {$names} there too.";
+        if ($this->written !== []) {
+            $content[] = 'Saved '.collect($this->written)->map($this->cyan(...))->join(', ', ' and ')." to {$this->environmentPath()}";
         }
 
         if ($next !== null) {
@@ -113,6 +109,19 @@ class Setup
         }
 
         callout($message, $content);
+
+        $copy = match (true) {
+            $this->changed === [] => null,
+            ! $this->hostIsAppUrlHost() => $this->yellow($this->platform.' will send messages to ').$this->cyan($this->host()).$this->yellow('. Add these to its environment:'),
+            $this->written === [] => "Cannot write to {$this->environmentPath()}. Add these to your environment:",
+            default => null,
+        };
+
+        if ($copy !== null) {
+            note($copy);
+
+            note(collect($this->changed)->map(fn (string $value, string $variable): string => "{$variable}=\"{$value}\"")->implode(PHP_EOL));
+        }
     }
 
     protected function host(): string

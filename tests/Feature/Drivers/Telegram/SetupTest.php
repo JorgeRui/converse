@@ -183,7 +183,8 @@ it('reminds you to copy the credentials to a different host', function (): void 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Token', '123:valid')
         ->expectsQuestion('Application Public URL', 'https://acme.laravel.cloud')
-        ->expectsOutputToContain('If [acme.laravel.cloud] is a separate deployment, set [TELEGRAM_BOT_TOKEN], [TELEGRAM_BOT_USERNAME] and [TELEGRAM_WEBHOOK_SECRET] there too.')
+        ->expectsOutputToContain('will send messages to')
+        ->expectsOutputToContain('TELEGRAM_BOT_TOKEN="123:valid"')
         ->assertSuccessful();
 });
 
@@ -212,7 +213,7 @@ it('prints new credentials and registers the webhook without an environment file
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsQuestion('Token', '123:valid')
         ->expectsQuestion('Application Public URL', 'https://bots.example.com')
-        ->expectsOutputToContain('Cannot write to [')
+        ->expectsOutputToContain('Cannot write to ')
         ->expectsOutputToContain('TELEGRAM_BOT_TOKEN="123:valid"')
         ->assertSuccessful();
 
