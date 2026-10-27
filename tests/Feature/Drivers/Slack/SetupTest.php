@@ -38,6 +38,9 @@ function fakeSlack(array $responses = []): void
             ? Http::response(['ok' => true, 'user' => 'support', 'team' => 'Acme', 'bot_id' => 'B1'])
             : Http::response(['ok' => false, 'error' => 'invalid_auth']),
         'bots.info' => Http::response(['ok' => true, 'bot' => ['app_id' => 'A1']]),
+        'apps.manifest.validate' => $request->hasHeader('Authorization', 'Bearer xoxe.xoxp-config')
+            ? Http::response(['ok' => true])
+            : Http::response(['ok' => false, 'error' => 'token_expired']),
         'apps.manifest.create' => Http::response(['ok' => true, 'app_id' => 'A1', 'credentials' => ['signing_secret' => str_repeat('a1', 16)]]),
         'apps.manifest.export' => Http::response(['ok' => true, 'manifest' => [
             'display_information' => ['name' => 'Custom'],
@@ -67,6 +70,7 @@ it('creates a slack app and lets slack verify the application', function (): voi
         ->expectsOutputToContain('Your App Configuration Tokens')
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
         ->expectsOutputToContain('A1/install-on-team')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
         ->expectsQuestion('What is your bot token?', 'xoxb-valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('@support is ready in Acme')
@@ -99,20 +103,60 @@ it('refuses a configuration token that is not one', function (): void {
     Http::assertNothingSent();
 });
 
-it('refuses a bot token slack does not accept', function (string $token, string $error): void {
+it('asks again for a configuration token slack does not accept', function (): void {
+    fakeSlack();
+
+    $this->artisan('converse:setup', ['connection' => 'slack'])
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-expired')
+        ->expectsOutputToContain('Slack rejected this token.')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
+        ->expectsQuestion('What is your bot token?', 'xoxb-valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(sentManifest('apps.manifest.create'))->not->toHaveKey('settings');
+});
+
+it('leaves slack untouched when you decline to create the app', function (): void {
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
-        ->expectsQuestion('What is your bot token?', $token)
-        ->expectsOutputToContain($error)
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'no')
+        ->expectsOutputToContain('No changes were made.')
+        ->assertSuccessful();
+
+    Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.create'));
+});
+
+it('refuses a bot token that is not a bot token', function (): void {
+    fakeSlack();
+
+    $this->artisan('converse:setup', ['connection' => 'slack'])
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
+        ->expectsQuestion('What is your bot token?', 'xoxp-user')
+        ->expectsOutputToContain('A bot token starts with [xoxb-].')
         ->assertFailed();
 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.update'));
-})->with([
-    'user token' => ['xoxp-user', 'A bot token starts with [xoxb-].'],
-    'revoked' => ['xoxb-revoked', 'Slack rejected this token.'],
-]);
+});
+
+it('asks again for a bot token slack does not accept', function (): void {
+    fakeSlack();
+
+    $this->artisan('converse:setup', ['connection' => 'slack'])
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
+        ->expectsQuestion('What is your bot token?', 'xoxb-revoked')
+        ->expectsOutputToContain('Slack rejected this token.')
+        ->expectsQuestion('What is your bot token?', 'xoxb-valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(Http::recorded(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.create')))->toHaveCount(1);
+});
 
 it('points the existing slack app at the new url and restores its event subscriptions', function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-valid');
@@ -165,6 +209,7 @@ it('creates a new app when the configured token stopped working', function (): v
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
         ->expectsQuestion('What is your bot token?', 'xoxb-valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
@@ -179,6 +224,7 @@ it('reports why slack could not verify the application', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsConfirmation('Create the Support Team app in your Slack workspace?', 'yes')
         ->expectsQuestion('What is your bot token?', 'xoxb-valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain("Slack API call [apps.manifest.update] failed with error [invalid_manifest]. Your URL didn't respond with the value of the challenge parameter.")

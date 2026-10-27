@@ -15,6 +15,8 @@ use Laravel\Prompts\Elements\Element;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
+use function Laravel\Prompts\error;
+use function Laravel\Prompts\info;
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\spin;
 
@@ -68,7 +70,7 @@ trait ConfiguresSlackApp
     {
         $identity = $this->identity();
         $keep = $identity !== null && confirm("Keep using @{$identity['user']} in {$identity['team']}?", hint: 'Choose no to create a new app.');
-        $configuration = $this->withConfig(['bot_token' => $this->askForConfigurationToken()]);
+        $configuration = $this->withConfig(['bot_token' => $this->askForConfigurationToken($setup->bot()->name())]);
 
         if ($keep) {
             $slack = $this;
@@ -76,6 +78,13 @@ trait ConfiguresSlackApp
             $secret = $this->token('webhook_secret') ?: $this->askForSigningSecret($identity['app_id']);
         } else {
             $manifest = $this->manifest($setup->bot()->name());
+
+            if (! confirm("Create the {$manifest['display_information']['name']} app in your Slack workspace?")) {
+                info('No changes were made.');
+
+                return;
+            }
+
             $created = $configuration->api('apps.manifest.create', ['manifest' => json_encode(Arr::except($manifest, 'settings'))], true);
             $secret = (string) Arr::get($created, 'credentials.signing_secret');
             $slack = $this->withConfig(['bot_token' => $this->askForBotToken((string) $created['app_id'])]);
@@ -117,7 +126,7 @@ trait ConfiguresSlackApp
         ];
     }
 
-    protected function askForConfigurationToken(): string
+    protected function askForConfigurationToken(string $name): string
     {
         callout('Generate a Slack configuration token', [
             Element::numberedList([
@@ -127,40 +136,49 @@ trait ConfiguresSlackApp
             ]),
         ]);
 
-        return password(
-            label: 'What is your app configuration token?',
-            placeholder: 'xoxe.xoxp-...',
-            required: true,
-            validate: fn (string $token): ?string => Str::startsWith($token, 'xoxe.') ? null : 'Paste the access token starting with [xoxe.], not the refresh token.',
-            transform: fn (string $token): string => trim($token),
-        );
+        while (true) {
+            $token = password(
+                label: 'What is your app configuration token?',
+                placeholder: 'xoxe.xoxp-...',
+                required: true,
+                validate: fn (string $token): ?string => Str::startsWith(trim($token), 'xoxe.') ? null : 'Paste the access token starting with [xoxe.], not the refresh token.',
+                transform: fn (string $token): string => trim($token),
+            );
+
+            try {
+                $this->withConfig(['bot_token' => $token])->api('apps.manifest.validate', ['manifest' => json_encode(Arr::except($this->manifest($name), 'settings'))], true);
+
+                return $token;
+            } catch (HttpClientException|ConverseException) {
+                error('Slack rejected this token. Configuration tokens expire after 12 hours.');
+            }
+        }
     }
 
     protected function askForBotToken(string $appId): string
     {
         callout('Install your Slack app', [
             Element::numberedList([
-                'Open '.Element::link("https://api.slack.com/apps/{$appId}/install-on-team", 'the install page').' and install the app',
+                'Open '.Element::link("https://api.slack.com/apps/{$appId}/install-on-team", 'the app page').' and install the app',
                 'Paste the '.$this->cyan('Bot User OAuth Token').' below',
             ]),
         ]);
 
-        return password(
-            label: 'What is your bot token?',
-            placeholder: 'xoxb-...',
-            required: true,
-            validate: fn (string $token): ?string => $this->botTokenError($token),
-            transform: fn (string $token): string => trim($token),
-        );
-    }
+        while (true) {
+            $token = password(
+                label: 'What is your bot token?',
+                placeholder: 'xoxb-...',
+                required: true,
+                validate: fn (string $token): ?string => Str::startsWith(trim($token), 'xoxb-') ? null : 'A bot token starts with [xoxb-].',
+                transform: fn (string $token): string => trim($token),
+            );
 
-    protected function botTokenError(string $token): ?string
-    {
-        if (! Str::startsWith($token, 'xoxb-')) {
-            return 'A bot token starts with [xoxb-].';
+            if ($this->withConfig(['bot_token' => $token])->identity() !== null) {
+                return $token;
+            }
+
+            error('Slack rejected this token.');
         }
-
-        return $this->withConfig(['bot_token' => $token])->identity() === null ? 'Slack rejected this token.' : null;
     }
 
     protected function askForSigningSecret(string $appId): string
