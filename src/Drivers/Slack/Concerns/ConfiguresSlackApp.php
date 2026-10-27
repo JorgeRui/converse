@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Setup;
+use Laravel\Prompts\Concerns\Colors;
 use Laravel\Prompts\Elements\Element;
 
 use function Laravel\Prompts\callout;
@@ -19,6 +20,8 @@ use function Laravel\Prompts\spin;
 
 trait ConfiguresSlackApp
 {
+    use Colors;
+
     /** @var array<int, string> */
     protected const array SCOPES = [
         'app_mentions:read',
@@ -118,8 +121,8 @@ trait ConfiguresSlackApp
     {
         callout('Generate a Slack configuration token', [
             Element::numberedList([
-                'Open '.Element::link('https://api.slack.com/apps', 'your Slack apps'),
-                'Under Your App Configuration Tokens, choose Generate Token',
+                'Open '.Element::link('https://api.slack.com/apps'),
+                'Under '.$this->cyan('Your App Configuration Tokens').', choose '.$this->cyan('Generate Token'),
                 'Paste the access token below. It is used once and never saved',
             ]),
         ]);
