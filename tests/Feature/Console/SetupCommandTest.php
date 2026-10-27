@@ -65,7 +65,7 @@ it('asks which connection and bot to set up', function (): void {
     ]);
 
     $this->artisan('converse:setup')
-        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales', 'Slack', 'Telegram', 'GitHub', 'Telegram-sales'])
+        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales', 'Slack', 'Telegram', 'GitHub', 'Telegram (telegram-sales)'])
         ->expectsChoice('Which bot should answer on this connection?', 'sales', ['support', 'sales'])
         ->expectsOutputToContain('Connecting sales bot to Telegram')
         ->expectsConfirmation('Continue setup with @sales_bot?', 'yes')

@@ -54,7 +54,7 @@ class SetupCommand extends Command
 
         $connection = (string) ($this->argument('connection') ?? select(
             'Which connection would you like to set up?',
-            $drivers->keys()->mapWithKeys(fn (string $key): array => [$key => $this->driverLabel($key)])->all(),
+            $drivers->map(fn (ProvidesSetup $driver): string => $this->connectionLabel($driver))->all(),
         ));
         $driver = $drivers->get($connection);
 
@@ -74,7 +74,7 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        info("Connecting <comment>{$bot->name()}</comment> <info>bot to</info> <comment>{$this->driverLabel($connection)}</comment>");
+        info("Connecting <comment>{$bot->name()}</comment> <info>bot to</info> <comment>{$this->connectionLabel($driver)}</comment>");
 
         if ($this->laravel->configurationIsCached()) {
             $this->components->warn('Your configuration is cached. Run [php artisan config:clear] when setup finishes.');
@@ -104,11 +104,18 @@ class SetupCommand extends Command
             ->whereInstanceOf(ProvidesSetup::class);
     }
 
-    protected function driverLabel(string $key): string
+    protected function connectionLabel(ProvidesSetup $driver): string
     {
-        return match ($key) {
+        $label = $this->driverLabel($driver->platform());
+
+        return $driver->connection() === $driver->platform() ? $label : "{$label} ({$driver->connection()})";
+    }
+
+    protected function driverLabel(string $platform): string
+    {
+        return match ($platform) {
             'github' => 'GitHub',
-            default => ucfirst($key),
+            default => ucfirst($platform),
         };
     }
 
