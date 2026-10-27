@@ -14,7 +14,7 @@ The page renders a chat whose bot, routes, and turns live on the server. `Conver
 
 This skill ships with the installed Converse release. Every prop, slot value, and composable it names exists in that release. For full options and types, read these sources:
 
-- The Converse web chat documentation. Run `search-docs` with these headings as queries: "Rendering the Chat", "Scrolling the Transcript", "Paginating Messages", "Starting New Threads", "Sending Messages From the Browser", "Approving Tools in the Browser", "Handling Errors", and "Building Your Own Chat". If `search-docs` returns nothing about Converse, read the "Web Chat" section of `vendor/laravel/converse/README.md`. Every example there shows both Vue and React.
+- The Converse web chat documentation. Run `search-docs` with these headings as queries: "Rendering the Chat", "Scrolling the Transcript", "Paginating Messages", "Starting New Threads", "Sending Messages From the Browser", "Sending Files From the Browser", "Approving Tools in the Browser", "Handling Errors", and "Building Your Own Chat". If `search-docs` returns nothing about Converse, read the "Web Chat" section of `vendor/laravel/converse/README.md`. Every example there shows both Vue and React.
 - `node_modules/@laravel/converse-vue/README.md`, for the lower-level API: "The `useChat` Composable", "Status", "Messages", "The Composer", "Anchoring The Transcript", "The Transport", and "`<Chat>` Props".
 - `node_modules/@laravel/converse-vue/dist/index.d.ts`, for exact exports and types such as `ChatPayload`, `ChatMessage`, and each message part.
 
@@ -69,6 +69,7 @@ defineProps<{ chat: ChatPayload }>();
 - Pass `useChat` a getter, `() => props.chat`, so Inertia partial reloads and older pages update the transcript.
 - Prompt anchoring needs three things: `:ref="composer.container"` on the scrollable element, `promptAttribute` on each user message, and an empty last child with `:style="composer.spacerStyle"`. Make the transcript scroll instead of the page.
 - Place only the messages inside `<InfiniteScroll>`. Without Inertia, `infiniteScrollProps` is `null`.
+- Attach files with `composer.addFiles()`. Put `:accept="composer.accept"` on the file input, clear its `value` after each pick so the same file may be picked again, and show `composer.rejectedFiles`, which lists each file the upload limits rejected with its `reason`. A paste that carries files should call `preventDefault()`, or a copied file's name lands in the draft as text.
 - Start a new conversation with Inertia's `<Form>` and `reset: ['chat.messages']`. A `<Link>` cannot reset the paged transcript, so the new thread would show the previous thread's older messages.
 - The component is SSR safe. Keep `window` access and thread reads in `onMounted` or later.
 - To link a local Converse checkout, link both `@laravel/converse-vue` and `@laravel/converse`. Then add `resolve: { dedupe: ['vue'] }` to `vite.config.ts`.
@@ -77,7 +78,7 @@ defineProps<{ chat: ChatPayload }>();
 
 1. Build the page and send a message.
 2. Reload while an answer is still arriving. Confirm that the answer resumes.
-3. Try every control the bot supports: approve, reject, cancel, retry, a message sent while busy, and a new conversation.
+3. Try every control the bot supports: approve, reject, cancel, retry, a message sent while busy, a message with a file, and a new conversation.
 4. Run the application's frontend type check, its linters, and its PHP tests for the page route.
 
 The page is verified when every control changes the transcript as expected and the type check passes.

@@ -48,6 +48,7 @@
     - [Paginating Messages](#paginating-messages)
     - [Starting New Threads](#starting-new-threads)
     - [Sending Messages From the Browser](#sending-messages-from-the-browser)
+    - [Sending Files From the Browser](#sending-files-from-the-browser)
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
@@ -2002,6 +2003,121 @@ Event::listen(function (WebTurnAccepted|WebTurnFinished $event) {
 Your page may then invoke the `onThreadChanged` function above from an Echo listener for the `.ChatUpdated` event. Since the `owner` method returns `null` for a guest's thread, this example reaches only signed-in users.
 
 The `WebTurnAccepted` event's `isFirstTurn` method returns `true` for the first turn on a thread, so you may also refresh a list of the user's conversations.
+
+<a name="sending-files-from-the-browser"></a>
+### Sending Files From the Browser
+
+The composer may carry files along with the draft. You may attach the files a user picks or pastes using the composer's `addFiles` function and remove one using its `removeFile` function. The composer's `files` value lists the attached files, and submitting the composer sends them with the draft:
+
+```tsx tab=React
+<form
+    onSubmit={(event) => {
+        event.preventDefault();
+        composer.submit();
+    }}
+>
+    <input
+        type="file"
+        multiple
+        accept={composer.accept}
+        onChange={(event) => {
+            composer.addFiles(event.target.files ?? []);
+            event.target.value = "";
+        }}
+    />
+
+    {composer.files.map((file, index) => (
+        <button
+            key={`${file.name}-${index}`}
+            type="button"
+            onClick={() => composer.removeFile(file)}
+        >
+            Remove {file.name}
+        </button>
+    ))}
+
+    <input
+        value={composer.draft}
+        onChange={(event) => composer.setDraft(event.target.value)}
+    />
+
+    <button type="submit">Send</button>
+</form>
+```
+
+```vue tab=Vue
+<script setup lang="ts">
+function pickedFiles(event: Event): File[] {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+
+    input.value = "";
+
+    return files;
+}
+</script>
+
+<template>
+    <form @submit.prevent="composer.submit()">
+        <input
+            type="file"
+            multiple
+            :accept="composer.accept"
+            @change="composer.addFiles(pickedFiles($event))"
+        />
+
+        <button
+            v-for="(file, index) in composer.files"
+            :key="`${file.name}-${index}`"
+            type="button"
+            @click="composer.removeFile(file)"
+        >
+            Remove {{ file.name }}
+        </button>
+
+        <input v-model="composer.draft" />
+
+        <button type="submit">Send</button>
+    </form>
+</template>
+```
+
+Clearing the file input after each pick lets the user attach the same file again.
+
+The composer's `accept` value contains the allowed MIME types for the file input's `accept` attribute. In addition, the composer checks each file against your [attachment limits](#attachments) as it is attached, so a file the server would reject never leaves the browser. The composer's `rejectedFiles` value lists the files it rejected, each with a `reason`:
+
+```tsx tab=React
+{composer.rejectedFiles.map(({ file, reason }, index) => (
+    <p key={`${file.name}-${index}`}>
+        {file.name}: {reason}
+    </p>
+))}
+```
+
+```vue tab=Vue
+<p
+    v-for="({ file, reason }, index) in composer.rejectedFiles"
+    :key="`${file.name}-${index}`"
+>
+    {{ file.name }}: {{ reason }}
+</p>
+```
+
+The browser knows only the type that a file's name suggests. Therefore, the composer leaves text files and files without a type to the server, which reads each file's contents.
+
+You may also pass files to the `send` function, and a message may consist of files alone:
+
+```ts
+send("Here is the receipt.", { files: [file] });
+```
+
+The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link works only for the thread's owner and expires after the number of seconds in the `CONVERSE_ATTACHMENTS_URL_TTL` environment variable, which defaults to one day. The browser shows images, audio, and video from a signed link in place, while it downloads other files.
+
+Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
+
+The server applies the same [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`. Only a message may carry files, so a request that answers an [approval](#approving-tools-in-the-browser) or sends a slash command with files is rejected the same way.
+
+The browser sends a message carrying files as a multipart request. PHP drops a file larger than its `upload_max_filesize` setting, while PHP's `post_max_size` setting and your web server's request size limit, such as Nginx's `client_max_body_size`, reject a larger message with a `413` status code. Therefore, these settings should allow the largest file and the largest message your attachment limits accept.
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
