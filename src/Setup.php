@@ -97,7 +97,7 @@ class Setup
         $content = [];
 
         if ($this->written !== []) {
-            $content[] = 'Saved '.collect($this->written)->map($this->cyan(...))->join(', ', ' and ')." to {$this->environmentPath()}";
+            $content[] = 'Saved '.$this->names($this->written)." to [{$this->environmentPath()}].";
         }
 
         if ($next !== null) {
@@ -112,8 +112,8 @@ class Setup
 
         $copy = match (true) {
             $this->changed === [] => null,
-            ! $this->hostIsAppUrlHost() => $this->yellow($this->platform.' will send messages to ').$this->cyan($this->host()).$this->yellow('. Add these to its environment:'),
-            $this->written === [] => "Cannot write to {$this->environmentPath()}. Add these to your environment:",
+            ! $this->hostIsAppUrlHost() => $this->yellow("{$this->platform} will send messages to [{$this->host()}]. Add these to its environment:"),
+            $this->written === [] => $this->yellow("Cannot write to [{$this->environmentPath()}]. Add these to your environment:"),
             default => null,
         };
 
@@ -142,7 +142,7 @@ class Setup
     public function ensureEnvironmentIsWritable(array $keys): void
     {
         if (! $this->environmentIsWritable()) {
-            throw new RuntimeException("Cannot write to [{$this->environmentPath()}]. Set {$this->names($keys)} in your environment instead.");
+            throw new RuntimeException("Cannot write to [{$this->environmentPath()}]. Set {$this->names(array_map($this->variable(...), $keys))} in your environment instead.");
         }
     }
 
@@ -167,11 +167,11 @@ class Setup
     }
 
     /**
-     * @param  array<int, string>  $keys
+     * @param  array<int, string>  $variables
      */
-    protected function names(array $keys): string
+    protected function names(array $variables): string
     {
-        return '['.collect($keys)->map($this->variable(...))->join('], [', '] and [').']';
+        return '['.collect($variables)->join('], [', '] and [').']';
     }
 
     protected function askForUrl(): string
@@ -179,13 +179,13 @@ class Setup
         $url = (string) config('app.url');
 
         return text(
-            label: 'Application Public URL',
+            label: 'What is the public URL of your application?',
             default: $this->isLocal($this->hostOfUrl($url)) ? '' : $url,
             placeholder: 'https://',
             required: true,
             validate: fn (string $url): ?string => $this->urlError($url),
             transform: fn (string $url): string => trim($url),
-            hint: 'Your application needs a publicly accessible URL to respond to webhooks',
+            hint: 'Chat platforms send webhooks to this URL.',
         );
     }
 

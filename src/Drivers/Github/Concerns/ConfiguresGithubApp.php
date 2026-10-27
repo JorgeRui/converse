@@ -12,6 +12,7 @@ use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Setup;
+use Laravel\Prompts\Concerns\Colors;
 use Laravel\Prompts\Elements\Element;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,6 +23,8 @@ use function Laravel\Prompts\text;
 
 trait ConfiguresGithubApp
 {
+    use Colors;
+
     protected const int MANIFEST_TTL = 300;
 
     /**
@@ -29,7 +32,7 @@ trait ConfiguresGithubApp
      */
     public function setupRequirements(): array
     {
-        return ['Permission to create apps on the account or organization', 'Browser'];
+        return ['Permission to create GitHub Apps', 'A web browser'];
     }
 
     public function setup(Setup $setup): void
@@ -50,7 +53,7 @@ trait ConfiguresGithubApp
             'webhook_secret' => (string) $created['webhook_secret'],
         ]);
 
-        $setup->finish("{$created['name']} is ready.", 'Install it using '.Element::link("{$created['html_url']}/installations/new", 'this link').'.');
+        $setup->finish("{$created['name']} is ready", 'Install it using '.Element::link("{$created['html_url']}/installations/new", 'this link').'.');
     }
 
     /**
@@ -64,7 +67,7 @@ trait ConfiguresGithubApp
 
         $this->sendAsApp('PATCH', 'app/hook/config', ['url' => $url, 'content_type' => 'json', 'secret' => $setup->webhookSecret()]);
 
-        $setup->finish("{$app['name']} is ready.", "Mention @{$app['slug']} in an issue to try it.");
+        $setup->finish("{$app['name']} is ready", "Mention @{$app['slug']} in an issue to try it.");
     }
 
     /**
@@ -109,7 +112,7 @@ trait ConfiguresGithubApp
         callout('Create your GitHub App', [
             Element::numberedList([
                 'Open '.Element::link($page, 'this page').' within five minutes',
-                'Choose Create GitHub App',
+                'Choose '.$this->cyan('Create GitHub App'),
             ]),
         ]);
 

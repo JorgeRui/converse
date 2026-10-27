@@ -83,7 +83,7 @@ class SetupCommand extends Command
         callout('Requirements', [
             Element::bulletedList(
                 array_merge([
-                    'Publicly accessible HTTPS URL',
+                    'A public HTTPS URL',
                 ], $driver->setupRequirements()),
             ),
         ]);

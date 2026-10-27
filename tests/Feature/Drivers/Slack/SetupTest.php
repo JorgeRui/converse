@@ -65,11 +65,11 @@ it('creates a slack app and lets slack verify the application', function (): voi
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsOutputToContain('Your App Configuration Tokens')
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
         ->expectsOutputToContain('A1/install-on-team')
-        ->expectsQuestion('Bot token', 'xoxb-valid')
-        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
-        ->expectsOutputToContain('@support is live in Acme.')
+        ->expectsQuestion('What is your bot token?', 'xoxb-valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsOutputToContain('@support is ready in Acme')
         ->assertSuccessful();
 
     expect(sentManifest('apps.manifest.create'))
@@ -92,7 +92,7 @@ it('refuses a configuration token that is not one', function (): void {
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsQuestion('App configuration token', 'xoxe-1-refresh')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe-1-refresh')
         ->expectsOutputToContain('Paste the access token starting with [xoxe.], not the refresh token.')
         ->assertFailed();
 
@@ -103,8 +103,8 @@ it('refuses a bot token slack does not accept', function (string $token, string 
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
-        ->expectsQuestion('Bot token', $token)
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is your bot token?', $token)
         ->expectsOutputToContain($error)
         ->assertFailed();
 
@@ -122,8 +122,8 @@ it('points the existing slack app at the new url and restores its event subscrip
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsConfirmation('Keep using @support in Acme?', 'yes')
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
-        ->expectsQuestion('Application Public URL', 'https://tunnel.example.com')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
         ->assertSuccessful();
 
@@ -149,10 +149,10 @@ it('asks for the signing secret of an existing app when none is configured', fun
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
         ->expectsConfirmation('Keep using @support in Acme?', 'yes')
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
         ->expectsOutputToContain('A1/general')
-        ->expectsQuestion('Signing secret', str_repeat('b2', 16))
-        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
+        ->expectsQuestion("What is your app's signing secret?", str_repeat('b2', 16))
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
     expect(File::get($this->environment.'/.env'))->toContain('SLACK_WEBHOOK_SECRET='.str_repeat('b2', 16));
@@ -164,9 +164,9 @@ it('creates a new app when the configured token stopped working', function (): v
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
-        ->expectsQuestion('Bot token', 'xoxb-valid')
-        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is your bot token?', 'xoxb-valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'apps.manifest.create'));
@@ -178,9 +178,9 @@ it('reports why slack could not verify the application', function (): void {
     ]])]);
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsQuestion('App configuration token', 'xoxe.xoxp-config')
-        ->expectsQuestion('Bot token', 'xoxb-valid')
-        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
+        ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
+        ->expectsQuestion('What is your bot token?', 'xoxb-valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain("Slack API call [apps.manifest.update] failed with error [invalid_manifest]. Your URL didn't respond with the value of the challenge parameter.")
         ->assertFailed();
 });
