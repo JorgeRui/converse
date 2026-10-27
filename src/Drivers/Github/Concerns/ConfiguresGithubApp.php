@@ -24,6 +24,11 @@ trait ConfiguresGithubApp
 {
     protected const int MANIFEST_TTL = 300;
 
+    public function setupRequirements(): array
+    {
+        return ['Permission to create apps on the account or organization', 'Browser'];
+    }
+
     public function setup(Setup $setup): void
     {
         $app = $this->currentApp();

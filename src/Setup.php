@@ -8,14 +8,11 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Laravel\Prompts\Elements\Element;
+use Laravel\Prompts\Elements\ElementContract;
 use RuntimeException;
 
 use function Laravel\Prompts\callout;
-use function Laravel\Prompts\info;
-use function Laravel\Prompts\outro;
 use function Laravel\Prompts\text;
-use function Laravel\Prompts\warning;
 
 class Setup
 {
@@ -24,7 +21,7 @@ class Setup
     protected ?string $webhookSecret = null;
 
     /** @var array<int, string> */
-    protected array $saved = [];
+    protected array $written = [];
 
     public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile) {}
 
@@ -80,22 +77,41 @@ class Setup
 
         Container::getInstance()->make(ConverseManager::class)->forgetInstance($this->connection);
 
-        $this->saved = array_values(array_unique([...$this->saved, ...$values->keys()->all()]));
+        $this->written = array_values(array_unique([...$this->written, ...$values->keys()->all()]));
     }
 
-    public function finish(string $message, ?string $next = null): void
+    /**
+     * @param  string|list<string|ElementContract>|null  $next
+     */
+    public function finish(string $message, string|array|null $next = null): void
     {
-        $host = $this->url === null ? null : parse_url($this->url, PHP_URL_HOST);
+        $content = [];
 
-        if ($this->saved !== [] && $host !== null && $host !== parse_url((string) config('app.url'), PHP_URL_HOST)) {
-            warning("If [{$host}] is a separate deployment, set {$this->names($this->saved)} there too.");
+        if ($this->written !== [] && ! $this->hostIsAppUrlHost()) {
+            $content[] = "If [{$this->host()}] is a separate deployment, set {$this->names($this->written)} there too.";
         }
 
         if ($next !== null) {
-            info($next);
+            if (is_array($next)) {
+                $content = array_merge($content, $next);
+            } else {
+                $content[] = $next;
+            }
         }
 
-        outro($message);
+        callout($message, $content);
+    }
+
+    protected function host(): string
+    {
+        return $this->url === null ? null : parse_url($this->url, PHP_URL_HOST);
+    }
+
+    protected function hostIsAppUrlHost(): bool
+    {
+        $host = $this->host();
+
+        return $host === null || $host === parse_url((string) config('app.url'), PHP_URL_HOST);
     }
 
     /**
@@ -128,30 +144,27 @@ class Setup
 
     protected function askForUrl(): string
     {
-        if ($this->urlError((string) config('app.url')) !== null) {
-            callout('Your application needs a public URL', [
-                Element::keyValueList([
-                    'Laravel Cloud' => Element::link('https://cloud.laravel.com').' (recommended)',
-                    'Herd' => '`herd share`',
-                    'Expose' => '`expose share`',
-                    'ngrok' => '`ngrok http 8000`',
-                    'Cloudflare' => '`cloudflared tunnel --url http://localhost:8000`',
-                ]),
-            ]);
-        }
+        $url = (string) config('app.url');
 
         return text(
-            label: 'What is the public URL of your application?',
-            default: (string) config('app.url'),
+            label: 'Application Public URL',
+            default: $this->isLocal($this->hostOfUrl($url)) ? '' : $url,
+            placeholder: 'https://',
             required: true,
             validate: fn (string $url): ?string => $this->urlError($url),
             transform: fn (string $url): string => trim($url),
+            hint: 'Your application needs a publicly accessible URL to respond to webhooks',
         );
+    }
+
+    protected function hostOfUrl(string $url)
+    {
+        return trim((string) parse_url($url, PHP_URL_HOST), '[]');
     }
 
     protected function urlError(string $url): ?string
     {
-        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $host = $this->hostOfUrl($url);
 
         return match (true) {
             parse_url($url, PHP_URL_SCHEME) !== 'https' || $host === '' => 'The URL must start with [https://].',

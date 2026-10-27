@@ -9,4 +9,6 @@ use Laravel\Converse\Setup;
 interface ProvidesSetup extends Driver
 {
     public function setup(Setup $setup): void;
+
+    public function setupRequirements(): array;
 }

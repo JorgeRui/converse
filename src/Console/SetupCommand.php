@@ -16,9 +16,11 @@ use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Setup;
+use Laravel\Prompts\Elements\Element;
 use RuntimeException;
 
-use function Laravel\Prompts\intro;
+use function Laravel\Prompts\callout;
+use function Laravel\Prompts\info;
 use function Laravel\Prompts\select;
 
 #[Signature('converse:setup {connection? : The chat platform connection to set up}
@@ -50,7 +52,12 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        $connection = (string) ($this->argument('connection') ?? select('Which connection would you like to set up?', $drivers->keys()->all()));
+        $connection = (string) ($this->argument('connection') ?? select(
+            'Which connection would you like to set up?',
+            $drivers->keys()->mapWithKeys(fn ($key) => [
+                $key => $this->driverLabel($key),
+            ]),
+        ));
         $driver = $drivers->get($connection);
 
         if (! $driver instanceof ProvidesSetup) {
@@ -69,11 +76,19 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        intro("Connecting {$bot->name()} to {$connection}");
+        info("Connecting <comment>{$bot->name()}</comment> <info>bot to</info> <comment>{$this->driverLabel($connection)}</comment>");
 
         if ($this->laravel->configurationIsCached()) {
             $this->components->warn('Your configuration is cached. Run [php artisan config:clear] when setup finishes.');
         }
+
+        callout('Requirements', [
+            Element::bulletedList(
+                array_merge([
+                    'Publicly accessible HTTPS URL',
+                ], $driver->setupRequirements()),
+            ),
+        ]);
 
         $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath()));
 
@@ -89,6 +104,14 @@ class SetupCommand extends Command
             ->keys()
             ->mapWithKeys(fn (int|string $name): array => [(string) $name => $manager->instance((string) $name)])
             ->whereInstanceOf(ProvidesSetup::class);
+    }
+
+    protected function driverLabel(string $key): string
+    {
+        return match ($key) {
+            'github' => 'GitHub',
+            default => ucfirst($key),
+        };
     }
 
     protected function bot(BotRegistrar $registrar, string $connection): ?Bot

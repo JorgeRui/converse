@@ -21,15 +21,42 @@ trait ConfiguresSlackApp
 {
     /** @var array<int, string> */
     protected const array SCOPES = [
-        'app_mentions:read', 'assistant:write', 'channels:history', 'channels:read', 'chat:write', 'chat:write.public',
-        'commands', 'files:read', 'files:write', 'groups:history', 'groups:read', 'im:history', 'im:read', 'im:write',
-        'mpim:history', 'mpim:read', 'reactions:read', 'reactions:write', 'users:read',
+        'app_mentions:read',
+        'assistant:write',
+        'channels:history',
+        'channels:read',
+        'chat:write',
+        'chat:write.public',
+        'commands',
+        'files:read',
+        'files:write',
+        'groups:history',
+        'groups:read',
+        'im:history',
+        'im:read',
+        'im:write',
+        'mpim:history',
+        'mpim:read',
+        'reactions:read',
+        'reactions:write',
+        'users:read',
     ];
 
     /** @var array<int, string> */
     protected const array EVENTS = [
-        'app_mention', 'message.channels', 'message.groups', 'message.im', 'message.mpim', 'reaction_added', 'reaction_removed',
+        'app_mention',
+        'message.channels',
+        'message.groups',
+        'message.im',
+        'message.mpim',
+        'reaction_added',
+        'reaction_removed',
     ];
+
+    public function setupRequirements(): array
+    {
+        return ['Permission to install apps in Slack workspace'];
+    }
 
     public function setup(Setup $setup): void
     {
