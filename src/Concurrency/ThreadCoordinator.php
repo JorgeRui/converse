@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Concurrency;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -78,11 +79,11 @@ class ThreadCoordinator
         return $this->counter($this->threadKey('failure', $thread)) ?? 0;
     }
 
-    public function markFailure(Thread $thread, int $retryAfter = 0): int
+    public function markFailure(Thread $thread): int
     {
         $failures = $this->failures($thread) + 1;
 
-        $this->cache->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds($retryAfter));
+        $this->cache->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds());
 
         return $failures;
     }
@@ -90,6 +91,34 @@ class ThreadCoordinator
     public function clearFailure(Thread $thread): void
     {
         $this->cache->forget($this->threadKey('failure', $thread));
+        $this->clearRateLimits($thread);
+    }
+
+    public function rateLimits(Thread $thread): int
+    {
+        return $this->counter($this->threadKey('rate-limit', $thread)) ?? 0;
+    }
+
+    public function markRateLimited(Thread $thread, int $retryAfter): int
+    {
+        $rateLimits = $this->rateLimits($thread) + 1;
+
+        $this->cache->put($this->threadKey('rate-limit', $thread), $rateLimits, $this->coordinationSeconds($retryAfter));
+        $this->cache->put($this->threadKey('rate-limit-until', $thread), CarbonImmutable::now()->addSeconds($retryAfter)->getTimestamp(), $retryAfter);
+
+        return $rateLimits;
+    }
+
+    public function rateLimitedFor(Thread $thread): int
+    {
+        $until = $this->counter($this->threadKey('rate-limit-until', $thread));
+
+        return $until === null ? 0 : max(0, $until - CarbonImmutable::now()->getTimestamp());
+    }
+
+    public function clearRateLimits(Thread $thread): void
+    {
+        $this->cache->forget($this->threadKey('rate-limit', $thread));
     }
 
     public function isSteered(Thread $thread): bool

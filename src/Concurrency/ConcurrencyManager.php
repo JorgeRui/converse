@@ -29,6 +29,8 @@ class ConcurrencyManager
 
     public const int SETTLE_LIMIT = 10;
 
+    public const int SQS_DELAY_LIMIT = 900;
+
     protected const string FAILURE_MESSAGE = 'Something went wrong while handling that message.';
 
     public function __construct(
@@ -74,7 +76,7 @@ class ConcurrencyManager
 
             if ($queued) {
                 $this->coordinator->markArrival($message->thread());
-                $this->coordinator->clearFailure($message->thread());
+                $this->coordinator->clearRateLimits($message->thread());
             }
 
             if ($this->coordinator->isScheduled($message->thread())) {
@@ -112,6 +114,14 @@ class ConcurrencyManager
     {
         $bot = $this->registrar->get((string) $thread->bot());
 
+        $rateLimitedFor = $synchronous ? 0 : $this->coordinator->rateLimitedFor($thread);
+
+        if ($rateLimitedFor > 0) {
+            $this->resume($thread, $rateLimitedFor);
+
+            return;
+        }
+
         if ($this->settling($bot, $thread, $settled)) {
             return;
         }
@@ -119,8 +129,15 @@ class ConcurrencyManager
         $retryAfter = $this->coordinator->withThreadLock($thread, fn (): ?int => $this->drain($bot, $thread, $synchronous));
 
         if (is_int($retryAfter)) {
-            $this->queue(new ProcessPendingMessages($thread)->delay($retryAfter));
+            $this->resume($thread, $retryAfter);
         }
+    }
+
+    protected function resume(Thread $thread, int $seconds): void
+    {
+        $this->coordinator->markScheduled($thread, $seconds);
+
+        $this->queue(new ProcessPendingMessages($thread)->delay(min($seconds, static::SQS_DELAY_LIMIT)));
     }
 
     protected function process(Bot $bot, BotEvent $event): void
@@ -221,8 +238,6 @@ class ConcurrencyManager
                     throw $throwable;
                 }
 
-                $this->coordinator->markScheduled($thread, $retryAfter);
-
                 return $retryAfter;
             }
 
@@ -250,7 +265,11 @@ class ConcurrencyManager
      */
     protected function giveUp(Bot $bot, Message $message, Collection $others, ?int $retryAfter = null): bool
     {
-        if ($this->coordinator->markFailure($message->thread(), $retryAfter ?? 0) < $this->attempts()) {
+        $failures = $retryAfter === null
+            ? $this->coordinator->markFailure($message->thread())
+            : $this->coordinator->markRateLimited($message->thread(), $retryAfter);
+
+        if ($failures < $this->attempts()) {
             return false;
         }
 
