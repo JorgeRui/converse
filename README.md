@@ -1551,7 +1551,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
             {({ messages, composer, isAwaitingContent }) => (
                 <>
                     {messages.map((message) => (
-                        <div key={message.id}>
+                        <div key={message.key}>
                             <strong>{message.role}</strong>
                             <p>{isAwaitingContent(message) ? "Thinking..." : message.content}</p>
                         </div>
@@ -1587,7 +1587,7 @@ defineProps<{ chat: ChatPayload }>();
 
 <template>
     <Chat :chat v-slot="{ messages, composer, isAwaitingContent }">
-        <div v-for="message in messages" :key="message.id">
+        <div v-for="message in messages" :key="message.key">
             <strong>{{ message.role }}</strong>
             <p>{{ isAwaitingContent(message) ? "Thinking..." : message.content }}</p>
         </div>
@@ -1629,6 +1629,8 @@ Since the messages a user sends during a turn are [queued](#sending-messages-fro
 
 Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
+A message's `id` property changes to the stored message's ID once the turn finishes, while its `key` property stays the same. So, you should key each rendered message by its `key` property, which keeps the message from mounting again when the turn finishes.
+
 Converse sends Markdown to the browser, not HTML. While an answer is still arriving, its Markdown may be incomplete, such as a link that has not been closed yet. To display it, you may use the package's `renderStreamingMarkdown` function, which escapes the text and returns an HTML string that you may render using `dangerouslySetInnerHTML` in React or `v-html` in Vue:
 
 ```tsx tab=React
@@ -1636,7 +1638,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-react";
 
 {messages.map((message) => (
     <div
-        key={message.id}
+        key={message.key}
         dangerouslySetInnerHTML={{ __html: renderStreamingMarkdown(message.content) }}
     />
 ))}
@@ -1650,7 +1652,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-vue";
 <template>
     <div
         v-for="message in messages"
-        :key="message.id"
+        :key="message.key"
         v-html="renderStreamingMarkdown(message.content)"
     />
 </template>
@@ -1671,7 +1673,7 @@ import { promptAttribute } from "@laravel/converse-react";
 <div className="flex h-dvh flex-col">
     <div ref={composer.container} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
         {messages.map((message) => (
-            <div key={message.id} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
+            <div key={message.key} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
                 {message.content}
             </div>
         ))}
@@ -1693,7 +1695,7 @@ import { promptAttribute } from "@laravel/converse-vue";
         <div :ref="composer.container" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
             <div
                 v-for="message in messages"
-                :key="message.id"
+                :key="message.key"
                 v-bind="message.role === 'user' ? { [promptAttribute]: '' } : {}"
             >
                 {{ message.content }}
@@ -1815,7 +1817,7 @@ import { InfiniteScroll } from "@inertiajs/react";
     {({ messages, infiniteScrollProps }) => (
         <InfiniteScroll {...infiniteScrollProps!}>
             {messages.map((message) => (
-                <article key={message.id}>{message.content}</article>
+                <article key={message.key}>{message.content}</article>
             ))}
         </InfiniteScroll>
     )}
@@ -1830,7 +1832,7 @@ import { InfiniteScroll } from "@inertiajs/vue3";
 <template>
     <Chat :chat v-slot="{ messages, infiniteScrollProps }">
         <InfiniteScroll v-bind="infiniteScrollProps!">
-            <article v-for="message in messages" :key="message.id">
+            <article v-for="message in messages" :key="message.key">
                 {{ message.content }}
             </article>
         </InfiniteScroll>
@@ -1984,7 +1986,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 <Chat chat={chat}>
     {({ messages, can, approve, reject, streaming }) =>
         messages.map((message) => (
-            <article key={message.id}>
+            <article key={message.key}>
                 <p>{message.content}</p>
 
                 {can.approve &&
@@ -2010,7 +2012,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 
 ```vue tab=Vue
 <Chat :chat v-slot="{ messages, can, approve, reject, streaming }">
-    <article v-for="message in messages" :key="message.id">
+    <article v-for="message in messages" :key="message.key">
         <p>{{ message.content }}</p>
 
         <template v-if="can.approve">
