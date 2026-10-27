@@ -29,8 +29,6 @@ class ConcurrencyManager
 
     public const int SETTLE_LIMIT = 10;
 
-    public const int SQS_DELAY_LIMIT = 900;
-
     protected const string FAILURE_MESSAGE = 'Something went wrong while handling that message.';
 
     public function __construct(
@@ -114,14 +112,6 @@ class ConcurrencyManager
     {
         $bot = $this->registrar->get((string) $thread->bot());
 
-        $rateLimitedFor = $synchronous ? 0 : $this->coordinator->rateLimitedFor($thread);
-
-        if ($rateLimitedFor > 0) {
-            $this->resume($thread, $rateLimitedFor);
-
-            return;
-        }
-
         if ($this->settling($bot, $thread, $settled)) {
             return;
         }
@@ -129,15 +119,8 @@ class ConcurrencyManager
         $retryAfter = $this->coordinator->withThreadLock($thread, fn (): ?int => $this->drain($bot, $thread, $synchronous));
 
         if (is_int($retryAfter)) {
-            $this->resume($thread, $retryAfter);
+            $this->queue(new ProcessPendingMessages($thread)->delay($retryAfter));
         }
-    }
-
-    protected function resume(Thread $thread, int $seconds): void
-    {
-        $this->coordinator->markScheduled($thread, $seconds);
-
-        $this->queue(new ProcessPendingMessages($thread)->delay(min($seconds, static::SQS_DELAY_LIMIT)));
     }
 
     protected function process(Bot $bot, BotEvent $event): void
@@ -237,6 +220,8 @@ class ConcurrencyManager
                 if ($this->giveUp($bot, $message, $others, $retryAfter) || $retryAfter === null || $synchronous) {
                     throw $throwable;
                 }
+
+                $this->coordinator->markScheduled($thread, $retryAfter);
 
                 return $retryAfter;
             }

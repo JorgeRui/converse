@@ -673,39 +673,6 @@ it('queues a rate limited turn again once the platform allows it', function (): 
     $this->fake->assertNothingSent();
 });
 
-it('waits out a rate limit longer than the queue can delay without running the turn early', function (): void {
-    Bus::fake([ProcessPendingMessages::class]);
-    $this->manager = app(ConcurrencyManager::class);
-
-    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
-
-    $attempts = 0;
-    DirectMessageHandler::$callback = function () use (&$attempts): void {
-        $attempts++;
-
-        throw rateLimited(2000);
-    };
-
-    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
-
-    Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
-    Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay === ConcurrencyManager::SQS_DELAY_LIMIT);
-
-    $this->travel(ConcurrencyManager::SQS_DELAY_LIMIT)->seconds();
-
-    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
-
-    $this->travel(ConcurrencyManager::SQS_DELAY_LIMIT)->seconds();
-
-    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
-
-    Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay === 2000 - 2 * ConcurrencyManager::SQS_DELAY_LIMIT);
-
-    expect($attempts)->toBe(1)
-        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(1)
-        ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeTrue();
-});
-
 it('answers a rate limited turn once the limit passes', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);
@@ -720,9 +687,6 @@ it('answers a rate limited turn once the limit passes', function (): void {
     };
 
     new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
-
-    $this->travel(1)->seconds();
-
     new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
 
     expect($this->handled)->toBe(['First'])
@@ -742,8 +706,6 @@ it('drops a batch that stays rate limited without telling the thread', function 
     };
 
     new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
-
-    $this->travel(1)->seconds();
 
     expect(fn () => new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager))
         ->toThrow(RateLimitedException::class)
@@ -767,16 +729,11 @@ it('gives a message that joins a rate limited batch its own attempts', function 
 
     $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
 
-    $this->travel(1)->seconds();
-
     new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager);
 
     expect(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(2)
-        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(1);
-
-    $this->travel(1)->seconds();
-
-    expect(fn () => new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager))->toThrow(RateLimitedException::class)
+        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(1)
+        ->and(fn () => new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager))->toThrow(RateLimitedException::class)
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
 

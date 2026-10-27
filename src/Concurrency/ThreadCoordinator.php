@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Concurrency;
 
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -104,16 +103,8 @@ class ThreadCoordinator
         $rateLimits = $this->rateLimits($thread) + 1;
 
         $this->cache->put($this->threadKey('rate-limit', $thread), $rateLimits, $this->coordinationSeconds($retryAfter));
-        $this->cache->put($this->threadKey('rate-limit-until', $thread), CarbonImmutable::now()->addSeconds($retryAfter)->getTimestamp(), $retryAfter);
 
         return $rateLimits;
-    }
-
-    public function rateLimitedFor(Thread $thread): int
-    {
-        $until = $this->counter($this->threadKey('rate-limit-until', $thread));
-
-        return $until === null ? 0 : max(0, $until - CarbonImmutable::now()->getTimestamp());
     }
 
     public function clearRateLimits(Thread $thread): void
