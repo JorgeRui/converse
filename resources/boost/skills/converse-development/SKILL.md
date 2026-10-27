@@ -16,7 +16,7 @@ This skill ships with the installed Converse release. Every feature, class, and 
 
 Converse documents these features:
 
-- Install Converse and configure connections, webhook URLs, the queue, the database, and the cache: "Installation", "Configuration", "Webhooks", "Queues", "Database and Cache"
+- Install Converse and configure connections, webhook URLs, the queue, rate limits, the database, and the cache: "Installation", "Configuration", "Webhooks", "Queues", "Rate Limits", "Database and Cache"
 - Connect Slack, Telegram, and GitHub, and learn how each one differs: "Slack", "Telegram", "GitHub", "Creating a GitHub App", "GitHub Platform Differences"
 - Register bots, chat with them in the terminal, debounce bursts, and filter events with middleware: "Defining Bots", "Chatting From the Terminal", "Debouncing Messages", "Middleware"
 - Answer with a Laravel AI SDK agent, give it thread tools, require tool approval, and start turns on a schedule or from code: "Agent Bots", "Agent Tools", "Using the Current Thread in Tools", "Tool Approvals", "Scheduled Turns", "Prompting Agents"
@@ -111,6 +111,7 @@ $fake->assertSent('Deploying...');
 - Keep `CONVERSE_PROCESSING_TIMEOUT` below `CONVERSE_PROCESSING_LOCK_TTL`, and both below the queue connection's `retry_after`. Web turns use the `web` connection's `run_timeout` instead, which also stays below `retry_after`.
 - Use a cache store with atomic locks, shared by every server that runs a worker.
 - A queued turn may run again after a failure. Make external side effects in handlers and tools idempotent, and pass a `key` to `prompt()` from code that may run twice.
+- A rate limit wait longer than `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` sends the turn back onto the queue, and its handler runs again from the start. Outside a turn, catch `RateLimitedException` and release the job for `retryAfter()` seconds.
 - Schedule `model:prune` with `--model` naming `Laravel\Converse\Models\ThreadEvent` and `Laravel\Converse\Models\Thread`, since the command finds only models in `app/Models`.
 
 ## Route each event to one owner
