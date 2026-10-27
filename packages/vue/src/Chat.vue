@@ -46,6 +46,10 @@ const props = withDefaults(
      * Anchor each new prompt near the top of the transcript, on by default.
      */
     anchorPrompts?: boolean
+    /**
+     * The distance between an anchored prompt and the top of the transcript, in pixels, in place of the container's `scroll-padding-top`.
+     */
+    anchorOffset?: number
   }>(),
   { anchorPrompts: true },
 )
@@ -62,7 +66,7 @@ const thread = useChat(() => props.chat, {
   onError: (error) => props.onError?.(error),
 })
 
-const scroll = useTranscriptScroll()
+const scroll = useTranscriptScroll({ offset: () => props.anchorOffset })
 
 const composer = useChatComposer(thread.store, {
   beginTurn: () => {
@@ -90,7 +94,7 @@ const composerBindings = {
 
 defineSlots<{ default(props: ChatSlotProps): unknown }>()
 
-defineExpose({ ...thread, reset: composer.reset, composer: composerBindings })
+defineExpose({ ...thread, composer: composerBindings })
 </script>
 
 <template>
@@ -119,7 +123,6 @@ defineExpose({ ...thread, reset: composer.reset, composer: composerBindings })
     :cancel="thread.cancel"
     :clear-error="thread.clearError"
     :composer="composerBindings"
-    :reset="composer.reset"
     :is-awaiting-content="isAwaitingContent"
   />
 </template>

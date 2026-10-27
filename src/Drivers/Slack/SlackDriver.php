@@ -28,7 +28,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
@@ -47,6 +47,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Slack\Concerns\ConfiguresSlackApp;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
@@ -62,8 +63,9 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
+    use ConfiguresSlackApp;
     use RetriesRateLimits;
 
     /** @var array<int, string> */
@@ -122,11 +124,6 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
-    }
-
-    public function webhookSecretHint(): string
-    {
-        return 'Slack issues its own signing secret. Copy it from your Slack application under Basic Information.';
     }
 
     public function createInlineResponse(Request $request): ?Response
@@ -882,11 +879,12 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         }
 
         if (! is_array($result) || ($result['ok'] ?? false) !== true) {
-            $exception = $this->requestFailed(sprintf(
-                'Slack API call [%s] failed with error [%s].',
+            $exception = $this->requestFailed(rtrim(sprintf(
+                'Slack API call [%s] failed with error [%s]. %s',
                 $method,
                 is_array($result) ? ($result['error'] ?? 'unknown error') : 'invalid response',
-            ), $response);
+                is_array($result) ? collect((array) ($result['errors'] ?? []))->pluck('message')->implode(' ') : '',
+            )), $response);
 
             if (! $retry || ! $exception instanceof RateLimitedException || ! $this->waitsOutRateLimit($exception)) {
                 throw $exception;

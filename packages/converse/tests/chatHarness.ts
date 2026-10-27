@@ -71,8 +71,11 @@ export function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 /** A stored message, as a page prop would carry it. */
 export function storedMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+  const id = overrides.id ?? 'stored-1'
+
   return {
-    id: 'stored-1',
+    id,
+    key: id,
     role: 'assistant',
     content: 'Stored.',
     reasoning: '',
@@ -200,7 +203,6 @@ export function chatWith(source: Payload | ChatSource, options: Options = { conn
     retry: store.retry,
     cancel: store.cancel,
     clearError: store.clearError,
-    reset: store.reset,
     syncSource: store.syncSource,
   }
 }

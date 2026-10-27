@@ -22,6 +22,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -35,6 +36,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Telegram\Concerns\ConfiguresTelegramBot;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
@@ -47,8 +49,9 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
+    use ConfiguresTelegramBot;
     use RetriesRateLimits;
 
     /** @var array<string, string> */
@@ -62,6 +65,9 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
         'video_note' => 'video/mp4',
         'animation' => Attachment::DEFAULT_MIME_TYPE,
     ];
+
+    /** @var array<int, string> */
+    protected const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
 
     public function verify(Request $request): bool
     {

@@ -24,6 +24,7 @@
 - [Handlers](#handlers)
     - [Creating Handlers](#creating-handlers)
     - [Bot Events](#bot-events)
+    - [Identifying Platform Users](#identifying-platform-users)
     - [Subscriptions](#subscriptions)
     - [Batched Messages](#batched-messages)
     - [Combining Agents and Handlers](#combining-agents-and-handlers)
@@ -199,12 +200,25 @@ CONVERSE_CACHE_STORE=redis
 <a name="platforms"></a>
 ## Platforms
 
-Converse includes drivers for Slack, Telegram, and GitHub. Each platform requires its own credentials and webhook configuration.
+Converse includes drivers for Slack, Telegram, and GitHub. Each platform requires its own credentials and delivers webhooks to a public HTTPS URL, such as your [Laravel Cloud](https://cloud.laravel.com) URL or a tunnel from [Laravel Herd](https://herd.laravel.com), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
+
+The `converse:setup` Artisan command connects each platform and writes its credentials to your local `.env` file. If the URL serves a deployed copy of your application, you should add the same variables to that environment. You may run the command again whenever the URL changes, and pass the `--bot` option when several bots share a connection.
 
 <a name="slack"></a>
 ### Slack
 
-Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
+The quickest way to connect a Slack bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `slack` connection](#webhooks):
+
+```shell
+php artisan converse:setup slack
+```
+
+The command creates the Slack App using an app configuration token, which you may generate under **Your App Configuration Tokens** at [api.slack.com/apps](https://api.slack.com/apps). Converse does not save this token. Once you install the app and paste its bot token, the command writes `SLACK_BOT_TOKEN` and `SLACK_WEBHOOK_SECRET` to your `.env` file and points the app at your bot's webhook URL, which Slack verifies immediately.
+
+<a name="configuring-slack-manually"></a>
+#### Configuring Slack Manually
+
+Alternatively, you may create the Slack App yourself. Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
 
 To create the Slack App, open [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App**. Choose **From a manifest**, and select your workspace. Then, paste the following manifest, replacing `support` with your bot's name and each URL with your bot's [webhook URL](#webhooks):
 
@@ -304,17 +318,23 @@ Your bot answers the manifest's `/support` slash command only when its [handler]
 <a name="telegram"></a>
 ### Telegram
 
-To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token and its username, without the `@`, to your application's `.env` file:
+The quickest way to connect a Telegram bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `telegram` connection](#webhooks):
+
+```shell
+php artisan converse:setup telegram
+```
+
+The command walks you through creating the bot with [@BotFather](https://t.me/botfather), writes `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` to your `.env` file, and registers your bot's webhook URL with Telegram.
+
+<a name="configuring-telegram-manually"></a>
+#### Configuring Telegram Manually
+
+Alternatively, you may configure the bot yourself. To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token, its username without the `@`, and a random webhook secret to your application's `.env` file. Telegram accepts letters, numbers, underscores, and hyphens in the secret:
 
 ```ini
 TELEGRAM_BOT_TOKEN=123456789:your-bot-token
 TELEGRAM_BOT_USERNAME=support_bot
-```
-
-Converse verifies each Telegram webhook using a secret that you register with Telegram. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
-
-```shell
-php artisan converse:webhook-secret telegram
+TELEGRAM_WEBHOOK_SECRET=your-random-secret
 ```
 
 Next, register the bot's webhook URL and secret with Telegram, replacing the token, the URL, and the secret with your own values:
@@ -335,31 +355,34 @@ On Telegram, each chat is a channel. In a group with topics enabled, each topic 
 
 On GitHub, the repository is the channel, each issue or pull request is a thread, and each comment is a message. Your bot posts comments as a GitHub App.
 
-Converse verifies each GitHub webhook using a secret that you add to your GitHub App. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
+The quickest way to connect a GitHub bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `github` connection](#webhooks):
 
 ```shell
-php artisan converse:webhook-secret github
+php artisan converse:setup github
 ```
 
-<a name="creating-a-github-app"></a>
-#### Creating a GitHub App
+The command links to a page that creates a GitHub App for your account or organization with the permissions, events, and webhook URL your bot needs. Once you confirm on GitHub, the command writes `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, and `GITHUB_WEBHOOK_SECRET` to your `.env` file and links to the app's install page.
 
-To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
+<a name="configuring-github-manually"></a>
+#### Configuring GitHub Manually
+
+Alternatively, you may create the GitHub App yourself. To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
 
 <div class="content-list" markdown="1">
 
 - **Webhook URL**: Your bot's [webhook URL](#webhooks), such as `https://example.com/converse/support/github`.
-- **Webhook secret**: The value of your `GITHUB_WEBHOOK_SECRET` environment variable.
+- **Webhook secret**: A random string, which Converse uses to verify each webhook.
 - **Repository permissions**: "Read and write" for **Issues** and **Pull requests**, and "Read-only" for **Metadata**.
 - **Subscribe to events**: **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
 - **Where can this GitHub App be installed?**: "Any account" if the app should serve accounts other than your own.
 
 </div>
 
-Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID and the private key to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
+Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID, the private key, and the webhook secret to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
 
 ```ini
 GITHUB_APP_ID=123456
+GITHUB_WEBHOOK_SECRET=your-random-secret
 GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
 MIIEpAIBAAKCAQEA...
 -----END RSA PRIVATE KEY-----"
@@ -382,6 +405,8 @@ The body of an issue or pull request is the first message in its thread. Comment
 GitHub renders comments as GitHub Flavored Markdown. Converse posts a plain string as literal text, so Markdown characters will be escaped and `@` handles will not notify anyone. To format a comment or mention a user, you should send a [`Markdown` instance](#sending-messages). [Cards](#cards) are also rendered as Markdown. Link buttons become links, and other controls become bold labels.
 
 Since GitHub does not offer buttons, [tool approval](#tool-approvals) requests ask the user to reply with a word such as `approve` or `reject`. The reply may mention the bot, such as `@support approve`.
+
+On GitHub, the `id` method of an event's [user](#bot-events) returns the user's login, such as `taylorotwell`, since GitHub identifies the author of a comment by login.
 
 Your bot may add and remove the eight reactions GitHub offers, which correspond to the following `Emoji` enum cases: `ThumbsUp`, `ThumbsDown`, `Laugh`, `Thinking`, `Heart`, `Party`, `Rocket`, and `Eyes`. However, GitHub does not send reaction events to your bot. In addition, your bot may edit the body of an issue or pull request, but it may not delete it. The [capabilities](#capabilities) table lists the other features GitHub does not support.
 
@@ -691,7 +716,7 @@ public function shouldRegister(Thread $thread): bool
 }
 ```
 
-Converse invokes the `shouldRegister` method only while a bot is answering a thread. Prompting the agent yourself, such as by calling `(new SupportAgent)->prompt('...')`, always registers the tool. However, the groups returned by `Converse::tools` will be empty, since their tools require a thread.
+Converse invokes the `shouldRegister` method only while a bot is answering a thread. Prompting the agent yourself, such as by invoking `(new SupportAgent)->prompt('...')`, always registers the tool. However, the groups returned by `Converse::tools` will be empty, since their tools require a thread.
 
 <a name="using-the-current-thread-in-tools"></a>
 #### Using the Current Thread in Tools
@@ -788,7 +813,7 @@ public function boot(): void
 }
 ```
 
-On the `web` connection, the browser displays and answers approval requests instead, as described in the [web chat documentation](#approving-tools-in-the-browser).
+On the `web` connection, the browser displays and answers approval requests instead, and Converse dispatches the `WebApprovalRequested` and `WebApprovalResolved` events, as described in the [web chat documentation](#approving-tools-in-the-browser).
 
 <a name="scheduled-turns"></a>
 ### Scheduled Turns
@@ -912,7 +937,7 @@ Converse provides the following handler contracts, each of which lives within th
 
 Converse will invoke only the first matching method in the table above, even when a message matches more than one contract. Converse will ignore any events triggered by your bot itself.
 
-The handler generated by the `make:bot` command implements only `HandlesMentions`. To chat with a handler bot [from your terminal](#chatting-from-the-terminal), where each line arrives as a direct message, you should also implement `HandlesDirectMessages`, `HandlesMessages`, or `HandlesFallback`.
+The handler generated by the `make:bot` command implements only `HandlesMentions`. [In your terminal](#chatting-from-the-terminal) and the [web chat](#web-chat), where every message is a direct message, Converse sends these messages to its `handleMention` method.
 
 <a name="bot-events"></a>
 ### Bot Events
@@ -967,6 +992,66 @@ public function handleReaction(Reaction $reaction): void
         // ...
     }
 }
+```
+
+<a name="identifying-platform-users"></a>
+### Identifying Platform Users
+
+Each platform identifies a user by its own ID, such as `U0123456789` on Slack or a login on GitHub, so the same person has a different ID on each platform. To recognize the person as one of your application's users, you may store each platform ID in a model that belongs to the user, such as a `ConnectedAccount` model, and look it up using the event's connection and user:
+
+```php
+use Laravel\Converse\Contracts\BotEvent;
+
+/**
+ * Find the user who sent the given bot event.
+ */
+public static function userFor(BotEvent $event): ?User
+{
+    if ($event->user()->isAnonymous()) {
+        return null;
+    }
+
+    return static::query()
+        ->where('connection', $event->thread()->connection())
+        ->where('platform_user_id', $event->user()->id())
+        ->first()
+        ?->user;
+}
+```
+
+A [middleware](#middleware) may then drop the events of people your application does not know yet, and send them a link to sign in. Since a [`LinkButton`](#link-buttons) opens a URL without reaching your bot, a signed URL that carries the connection and the platform ID allows the signed-in user to claim the platform account:
+
+```php
+use Illuminate\Support\Facades\URL;
+use Laravel\Converse\Cards\Actions;
+use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Cards\LinkButton;
+
+$url = URL::temporarySignedRoute('accounts.connect', now()->addMinutes(30), [
+    'connection' => $event->thread()->connection(),
+    'id' => $event->user()->id(),
+]);
+
+$event->thread()->sendEphemeral(
+    Card::make('Connect your account')
+        ->withChildren(Actions::make(LinkButton::make('Sign in', $url)))
+        ->withFallback("Sign in to connect your account: {$url}"),
+    $event->user(),
+);
+```
+
+An agent bot's closure may receive both the web chat's [`$participant`](#agent-bots) and the newest `$message`, so a single bot may resolve its user on every connection:
+
+```php
+use App\Ai\Agents\SupportAgent;
+use App\Models\ConnectedAccount;
+use App\Models\User;
+use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('support', fn (?User $participant, BotEvent $message) => new SupportAgent(
+    $participant ?? ConnectedAccount::userFor($message),
+))->connection('web', 'slack', 'telegram');
 ```
 
 <a name="subscriptions"></a>
@@ -1038,6 +1123,20 @@ $issue = Converse::bot('support')->thread('github', 'laravel/converse', '42');
 ```
 
 The `bot` method returns any registered bot, whether it is an agent bot or a handler bot. Like the `in` method of a [schedule](#scheduled-turns), the `thread` method will resolve a channel name such as `#support` to its ID.
+
+To reply to a thread later, such as when a long-running job finishes, you may store the thread's `connection`, `channel()->id()`, and `id` values, then pass them back to the `thread` method:
+
+```php
+$order->update([
+    'chat_connection' => $thread->connection(),
+    'chat_channel' => $thread->channel()->id(),
+    'chat_thread' => $thread->id(),
+]);
+
+Converse::bot('support')
+    ->thread($order->chat_connection, $order->chat_channel, $order->chat_thread)
+    ->send('Your order has shipped.');
+```
 
 <a name="sending-messages"></a>
 ### Sending Messages
@@ -1478,7 +1577,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
             {({ messages, composer, isAwaitingContent }) => (
                 <>
                     {messages.map((message) => (
-                        <div key={message.id}>
+                        <div key={message.key}>
                             <strong>{message.role}</strong>
                             <p>{isAwaitingContent(message) ? "Thinking..." : message.content}</p>
                         </div>
@@ -1514,7 +1613,7 @@ defineProps<{ chat: ChatPayload }>();
 
 <template>
     <Chat :chat v-slot="{ messages, composer, isAwaitingContent }">
-        <div v-for="message in messages" :key="message.id">
+        <div v-for="message in messages" :key="message.key">
             <strong>{{ message.role }}</strong>
             <p>{{ isAwaitingContent(message) ? "Thinking..." : message.content }}</p>
         </div>
@@ -1556,6 +1655,8 @@ Since the messages a user sends during a turn are [queued](#sending-messages-fro
 
 Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
+A message's `id` property changes to the stored message's ID once the turn finishes, while its `key` property stays the same. So, you should key each rendered message by its `key` property, which keeps the message from mounting again when the turn finishes.
+
 Converse sends Markdown to the browser, not HTML. While an answer is still arriving, its Markdown may be incomplete, such as a link that has not been closed yet. To display it, you may use the package's `renderStreamingMarkdown` function, which escapes the text and returns an HTML string that you may render using `dangerouslySetInnerHTML` in React or `v-html` in Vue:
 
 ```tsx tab=React
@@ -1563,7 +1664,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-react";
 
 {messages.map((message) => (
     <div
-        key={message.id}
+        key={message.key}
         dangerouslySetInnerHTML={{ __html: renderStreamingMarkdown(message.content) }}
     />
 ))}
@@ -1577,7 +1678,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-vue";
 <template>
     <div
         v-for="message in messages"
-        :key="message.id"
+        :key="message.key"
         v-html="renderStreamingMarkdown(message.content)"
     />
 </template>
@@ -1598,7 +1699,7 @@ import { promptAttribute } from "@laravel/converse-react";
 <div className="flex h-dvh flex-col">
     <div ref={composer.container} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
         {messages.map((message) => (
-            <div key={message.id} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
+            <div key={message.key} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
                 {message.content}
             </div>
         ))}
@@ -1620,7 +1721,7 @@ import { promptAttribute } from "@laravel/converse-vue";
         <div :ref="composer.container" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
             <div
                 v-for="message in messages"
-                :key="message.id"
+                :key="message.key"
                 v-bind="message.role === 'user' ? { [promptAttribute]: '' } : {}"
             >
                 {{ message.content }}
@@ -1634,7 +1735,29 @@ import { promptAttribute } from "@laravel/converse-vue";
 </template>
 ```
 
-The prompt is anchored 24 pixels below the top of the scrollable element, so you should space your messages at least that far apart, as the `gap-6` class does above. Otherwise, the end of the previous message will remain visible above the prompt. Within a layout that has its own header, such as a starter kit's app layout, the column should fill the space below the header instead of the whole screen.
+Within a layout that has its own header, such as a starter kit's app layout, the column should fill the space below the header instead of the whole screen.
+
+By default, the `Chat` component anchors each new prompt 24 pixels below the top of the scrollable element. You may change this distance using the scrollable element's `scroll-padding-top` CSS property. The component reads the property for every new prompt, so the distance may also vary by breakpoint:
+
+```tsx tab=React
+<div ref={composer.container} className="overflow-y-auto scroll-pt-6 md:scroll-pt-12">
+```
+
+```vue tab=Vue
+<div :ref="composer.container" class="overflow-y-auto scroll-pt-6 md:scroll-pt-12">
+```
+
+Alternatively, you may pass a number of pixels to the `anchorOffset` prop of the `Chat` component. The prop takes precedence over the CSS property:
+
+```tsx tab=React
+<Chat chat={chat} anchorOffset={48}>
+```
+
+```vue tab=Vue
+<Chat :chat :anchor-offset="48">
+```
+
+Either way, you should space your messages at least this distance apart to keep the previous message out of view. The `gap-6` class above matches the default distance.
 
 To leave the scroll position alone, such as for a chat in a sidebar, you may pass `false` to the `anchorPrompts` prop of the `Chat` component.
 
@@ -1720,7 +1843,7 @@ import { InfiniteScroll } from "@inertiajs/react";
     {({ messages, infiniteScrollProps }) => (
         <InfiniteScroll {...infiniteScrollProps!}>
             {messages.map((message) => (
-                <article key={message.id}>{message.content}</article>
+                <article key={message.key}>{message.content}</article>
             ))}
         </InfiniteScroll>
     )}
@@ -1735,7 +1858,7 @@ import { InfiniteScroll } from "@inertiajs/vue3";
 <template>
     <Chat :chat v-slot="{ messages, infiniteScrollProps }">
         <InfiniteScroll v-bind="infiniteScrollProps!">
-            <article v-for="message in messages" :key="message.id">
+            <article v-for="message in messages" :key="message.key">
                 {{ message.content }}
             </article>
         </InfiniteScroll>
@@ -1858,7 +1981,27 @@ function onThreadChanged() {
 </template>
 ```
 
-Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+Converse dispatches the `WebTurnAccepted` and `WebTurnFinished` events as each turn starts and finishes. Both events provide the turn's `thread` and the thread's `owner`, so you may broadcast them on the owner's private channel. The broadcast needs no payload, since the `sync` function reads the changes from the thread's stream:
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Events\WebTurnAccepted;
+use Laravel\Converse\Events\WebTurnFinished;
+
+Event::listen(function (WebTurnAccepted|WebTurnFinished $event) {
+    $owner = $event->owner();
+
+    if ($owner instanceof User) {
+        Broadcast::private("App.Models.User.{$owner->id}")->as('ChatUpdated')->send();
+    }
+});
+```
+
+Your page may then invoke the `onThreadChanged` function above from an Echo listener for the `.ChatUpdated` event. Since the `owner` method returns `null` for a guest's thread, this example reaches only signed-in users.
+
+The `WebTurnAccepted` event's `isFirstTurn` method returns `true` for the first turn on a thread, so you may also refresh a list of the user's conversations.
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
@@ -1869,7 +2012,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 <Chat chat={chat}>
     {({ messages, can, approve, reject, streaming }) =>
         messages.map((message) => (
-            <article key={message.id}>
+            <article key={message.key}>
                 <p>{message.content}</p>
 
                 {can.approve &&
@@ -1895,7 +2038,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 
 ```vue tab=Vue
 <Chat :chat v-slot="{ messages, can, approve, reject, streaming }">
-    <article v-for="message in messages" :key="message.id">
+    <article v-for="message in messages" :key="message.key">
         <p>{{ message.content }}</p>
 
         <template v-if="can.approve">
@@ -1923,6 +2066,8 @@ await respond({
     "call-2": { action: "reject" },
 });
 ```
+
+Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
 
 <a name="handling-errors"></a>
 ### Handling Errors
@@ -2210,6 +2355,31 @@ For each feature the platform supports, a driver implements the matching interfa
 - `SuppliesAgentHistory`: Agents receive their history from elsewhere, such as their remembered conversation, so Converse will not provide them with the `ListMessages` tool.
 
 </div>
+
+A driver may also implement the `ProvidesSetup` interface so the `converse:setup` Artisan command can connect its platform. The interface's `setup` method receives a `Laravel\Converse\Setup` instance and may use [Laravel Prompts](/docs/{{version}}/prompts) to ask for anything the platform requires:
+
+```php
+use Laravel\Converse\Setup;
+
+use function Laravel\Prompts\password;
+
+/**
+ * Connect the platform to the bot.
+ */
+public function setup(Setup $setup): void
+{
+    $token = password('Bot token', required: true);
+
+    $setup->writeEnvironment([
+        'bot_token' => $token,
+        'webhook_secret' => $setup->webhookSecret(),
+    ]);
+
+    // Register $setup->webhookUrl() with the platform using $token...
+}
+```
+
+The `webhookUrl` method asks for your application's public URL and returns the bot's webhook URL. The `webhookSecret` method returns the connection's configured secret or a new random one. The `writeEnvironment` method writes each changed value to your `.env` file under a variable named after the connection and key, such as `DISCORD_BOT_TOKEN`, and to the connection's configuration. The driver instance running `setup` keeps its original configuration.
 
 <a name="pruning-threads"></a>
 ## Pruning Threads

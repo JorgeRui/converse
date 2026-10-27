@@ -94,7 +94,6 @@ describe('the default slot', () => {
         'cancel',
         'clearError',
         'composer',
-        'reset',
         'isAwaitingContent',
       ]),
     )
@@ -209,6 +208,27 @@ describe('anchoring prompts', () => {
 
     wrapper.unmount()
   })
+
+  it('leaves the given offset above the anchored prompt, even when it changes after mounting', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+
+    const anchored = async (props: Partial<Props>): Promise<number> => {
+      const { wrapper, slot } = mountChat({ chat: { endpoint: '/chat' }, connection: holding().connection })
+
+      await wrapper.setProps(props)
+      sized(wrapper)
+      await submit(wrapper, slot)
+
+      const height = parseFloat(spacerHeight(wrapper))
+
+      wrapper.unmount()
+
+      return height
+    }
+
+    expect((await anchored({})) - (await anchored({ anchorOffset: 64 }))).toBe(40)
+  })
 })
 
 describe('the composer', () => {
@@ -225,21 +245,6 @@ describe('the composer', () => {
 
     expect(requests.map((request) => (request.body.messages as { content: string }[])[0].content)).toEqual(['Hello'])
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('')
-
-    wrapper.unmount()
-  })
-
-  it('empties the draft and the thread through the slot reset', async () => {
-    const { wrapper, slot } = mountChat({ chat: { endpoint: '/chat' }, connection: answering() })
-
-    await slot().send('Hello')
-    await wrapper.find('input').setValue('Half a thought')
-
-    slot().reset()
-    await nextTick()
-
-    expect(slot().messages).toEqual([])
-    expect(slot().composer.draft).toBe('')
 
     wrapper.unmount()
   })
@@ -264,22 +269,6 @@ describe('the exposed instance', () => {
     await nextTick()
 
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('From the parent')
-
-    wrapper.unmount()
-  })
-
-  // The same `reset` the slot receives, so a parent clearing the chat does not leave a stale draft behind.
-  it('empties the draft as well as the thread on reset', async () => {
-    const { wrapper } = mountChat({ chat: { endpoint: '/chat' }, connection: answering() })
-
-    await wrapper.vm.send('Hello')
-    await wrapper.find('input').setValue('Half a thought')
-
-    wrapper.vm.reset()
-    await nextTick()
-
-    expect(wrapper.vm.messages).toEqual([])
-    expect(wrapper.vm.composer.draft).toBe('')
 
     wrapper.unmount()
   })

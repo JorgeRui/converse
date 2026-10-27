@@ -59,9 +59,9 @@ export class Transcript {
   // Keyed by the stored message itself, so a payload that carries its updated copy ends the continuation.
   protected continuations = new WeakMap<ChatMessage, ChatMessage>()
 
-  protected dropped = false
-
   protected renderedSource: RenderedSource | null = null
+
+  protected keys = new Map<string, string>()
 
   constructor(protected config: TranscriptConfig) {}
 
@@ -114,10 +114,6 @@ export class Transcript {
    * Get the transcript, as the server last described it.
    */
   public stored(history: ChatMessage[] | undefined = this.config.history?.()): ChatMessage[] {
-    if (this.dropped) {
-      return []
-    }
-
     // A history getter that answers nothing leaves the payload's transcript in charge.
     const source = history ?? this.renderSource()
 
@@ -185,8 +181,20 @@ export class Transcript {
 
     // The answers on the wire are mutated in place, so they are copied into every snapshot.
     return [...stored, ...live.filter((message) => !continued.has(message))].map((message) =>
-      this.renderContinued(message, streaming.includes(message) ? { ...message } : message),
+      this.withKey(this.renderContinued(message, streaming.includes(message) ? { ...message } : message)),
     )
+  }
+
+  /**
+   * Give a message this browser rendered the id of the row the run stored it as, keeping the key it was rendered under.
+   */
+  public adoptStoredId(message: ChatMessage, id: string): void {
+    const rendered = this.everyMessage().find((candidate) => candidate !== message && candidate.id === id)
+
+    message.id = id
+
+    // A resumed answer continues the paused row, which keeps the key it is already rendered under.
+    this.keys.set(id, this.keys.get(id) ?? rendered?.key ?? message.key)
   }
 
   /**
@@ -309,20 +317,6 @@ export class Transcript {
   }
 
   /**
-   * Stop rendering the server's account of the thread.
-   */
-  public dropHistory(): void {
-    this.dropped = true
-  }
-
-  /**
-   * Render the server's account of the thread again.
-   */
-  public keepHistory(): void {
-    this.dropped = false
-  }
-
-  /**
    * Forget everything this browser was holding for the thread.
    */
   public forget(): void {
@@ -332,6 +326,7 @@ export class Transcript {
     this.overrides.clear()
     this.resolved.clear()
     this.continuations = new WeakMap()
+    this.keys.clear()
   }
 
   /**
@@ -351,6 +346,15 @@ export class Transcript {
     const next = this.continuations.get(answer)
 
     return next === undefined ? this.render(answer) : continuedBy(this.render(answer), this.continued(next))
+  }
+
+  /**
+   * Render a message under the key it was first rendered with.
+   */
+  protected withKey(message: ChatMessage): ChatMessage {
+    const key = this.keys.get(message.id)
+
+    return key === undefined || key === message.key ? message : { ...message, key }
   }
 
   /**
