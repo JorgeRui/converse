@@ -65,11 +65,11 @@ it('asks which connection and bot to set up', function (): void {
     ]);
 
     $this->artisan('converse:setup')
-        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales'])
+        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales', 'Slack', 'Telegram', 'GitHub', 'Telegram-sales'])
         ->expectsChoice('Which bot should answer on this connection?', 'sales', ['support', 'sales'])
-        ->expectsOutputToContain('Connecting sales to telegram')
-        ->expectsConfirmation('Keep using @sales_bot?', 'yes')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsOutputToContain('Connecting sales bot to Telegram')
+        ->expectsConfirmation('Continue setup with @sales_bot?', 'yes')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
@@ -107,6 +107,6 @@ it('warns that a cached configuration keeps the old credentials', function (): v
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsOutputToContain('Your configuration is cached.')
-        ->expectsQuestion('Bot token', '123:revoked')
+        ->expectsQuestion('Token', 'not-a-token')
         ->assertFailed();
 });

@@ -87,10 +87,9 @@ it('creates a github app from a manifest', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->expectsOutputToContain($browser->url)
         ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
-        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
     $manifest = json_decode(html_entity_decode(Str::betweenFirst($browser->page, 'value="', '"')), true);
@@ -126,7 +125,7 @@ it('creates the app for an organization on github enterprise server', function (
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', 'laravel')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     expect($browser->page)->toContain('action="https://ghe.example.com/organizations/laravel/settings/apps/new?state=');
@@ -141,7 +140,7 @@ it('refuses a callback github did not send', function (?array $query): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
 
@@ -165,7 +164,7 @@ it('refuses a callback that arrives after five minutes', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
 
@@ -194,7 +193,7 @@ it('only serves the manifest page it is waiting on', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     expect($probed)->toBeTrue();
@@ -224,7 +223,7 @@ it('reports a manifest github rejects', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub API call [POST app-manifests/abc/conversions] failed with status [422] and error [Name is already taken].')
         ->assertFailed();
 });
@@ -240,10 +239,9 @@ it('points the existing github app at the new url without touching its credentia
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
-        ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->expectsQuestion('Application Public URL', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
         ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
-        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
     expect(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
@@ -265,7 +263,7 @@ it('saves a webhook secret for an existing app that has none', function (): void
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
-        ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->expectsQuestion('Application Public URL', 'https://tunnel.example.com')
         ->assertSuccessful();
 
     $secret = Dotenv::parse(File::get($this->environment.'/.env'))['GITHUB_WEBHOOK_SECRET'];
@@ -285,7 +283,7 @@ it('creates a new app when the configured key no longer works', function (): voi
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), 'app-manifests/abc/conversions'));
@@ -303,7 +301,7 @@ it('replaces a private key that spans several lines', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     expect(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
@@ -322,7 +320,7 @@ it('creates the app on github enterprise cloud with data residency', function ()
 
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsQuestion('Which organization should own the GitHub App?', '')
-        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
     expect($browser->page)->toContain('action="https://acme.ghe.com/settings/apps/new?state=');

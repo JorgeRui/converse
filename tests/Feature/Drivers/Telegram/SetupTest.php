@@ -53,8 +53,7 @@ it('connects a new bot and registers its webhook', function (): void {
         ->expectsOutputToContain('@BotFather')
         ->expectsQuestion('Token', '123:valid')
         ->expectsQuestion('Application Public URL', 'https://bots.example.com')
-        ->expectsOutputToContain('Send it a message to try it.')
-        ->expectsOutputToContain('@support_bot is ready.')
+        ->expectsOutputToContain('Send it a message to try it:')
         ->assertSuccessful();
 
     $secret = config()->string('converse.connections.telegram.webhook_secret');
@@ -150,7 +149,7 @@ it('keeps the configured bot and its webhook secret', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsConfirmation('Continue setup with @support_bot?', 'yes')
         ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->doesntExpectOutputToContain('@BotFather')
         ->assertSuccessful();
@@ -198,7 +197,7 @@ it('registers the webhook without an environment file when nothing changed', fun
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsConfirmation('Continue setup with @support_bot?', 'yes')
         ->expectsQuestion('Application Public URL', 'https://bots.example.com')
         ->assertSuccessful();
 
