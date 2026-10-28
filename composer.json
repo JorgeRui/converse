@@ -26,7 +26,7 @@
     "require": {
         "php": "^8.4",
         "ext-fileinfo": "*",
-        "guzzlehttp/guzzle": "^7.16.0 || ^8.3.0",
+        "guzzlehttp/guzzle": "^7.16.0 || ^8.3.1",
         "illuminate/bus": "^13.38.0",
         "illuminate/console": "^13.38.0",
         "illuminate/contracts": "^13.38.0",
@@ -44,18 +44,18 @@
     },
     "require-dev": {
         "inertiajs/inertia-laravel": "^3.5.2",
-        "larastan/larastan": "^3.13.1",
-        "laravel/mcp": "^1.1.1",
+        "larastan/larastan": "^3.13.2",
+        "laravel/mcp": "^1.1.2",
         "laravel/pint": "^1.32.1",
         "mockery/mockery": "^1.6.15",
         "orchestra/testbench": "^11.3.0",
-        "pestphp/pest": "^5.3.3",
+        "pestphp/pest": "^5.3.4",
         "pestphp/pest-plugin-laravel": "^5.0.1",
         "pestphp/pest-plugin-phpstan": "^5.2.2",
         "pestphp/pest-plugin-rector": "^5.0.6",
         "pestphp/pest-plugin-type-coverage": "^5.0.3",
         "phpstan/extension-installer": "^1.4.3",
-        "rector/rector": "^2.7.0"
+        "rector/rector": "^2.8.1"
     },
     "suggest": {
         "inertiajs/inertia-laravel": "Pages the web chat transcript with Inertia 3 infinite scroll."
