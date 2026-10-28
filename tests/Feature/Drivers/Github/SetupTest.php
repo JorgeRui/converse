@@ -6,6 +6,7 @@ use Dotenv\Dotenv;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Facades\Converse;
@@ -23,6 +24,11 @@ beforeEach(function (): void {
     config()->set('app.url', 'https://bots.example.com');
     config()->set('converse.connections.github.app_id');
     config()->set('converse.connections.github.private_key');
+
+    Process::fake([
+        "*'user/orgs'*" => Process::result(output: "laravel\nacme\n"),
+        "*'user'*" => Process::result(output: "taylor\n"),
+    ]);
 
     Converse::bot('support', MessageHandler::class)->connection('github');
 });
@@ -86,7 +92,7 @@ it('creates a github app from a manifest', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain($browser->url)
         ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
@@ -116,6 +122,21 @@ it('creates a github app from a manifest', function (): void {
         && ! $request->hasHeader('Authorization'));
 });
 
+it('creates the app on the personal account when the signed in login is chosen', function (): void {
+    $browser = fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which account should own the GitHub App?', 'taylor')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect($browser->page)->toContain('action="https://github.com/settings/apps/new?state=');
+
+    Process::assertRan(fn ($process): bool => $process->command === ['gh', 'api', 'user', '--jq', '.login', '--hostname', 'github.com']);
+});
+
 it('creates the app for an organization on github enterprise server', function (): void {
     config()->set('converse.connections.github.base_url', 'https://ghe.example.com/api/v3');
 
@@ -124,7 +145,7 @@ it('creates the app for an organization on github enterprise server', function (
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', 'laravel')
+        ->expectsQuestion('Which account should own the GitHub App?', 'laravel')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -139,7 +160,7 @@ it('refuses a callback github did not send', function (?array $query): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
@@ -163,7 +184,7 @@ it('refuses a callback that arrives after five minutes', function (): void {
     });
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
@@ -192,7 +213,7 @@ it('only serves the manifest page it is waiting on', function (): void {
     });
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -207,7 +228,7 @@ it('refuses to create an app it could not save', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsOutputToContain('Cannot write to [')
         ->assertFailed();
 
@@ -222,7 +243,7 @@ it('reports a manifest github rejects', function (): void {
     fakeGithub(['*/app-manifests/abc/conversions' => Http::response(['message' => 'Name is already taken'], 422)]);
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub API call [POST app-manifests/abc/conversions] failed with status [422] and error [Name is already taken].')
         ->assertFailed();
@@ -282,7 +303,7 @@ it('creates a new app when the configured key no longer works', function (): voi
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -300,7 +321,7 @@ it('replaces a private key that spans several lines', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -319,7 +340,7 @@ it('creates the app on github enterprise cloud with data residency', function ()
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 

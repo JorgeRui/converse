@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\DriverException;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\spin;
-use function Laravel\Prompts\text;
+use function Laravel\Prompts\suggest;
 
 trait ConfiguresGithubApp
 {
@@ -93,12 +94,17 @@ trait ConfiguresGithubApp
      */
     protected function createApp(Setup $setup): array
     {
-        $owner = text(
-            label: 'Which organization should own the GitHub App?',
-            placeholder: 'laravel',
+        $login = $this->gh('user', '.login')[0] ?? null;
+
+        $owner = trim(suggest(
+            label: 'Which account should own the GitHub App?',
+            options: $login === null ? [] : [$login, ...$this->gh('user/orgs', '.[].login')],
             hint: 'Leave empty for your personal account.',
-            transform: fn (string $owner): string => trim($owner),
-        );
+        ));
+
+        if ($owner === $login) {
+            $owner = '';
+        }
 
         $setup->ensureEnvironmentIsWritable(['app_id', 'private_key', 'webhook_secret']);
 
@@ -123,6 +129,16 @@ trait ConfiguresGithubApp
         }
 
         return (array) $this->request('POST', "app-manifests/{$code}/conversions", [], null)->json();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function gh(string $endpoint, string $query): array
+    {
+        $result = Process::run(['gh', 'api', $endpoint, '--jq', $query, '--hostname', (string) parse_url($this->webUrl(''), PHP_URL_HOST)]);
+
+        return $result->successful() ? array_values(array_filter(explode("\n", trim($result->output())))) : [];
     }
 
     public function manifestResponse(Request $request, string $state): Response

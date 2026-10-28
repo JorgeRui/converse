@@ -180,12 +180,12 @@ class Setup
 
         return text(
             label: 'What is the public URL of your application?',
-            default: $this->isLocal($this->hostOfUrl($url)) ? '' : $url,
             placeholder: 'https://',
+            default: $this->isLocal($this->hostOfUrl($url)) ? '' : $url,
             required: true,
             validate: fn (string $url): ?string => $this->urlError($url),
-            transform: fn (string $url): string => trim($url),
             hint: 'Chat platforms send webhooks to this URL.',
+            transform: fn (string $url): string => trim($url),
         );
     }
 
