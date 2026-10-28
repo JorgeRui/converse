@@ -24,7 +24,7 @@ Converse documents these features:
 - Send, edit, delete, and react to messages, show typing, store thread state, read history, reach channels and direct messages, and check platform support: "Sending Messages", "Editing, Deleting, and Reacting", "Typing Indicators", "Thread Metadata", "Message History", "Channels and Direct Messages", "Capabilities"
 - Send cards with buttons, menus, and links, forward clicks to another application, and send raw platform payloads: "Cards", "Handling Button Clicks", "Menus", "Link Buttons", "Raw Platform Payloads"
 - Receive and send files: "Attachments"
-- Serve a chat in the application's own pages: "Rendering the Chat", "Running Web Turns", "Streaming and Polling", "Paginating Messages", "Starting New Threads", "Approving Tools in the Browser", "Identifying Web Users", "Allowing Guests"
+- Serve a chat in the application's own pages: "Rendering the Chat", "Running Web Turns", "Streaming and Polling", "Limiting Turns", "Paginating Messages", "Starting New Threads", "Approving Tools in the Browser", "Identifying Web Users", "Allowing Guests"
 - Add a platform, prune old threads, and fake Converse in tests: "Custom Drivers", "Pruning Threads", "Testing", "Testing Web Chats"
 
 The source in `vendor/laravel/converse/src` holds the exact signatures. Handler contracts live in `Contracts`, driver capability interfaces in `Contracts/Drivers`, events in `BotEvents`, card elements in `Cards`, and the `Capability` and `Emoji` enums in `Enums`. A Converse agent is a Laravel AI SDK agent, so use the `ai-sdk-development` skill for the agent class itself.
@@ -110,6 +110,7 @@ $fake->assertSent('Deploying...');
 - Converse answers a platform's webhook with `404` until the bot is registered on that connection. Register the bot before you configure Slack, Telegram, or GitHub.
 - Keep `CONVERSE_PROCESSING_TIMEOUT` below `CONVERSE_PROCESSING_LOCK_TTL`, and both below the queue connection's `retry_after`. Web turns use the `web` connection's `run_timeout` instead, which also stays below `retry_after`.
 - Use a cache store with atomic locks, shared by every server that runs a worker.
+- Converse limits each web user to 10 turns a minute with each bot through the `converse-send` rate limiter, guests on one IP to 30 a minute together, and each user to 3 running turns through `CONVERSE_WEB_CONCURRENT_TURNS`. Change those limits instead of adding `throttle` to the `web` connection's `middleware`, which would also limit streams and cancels.
 - A queued turn may run again after a failure. Make external side effects in handlers and tools idempotent, and pass a `key` to `prompt()` from code that may run twice.
 - A rate limit wait longer than `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` sends the turn back onto the queue, and its handler runs again from the start. Outside a turn, catch `RateLimitedException` and release the job for `retryAfter()` seconds.
 - Schedule `model:prune` with `--model` naming `Laravel\Converse\Models\ThreadEvent` and `Laravel\Converse\Models\Thread`, since the command finds only models in `app/Models`.

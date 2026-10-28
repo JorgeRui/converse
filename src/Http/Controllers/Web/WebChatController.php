@@ -16,6 +16,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnDispatcher;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
+use Laravel\Converse\Drivers\Web\WebTurnLimiter;
 use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Http\Controllers\Web\Concerns\RespondsWithoutCaching;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
@@ -37,6 +38,7 @@ class WebChatController
         protected WebTranscript $transcript,
         protected RunWriters $writers,
         protected StageInboundAttachmentsAction $stageInboundAttachmentsAction,
+        protected WebTurnLimiter $limiter,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
@@ -74,6 +76,8 @@ class WebChatController
             return $this->approvalMismatch($thread);
         }
 
+        $this->limiter->assertWithinLimits($request, $thread);
+
         if ($event instanceof Message) {
             $event = $this->stageInboundAttachmentsAction->handle($request->driver(), $event);
         }
@@ -100,7 +104,7 @@ class WebChatController
             }
         }
 
-        if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
+        if (! $this->limiter->admit($request, $thread, fn (): bool => $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId()))) {
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 
@@ -164,6 +168,8 @@ class WebChatController
                 held: $held,
             );
         } catch (DuplicateMessageException) {
+            $this->limiter->release($request);
+
             return $this->duplicate($request);
         }
 

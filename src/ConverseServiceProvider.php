@@ -39,6 +39,7 @@ use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
 use Laravel\Converse\Http\Middleware\VerifyCallbackSignature;
+use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
@@ -91,24 +92,35 @@ class ConverseServiceProvider extends ServiceProvider
 
     protected function registerRateLimiters(): void
     {
-        if (RateLimiter::limiter('converse-stream') !== null) {
-            return;
+        if (RateLimiter::limiter('converse-stream') === null) {
+            RateLimiter::for('converse-stream', function (Request $request): Limit {
+                $stream = WebChatStreamRequest::createFrom($request)->setContainer($this->app);
+
+                if (! $this->followsStream($stream)) {
+                    return Limit::none();
+                }
+
+                return Limit::perMinute(10)->by(implode('|', [
+                    $stream->driver()->owner($stream, $stream->participant(), $stream->bot()) ?? $request->ip(),
+                    $stream->bot()->name(),
+                    $stream->connectionName(),
+                    $stream->threadId(),
+                ]));
+            });
         }
 
-        RateLimiter::for('converse-stream', function (Request $request): Limit {
-            $stream = WebChatStreamRequest::createFrom($request)->setContainer($this->app);
+        if (RateLimiter::limiter('converse-send') === null) {
+            RateLimiter::for('converse-send', function (WebChatRequest $request): array {
+                $scope = $request->bot()->name().'|'.$request->connectionName();
+                $limits = [Limit::perMinute(10)->by($request->driver()->owner($request, $request->participant(), $request->bot()).'|'.$scope)];
 
-            if (! $this->followsStream($stream)) {
-                return Limit::none();
-            }
+                if ($request->participant() === null) {
+                    $limits[] = Limit::perMinute(30)->by('ip:'.$request->ip().'|'.$scope);
+                }
 
-            return Limit::perMinute(10)->by(implode('|', [
-                $stream->driver()->owner($stream, $stream->participant(), $stream->bot()) ?? $request->ip(),
-                $stream->bot()->name(),
-                $stream->connectionName(),
-                $stream->threadId(),
-            ]));
-        });
+                return $limits;
+            });
+        }
     }
 
     protected function followsStream(WebChatStreamRequest $request): bool

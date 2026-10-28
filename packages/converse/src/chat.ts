@@ -39,11 +39,13 @@ export type ChatState = {
   session: ChatSession | null
   status: ChatStatus
   streaming: boolean
-  // Streaming or catching up, either of which queues the next message.
+  // Streaming or catching up, either of which queues the next message, as a rate limit's wait does.
   busy: boolean
   error: string | null
   errorCode: string | null
   validationErrors: Record<string, string[]>
+  // When a rate limited send may go again, in milliseconds since the epoch.
+  waitingUntil: number | null
   pendingApprovals: PendingApproval[]
   // The answers given so far, held until every pending approval has one.
   decisions: Record<string, ApprovalDecision>
@@ -223,6 +225,8 @@ export class ChatEngine implements ChatStore {
 
   protected validationErrors: Record<string, string[]> = {}
 
+  protected rateLimitWait: { until: number; timer: ReturnType<typeof setTimeout> } | null = null
+
   protected revision = 0
 
   protected active: LocalRun | null = null
@@ -335,6 +339,7 @@ export class ChatEngine implements ChatStore {
       error: this.error,
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
+      waitingUntil: this.rateLimitWait?.until ?? null,
       pendingApprovals,
       decisions: this.decisionsFor(pendingApprovals),
       queued: this.pending.flatMap(({ fields }) =>
@@ -430,7 +435,7 @@ export class ChatEngine implements ChatStore {
 
     const fields: TurnFields = { message: content, messageId, files: uploads }
 
-    if (!this.isBusy() && this.pending.length === 0) {
+    if (!this.isBusy() && this.pending.length === 0 && this.rateLimitWait === null) {
       this.notify()
 
       return this.run(fields, turn)
@@ -438,7 +443,13 @@ export class ChatEngine implements ChatStore {
 
     if (!this.isBusy()) {
       this.pending = [...this.pending, { turn, fields, options: {} }]
-      this.clearError()
+
+      // During a rate limit's wait, its error says why the message is held.
+      if (this.rateLimitWait === null) {
+        this.clearError()
+      } else {
+        this.notify()
+      }
 
       return true
     }
@@ -549,7 +560,8 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    const prompt = unansweredPrompt(this.messages())
+    // A queued prompt is the queue's to send, and queued prompts render after every other.
+    const prompt = this.pending.length === 0 ? unansweredPrompt(this.messages()) : null
 
     if (prompt === null) {
       return
@@ -710,6 +722,10 @@ export class ChatEngine implements ChatStore {
         return this.rejoin(thrown, input, active, options)
       }
 
+      if (thrown instanceof ChatRequestError && thrown.retryAfter !== null && this.isLive(active)) {
+        return this.waitToResend(thrown, thrown.retryAfter, input, active, options)
+      }
+
       this.handleFailure(thrown, active, options.respondingTo)
     } finally {
       // A send that never reported a run leaves a cancel waiting for one, so the unwind lets it go.
@@ -790,6 +806,31 @@ export class ChatEngine implements ChatStore {
     }
 
     return turn !== null
+  }
+
+  /**
+   * Put a rate limited turn back at the front of the queue, to send once the wait the server named has passed.
+   */
+  protected waitToResend(
+    limited: ChatRequestError,
+    seconds: number,
+    fields: TurnFields,
+    active: LocalRun,
+    options: RunOptions,
+  ): boolean {
+    this.pending = [{ turn: this.waitingTurn(fields, active), fields, options }, ...this.pending]
+    this.lastRun = null
+    this.waitFor(seconds)
+
+    this.error = limited.message
+    this.errorCode = limited.code
+    this.validationErrors = {}
+    this.status = 'ready'
+
+    this.notify()
+    this.config.onError?.(limited)
+
+    return true
   }
 
   /**
@@ -1749,15 +1790,15 @@ export class ChatEngine implements ChatStore {
       retry:
         capabilities.retry === true &&
         !this.isBusy() &&
-        (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
+        (this.retryableRun() !== null || (this.pending.length === 0 && unansweredPrompt(messages) !== null)),
     }
   }
 
   /**
-   * Send the next queued turn, unless the run before it failed.
+   * Send the next queued turn, unless the run before it failed, a run is on the wire, or a rate limit holds it.
    */
   protected async drain(): Promise<void> {
-    if (this.status === 'error' || this.pending.length === 0) {
+    if (this.status === 'error' || this.isBusy() || this.rateLimitWait !== null || this.pending.length === 0) {
       return
     }
 
@@ -1834,6 +1875,25 @@ export class ChatEngine implements ChatStore {
     }
 
     this.fail(failure, failure.code, failure.errors)
+  }
+
+  /**
+   * Hold the queued turns for the seconds a rate limited send said to wait, then send the next one.
+   */
+  protected waitFor(seconds: number): void {
+    if (this.rateLimitWait !== null) {
+      clearTimeout(this.rateLimitWait.timer)
+    }
+
+    this.rateLimitWait = {
+      until: Date.now() + seconds * 1000,
+      timer: setTimeout(() => {
+        this.rateLimitWait = null
+        this.notify()
+
+        void this.drain()
+      }, seconds * 1000),
+    }
   }
 
   /**

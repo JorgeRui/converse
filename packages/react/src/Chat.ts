@@ -80,6 +80,7 @@ export function Chat({
     error: thread.error,
     errorCode: thread.errorCode,
     validationErrors: thread.validationErrors,
+    waitingUntil: thread.waitingUntil,
     pendingApprovals: thread.pendingApprovals,
     decisions: thread.decisions,
     queued: thread.queued,

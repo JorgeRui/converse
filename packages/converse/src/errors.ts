@@ -3,7 +3,7 @@ import type { PendingApproval } from './types'
 /**
  * A failed response, as a `StreamResponseError` reports it.
  */
-export type StreamResponseFailure = { status: number; body: string }
+export type StreamResponseFailure = { status: number; body: string; retryAfter?: string | null }
 
 /**
  * Thrown for a response that never became a stream.
@@ -17,6 +17,7 @@ export class ChatRequestError extends Error {
     // The raw body too: a busy `409` names the run holding the thread in fields this error has no place for.
     public readonly body: string = '',
     public readonly code: string | null = null,
+    public readonly retryAfter: number | null = null,
   ) {
     super(message)
     this.name = 'ChatRequestError'
@@ -73,6 +74,8 @@ export class SseStreamIdleError extends Error {
  */
 export function toRequestError(error: StreamResponseFailure): ChatRequestError {
   const fallback = `The chat endpoint failed with status ${error.status}.`
+  const waitHeader = Number(error.retryAfter)
+  const retryAfter = error.retryAfter && Number.isFinite(waitHeader) && waitHeader > 0 ? waitHeader : null
 
   try {
     const body = JSON.parse(error.body) as {
@@ -80,6 +83,7 @@ export function toRequestError(error: StreamResponseFailure): ChatRequestError {
       errors?: Record<string, string[]>
       approvals?: PendingApproval[]
       code?: string
+      retryAfter?: number
     }
 
     return new ChatRequestError(
@@ -89,8 +93,9 @@ export function toRequestError(error: StreamResponseFailure): ChatRequestError {
       body.approvals ?? [],
       error.body,
       typeof body.code === 'string' ? body.code : null,
+      typeof body.retryAfter === 'number' ? body.retryAfter : retryAfter,
     )
   } catch {
-    return new ChatRequestError(fallback, error.status, {}, [], error.body)
+    return new ChatRequestError(fallback, error.status, {}, [], error.body, null, retryAfter)
   }
 }

@@ -40,7 +40,7 @@ class ThreadCoordinator
 
     public function withConcurrencyLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->blocking($this->threadKey('concurrency-lock', $thread), $callback);
+        return $this->blocking($this->threadKey('concurrency-lock', $thread), $callback, $this->waitSeconds());
     }
 
     public function isScheduled(Thread $thread): bool
@@ -127,9 +127,14 @@ class ThreadCoordinator
         $this->cache->forget($this->threadKey('steer', $thread));
     }
 
+    public function withChannelLock(Thread $thread, Closure $callback): mixed
+    {
+        return $this->blocking($this->threadKey('channel-lock', $thread->forChannel()), $callback, $this->channelWaitSeconds());
+    }
+
     public function withMetaLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->blocking($this->threadKey('meta-lock', $thread), $callback);
+        return $this->blocking($this->threadKey('meta-lock', $thread), $callback, $this->waitSeconds());
     }
 
     protected function counter(string $key): ?int
@@ -139,9 +144,9 @@ class ThreadCoordinator
         return is_numeric($count) ? (int) $count : null;
     }
 
-    protected function blocking(string $key, Closure $callback): mixed
+    protected function blocking(string $key, Closure $callback, int $waitSeconds): mixed
     {
-        return $this->lockProvider()->lock($key, $this->lockSeconds())->block($this->waitSeconds(), $callback);
+        return $this->lockProvider()->lock($key, $this->lockSeconds())->block($waitSeconds, $callback);
     }
 
     protected function threadKey(string $prefix, Thread $thread): string
@@ -162,6 +167,11 @@ class ThreadCoordinator
     protected function waitSeconds(): int
     {
         return (int) config('converse.processing.lock_wait');
+    }
+
+    protected function channelWaitSeconds(): int
+    {
+        return min(5, $this->waitSeconds());
     }
 
     protected function lockSeconds(): int

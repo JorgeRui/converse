@@ -53,6 +53,7 @@ export type UseChatReturn = {
   error: string | null
   errorCode: string | null
   validationErrors: Record<string, string[]>
+  waitingUntil: number | null
   pendingApprovals: PendingApproval[]
   decisions: Record<string, ApprovalDecision>
   queued: ChatQueuedMessage[]
@@ -141,6 +142,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
       error: state.error,
       errorCode: state.errorCode,
       validationErrors: state.validationErrors,
+      waitingUntil: state.waitingUntil,
       pendingApprovals: state.pendingApprovals,
       decisions: state.decisions,
       queued: state.queued,

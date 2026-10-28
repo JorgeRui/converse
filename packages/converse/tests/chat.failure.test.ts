@@ -18,6 +18,174 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+describe('a rate limited send', () => {
+  const rateLimited = (retryAfter: number | null) => () => {
+    throw new ChatRequestError('Too many messages.', 429, {}, [], '', 'rate_limited', retryAfter)
+  }
+
+  it('queues the refused message again and sends it once the wait has passed', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const onError = vi.fn()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection, onError })
+
+    await chat.send('First')
+
+    expect(chat.errorCode).toBe('rate_limited')
+    expect(chat.status).toBe('ready')
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First'])
+    expect(chat.messages.map(({ role }) => role)).toEqual(['user'])
+    expect(onError).toHaveBeenCalledOnce()
+
+    await vi.advanceTimersByTimeAsync(4999)
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First'])
+    expect(chat.queued).toEqual([])
+    expect(chat.error).toBeNull()
+    expect(chat.messages.map(({ content }) => content)).toEqual(['First', 'Hi'])
+  })
+
+  it('queues a message sent during the wait behind the refused one, keeping the error that explains why', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+    await chat.send('Second')
+
+    expect(requests).toHaveLength(1)
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First', 'Second'])
+    expect(chat.errorCode).toBe('rate_limited')
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Second'])
+    expect(chat.error).toBeNull()
+  })
+
+  it('keeps a turn already queued behind the refused one in order', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+
+      rateLimited(5)()
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const first = chat.send('First')
+
+    await settle()
+    await chat.send('Queued behind it')
+
+    held.resolve()
+    await first
+
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First', 'Queued behind it'])
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Queued behind it'])
+  })
+
+  it('offers no retry for a prompt the queue will send', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
+
+    await chat.send('First')
+
+    expect(chat.can.retry).toBe(false)
+
+    await chat.retry()
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First'])
+  })
+
+  it('reports when the wait ends', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+
+    expect(chat.store.getState().waitingUntil).toBe(Date.now() + 5000)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(chat.store.getState().waitingUntil).toBeNull()
+  })
+
+  it('drops the refused message with its thread, and keeps holding messages, since the limit spans every thread', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const payload = sourceRef({ threadId: 'conv-1' })
+
+    next(rateLimited(5))
+
+    const chat = chatWith(payload, { connection })
+
+    await chat.send('First')
+
+    payload.current = { ...payload.current, threadId: null }
+    chat.syncSource()
+
+    await chat.send('In the new thread')
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'In the new thread'])
+  })
+
+  it('fails the message as before when the refusal says nothing about waiting', async () => {
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(null))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+
+    expect(chat.status).toBe('error')
+    expect(chat.queued).toEqual([])
+
+    await chat.send('Second')
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+  })
 })
 
 describe('failure', () => {

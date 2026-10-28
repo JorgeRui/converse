@@ -172,15 +172,24 @@ class DatabaseRunStore implements RunStore
     {
         $run = $this->newRunQuery()
             ->with('thread')
-            ->whereHas('thread', fn (Builder $query): Builder => $query
-                ->where('bot', $channel->bot() ?? '')
-                ->where('connection', $channel->connection())
-                ->where('channel', $channel->channel()->id())
-                ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages')))
+            ->whereIn('thread_id', $this->channelQuery($channel)
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages'))
+                ->select('id'))
             ->orderByDesc('id')
             ->first();
 
         return $run instanceof Run ? $channel->withId(Thread::fromExternalId($channel->connection(), $run->thread->external_id)->id()) : null;
+    }
+
+    public function otherLiveRunCount(Thread $thread): int
+    {
+        return $this->newRunQuery()
+            ->useWritePdo()
+            ->active()
+            ->whereIn('thread_id', $this->channelQuery($thread)
+                ->when($thread->id() !== null, fn (Builder $query): Builder => $query->where('external_id', '!=', $thread->externalId()))
+                ->select('id'))
+            ->count();
     }
 
     public function lastEventSequence(Thread $thread): int

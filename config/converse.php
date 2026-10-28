@@ -19,6 +19,9 @@ return [
     | While a run is live, its stream pings every "stream_heartbeat" seconds,
     | so a closed tab frees its worker quickly. Set it to zero to stop it.
     |
+    | Each user may run "concurrent_turns" turns at once with each bot, across
+    | all of their threads. Set it to zero to allow any number of turns.
+    |
     | A stream holds a worker for as long as its run is live. Set "transport"
     | to "poll" and the browser asks for new events every "poll_interval"
     | seconds instead, so that no request waits for the run to finish.
@@ -59,6 +62,7 @@ return [
             'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
             'stream_heartbeat' => env('CONVERSE_WEB_STREAM_HEARTBEAT', 2),
             'poll_interval' => env('CONVERSE_WEB_POLL_INTERVAL', 2),
+            'concurrent_turns' => env('CONVERSE_WEB_CONCURRENT_TURNS', 3),
         ],
 
     ],

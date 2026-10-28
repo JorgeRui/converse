@@ -41,6 +41,7 @@ export type UseChatReturn = {
   error: ComputedRef<string | null>
   errorCode: ComputedRef<string | null>
   validationErrors: ComputedRef<Record<string, string[]>>
+  waitingUntil: ComputedRef<number | null>
   pendingApprovals: ComputedRef<PendingApproval[]>
   decisions: ComputedRef<Record<string, ApprovalDecision>>
   queued: ComputedRef<ChatQueuedMessage[]>
@@ -127,6 +128,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     error: select('error'),
     errorCode: select('errorCode'),
     validationErrors: select('validationErrors'),
+    waitingUntil: select('waitingUntil'),
     pendingApprovals: select('pendingApprovals'),
     decisions: select('decisions'),
     queued: select('queued'),
