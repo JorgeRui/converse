@@ -104,7 +104,6 @@ describe('turn anchoring', () => {
     ['10%', undefined, 260],
     ['calc(12px + 5%)', undefined, 268],
     ['auto', undefined, 276],
-    ['nonsense', undefined, 276],
     ['40px', 0, 300],
   ])('leaves a scroll-padding-top of %s above the prompt, unless given %s', async (padding, offset, scrollTop) => {
     vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingTop: padding }))

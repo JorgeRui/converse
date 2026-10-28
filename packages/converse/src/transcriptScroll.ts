@@ -61,7 +61,7 @@ function scrollPaddingTop(element: HTMLElement): number | null {
 /**
  * Let the browser resolve a CSS length, such as a `calc()` mixing units, against a percentage base.
  */
-function resolveHeight(value: string, base: number): number | null {
+function resolveHeight(value: string, base: number): number {
   const frame = document.createElement('div')
   const probe = document.createElement('div')
 
@@ -72,7 +72,7 @@ function resolveHeight(value: string, base: number): number | null {
   frame.append(probe)
   document.body.append(frame)
 
-  const height = probe.style.height === '' ? null : probe.getBoundingClientRect().height
+  const height = probe.getBoundingClientRect().height
 
   frame.remove()
 

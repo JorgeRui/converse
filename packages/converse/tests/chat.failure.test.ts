@@ -511,11 +511,14 @@ describe('retry', () => {
   })
 
   /*
-   * What the maintainer hit. The run was stopped, the page was reloaded, and the answer that was on screen
-   * was never history: only the prompt comes back. Replaying the stream puts the stopped answer back under it,
+   * What the maintainer hit. The run was stopped or failed, the page was reloaded, and the answer that was on
+   * screen was never history: only the prompt comes back. Replaying the stream puts that answer back under it,
    * and the retry replaces that rather than stacking a second one beneath it.
    */
-  it('replays a run the user stopped, once the page has forgotten it', async () => {
+  it.each([
+    ['the user stopped', { type: 'RUN_CANCELLED', threadId: 'conv-1', runId: 'run-1' }, 'cancelled'],
+    ['that failed', { type: 'RUN_ERROR', message: 'Overloaded.' }, 'error'],
+  ] as const)('replays a run %s, once the page has forgotten it', async (_, ended, status) => {
     const { connection, requests } = transport()
 
     connection.attach = async (request) => {
@@ -525,7 +528,7 @@ describe('retry', () => {
         { type: 'TEXT_MESSAGE_CONTENT', messageId: 'stored-user', delta: 'Tell me' },
         { type: 'TEXT_MESSAGE_END', messageId: 'stored-user' },
         { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Half an ans' },
-        { type: 'RUN_CANCELLED', threadId: 'conv-1', runId: 'run-1' },
+        ended,
       ])
     }
 
@@ -549,7 +552,7 @@ describe('retry', () => {
 
     expect(chat.messages.map((message) => [message.content, message.status])).toEqual([
       ['Tell me', 'complete'],
-      ['Half an ans', 'cancelled'],
+      ['Half an ans', status],
     ])
     expect(chat.can.retry).toBe(true)
 

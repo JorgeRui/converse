@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createUserMessage, StreamedMessage } from '../src/message'
+import { createUserMessage } from '../src/message'
 import { Transcript } from '../src/transcript'
 import type { AgUiInterrupt, AgUiMessage } from '../src/types'
 import { createUploads } from '../src/upload'
@@ -23,34 +23,6 @@ const pausedOnSecond: AgUiInterrupt = { id: 'call-2', reason: 'approval_required
 function transcriptOf(messages: AgUiMessage[], interrupts: AgUiInterrupt[] = []): Transcript {
   return new Transcript({ source: () => ({ endpoint: '/chat', threadId: 'conv-1', messages, interrupts }) })
 }
-
-function answer(...events: Parameters<StreamedMessage['apply']>[0][]): StreamedMessage['message'] {
-  return events.reduce((streamed, event) => streamed.apply(event), new StreamedMessage('assistant-2')).message
-}
-
-describe('stopped answers', () => {
-  it('drops the answers a failed or stopped run left, keeping the prompts and finished answers', () => {
-    const transcript = transcriptOf([])
-    const failed = transcript.openTurn()
-    const stopped = transcript.openTurn()
-    const finished = transcript.openTurn()
-
-    failed.messages = [createUserMessage('user-1', 'First'), answer({ type: 'RUN_ERROR', message: 'Overloaded.' })]
-    stopped.messages = [
-      createUserMessage('user-2', 'Second'),
-      answer({ type: 'RUN_CANCELLED', threadId: 'conv-1', runId: 'run-2' }),
-    ]
-    finished.messages = [answer({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-3' })]
-
-    transcript.discardStoppedAnswers()
-
-    expect(transcript.messages().map((message) => [message.role, message.status])).toEqual([
-      ['user', 'complete'],
-      ['user', 'complete'],
-      ['assistant', 'complete'],
-    ])
-  })
-})
 
 describe('a snapshot', () => {
   it('releases the previews of the turns it replaces, keeping the ones still in flight', () => {
