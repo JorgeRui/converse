@@ -69,7 +69,12 @@ trait ConfiguresSlackApp
     public function setup(Setup $setup): void
     {
         $identity = $this->identity();
-        $keep = $identity !== null && confirm("Keep using @{$identity['user']} in {$identity['team']}?", hint: 'Choose no to create a new app.');
+
+        if ($identity !== null) {
+            info("<comment>@{$identity['user']}</comment> <info>is already configured in {$identity['team']}.</info>");
+        }
+
+        $keep = $identity !== null && confirm("Continue setup with @{$identity['user']}?", hint: 'Choose no to create a new app.');
         $configuration = $this->withConfig(['bot_token' => $this->askForConfigurationToken($setup->bot()->name())]);
 
         if ($keep) {
@@ -100,7 +105,7 @@ trait ConfiguresSlackApp
             'manifest' => json_encode($this->withUrl($manifest, $url)),
         ], true), 'Verifying your webhook with Slack...');
 
-        $setup->finish("@{$identity['user']} is ready in {$identity['team']}");
+        $setup->finish("@{$identity['user']} is ready in {$identity['team']}", "Send @{$identity['user']} a message to try it.");
     }
 
     /**
@@ -131,7 +136,7 @@ trait ConfiguresSlackApp
         callout('Generate a Slack configuration token', [
             Element::numberedList([
                 'Open '.Element::link('https://api.slack.com/apps'),
-                'Under '.$this->cyan('Your App Configuration Tokens').', choose '.$this->cyan('Generate Token'),
+                'Under '.$this->cyan('Your App Configuration Tokens').', click '.$this->cyan('Generate Token'),
                 'Paste the access token below (it is used once and never saved)',
             ]),
         ]);
@@ -191,7 +196,7 @@ trait ConfiguresSlackApp
         ]);
 
         return password(
-            label: "What is your app's signing secret?",
+            label: 'What is your signing secret?',
             required: true,
             validate: fn (string $secret): ?string => preg_match('/^[a-f0-9]{32}$/', $secret) === 1 ? null : 'A signing secret is 32 hexadecimal characters.',
             transform: fn (string $secret): string => trim($secret),

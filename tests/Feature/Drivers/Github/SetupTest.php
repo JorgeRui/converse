@@ -286,7 +286,7 @@ it('points the existing github app at the new url without touching its credentia
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
         ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
@@ -310,7 +310,7 @@ it('saves a webhook secret for an existing app that has none', function (): void
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->assertSuccessful();
 

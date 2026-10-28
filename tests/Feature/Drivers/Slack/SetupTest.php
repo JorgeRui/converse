@@ -165,7 +165,7 @@ it('points the existing slack app at the new url and restores its event subscrip
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsConfirmation('Keep using @support in Acme?', 'yes')
+        ->expectsConfirmation('Continue setup with @support?', 'yes')
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
@@ -192,10 +192,10 @@ it('asks for the signing secret of an existing app when none is configured', fun
     fakeSlack();
 
     $this->artisan('converse:setup', ['connection' => 'slack'])
-        ->expectsConfirmation('Keep using @support in Acme?', 'yes')
+        ->expectsConfirmation('Continue setup with @support?', 'yes')
         ->expectsQuestion('What is your app configuration token?', 'xoxe.xoxp-config')
         ->expectsOutputToContain('A1/general')
-        ->expectsQuestion("What is your app's signing secret?", str_repeat('b2', 16))
+        ->expectsQuestion('What is your signing secret?', str_repeat('b2', 16))
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 

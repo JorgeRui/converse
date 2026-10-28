@@ -15,6 +15,7 @@ use Laravel\Prompts\Elements\Element;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
+use function Laravel\Prompts\info;
 use function Laravel\Prompts\spin;
 use function Laravel\Prompts\suggest;
 
@@ -36,7 +37,11 @@ trait ConfiguresGithubApp
     {
         $app = $this->currentApp();
 
-        if ($app !== null && confirm("Keep using the {$app['name']} GitHub App?", hint: 'Choose no to create a new one.')) {
+        if ($app !== null) {
+            info("<comment>{$app['name']}</comment> <info>is already configured.</info>");
+        }
+
+        if ($app !== null && confirm("Continue setup with {$app['name']}?", hint: 'Choose no to create a new app.')) {
             $this->repoint($setup, $app);
 
             return;
@@ -50,7 +55,10 @@ trait ConfiguresGithubApp
             'webhook_secret' => (string) $created['webhook_secret'],
         ]);
 
-        $setup->finish("{$created['name']} is ready", 'Install it here: '.Element::link("{$created['html_url']}/installations/new"));
+        $setup->finish("{$created['name']} is ready", [
+            'Install it here: '.Element::link("{$created['html_url']}/installations/new"),
+            "Then mention @{$created['slug']} in an issue to try it.",
+        ]);
     }
 
     /**
