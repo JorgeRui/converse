@@ -20,7 +20,9 @@ class ManifestServer
         $socket = stream_socket_server('tcp://127.0.0.1:0', $errorCode, $errorMessage);
 
         if ($socket === false) {
+            // @codeCoverageIgnoreStart
             throw new DriverException("Cannot start a local server for GitHub: {$errorMessage}");
+            // @codeCoverageIgnoreEnd
         }
 
         $this->socket = $socket;
