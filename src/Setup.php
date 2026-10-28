@@ -8,34 +8,33 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Laravel\Prompts\Elements\Element;
+use Laravel\Prompts\Concerns\Colors;
+use Laravel\Prompts\Elements\ElementContract;
 use RuntimeException;
 
 use function Laravel\Prompts\callout;
-use function Laravel\Prompts\info;
-use function Laravel\Prompts\outro;
+use function Laravel\Prompts\note;
 use function Laravel\Prompts\text;
-use function Laravel\Prompts\warning;
 
 class Setup
 {
+    use Colors;
+
     protected ?string $url = null;
 
     protected ?string $webhookSecret = null;
 
-    /** @var array<int, string> */
-    protected array $saved = [];
+    /** @var array<string, string> */
+    protected array $changed = [];
 
-    public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile) {}
+    /** @var array<int, string> */
+    protected array $written = [];
+
+    public function __construct(protected Bot $bot, protected string $connection, protected string $environmentFile, protected string $platform) {}
 
     public function bot(): Bot
     {
         return $this->bot;
-    }
-
-    public function connection(): string
-    {
-        return $this->connection;
     }
 
     public function url(): string
@@ -64,38 +63,72 @@ class Setup
             return;
         }
 
-        $this->ensureEnvironmentIsWritable($values->keys()->all());
-
         $variables = $values->mapWithKeys(fn (string $value, string $key): array => [$this->variable($key) => $value]);
 
-        File::put($this->environmentFile, (string) preg_replace(
-            '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
-            '$1=',
-            File::get($this->environmentFile),
-        ));
+        $this->changed = [...$this->changed, ...$variables->all()];
 
-        Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
+        if ($this->environmentIsWritable()) {
+            File::put($this->environmentFile, (string) preg_replace(
+                '/^('.$variables->keys()->map(fn (string $variable): string => preg_quote($variable, '/'))->implode('|').')="(?:[^"\\\\]|\\\\.)*"$/m',
+                '$1=',
+                File::get($this->environmentFile),
+            ));
+
+            Env::writeVariables($variables->all(), $this->environmentFile, overwrite: true);
+
+            $this->written = array_values(array_unique([...$this->written, ...$variables->keys()->all()]));
+        }
 
         config($values->mapWithKeys(fn (string $value, string $key): array => ["converse.connections.{$this->connection}.{$key}" => $value])->all());
 
         Container::getInstance()->make(ConverseManager::class)->forgetInstance($this->connection);
-
-        $this->saved = array_values(array_unique([...$this->saved, ...$values->keys()->all()]));
     }
 
-    public function finish(string $message, ?string $next = null): void
+    /**
+     * @param  string|list<string|ElementContract>|null  $next
+     */
+    public function finish(string $message, string|array|null $next = null): void
     {
-        $host = $this->url === null ? null : parse_url($this->url, PHP_URL_HOST);
+        $content = [];
 
-        if ($this->saved !== [] && $host !== null && $host !== parse_url((string) config('app.url'), PHP_URL_HOST)) {
-            warning("If [{$host}] is a separate deployment, set {$this->names($this->saved)} there too.");
+        if ($this->written !== []) {
+            $content[] = 'Saved '.$this->names($this->written)." to [{$this->environmentPath()}].";
         }
 
         if ($next !== null) {
-            info($next);
+            if (is_array($next)) {
+                $content = array_merge($content, $next);
+            } else {
+                $content[] = $next;
+            }
         }
 
-        outro($message);
+        callout($message, $content);
+
+        $copy = match (true) {
+            $this->changed === [] => null,
+            ! $this->hostIsAppUrlHost() => $this->yellow("{$this->platform} will send messages to [{$this->host()}]. Add these to its environment:"),
+            $this->written === [] => $this->yellow("Cannot write to [{$this->environmentPath()}]. Add these to your environment:"),
+            default => null,
+        };
+
+        if ($copy !== null) {
+            note($copy);
+
+            note(collect($this->changed)->map(fn (string $value, string $variable): string => "{$variable}=\"{$value}\"")->implode(PHP_EOL));
+        }
+    }
+
+    protected function host(): string
+    {
+        return $this->hostOfUrl((string) $this->url);
+    }
+
+    protected function hostIsAppUrlHost(): bool
+    {
+        $host = $this->host();
+
+        return $host === '' || $host === $this->hostOfUrl((string) config('app.url'));
     }
 
     /**
@@ -103,9 +136,19 @@ class Setup
      */
     public function ensureEnvironmentIsWritable(array $keys): void
     {
-        if (! File::isFile($this->environmentFile) || ! File::isWritable($this->environmentFile)) {
-            throw new RuntimeException("Cannot write to [{$this->environmentFile}]. Set {$this->names($keys)} in your environment instead.");
+        if (! $this->environmentIsWritable()) {
+            throw new RuntimeException("Cannot write to [{$this->environmentPath()}]. Set {$this->names(array_map($this->variable(...), $keys))} in your environment instead.");
         }
+    }
+
+    protected function environmentIsWritable(): bool
+    {
+        return File::isFile($this->environmentFile) && File::isWritable($this->environmentFile);
+    }
+
+    protected function environmentPath(): string
+    {
+        return Str::chopStart($this->environmentFile, base_path().DIRECTORY_SEPARATOR);
     }
 
     protected function config(string $key): string
@@ -119,39 +162,36 @@ class Setup
     }
 
     /**
-     * @param  array<int, string>  $keys
+     * @param  array<int, string>  $variables
      */
-    protected function names(array $keys): string
+    protected function names(array $variables): string
     {
-        return '['.collect($keys)->map($this->variable(...))->join('], [', '] and [').']';
+        return '['.collect($variables)->join('], [', '] and [').']';
     }
 
     protected function askForUrl(): string
     {
-        if ($this->urlError((string) config('app.url')) !== null) {
-            callout('Your application needs a public URL', [
-                Element::keyValueList([
-                    'Laravel Cloud' => Element::link('https://cloud.laravel.com').' (recommended)',
-                    'Herd' => '`herd share`',
-                    'Expose' => '`expose share`',
-                    'ngrok' => '`ngrok http 8000`',
-                    'Cloudflare' => '`cloudflared tunnel --url http://localhost:8000`',
-                ]),
-            ]);
-        }
+        $url = (string) config('app.url');
 
         return text(
             label: 'What is the public URL of your application?',
-            default: (string) config('app.url'),
+            placeholder: 'https://',
+            default: $this->isLocal($this->hostOfUrl($url)) ? '' : $url,
             required: true,
             validate: fn (string $url): ?string => $this->urlError($url),
+            hint: 'Chat platforms send webhooks to this URL.',
             transform: fn (string $url): string => trim($url),
         );
     }
 
+    protected function hostOfUrl(string $url): string
+    {
+        return trim((string) parse_url($url, PHP_URL_HOST), '[]');
+    }
+
     protected function urlError(string $url): ?string
     {
-        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $host = $this->hostOfUrl($url);
 
         return match (true) {
             parse_url($url, PHP_URL_SCHEME) !== 'https' || $host === '' => 'The URL must start with [https://].',

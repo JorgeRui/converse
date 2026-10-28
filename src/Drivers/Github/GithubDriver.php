@@ -55,8 +55,6 @@ class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Su
     use ConfiguresGithubApp;
     use RetriesRateLimits;
 
-    public const string STATE_PATTERN = '[A-Za-z0-9]{40}';
-
     protected const string BASE_URL = 'https://api.github.com';
 
     protected const string API_VERSION = '2022-11-28';

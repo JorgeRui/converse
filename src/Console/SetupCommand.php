@@ -16,9 +16,11 @@ use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Setup;
+use Laravel\Prompts\Elements\Element;
 use RuntimeException;
 
-use function Laravel\Prompts\intro;
+use function Laravel\Prompts\callout;
+use function Laravel\Prompts\info;
 use function Laravel\Prompts\select;
 
 #[Signature('converse:setup {connection? : The chat platform connection to set up}
@@ -50,7 +52,10 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        $connection = (string) ($this->argument('connection') ?? select('Which connection would you like to set up?', $drivers->keys()->all()));
+        $connection = (string) ($this->argument('connection') ?? select(
+            'Which connection would you like to set up?',
+            $drivers->map(fn (ProvidesSetup $driver): string => $this->connectionLabel($driver))->all(),
+        ));
         $driver = $drivers->get($connection);
 
         if (! $driver instanceof ProvidesSetup) {
@@ -69,13 +74,21 @@ class SetupCommand extends Command
             return static::FAILURE;
         }
 
-        intro("Connecting {$bot->name()} to {$connection}");
+        info("Connecting <comment>{$bot->name()}</comment> <info>bot to</info> <comment>{$this->connectionLabel($driver)}</comment>");
 
         if ($this->laravel->configurationIsCached()) {
             $this->components->warn('Your configuration is cached. Run [php artisan config:clear] when setup finishes.');
         }
 
-        $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath()));
+        callout('Requirements', [
+            Element::bulletedList(
+                array_merge([
+                    'A public HTTPS URL',
+                ], $driver->setupRequirements()),
+            ),
+        ]);
+
+        $driver->setup(new Setup($bot, $connection, $this->laravel->environmentFilePath(), $this->driverLabel($driver->platform())));
 
         return static::SUCCESS;
     }
@@ -89,6 +102,21 @@ class SetupCommand extends Command
             ->keys()
             ->mapWithKeys(fn (int|string $name): array => [(string) $name => $manager->instance((string) $name)])
             ->whereInstanceOf(ProvidesSetup::class);
+    }
+
+    protected function connectionLabel(ProvidesSetup $driver): string
+    {
+        $label = $this->driverLabel($driver->platform());
+
+        return $driver->connection() === $driver->platform() ? $label : "{$label} ({$driver->connection()})";
+    }
+
+    protected function driverLabel(string $platform): string
+    {
+        return match ($platform) {
+            'github' => 'GitHub',
+            default => ucfirst($platform),
+        };
     }
 
     protected function bot(BotRegistrar $registrar, string $connection): ?Bot

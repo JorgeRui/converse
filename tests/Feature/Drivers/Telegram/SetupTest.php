@@ -51,10 +51,9 @@ it('connects a new bot and registers its webhook', function (): void {
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsOutputToContain('@BotFather')
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Send it a message to try it.')
-        ->expectsOutputToContain('@support_bot is ready.')
+        ->expectsOutputToContain('a message to try it.')
         ->assertSuccessful();
 
     $secret = config()->string('converse.connections.telegram.webhook_secret');
@@ -79,7 +78,7 @@ it('registers the webhook at the path of the webhook route', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -87,25 +86,35 @@ it('registers the webhook at the path of the webhook route', function (): void {
         && $request['url'] === 'https://bots.example.com/hooks/support/telegram');
 });
 
-it('refuses a token Telegram does not accept', function (string $token, string $error): void {
+it('refuses a malformed token', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', $token)
-        ->expectsOutputToContain($error)
+        ->expectsQuestion('What is your bot token?', 'not-a-token')
+        ->expectsOutputToContain('A bot token looks like [123456789:AAH...]')
         ->assertFailed();
 
     Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
-})->with([
-    'malformed' => ['not-a-token', 'A bot token looks like [123456789:AAH...]'],
-    'revoked' => ['123:revoked', 'Telegram rejected this token.'],
-]);
+});
+
+it('asks again for a token Telegram does not accept', function (): void {
+    fakeTelegram();
+
+    $this->artisan('converse:setup', ['connection' => 'telegram'])
+        ->expectsQuestion('What is your bot token?', '123:revoked')
+        ->expectsOutputToContain('Telegram rejected this token.')
+        ->expectsQuestion('What is your bot token?', '123:valid')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
+});
 
 it('refuses a url chat platforms cannot reach', function (string $url, string $error): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', $url)
         ->expectsOutputToContain($error)
         ->assertFailed();
@@ -125,7 +134,7 @@ it('builds the webhook url from the public url', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com/')
         ->assertSuccessful();
 
@@ -140,7 +149,7 @@ it('keeps the configured bot and its webhook secret', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsConfirmation('Continue setup with @support_bot?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->doesntExpectOutputToContain('@BotFather')
         ->assertSuccessful();
@@ -160,7 +169,7 @@ it('asks for a new token when the configured one stopped working', function (): 
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
         ->expectsOutputToContain('@BotFather')
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -171,9 +180,10 @@ it('reminds you to copy the credentials to a different host', function (): void 
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://acme.laravel.cloud')
-        ->expectsOutputToContain('If [acme.laravel.cloud] is a separate deployment, set [TELEGRAM_BOT_TOKEN], [TELEGRAM_BOT_USERNAME] and [TELEGRAM_WEBHOOK_SECRET] there too.')
+        ->expectsOutputToContain('will send messages to')
+        ->expectsOutputToContain('TELEGRAM_BOT_TOKEN="123:valid"')
         ->assertSuccessful();
 });
 
@@ -187,25 +197,29 @@ it('registers the webhook without an environment file when nothing changed', fun
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsConfirmation('Keep using @support_bot?', 'yes')
+        ->expectsConfirmation('Continue setup with @support_bot?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
 });
 
-it('refuses to register new credentials without an environment file', function (): void {
+it('prints new credentials and registers the webhook without an environment file', function (): void {
     File::delete($this->environment.'/.env');
 
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('Cannot write to [')
-        ->assertFailed();
+        ->expectsOutputToContain('Cannot write to ')
+        ->expectsOutputToContain('TELEGRAM_BOT_TOKEN="123:valid"')
+        ->assertSuccessful();
 
-    Http::assertNotSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook'));
+    expect(File::exists($this->environment.'/.env'))->toBeFalse();
+
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setWebhook')
+        && $request['secret_token'] === config('converse.connections.telegram.webhook_secret'));
 });
 
 it('names the variables after the connection', function (): void {
@@ -216,7 +230,7 @@ it('names the variables after the connection', function (): void {
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram-sales'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -232,7 +246,7 @@ it('forgets the resolved connection once the credentials change', function (): v
     fakeTelegram();
 
     $this->artisan('converse:setup', ['connection' => 'telegram'])
-        ->expectsQuestion('Bot token', '123:valid')
+        ->expectsQuestion('What is your bot token?', '123:valid')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 

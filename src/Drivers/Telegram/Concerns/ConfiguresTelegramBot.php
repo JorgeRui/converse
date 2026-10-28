@@ -10,14 +10,31 @@ use Laravel\Prompts\Elements\Element;
 
 use function Laravel\Prompts\callout;
 use function Laravel\Prompts\confirm;
+use function Laravel\Prompts\error;
+use function Laravel\Prompts\info;
 use function Laravel\Prompts\password;
 
 trait ConfiguresTelegramBot
 {
+    /**
+     * @return array<int, string>
+     */
+    public function setupRequirements(): array
+    {
+        return [
+            'A Telegram account',
+        ];
+    }
+
     public function setup(Setup $setup): void
     {
         $current = $this->currentUsername();
-        $telegram = $current !== null && confirm("Keep using @{$current}?", hint: 'Choose no to connect a different bot.')
+
+        if ($current !== null) {
+            info("<comment>@{$current}</comment> <info>is already configured.</info>");
+        }
+
+        $telegram = $current !== null && confirm("Continue setup with @{$current}?", hint: 'Choose no to connect a different bot.')
             ? $this
             : $this->withConfig(['bot_token' => $this->askForToken()]);
         $username = $telegram->username();
@@ -35,26 +52,39 @@ trait ConfiguresTelegramBot
             'allowed_updates' => static::UPDATES,
         ]);
 
-        $setup->finish("@{$username} is ready.", 'Send it a message to try it.');
+        $setup->finish("@{$username} is ready", 'Send '.Element::link("https://t.me/{$username}", "@{$username}").' a message to try it.');
     }
 
     protected function askForToken(): string
     {
         callout('Create your Telegram bot', [
             Element::numberedList([
-                'Message '.Element::link('https://t.me/BotFather', '@BotFather').' in Telegram',
-                'Send `/newbot` and choose a name and username',
-                'Paste the token it replies with below',
+                'Message '.Element::link('https://t.me/BotFather?text='.urlencode('/newbot'), '@BotFather').' in Telegram',
+                'Send `/newbot`',
+                'Choose a name and username',
+                'Paste the token BotFather replies with below',
             ]),
         ]);
 
-        return password(
-            label: 'Bot token',
-            placeholder: '123456789:AAH...',
-            required: true,
-            validate: fn (string $token): ?string => $this->tokenError($token),
-            transform: fn (string $token): string => trim($token),
-        );
+        while (true) {
+            $token = password(
+                label: 'What is your bot token?',
+                placeholder: '123456789:AAH...',
+                required: true,
+                validate: fn (string $token): ?string => preg_match('/^\d+:[\w-]+$/', trim($token)) === 1
+                    ? null
+                    : 'A bot token looks like [123456789:AAH...].',
+                transform: fn (string $token): string => trim($token),
+            );
+
+            try {
+                $this->withConfig(['bot_token' => $token])->username();
+
+                return $token;
+            } catch (DriverRequestException) {
+                error('Telegram rejected this token.');
+            }
+        }
     }
 
     protected function currentUsername(): ?string
@@ -68,21 +98,6 @@ trait ConfiguresTelegramBot
         } catch (DriverRequestException) {
             return null;
         }
-    }
-
-    protected function tokenError(string $token): ?string
-    {
-        if (preg_match('/^\d+:[\w-]+$/', $token) !== 1) {
-            return 'A bot token looks like [123456789:AAH...].';
-        }
-
-        try {
-            $this->withConfig(['bot_token' => $token])->username();
-        } catch (DriverRequestException) {
-            return 'Telegram rejected this token.';
-        }
-
-        return null;
     }
 
     protected function username(): string

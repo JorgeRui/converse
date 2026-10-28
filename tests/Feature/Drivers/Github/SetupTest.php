@@ -6,8 +6,10 @@ use Dotenv\Dotenv;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Laravel\Converse\Drivers\Github\ManifestServer;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 
@@ -24,6 +26,11 @@ beforeEach(function (): void {
     config()->set('converse.connections.github.app_id');
     config()->set('converse.connections.github.private_key');
 
+    Process::fake([
+        "*'user/orgs'*" => Process::result(output: "laravel\nacme\n"),
+        "*'user'*" => Process::result(output: "taylor\n"),
+    ]);
+
     Converse::bot('support', MessageHandler::class)->connection('github');
 });
 
@@ -38,27 +45,43 @@ afterEach(function (): void {
  */
 function fakeBrowser(?array $query = ['code' => 'abc']): stdClass
 {
-    $browser = new stdClass;
-    $browser->url = route('converse.github.manifest', ['bot' => 'support', 'connection' => 'github', 'state' => str_repeat('s', 40)]);
-    $browser->page = null;
+    app()->instance(ManifestServer::class, $server = new ManifestServer);
 
     Str::createRandomStringsUsing(fn (int $length): string => str_repeat('s', $length));
 
     Sleep::fake(syncWithCarbon: true);
 
-    Sleep::whenFakingSleep(function () use ($browser, $query): void {
-        if ($browser->page !== null) {
-            return;
-        }
+    $browser = new stdClass;
+    $browser->url = $server->url().'/'.str_repeat('s', 40);
+    $browser->page = browse($browser->url);
 
-        $browser->page = test()->get($browser->url)->assertOk()->getContent();
-
-        if ($query !== null) {
-            test()->get($browser->url.'?'.http_build_query($query))->assertOk();
-        }
-    });
+    if ($query !== null) {
+        browse($browser->url.'?'.http_build_query($query));
+    }
 
     return $browser;
+}
+
+/**
+ * @return resource
+ */
+function browse(string $url): mixed
+{
+    $client = stream_socket_client('tcp://'.parse_url($url, PHP_URL_HOST).':'.parse_url($url, PHP_URL_PORT));
+
+    fwrite($client, 'GET '.Str::after($url, (string) parse_url($url, PHP_URL_PORT))." HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+
+    return $client;
+}
+
+/**
+ * @param  resource  $client
+ */
+function responseTo(mixed $client): ?string
+{
+    stream_set_blocking($client, false);
+
+    return stream_get_contents($client) ?: null;
 }
 
 /**
@@ -86,16 +109,16 @@ it('creates a github app from a manifest', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain($browser->url)
         ->expectsOutputToContain('https://github.com/apps/acme-support/installations/new')
-        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
-    $manifest = json_decode(html_entity_decode(Str::betweenFirst($browser->page, 'value="', '"')), true);
+    $page = (string) responseTo($browser->page);
+    $manifest = json_decode(html_entity_decode(Str::betweenFirst($page, 'value="', '"')), true);
 
-    expect($browser->page)->toContain('action="https://github.com/settings/apps/new?state=')
+    expect($page)->toContain('action="https://github.com/settings/apps/new?state=')
         ->and($manifest)->toMatchArray([
             'name' => 'Acme Support',
             'url' => 'https://bots.example.com',
@@ -107,14 +130,28 @@ it('creates a github app from a manifest', function (): void {
             'GITHUB_APP_ID' => '42',
             'GITHUB_PRIVATE_KEY' => Str::replace("\n", '\n', trim(githubPrivateKey())),
             'GITHUB_WEBHOOK_SECRET' => 'hook-secret',
-        ]);
-
-    $this->get($browser->url)->assertNotFound();
+        ])
+        ->and(@stream_socket_client('tcp://'.parse_url($browser->url, PHP_URL_HOST).':'.parse_url($browser->url, PHP_URL_PORT)))->toBeFalse();
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/app-manifests/abc/conversions'
         && $request->method() === 'POST'
         && $request->body() === ''
         && ! $request->hasHeader('Authorization'));
+});
+
+it('creates the app on the personal account when the signed in login is chosen', function (): void {
+    $browser = fakeBrowser();
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which account should own the GitHub App?', 'taylor')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(responseTo($browser->page))->toContain('action="https://github.com/settings/apps/new?state=');
+
+    Process::assertRan(fn ($process): bool => $process->command === ['gh', 'api', 'user', '--jq', '.login', '--hostname', 'github.com']);
 });
 
 it('creates the app for an organization on github enterprise server', function (): void {
@@ -125,11 +162,11 @@ it('creates the app for an organization on github enterprise server', function (
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', 'laravel')
+        ->expectsQuestion('Which account should own the GitHub App?', 'laravel')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
-    expect($browser->page)->toContain('action="https://ghe.example.com/organizations/laravel/settings/apps/new?state=');
+    expect(responseTo($browser->page))->toContain('action="https://ghe.example.com/organizations/laravel/settings/apps/new?state=');
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://ghe.example.com/api/v3/app-manifests/abc/conversions');
 });
@@ -140,7 +177,7 @@ it('refuses a callback github did not send', function (?array $query): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
@@ -160,11 +197,11 @@ it('refuses a callback that arrives after five minutes', function (): void {
     Sleep::whenFakingSleep(function () use ($browser): void {
         $this->travel(5)->minutes();
 
-        $this->get($browser->url.'?code=abc')->assertNotFound();
+        browse($browser->url.'?code=abc');
     });
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub did not create the app. Run the command again.')
         ->assertFailed();
@@ -172,32 +209,42 @@ it('refuses a callback that arrives after five minutes', function (): void {
     Http::assertNothingSent();
 });
 
-it('only serves the manifest page it is waiting on', function (): void {
-    Converse::bot('sales', MessageHandler::class)->connection('telegram');
+it('only answers requests for the state it is waiting on', function (): void {
+    $browser = fakeBrowser(null);
 
-    fakeBrowser();
+    $otherState = browse(Str::beforeLast($browser->url, '/').'/'.str_repeat('x', 40).'?code=abc');
+    $favicon = browse(Str::beforeLast($browser->url, '/').'/favicon.ico');
+    $callback = browse($browser->url.'?code=abc');
 
     fakeGithub();
 
-    $probed = false;
-
-    Sleep::whenFakingSleep(function () use (&$probed): void {
-        $state = str_repeat('s', 40);
-
-        test()->get('/converse/support/github/manifest/'.str_repeat('x', 40))->assertNotFound();
-        test()->get("/converse/nobody/github/manifest/{$state}")->assertNotFound();
-        test()->get("/converse/sales/github/manifest/{$state}")->assertNotFound();
-        test()->get("/converse/sales/telegram/manifest/{$state}")->assertNotFound();
-
-        $probed = true;
-    });
-
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
-    expect($probed)->toBeTrue();
+    expect(responseTo($otherState))->toStartWith('HTTP/1.1 404 Not Found')
+        ->and(responseTo($favicon))->toStartWith('HTTP/1.1 404 Not Found')
+        ->and(responseTo($callback))->toStartWith('HTTP/1.1 200 OK')->toContain('Your GitHub App is ready');
+});
+
+it('leaves connections the browser opens ahead of a request unanswered', function (): void {
+    $browser = fakeBrowser(null);
+
+    $address = 'tcp://'.parse_url($browser->url, PHP_URL_HOST).':'.parse_url($browser->url, PHP_URL_PORT);
+    $preconnect = stream_socket_client($address);
+    fclose(stream_socket_client($address));
+    $callback = browse($browser->url.'?code=abc');
+
+    fakeGithub();
+
+    $this->artisan('converse:setup', ['connection' => 'github'])
+        ->expectsQuestion('Which account should own the GitHub App?', '')
+        ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
+        ->assertSuccessful();
+
+    expect(responseTo($preconnect))->toBeNull()
+        ->and(responseTo($callback))->toStartWith('HTTP/1.1 200 OK')->toContain('Your GitHub App is ready');
 });
 
 it('refuses to create an app it could not save', function (): void {
@@ -208,11 +255,11 @@ it('refuses to create an app it could not save', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsOutputToContain('Cannot write to [')
         ->assertFailed();
 
-    expect($browser->page)->toBeNull();
+    expect(responseTo($browser->page))->toBeNull();
 
     Http::assertNothingSent();
 });
@@ -223,7 +270,7 @@ it('reports a manifest github rejects', function (): void {
     fakeGithub(['*/app-manifests/abc/conversions' => Http::response(['message' => 'Name is already taken'], 422)]);
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->expectsOutputToContain('GitHub API call [POST app-manifests/abc/conversions] failed with status [422] and error [Name is already taken].')
         ->assertFailed();
@@ -239,11 +286,10 @@ it('points the existing github app at the new url without touching its credentia
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
         ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
-        ->expectsOutputToContain('Acme Support is ready.')
         ->assertSuccessful();
 
     expect(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
@@ -264,7 +310,7 @@ it('saves a webhook secret for an existing app that has none', function (): void
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsConfirmation('Keep using the Acme Support GitHub App?', 'yes')
+        ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->assertSuccessful();
 
@@ -284,7 +330,7 @@ it('creates a new app when the configured key no longer works', function (): voi
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -302,7 +348,7 @@ it('replaces a private key that spans several lines', function (): void {
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
@@ -321,9 +367,9 @@ it('creates the app on github enterprise cloud with data residency', function ()
     fakeGithub();
 
     $this->artisan('converse:setup', ['connection' => 'github'])
-        ->expectsQuestion('Which organization should own the GitHub App?', '')
+        ->expectsQuestion('Which account should own the GitHub App?', '')
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
         ->assertSuccessful();
 
-    expect($browser->page)->toContain('action="https://acme.ghe.com/settings/apps/new?state=');
+    expect(responseTo($browser->page))->toContain('action="https://acme.ghe.com/settings/apps/new?state=');
 });
