@@ -112,6 +112,10 @@ describe('blocks', () => {
     expect(renderStreamingMarkdown('> quoted *text*')).toBe('<blockquote><p>quoted <em>text</em></p></blockquote>')
   })
 
+  it('keeps consecutive quoted lines in one blockquote', () => {
+    expect(renderStreamingMarkdown('> first\n> second')).toBe('<blockquote><p>first</p><p>second</p></blockquote>')
+  })
+
   it('renders a horizontal rule', () => {
     expect(renderStreamingMarkdown('---')).toBe('<hr>')
   })

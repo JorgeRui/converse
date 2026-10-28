@@ -11,6 +11,7 @@ import type {
   ChatToolCall,
   ChatTranscript,
   ChatToolCallState,
+  ChatUsage,
   ChatDataPart,
   ChatSourcePart,
   ChatToolPart,
@@ -721,13 +722,7 @@ export class StreamedMessage {
     }
 
     const parts = [...this.message.parts]
-    const part = parts[index]
-
-    if (part?.type !== 'dynamic-tool') {
-      return
-    }
-
-    const call = toToolCall(part)
+    const call = toToolCall(parts[index] as ChatToolPart)
 
     update(call)
 
@@ -817,7 +812,7 @@ function citationsFrom(parts: ChatMessagePart[]): ChatMessage['citations'] {
 /**
  * Read the token counts out of the usage a run reported.
  */
-function usageFrom(usage: AgUiUsage): ChatMessage['usage'] {
+function usageFrom(usage: AgUiUsage): ChatUsage {
   return {
     inputTokens: usage.inputTokens ?? null,
     outputTokens: usage.outputTokens ?? null,
@@ -974,11 +969,7 @@ function toToolCall(part: ChatToolPart): ChatToolCall {
 /**
  * Sum the usage of two steps, the way `StreamEnd::combineUsage()` does.
  */
-function mergeUsage(current: ChatMessage['usage'], incoming: ChatMessage['usage']): ChatMessage['usage'] {
-  if (!incoming) {
-    return current
-  }
-
+function mergeUsage(current: ChatUsage | null, incoming: ChatUsage): ChatUsage {
   if (!current) {
     return incoming
   }

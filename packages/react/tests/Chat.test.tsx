@@ -104,7 +104,7 @@ describe('the render prop', () => {
     renderChat()
 
     expect(latest.hasPrevious).toBe(false)
-    expect(typeof latest.loadPrevious).toBe('function')
+    expect(() => latest.loadPrevious()).not.toThrow()
   })
 })
 

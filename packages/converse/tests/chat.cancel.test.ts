@@ -3,7 +3,17 @@
 import { describe, expect, it } from 'vitest'
 import { ChatRequestError } from '../src/errors'
 import type { ChatConnection, ChatConnectionRequest, ChatRunRef } from '../src/types'
-import { transport, deferred, attachable, emitFrames, sourceRef, chatWith, settle } from './chatHarness'
+import {
+  transport,
+  deferred,
+  attachable,
+  emitFrames,
+  sourceRef,
+  chatWith,
+  settle,
+  threadServer,
+  settleAttach,
+} from './chatHarness'
 
 /*
  * `cancel()` used to abort the browser's fetch and nothing else, so the run kept answering, kept the
@@ -131,6 +141,88 @@ describe('cancel', () => {
 
     held.resolve()
     await running
+  })
+
+  it('reports a stop refused with something other than an error in words of its own', async () => {
+    const { connection, held } = stoppable()
+
+    connection.cancel = async () => {
+      throw 'refused'
+    }
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('Hello')
+
+    await settle()
+    await chat.cancel()
+
+    expect(chat.error).toBe('The chat run could not be stopped.')
+
+    held.resolve()
+    await running
+  })
+
+  it('keeps sharing the stop of a newer run when the stop of an earlier one settles', async () => {
+    const server = threadServer()
+    const stopped: ChatRunRef[] = []
+    const stops = [deferred(), deferred()]
+
+    server.connection.cancel = (run) => {
+      stopped.push(run)
+
+      return stops[stopped.length - 1].promise
+    }
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    server.write(4, [{ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-a' }])
+
+    const first = chat.cancel()
+
+    server.write(5, [
+      { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-a' },
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-b' },
+    ])
+
+    const second = chat.cancel()
+
+    stops[0].resolve()
+    await first
+
+    const third = chat.cancel()
+
+    expect(stopped).toEqual([
+      { threadId: 'conv-1', runId: 'run-a' },
+      { threadId: 'conv-1', runId: 'run-b' },
+    ])
+
+    stops[1].resolve()
+    await Promise.all([second, third])
+  })
+
+  it('lets go of a turn it stopped before the server accepted it, once the server does', async () => {
+    const accept = deferred()
+    const connection: ChatConnection = async () => {
+      await accept.promise
+
+      return { threadId: 'conv-1', runId: 'run-1', offset: 0 }
+    }
+
+    connection.attach = async () => {}
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('Hello')
+
+    await chat.cancel()
+    accept.resolve()
+    await running
+
+    expect(chat.status).toBe('ready')
+    expect(chat.messages.map(({ content }) => content)).toEqual(['Hello', ''])
+    expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'Canceled.' })
   })
 
   it('drops the read without stopping the run when it is only detaching', async () => {

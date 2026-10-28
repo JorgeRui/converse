@@ -126,6 +126,19 @@ describe('the defaults', () => {
     wrapper.unmount()
   })
 
+  // Vue casts an absent boolean prop to false, but passes an explicit undefined through.
+  it('reports no previous page when the prop is bound to undefined', () => {
+    const { wrapper, slot } = mountChat({
+      chat: { endpoint: '/chat' },
+      connection: answering(),
+      hasPrevious: undefined,
+    })
+
+    expect(slot().hasPrevious).toBe(false)
+
+    wrapper.unmount()
+  })
+
   it('hands the slot the previous page it was given', () => {
     const loadPrevious = vi.fn()
     const { wrapper, slot } = mountChat({
@@ -248,6 +261,23 @@ describe('the composer', () => {
 
     expect(requests.map((request) => (request.body.messages as { content: string }[])[0].content)).toEqual(['Hello'])
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('')
+
+    wrapper.unmount()
+  })
+
+  it('hands the slot the files it holds, the ones the upload policy rejected, and the types a file input may offer', () => {
+    const { wrapper, slot } = mountChat({
+      chat: { endpoint: '/chat', attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] } },
+      connection: answering(),
+    })
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    slot().composer.addFiles([receipt, archive])
+
+    expect(slot().composer.files).toEqual([receipt])
+    expect(slot().composer.rejectedFiles).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
+    expect(slot().composer.accept).toBe('image/*')
 
     wrapper.unmount()
   })

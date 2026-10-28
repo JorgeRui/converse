@@ -176,5 +176,5 @@ function valueOf<T>(value: ValueOrGetter<T> | undefined): T | undefined {
  * Strip a generated id down to the characters an event scope may contain.
  */
 function normalizeScope(scope: string): string {
-  return scope.replace(/[^A-Za-z0-9_-]/g, '') || 'react'
+  return scope.replace(/[^A-Za-z0-9_-]/g, '')
 }

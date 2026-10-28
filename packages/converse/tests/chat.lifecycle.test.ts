@@ -13,6 +13,9 @@ import {
   settle,
   pauses,
   resumes,
+  threadServer,
+  settleAttach,
+  changes,
 } from './chatHarness'
 
 afterEach(() => {
@@ -239,6 +242,29 @@ describe('subscribers', () => {
 
     expect(heard).toBeGreaterThan(0)
     expect(calls).toBe(heard)
+  })
+
+  it('hear about the tokens a tick streamed once, after the tick', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    const heard = changes(chat.store)
+
+    server.write(4, [
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'One, ' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'two, ' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'three.' },
+    ])
+
+    expect(heard()).toBe(0)
+
+    await settle()
+
+    expect(heard()).toBe(1)
+    expect(chat.messages.map((message) => message.content)).toEqual(['One, two, three.'])
   })
 })
 

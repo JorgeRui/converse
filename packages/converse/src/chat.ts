@@ -656,14 +656,16 @@ export class ChatEngine implements ChatStore {
       return
     }
 
+    const state = active.state
+
     // A transport with nowhere to send a durable stop can only drop the read, as a turn still fetching its files can.
-    if (cancel === undefined || active.state.kind === 'preparing') {
+    if (cancel === undefined || state.kind === 'preparing') {
       active.controller.abort()
 
       return
     }
 
-    const run = await this.acceptedRun(active)
+    const run = await this.acceptedRun(state)
 
     // The send was refused, or the run ended while the cancel waited to learn which run to name.
     if (run === null || !this.isLive(active)) {
@@ -1616,13 +1618,7 @@ export class ChatEngine implements ChatStore {
   /**
    * Get the run the turn is answered by, waiting for the send to be accepted where it has not been.
    */
-  protected acceptedRun(active: LocalRun): Promise<ChatRunRef | null> {
-    const state = active.state
-
-    if (state.kind === 'preparing') {
-      return Promise.resolve(null)
-    }
-
+  protected acceptedRun(state: Exclude<LocalRunState, { kind: 'preparing' }>): Promise<ChatRunRef | null> {
     if (state.kind !== 'submitting') {
       return Promise.resolve(state.run)
     }

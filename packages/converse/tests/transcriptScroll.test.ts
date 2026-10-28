@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTranscriptScroll, promptAttribute } from '../src/transcriptScroll'
+import { createTranscriptScroll, promptAttribute, type TranscriptScrollController } from '../src/transcriptScroll'
 
 const afterRender = (): Promise<void> => Promise.resolve()
 
@@ -104,6 +104,7 @@ describe('turn anchoring', () => {
     ['10%', undefined, 260],
     ['calc(12px + 5%)', undefined, 268],
     ['auto', undefined, 276],
+    ['nonsense', undefined, 276],
     ['40px', 0, 300],
   ])('leaves a scroll-padding-top of %s above the prompt, unless given %s', async (padding, offset, scrollTop) => {
     vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingTop: padding }))
@@ -192,9 +193,54 @@ describe('turn anchoring', () => {
     expect(reserves).toEqual([0])
     expect(box.element.scrollTop).toBe(scrollTop)
   })
+
+  it('does nothing when beginTurn finds no element', async () => {
+    const reserves: number[] = []
+    const spiedAfterRender = vi.fn(() => Promise.resolve())
+    const controller = createTranscriptScroll({ onReserve: (height) => reserves.push(height) })
+
+    await controller.beginTurn(spiedAfterRender)
+
+    expect(spiedAfterRender).not.toHaveBeenCalled()
+    expect(reserves).toEqual([])
+  })
+
+  it('glides to the prompt over several frames', async () => {
+    const box = createScrollBox()
+    const controller = createTranscriptScroll({ onReserve: (height) => box.reserve(height) })
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(afterRender)
+
+    raf.advance(0)
+    raf.advance(160)
+
+    expect(box.element.scrollTop).toBe(256.5)
+
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(276)
+  })
 })
 
 describe('reader gestures', () => {
+  it('stops the glide where a gesture interrupts it', async () => {
+    const box = createScrollBox()
+    const controller = createTranscriptScroll({ onReserve: (height) => box.reserve(height) })
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(afterRender)
+
+    raf.advance(0)
+    raf.advance(160)
+    box.element.dispatchEvent(new Event('wheel'))
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(256.5)
+  })
+
   it('releases the hold after a wheel gesture', async () => {
     const { box } = await heldTurn()
 
@@ -282,6 +328,18 @@ describe('opening a transcript', () => {
 })
 
 describe('attachment', () => {
+  it('keeps the turn it is holding when the same element is attached again', async () => {
+    const { box, controller, reserves } = await heldTurn()
+
+    controller.attach(box.element)
+    box.element.scrollTop = 180
+    box.grow(80)
+    await flushMutations()
+
+    expect(reserves.at(-1)).toBe(76)
+    expect(box.element.scrollTop).toBe(276)
+  })
+
   it('removes listeners and disconnects the observer when detached', async () => {
     const box = createScrollBox()
     const reserves: number[] = []
@@ -484,10 +542,16 @@ describe('attachment', () => {
   })
 })
 
-async function heldTurn(): Promise<{ box: ScrollBox }> {
+async function heldTurn(): Promise<{
+  box: ScrollBox
+  controller: TranscriptScrollController
+  reserves: number[]
+}> {
   const box = createScrollBox()
+  const reserves: number[] = []
   const controller = createTranscriptScroll({
     onReserve: (height) => {
+      reserves.push(height)
       box.reserve(height)
     },
   })
@@ -497,7 +561,7 @@ async function heldTurn(): Promise<{ box: ScrollBox }> {
   await controller.beginTurn(afterRender)
   raf.finish()
 
-  return { box }
+  return { box, controller, reserves }
 }
 
 function createScrollBox({

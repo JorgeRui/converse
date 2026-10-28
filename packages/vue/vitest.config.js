@@ -18,5 +18,13 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      reporter: ['text'],
+      thresholds: {
+        100: true,
+      },
+    },
   },
 })

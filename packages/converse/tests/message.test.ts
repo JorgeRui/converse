@@ -20,7 +20,7 @@ import {
   StreamedMessage,
   transcriptFrom,
 } from '../src/message'
-import type { AgUiEvent } from '../src/types'
+import type { AgUiEvent, ChatTranscript } from '../src/types'
 
 function accumulate(...events: AgUiEvent[]): StreamedMessage {
   return events.reduce((accumulator, event) => accumulator.apply(event), new StreamedMessage('assistant-1'))
@@ -84,6 +84,22 @@ function runFinished(extra: Record<string, unknown> = {}) {
 }
 
 describe('text', () => {
+  it('opens no part for a delta that carries nothing', () => {
+    const { message } = accumulate(textDelta('m1', ''))
+
+    expect(message.parts).toEqual([])
+  })
+
+  it('ignores the end of a message that never started', () => {
+    const { message } = accumulate(
+      textDelta('m1', 'Still '),
+      base('TEXT_MESSAGE_END', { messageId: 'm2' }),
+      textDelta('m1', 'going.'),
+    )
+
+    expect(message.content).toBe('Still going.')
+  })
+
   it('concatenates the deltas of one message into one segment', () => {
     const { message } = accumulate(
       base('TEXT_MESSAGE_START', { messageId: 'm1', role: 'assistant' }),
@@ -283,6 +299,34 @@ describe('reasoning', () => {
 })
 
 describe('tool calls', () => {
+  it('announces a call once, however often it starts', () => {
+    const { message } = accumulate(
+      base('TOOL_CALL_START', { toolCallId: 't1', toolCallName: 'save_note' }),
+      base('TOOL_CALL_START', { toolCallId: 't1', toolCallName: 'save_note' }),
+    )
+
+    expect(message.toolCalls).toHaveLength(1)
+  })
+
+  it('ignores the end of a call this stream never announced', () => {
+    const { message } = accumulate(base('TOOL_CALL_END', { toolCallId: 't1' }))
+
+    expect(message.toolCalls).toEqual([])
+  })
+
+  it('reads arguments that are not a JSON object, or never finished arriving, as none', () => {
+    const { message } = accumulate(
+      base('TOOL_CALL_START', { toolCallId: 't1', toolCallName: 'save_note' }),
+      base('TOOL_CALL_ARGS', { toolCallId: 't1', delta: '42' }),
+      base('TOOL_CALL_END', { toolCallId: 't1' }),
+      base('TOOL_CALL_START', { toolCallId: 't2', toolCallName: 'save_note' }),
+      base('TOOL_CALL_ARGS', { toolCallId: 't2', delta: '{"filename":' }),
+      base('TOOL_CALL_END', { toolCallId: 't2' }),
+    )
+
+    expect(message.toolCalls.map((call) => call.arguments)).toEqual([{}, {}])
+  })
+
   it('pairs a result with the call that announced it', () => {
     const { message } = accumulate(...toolCall('t1', 'save_note', { filename: 'a.txt' }), ...toolResult('t1', 'saved'))
 
@@ -338,6 +382,32 @@ describe('tool calls', () => {
 })
 
 describe('approvals', () => {
+  it('pauses on a call this stream never announced, naming it from the interrupt', () => {
+    const { message } = accumulate(
+      runFinished({
+        outcome: {
+          type: 'interrupt',
+          interrupts: [
+            {
+              id: 't1',
+              reason: 'approval_required',
+              toolCallId: 't1',
+              metadata: { toolName: 'save_note', input: { filename: 'a.txt' } },
+            },
+            { id: 't2', reason: 'approval_required', toolCallId: 't2' },
+          ],
+        },
+      }),
+    )
+
+    expect(message.status).toBe('awaiting_approval')
+    expect(message.toolCalls).toEqual([])
+    expect(message.approvals).toEqual([
+      { id: 't1', tool: 'save_note', arguments: { filename: 'a.txt' }, reason: null },
+      { id: 't2', tool: '', arguments: {}, reason: null },
+    ])
+  })
+
   /*
    * The paused call was announced as `tool_call` first, so it is already in
    * the list and would otherwise sit on "running" forever.
@@ -394,6 +464,14 @@ describe('usage', () => {
       totalTokens: 20,
     })
   })
+
+  it('counts the tokens a step did not report as none', () => {
+    const { message } = accumulate(
+      runFinished({ usage: [{}, { inputTokens: 10, outputTokens: 5, totalTokens: 15 }, { provider: 'anthropic' }] }),
+    )
+
+    expect(message.usage).toEqual({ inputTokens: 10, outputTokens: 5, totalTokens: 15 })
+  })
 })
 
 describe('provider metadata', () => {
@@ -429,6 +507,12 @@ describe('errors', () => {
     expect(message.error).toBe('The provider is overloaded.')
     // Whatever arrived before the failure is still worth showing.
     expect(message.content).toBe('Partial…')
+  })
+
+  it('keeps the failure of a run that then finishes', () => {
+    const { message } = accumulate(base('RUN_ERROR', { message: 'The provider is overloaded.' }), runFinished())
+
+    expect(message.status).toBe('error')
   })
 })
 
@@ -477,6 +561,12 @@ describe('citations', () => {
 
     expect(message.citations).toEqual([{ title: 'Laravel MCP', url: 'https://laravel.com/docs/mcp' }])
   })
+
+  it('cites a source the server sent without a URL or a title as an empty one', () => {
+    const { message } = accumulate(base('CUSTOM', { name: 'citation', value: {} }))
+
+    expect(message.parts).toEqual([{ type: 'source-url', sourceId: '', url: '', title: null }])
+  })
 })
 
 describe('user messages', () => {
@@ -493,6 +583,101 @@ describe('user messages', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('a messages snapshot', () => {
+  it('renders nothing for a snapshot that carries no messages', () => {
+    expect(messagesFromSnapshot(undefined)).toEqual([])
+  })
+
+  it('renders a stored message without content as empty', () => {
+    const messages = messagesFromSnapshot([
+      { id: 'user-1', role: 'user', content: null },
+      { id: 'user-2', role: 'user', content: [{ type: 'text' }, { type: 'text', text: 'Hi.' }] },
+      { id: 'assistant-1', role: 'assistant' },
+    ])
+
+    expect(messages.map((message) => message.content)).toEqual(['', 'Hi.', ''])
+  })
+
+  it('renders a stored file the server sent without a filename or a type', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        id: 'user-1',
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'url', value: 'https://example.test/receipt' } },
+          { type: 'document', source: { type: 'data', value: 'SGk=' }, metadata: null },
+        ],
+      },
+    ])
+
+    expect(message.parts).toEqual([
+      { type: 'file', filename: '', mediaType: null, url: 'https://example.test/receipt' },
+      { type: 'file', filename: '', mediaType: null, url: null },
+    ])
+  })
+
+  it('reads stored arguments that are not a JSON object, or were cut short, as none', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: 'null' } },
+          { id: 'call-2', type: 'function', function: { name: 'SaveNote', arguments: '{"body":' } },
+        ],
+      },
+    ])
+
+    expect(message.toolCalls.map((call) => call.arguments)).toEqual([{}, {}])
+  })
+
+  it('settles only the stored call a result answers', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
+          { id: 'call-2', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
+        ],
+      },
+      { id: 'result-2', role: 'tool', toolCallId: 'call-2', content: 'Saved.' },
+    ])
+
+    expect(message.toolCalls.map((call) => call.state)).toEqual(['error', 'complete'])
+  })
+
+  it('drops a stored tool result that names no call', () => {
+    const [message] = messagesFromSnapshot([
+      { ...announcing('call-1'), id: 'assistant-1' },
+      { id: 'result-1', role: 'tool', content: 'Saved.' },
+    ])
+
+    expect(message.toolCalls[0]).toMatchObject({ result: null, state: 'error' })
+  })
+
+  it('pauses only the stored call an interrupt names', () => {
+    const messages = messagesFromSnapshot([
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
+          { id: 'call-2', type: 'function', function: { name: 'DeleteNote', arguments: '{}' } },
+        ],
+      },
+      { id: 'result-1', role: 'tool', toolCallId: 'call-1', content: 'Saved.' },
+    ])
+
+    const [paused] = applySnapshotApprovals(messages, [
+      { id: 'call-2', reason: 'approval_required', toolCallId: 'call-2' },
+    ])
+
+    expect(paused.toolCalls.map((call) => call.state)).toEqual(['complete', 'awaiting_approval'])
+  })
+
   it('renders the stored exchange, with no segments to accumulate', () => {
     const messages = messagesFromSnapshot([
       { id: 'sys-1', role: 'system', content: 'Be terse.' },
@@ -802,6 +987,10 @@ describe('a messages snapshot', () => {
 })
 
 describe('transcriptFrom', () => {
+  it('renders nothing for a paged transcript that carries no page', () => {
+    expect(transcriptFrom({} as ChatTranscript, undefined)).toEqual([])
+  })
+
   it('reverses a paged transcript into reading order, without touching the page', () => {
     const page = {
       data: [

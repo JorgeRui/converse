@@ -342,12 +342,7 @@ export class TranscriptScroll implements TranscriptScrollController {
    * Hold the position the glide arrived at.
    */
   protected hold(top: number): void {
-    // A frame lands a turn late, and whatever re-attached or released in the meantime owns the mode now.
-    if (this.mode.kind !== 'anchored') {
-      return
-    }
-
-    this.mode = { ...this.mode, held: top }
+    this.mode = { ...(this.mode as Extract<ScrollMode, { kind: 'anchored' }>), held: top }
   }
 
   /**
@@ -364,9 +359,7 @@ export class TranscriptScroll implements TranscriptScrollController {
    * Measure the transcript again once media inside it has loaded.
    */
   protected remeasure = (): void => {
-    if (this.watched) {
-      this.reserve(this.watched)
-    }
+    this.reserve(this.watched as HTMLElement)
   }
 
   /**

@@ -14,6 +14,7 @@ import {
   settle,
   threadServer,
   settleAttach,
+  pauses,
 } from './chatHarness'
 
 afterEach(() => {
@@ -170,6 +171,32 @@ describe('a rate limited send', () => {
     expect(requests.map(promptIn)).toEqual(['First', 'In the new thread'])
   })
 
+  it('waits out the newer limit when a reply sent during the wait is refused again', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+
+    next(pauses)
+    next(rateLimited(5))
+    next(rateLimited(60))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.send('Also this')
+    await chat.approve('call-1')
+
+    expect(chat.store.getState().waitingUntil).toBe(Date.now() + 60_000)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests).toHaveLength(3)
+
+    await vi.advanceTimersByTimeAsync(55_000)
+
+    expect(requests.map(promptIn)).toEqual(['Save a note', 'Also this', undefined, undefined, 'Also this'])
+  })
+
   it('fails the message as before when the refusal says nothing about waiting', async () => {
     const { connection, next, requests } = transport()
 
@@ -208,6 +235,20 @@ describe('failure', () => {
     expect(chat.error).toBe('The provider fell over.')
     expect(chat.messages[1].status).toBe('error')
     expect(errors).toHaveLength(1)
+  })
+
+  it('records a turn that failed with something other than an error in words of its own', async () => {
+    const connection: ChatConnection = async () => {
+      throw 'offline'
+    }
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Hello')
+
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe('The chat request failed.')
+    expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'The chat request failed.' })
   })
 
   it('fails a turn the connection accepted without a way to read its answer', async () => {
@@ -291,6 +332,27 @@ describe('failure', () => {
     expect(requests.map(promptIn)).toEqual(['Hello', 'Hello'])
     expect(chat.messages.map((message) => message.content)).toEqual(['Hello', 'Hi'])
     expect(chat.status).toBe('ready')
+  })
+
+  it('replays nothing while it catches up on the thread', async () => {
+    const server = threadServer()
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        offset: 3,
+        capabilities: { retry: true },
+        messages: [payloadMessage({ id: 'stored-user', role: 'user', content: 'Unanswered' })],
+      }),
+      { connection: server.connection },
+    )
+
+    void chat.store.attach()
+
+    expect(chat.status).toBe('resuming')
+
+    await chat.retry()
+
+    expect(server.sent).toEqual([])
   })
 
   it('does nothing on retry when nothing has run', async () => {
