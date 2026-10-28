@@ -76,7 +76,7 @@ function oldestFirst(transcript: ChatTranscript | undefined): AgUiMessage[] {
   }
 
   // Reversed as a copy, since the array belongs to whoever owns the transcript.
-  return withoutRepeats(transcript.data ?? []).reverse()
+  return withoutRepeats(transcript.data).reverse()
 }
 
 /**

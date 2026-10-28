@@ -20,7 +20,7 @@ import {
   StreamedMessage,
   transcriptFrom,
 } from '../src/message'
-import type { AgUiEvent, ChatTranscript } from '../src/types'
+import type { AgUiEvent } from '../src/types'
 
 function accumulate(...events: AgUiEvent[]): StreamedMessage {
   return events.reduce((accumulator, event) => accumulator.apply(event), new StreamedMessage('assistant-1'))
@@ -987,10 +987,6 @@ describe('a messages snapshot', () => {
 })
 
 describe('transcriptFrom', () => {
-  it('renders nothing for a paged transcript that carries no page', () => {
-    expect(transcriptFrom({} as ChatTranscript, undefined)).toEqual([])
-  })
-
   it('reverses a paged transcript into reading order, without touching the page', () => {
     const page = {
       data: [

@@ -540,6 +540,42 @@ describe('attachment', () => {
     expect(first.element.scrollTop).toBe(120)
     expect(second.element.scrollTop).toBe(500)
   })
+
+  it('drops a turn whose element is attached again before the glide starts', async () => {
+    const box = createScrollBox({ contentHeight: 900 })
+    const reserves: number[] = []
+    let renders = 0
+    const controller = createTranscriptScroll({
+      onReserve: (height) => {
+        reserves.push(height)
+        box.reserve(height)
+      },
+    })
+
+    const reattachOnSecondRender = async (): Promise<void> => {
+      await Promise.resolve()
+
+      if (renders++ !== 1) {
+        return
+      }
+
+      controller.attach(null)
+      controller.attach(box.element)
+    }
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(reattachOnSecondRender)
+    raf.finish()
+
+    expect(reserves).toEqual([0, 400, 0, 0])
+    expect(box.element.scrollTop).toBe(500)
+
+    box.grow(80)
+    await flushMutations()
+
+    expect(box.element.scrollTop).toBe(580)
+  })
 })
 
 async function heldTurn(): Promise<{

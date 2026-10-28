@@ -40,7 +40,7 @@
   "scripts": {
     "build": "vite build",
     "prepublish": "pnpm run build",
-    "release": "vitest --run && pnpm publish --no-git-checks",
+    "release": "pnpm test && pnpm publish --no-git-checks",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "typecheck": "vue-tsc --noEmit"

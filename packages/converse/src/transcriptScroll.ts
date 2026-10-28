@@ -220,7 +220,8 @@ export class TranscriptScroll implements TranscriptScrollController {
 
     await afterRender()
 
-    if (this.watched !== element) {
+    // Re-attaching the same element hands it back to the bottom, which `hold()` must never mark as held.
+    if (this.watched !== element || this.mode.kind !== 'anchored') {
       return
     }
 
