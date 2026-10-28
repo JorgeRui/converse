@@ -50,7 +50,7 @@ trait ConfiguresGithubApp
             'webhook_secret' => (string) $created['webhook_secret'],
         ]);
 
-        $setup->finish("{$created['name']} is ready", 'Install it using '.Element::link("{$created['html_url']}/installations/new", 'this link').'.');
+        $setup->finish("{$created['name']} is ready", 'Install it here: '.Element::link("{$created['html_url']}/installations/new"));
     }
 
     /**
@@ -111,8 +111,8 @@ trait ConfiguresGithubApp
 
         callout('Create your GitHub App', [
             Element::numberedList([
-                'Open '.Element::link($page).' within five minutes',
-                'Choose '.$this->cyan('Create GitHub App'),
+                'Open '.Element::link($page),
+                'Click '.$this->cyan('Create GitHub App'),
             ]),
         ]);
 
