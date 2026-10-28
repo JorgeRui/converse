@@ -37,11 +37,6 @@ class Setup
         return $this->bot;
     }
 
-    public function connection(): string
-    {
-        return $this->connection;
-    }
-
     public function url(): string
     {
         return $this->url ??= rtrim($this->askForUrl(), '/');
