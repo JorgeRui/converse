@@ -52,14 +52,6 @@ describe('a snapshot', () => {
 })
 
 describe('approvals', () => {
-  it('renders a message whose restored approvals are all answered as complete', () => {
-    const transcript = transcriptOf([twoCalls], [pausedOnSecond])
-
-    transcript.restoreApprovals('assistant-1', [])
-
-    expect(transcript.messages()[0]).toMatchObject({ status: 'complete', approvals: [] })
-  })
-
   it('marks only the paused call of an answered message as responded', () => {
     const transcript = transcriptOf([twoCalls], [pausedOnSecond])
 

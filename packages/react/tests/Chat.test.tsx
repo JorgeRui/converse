@@ -100,7 +100,7 @@ describe('the render prop', () => {
     expect(latest.loadPrevious).toBe(loadPrevious)
   })
 
-  it('passes pagination straight through', () => {
+  it('offers no previous page, and a loader safe to call, when given no pagination', () => {
     renderChat()
 
     expect(latest.hasPrevious).toBe(false)

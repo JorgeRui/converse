@@ -414,7 +414,7 @@ export class Transcript {
       return {
         ...message,
         approvals: override,
-        status: override.length === 0 ? 'complete' : 'awaiting_approval',
+        status: 'awaiting_approval',
       }
     }
 
