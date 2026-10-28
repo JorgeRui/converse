@@ -171,7 +171,7 @@ describe('a rate limited send', () => {
     expect(requests.map(promptIn)).toEqual(['First', 'In the new thread'])
   })
 
-  it('waits out the newer limit when a reply sent during the wait is refused again', async () => {
+  it('waits out the newer limit when an approval sent during the wait is refused again', async () => {
     vi.useFakeTimers()
 
     const { connection, next, requests } = transport()
@@ -237,10 +237,12 @@ describe('failure', () => {
     expect(errors).toHaveLength(1)
   })
 
-  it('records a turn that failed with something other than an error in words of its own', async () => {
-    const connection: ChatConnection = async () => {
+  it('records a generic message for a turn that failed with something other than an error', async () => {
+    const { connection, next } = transport()
+
+    next(() => {
       throw 'offline'
-    }
+    })
 
     const chat = chatWith(sourceRef(), { connection })
 

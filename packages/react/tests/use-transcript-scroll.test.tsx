@@ -93,16 +93,16 @@ describe('a turn', () => {
 
     render(<Harness element={element} />)
 
-    let settled = false
+    const settled = vi.fn()
 
-    void latest.beginTurn().then(() => (settled = true))
+    void latest.beginTurn().then(settled)
 
     await Promise.resolve()
 
-    expect(settled).toBe(false)
+    expect(settled).not.toHaveBeenCalled()
 
     await vi.runAllTimersAsync()
 
-    expect(settled).toBe(true)
+    expect(settled).toHaveBeenCalledOnce()
   })
 })

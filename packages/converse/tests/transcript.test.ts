@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createUserMessage } from '../src/message'
 import { Transcript } from '../src/transcript'
-import type { AgUiInterrupt, AgUiMessage } from '../src/types'
+import type { AgUiInterrupt, AgUiMessage, ToolCallResultEvent } from '../src/types'
 import { createUploads } from '../src/upload'
 
 afterEach(() => {
@@ -22,6 +22,10 @@ const pausedOnSecond: AgUiInterrupt = { id: 'call-2', reason: 'approval_required
 
 function transcriptOf(messages: AgUiMessage[], interrupts: AgUiInterrupt[] = []): Transcript {
   return new Transcript({ source: () => ({ endpoint: '/chat', threadId: 'conv-1', messages, interrupts }) })
+}
+
+function resultFor(messageId: string, toolCallId: string): ToolCallResultEvent {
+  return { type: 'TOOL_CALL_RESULT', messageId, toolCallId, content: 'ok' }
 }
 
 describe('a snapshot', () => {
@@ -65,12 +69,7 @@ describe('approvals', () => {
     const pending = [{ id: 'call-2', tool: 'DeleteNote', arguments: {} }]
 
     transcript.restoreApprovals('assistant-1', pending)
-    transcript.recordResolvedCall({
-      type: 'TOOL_CALL_RESULT',
-      messageId: 'result-1',
-      toolCallId: 'call-1',
-      content: 'ok',
-    })
+    transcript.recordResolvedCall(resultFor('result-1', 'call-1'))
 
     expect(transcript.messages()[0]).toMatchObject({ status: 'awaiting_approval', approvals: pending })
   })
@@ -80,12 +79,7 @@ describe('replayed results', () => {
   it('settles only the call a replayed result answers', () => {
     const transcript = transcriptOf([twoCalls])
 
-    transcript.recordResolvedCall({
-      type: 'TOOL_CALL_RESULT',
-      messageId: 'result-1',
-      toolCallId: 'call-1',
-      content: 'ok',
-    })
+    transcript.recordResolvedCall(resultFor('result-1', 'call-1'))
 
     expect(transcript.messages()[0].toolCalls.map((call) => [call.state, call.result])).toEqual([
       ['complete', 'ok'],
@@ -96,12 +90,7 @@ describe('replayed results', () => {
   it('records a result for a call the transcript does not carry without touching it', () => {
     const transcript = transcriptOf([twoCalls])
 
-    transcript.recordResolvedCall({
-      type: 'TOOL_CALL_RESULT',
-      messageId: 'result-9',
-      toolCallId: 'call-9',
-      content: 'ok',
-    })
+    transcript.recordResolvedCall(resultFor('result-9', 'call-9'))
 
     expect(transcript.messages()[0].toolCalls.map((call) => call.state)).toEqual(['error', 'error'])
   })

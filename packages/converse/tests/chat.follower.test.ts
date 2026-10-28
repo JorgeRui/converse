@@ -679,7 +679,7 @@ describe('the thread follower', () => {
     expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'Canceled.' })
   })
 
-  it('reports a follow that fails with something other than an error in words of its own', async () => {
+  it('reports a generic message for a follow that fails with something other than an error', async () => {
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), {
       connection: attachable(async () => {
         throw 'gone'
@@ -832,7 +832,7 @@ describe('the thread follower', () => {
     ])
   })
 
-  it('renders a prompt the stream starts twice once', async () => {
+  it('renders once a prompt the stream starts twice', async () => {
     const server = threadServer()
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
     const other = turnEvents('run-other', { id: 'other-user', text: 'Hello' }, 'Live')

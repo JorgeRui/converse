@@ -159,7 +159,9 @@ describe('the draft', () => {
     const composer = createChatComposer({ chat })
     const listener = vi.fn()
 
-    composer.subscribe(listener)()
+    const unsubscribe = composer.subscribe(listener)
+
+    unsubscribe()
     composer.setDraft('Typing')
 
     expect(listener).not.toHaveBeenCalled()

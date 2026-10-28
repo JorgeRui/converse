@@ -26,12 +26,12 @@ function accumulate(...events: AgUiEvent[]): StreamedMessage {
   return events.reduce((accumulator, event) => accumulator.apply(event), new StreamedMessage('assistant-1'))
 }
 
-/** A stored assistant message that announced one call. */
-function announcing(toolCallId: string) {
+/** A stored assistant message that announced the calls. */
+function announcing(...toolCallIds: string[]) {
   return {
     role: 'assistant' as const,
     content: '',
-    toolCalls: [{ id: toolCallId, type: 'function', function: { name: 'SaveNote', arguments: '{}' } }],
+    toolCalls: toolCallIds.map((id) => ({ id, type: 'function', function: { name: 'SaveNote', arguments: '{}' } })),
   }
 }
 
@@ -633,15 +633,7 @@ describe('a messages snapshot', () => {
 
   it('settles only the stored call a result answers', () => {
     const [message] = messagesFromSnapshot([
-      {
-        id: 'assistant-1',
-        role: 'assistant',
-        content: '',
-        toolCalls: [
-          { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
-          { id: 'call-2', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
-        ],
-      },
+      { ...announcing('call-1', 'call-2'), id: 'assistant-1' },
       { id: 'result-2', role: 'tool', toolCallId: 'call-2', content: 'Saved.' },
     ])
 
@@ -659,15 +651,7 @@ describe('a messages snapshot', () => {
 
   it('pauses only the stored call an interrupt names', () => {
     const messages = messagesFromSnapshot([
-      {
-        id: 'assistant-1',
-        role: 'assistant',
-        content: '',
-        toolCalls: [
-          { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
-          { id: 'call-2', type: 'function', function: { name: 'DeleteNote', arguments: '{}' } },
-        ],
-      },
+      { ...announcing('call-1', 'call-2'), id: 'assistant-1' },
       { id: 'result-1', role: 'tool', toolCallId: 'call-1', content: 'Saved.' },
     ])
 

@@ -22,7 +22,7 @@ import {
  */
 describe('cancel', () => {
   /** A run held open, reporting the run it is following and recording the stops the store sends it. */
-  function stoppable(options: { fail?: Error; accept?: Promise<void> } = {}) {
+  function stoppable(options: { fail?: unknown; accept?: Promise<void> } = {}) {
     const requests: ChatConnectionRequest[] = []
     const stopped: ChatRunRef[] = []
     const held = deferred()
@@ -143,13 +143,8 @@ describe('cancel', () => {
     await running
   })
 
-  it('reports a stop refused with something other than an error in words of its own', async () => {
-    const { connection, held } = stoppable()
-
-    connection.cancel = async () => {
-      throw 'refused'
-    }
-
+  it('reports a generic message for a stop refused with something other than an error', async () => {
+    const { connection, held } = stoppable({ fail: 'refused' })
     const chat = chatWith(sourceRef(), { connection })
     const running = chat.send('Hello')
 

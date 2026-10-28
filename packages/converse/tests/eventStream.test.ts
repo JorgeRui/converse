@@ -251,7 +251,7 @@ describe('readJsonEvents', () => {
   })
 
   it('settles the read even where closing the response fails', async () => {
-    const closing = (chunk: string) =>
+    const failingToClose = (chunk: string) =>
       new Response(
         new ReadableStream<Uint8Array>({
           start(controller) {
@@ -267,8 +267,8 @@ describe('readJsonEvents', () => {
       'fetch',
       vi
         .fn()
-        .mockResolvedValueOnce(closing('data: {"type":"A"}\n\ndata: {"type":"B"}\n\n'))
-        .mockResolvedValueOnce(closing('data: {"type":"A"}\n\n')),
+        .mockResolvedValueOnce(failingToClose('data: {"type":"A"}\n\ndata: {"type":"B"}\n\n'))
+        .mockResolvedValueOnce(failingToClose('data: {"type":"A"}\n\n')),
     )
 
     const aborted = readJsonEvents({
