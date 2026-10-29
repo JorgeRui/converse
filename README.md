@@ -1539,7 +1539,9 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 In addition to chat platforms, Converse may serve a chat within your own application's pages. A web chat consists of a bot on the `web` connection and the `Chat` component from the `@laravel/converse-react` or `@laravel/converse-vue` package.
 
-The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
+The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page along with the components it renders, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
+
+The chat page is published to `resources/js/pages`, and its components to `resources/js/components/converse`, where you may customize them like any other component in your application. The command never overwrites a file you have already published unless you pass the `--force` option.
 
 <a name="rendering-the-chat"></a>
 ### Rendering the Chat
@@ -1647,6 +1649,10 @@ defineProps<{ chat: ChatPayload }>();
 ```
 
 Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived. Unlike `isAwaitingContent`, the `isAwaitingNextPart` function also returns `true` after each of the message's tool calls returns, so you may display the "Thinking..." indicator below the parts until the answer continues.
+
+A tool the AI provider runs itself, such as `WebSearch` or `WebFetch`, appears as a single `provider-tool` part for each call. Its `toolName` property contains the tool's name, its `state` property is `running` until the provider finishes the tool, then `complete` or `error`, and its `data` property contains the provider's latest details of the call, such as the search query.
+
+A message's `citations` property lists the sources its answer cites, each once, with the source's `title`, `url`, and `host`, such as `laravel.com`, so you may show them below the answer.
 
 To scroll each new prompt into view as the answer arrives, see the [scrolling the transcript](#scrolling-the-transcript) documentation.
 
@@ -1875,7 +1881,15 @@ RateLimiter::for('converse-send', function (Request $request) {
 });
 ```
 
-Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
+Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, and its `waitingSeconds` value counts down the seconds left once a second, so you may show the user how long is left:
+
+```tsx tab=React
+{waitingSeconds !== null && <p>Sending again in {waitingSeconds}s.</p>}
+```
+
+```vue tab=Vue
+<p v-if="waitingSeconds !== null">Sending again in {{ waitingSeconds }}s.</p>
+```
 
 In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable:
 
