@@ -348,7 +348,8 @@ it('resolves the database conversation store and honors a swapped binding', func
 });
 
 it('publishes the package migrations', function (): void {
-    expect(ServiceProvider::$publishGroups)->toHaveKey('converse-migrations');
+    expect(ServiceProvider::$publishGroups)->toHaveKey('converse-migrations')
+        ->and(ServiceProvider::$publishGroups)->toHaveKey('converse-web-migrations');
 });
 
 it('uses the configured storage connection for transcript models', function (): void {

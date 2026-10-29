@@ -37,6 +37,7 @@ afterEach(function (): void {
         base_path('package-lock.json'),
         config_path('converse.php'),
         ...File::glob(database_path('migrations/*_create_converse_tables.php')),
+        ...File::glob(database_path('migrations/*_create_converse_web_tables.php')),
         ...File::glob(database_path('migrations/*_create_agent_conversations_table.php')),
     ]);
 
@@ -66,6 +67,7 @@ it('publishes Converse, registers an assistant agent on the web connection and s
 
     expect(File::exists(config_path('converse.php')))->toBeTrue()
         ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->not->toBeEmpty()
+        ->and(File::glob(database_path('migrations/*_create_converse_web_tables.php')))->toHaveCount(1)
         ->and(File::get(File::glob(database_path('migrations/*_create_agent_conversations_table.php'))[0]))
         ->toBe(File::get(File::glob(__DIR__.'/../../../vendor/laravel/ai/database/migrations/*_create_agent_conversations_table.php')[0]))
         ->and(File::exists(config_path('ai.php')))->toBeFalse()
@@ -426,6 +428,7 @@ it('registers the assistant agent without scaffolding the web chat when told to'
 
     expect(File::exists(config_path('converse.php')))->toBeTrue()
         ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->not->toBeEmpty()
+        ->and(File::glob(database_path('migrations/*_create_converse_web_tables.php')))->toBeEmpty()
         ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->not->toBeEmpty()
         ->and(File::exists(app_path('Ai/Agents/Assistant.php')))->toBeTrue()
         ->and(File::get(base_path('routes/bot.php')))->toEndWith("\nConverse::agent('assistant', Assistant::class)\n    ->connections([\n        // 'slack',\n        // 'telegram',\n    ]);\n")
@@ -444,6 +447,7 @@ it('registers the assistant agent without scaffolding the web chat when declined
         ->assertSuccessful();
 
     expect(File::exists(config_path('converse.php')))->toBeTrue()
+        ->and(File::glob(database_path('migrations/*_create_converse_web_tables.php')))->toBeEmpty()
         ->and(File::get(base_path('routes/bot.php')))->toContain("Converse::agent('assistant', Assistant::class)")
         ->and(File::get(base_path('routes/bot.php')))->not->toContain("'web'")
         ->and(File::exists(resource_path('js/pages/Chat.vue')))->toBeFalse()
@@ -491,6 +495,18 @@ it('says the Converse migration is already published instead of publishing it ag
         ->assertSuccessful();
 
     expect(File::glob(database_path('migrations/*_create_converse_tables.php')))->toBe([database_path('migrations/2026_01_01_000000_create_converse_tables.php')]);
+});
+
+it('says the web chat migration is already published instead of publishing it again', function (): void {
+    File::put(database_path('migrations/2026_01_01_000001_create_converse_web_tables.php'), 'existing');
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
+        ->expectsOutputToContain('The Converse web chat migration is already published.')
+        ->doesntExpectOutputToContain('Publishing [converse-web-migrations] assets.')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_converse_web_tables.php')))->toBe([database_path('migrations/2026_01_01_000001_create_converse_web_tables.php')]);
 });
 
 it('says the Laravel AI conversation migration is already published instead of copying it again', function (): void {

@@ -50,7 +50,7 @@ class InstallCommand extends Command
 
         $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots']]);
 
-        $this->publishMigrations($files);
+        $this->publishMigrations($files, $web);
 
         $this->installBot($files, $web);
 
@@ -89,22 +89,26 @@ class InstallCommand extends Command
         }
     }
 
-    protected function publishMigrations(Filesystem $files): void
+    protected function publishMigrations(Filesystem $files, bool $web): void
     {
-        $this->publishConverseMigration($files);
+        $this->publishConverseMigration($files, 'create_converse_tables', 'converse-migrations', 'The Converse migration is already published.');
+
+        if ($web) {
+            $this->publishConverseMigration($files, 'create_converse_web_tables', 'converse-web-migrations', 'The Converse web chat migration is already published.');
+        }
 
         $this->publishAgentConversationsMigration($files);
     }
 
-    protected function publishConverseMigration(Filesystem $files): void
+    protected function publishConverseMigration(Filesystem $files, string $name, string $tag, string $published): void
     {
-        if ($this->migrationExists($files, 'create_converse_tables')) {
-            $this->components->info('The Converse migration is already published.');
+        if ($this->migrationExists($files, $name)) {
+            $this->components->info($published);
 
             return;
         }
 
-        $this->call('vendor:publish', ['--tag' => 'converse-migrations']);
+        $this->call('vendor:publish', ['--tag' => $tag]);
     }
 
     protected function publishAgentConversationsMigration(Filesystem $files): void

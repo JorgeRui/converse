@@ -97,7 +97,14 @@ class Thread extends Model
             ->whereNull('subscribed_at')
             ->where('created_at', '<=', $cutoff)
             ->whereDoesntHave('messages', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff))
-            ->whereDoesntHave('runs', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff));
+            ->when(static::storesRuns(), fn (Builder $query): Builder => $query->whereDoesntHave('runs', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff)));
+    }
+
+    protected static function storesRuns(): bool
+    {
+        $run = new (ConverseManager::runModel());
+
+        return $run->getConnection()->getSchemaBuilder()->hasTable($run->getTable());
     }
 
     public static function retentionCutoff(): CarbonInterface
