@@ -169,6 +169,28 @@ describe('the resumable reader', () => {
     expect(await failed).toBeInstanceOf(DOMException)
     expect(signals[0].aborted).toBe(true)
   })
+
+  it('runs the reader on a signal already aborted for a read abandoned before it began', async () => {
+    const signals: AbortSignal[] = []
+    const controller = new AbortController()
+
+    controller.abort()
+
+    const read: JsonEventStreamReader = async ({ signal }) => {
+      signals.push(signal)
+    }
+
+    await resumableReaderFor(read)({
+      url: '/chat/agent/conv-1/stream',
+      method: 'GET',
+      signal: controller.signal,
+      onEvent: () => {},
+    })
+
+    expect(signals[0].aborted).toBe(true)
+    expect(signals[0].reason).toBe(controller.signal.reason)
+  })
+
   it('aborts the fetch the reader is running when the read ends by a throw', async () => {
     const signals: AbortSignal[] = []
 

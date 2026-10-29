@@ -1,8 +1,9 @@
 /** The turns a busy store holds back, and the order it sends them in. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { AgUiEvent, ChatAttachRequest, ChatMessage } from '../src/types'
-import { transport, promptIn, deferred, sourceRef, chatWith, settle } from './chatHarness'
+import type { AgUiEvent, ChatAttachRequest, ChatConnection, ChatConnectionRequest, ChatMessage } from '../src/types'
+import { transport, promptIn, deferred, sourceRef, chatWith, settle, transcriptOf } from './chatHarness'
+import { untilAborted } from './streamDoubles'
 
 describe('the queue', () => {
   it('sends a message typed mid-run once the run finishes', async () => {
@@ -293,6 +294,59 @@ describe('the queue', () => {
 
     second.resolve()
     await settle()
+  })
+
+  it('keeps a late error from the run an interrupt stopped off the store', async () => {
+    const reported: ChatConnectionRequest['onEvent'][] = []
+    const connection: ChatConnection = (request) => {
+      reported.push(request.onEvent)
+
+      return untilAborted(request.signal)
+    }
+
+    const chat = chatWith(sourceRef(), { connection, queue: 'interrupt' })
+
+    void chat.send('First')
+    await chat.send('Second')
+    await vi.waitFor(() => expect(reported).toHaveLength(2))
+
+    reported[0]({ type: 'RUN_ERROR', message: 'Stopped.' })
+
+    expect(chat.error).toBeNull()
+    expect(chat.streaming).toBe(true)
+  })
+
+  it('keeps a queued message on screen when the run replaces the transcript with a snapshot', async () => {
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      await held.promise
+      emit({
+        type: 'MESSAGES_SNAPSHOT',
+        messages: [
+          { id: 'stored-user', role: 'user', content: 'First' },
+          { id: 'stored-answer', role: 'assistant', content: 'Answered.' },
+        ],
+      })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await chat.send('Second')
+    held.resolve()
+    await running
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'First'],
+      ['assistant', 'Answered.'],
+      ['user', 'Second'],
+      ['assistant', 'Hi'],
+    ])
   })
 
   it('holds the queue back after a failed run', async () => {

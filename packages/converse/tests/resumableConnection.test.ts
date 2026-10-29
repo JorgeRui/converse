@@ -162,6 +162,22 @@ describe('sending a turn', () => {
     expect(form.getAll('files[]').map((file) => (file as File).name)).toEqual(['receipt.png', 'invoice.pdf'])
   })
 
+  it('sends a false flag in a multipart request as Laravel’s boolean rule reads it', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({
+      ...request(),
+      body: { threadId: 'conv-1', forwardedProps: { draft: false } },
+      files: [new File(['1'], 'receipt.png', { type: 'image/png' })],
+    })
+
+    const form = fetch.mock.calls[0][1].body as FormData
+
+    expect(form.get('forwardedProps[draft]')).toBe('0')
+  })
+
   it('names a nameless file, since PHP drops an upload without a filename', async () => {
     const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 

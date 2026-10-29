@@ -153,6 +153,19 @@ describe('the draft', () => {
     composer.setDraft('Typing')
     expect(listener).toHaveBeenCalledOnce()
   })
+
+  it('stops notifying a subscriber that unsubscribed', () => {
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
+    const listener = vi.fn()
+
+    const unsubscribe = composer.subscribe(listener)
+
+    unsubscribe()
+    composer.setDraft('Typing')
+
+    expect(listener).not.toHaveBeenCalled()
+  })
 })
 
 describe('a draft the store did not keep', () => {
@@ -247,6 +260,16 @@ describe('the upload policy', () => {
 
     expect(composer.getFiles()).toEqual([first])
     expect(composer.getRejectedFiles()).toEqual([{ file: second, reason: 'The turn may carry at most 1 attachment.' }])
+  })
+
+  it('names a limit of several attachments in the plural', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const third = png('third.png')
+
+    composer.addFiles([png('first.png'), png('second.png'), third])
+
+    expect(composer.getRejectedFiles()).toEqual([{ file: third, reason: 'The turn may carry at most 2 attachments.' }])
   })
 
   it('leaves text and files without a type to the server, which reads their contents', () => {

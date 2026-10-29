@@ -149,6 +149,10 @@ describe('readJsonEvents', () => {
     )
   })
 
+  it('refuses a response that names no content type', async () => {
+    await expect(read(streamOf([], {}))).rejects.toThrow('Expected a text/event-stream response, received "".')
+  })
+
   it('refuses a response without a body', async () => {
     await expect(read(new Response(null, { headers: { 'Content-Type': 'text/event-stream' } }))).rejects.toThrow(
       'The stream response has no body to read.',
@@ -179,6 +183,13 @@ describe('readJsonEvents', () => {
     const { frames } = await read(streamOf(['data:  {"type":"A"} \n\n']))
 
     expect(frames.map((frame) => frame.data)).toEqual([' {"type":"A"} '])
+  })
+
+  it('reads a line without a colon as a field with an empty value', async () => {
+    const { events, frames } = await read(streamOf(['data\ndata: {"type":"A"}\n\n']))
+
+    expect(frames.map((frame) => frame.data)).toEqual(['\n{"type":"A"}'])
+    expect(events).toEqual([{ type: 'A' }])
   })
 
   it('takes the id from a frame that carries no data', async () => {
@@ -237,6 +248,46 @@ describe('readJsonEvents', () => {
 
     await expect(reading).rejects.toThrow('The handler failed.')
     expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('settles the read even where closing the response fails', async () => {
+    const failingToClose = (chunk: string) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(chunk))
+          },
+          cancel: () => Promise.reject(new Error('The response could not be closed.')),
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    const controller = new AbortController()
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(failingToClose('data: {"type":"A"}\n\ndata: {"type":"B"}\n\n'))
+        .mockResolvedValueOnce(failingToClose('data: {"type":"A"}\n\n')),
+    )
+
+    const aborted = readJsonEvents({
+      url: '/converse/assistant/web',
+      signal: controller.signal,
+      onEvent: () => controller.abort(),
+    })
+
+    await expect(aborted).rejects.toMatchObject({ name: 'AbortError' })
+
+    const thrown = readJsonEvents({
+      url: '/converse/assistant/web',
+      signal: new AbortController().signal,
+      onEvent: () => {
+        throw new Error('The handler failed.')
+      },
+    })
+
+    await expect(thrown).rejects.toThrow('The handler failed.')
   })
 })
 

@@ -20,5 +20,12 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.tsx'],
+    coverage: {
+      include: ['src/**'],
+      reporter: ['text'],
+      thresholds: {
+        100: true,
+      },
+    },
   },
 })

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { ChatRequestError } from '../src/errors'
-import type { AgUiEvent, ChatConnectionRequest } from '../src/types'
+import type { AgUiEvent, ChatConnectionRequest, ChatToolPart } from '../src/types'
 import {
   transport,
   promptIn,
@@ -148,6 +148,52 @@ describe('approvals', () => {
 
     expect(assistants[1].content).toBe('Saved!')
     expect(assistants[1].parts.filter((part) => part.type === 'dynamic-tool')).toEqual([])
+  })
+
+  it('keeps every frame of the replayed call off the resumed answer', async () => {
+    const { connection, next } = transport()
+
+    next(pauses)
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'SaveNote' })
+      emit({ type: 'TOOL_CALL_ARGS', toolCallId: 'call-1', delta: '{"id":7}' })
+      emit({ type: 'TOOL_CALL_END', toolCallId: 'call-1' })
+      emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Saved notes.txt.' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-2', delta: 'Saved!' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    const assistants = chat.messages.filter((message) => message.role === 'assistant')
+
+    expect(assistants.map((message) => message.toolCalls.map((call) => call.state))).toEqual([['complete'], []])
+    expect(assistants[1].content).toBe('Saved!')
+  })
+
+  it('reports nothing for a resumed call no message on screen carries any longer', async () => {
+    const { connection, next } = transport()
+    const results: ChatToolPart[] = []
+
+    next(pauses)
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
+      emit({ type: 'MESSAGES_SNAPSHOT', messages: [{ id: 'stored-user', role: 'user', content: 'Save a note' }] })
+      emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Saved notes.txt.' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, onToolResult: (part) => results.push(part) })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    expect(results).toEqual([])
+    expect(transcriptOf(chat.messages)).toEqual([['user', 'Save a note']])
   })
 
   /*
@@ -491,6 +537,23 @@ describe('approvals', () => {
 
     expect(chat.messages.at(-2)?.status).not.toBe('complete')
     expect(chat.errorCode).toBe('approval_mismatch')
+  })
+
+  it('reports a mismatch for decisions given with no pause on screen', async () => {
+    const { connection, next } = transport()
+    const approvals = [{ id: 'call-1', tool: 'SaveNote', arguments: {}, reason: 'Still waiting.' }]
+
+    next(() => {
+      throw new ChatRequestError('Stale decision.', 409, {}, approvals, '', 'approval_mismatch')
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.respond({ 'call-1': { action: 'approve' } })
+
+    expect(chat.errorCode).toBe('approval_mismatch')
+    expect(chat.pendingApprovals).toEqual([])
+    expect(chat.messages.map(({ role, error }) => [role, error])).toEqual([['assistant', 'Stale decision.']])
   })
 
   it('offers no retry for decisions the thread has moved past', async () => {

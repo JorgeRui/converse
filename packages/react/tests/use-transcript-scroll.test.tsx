@@ -30,7 +30,11 @@ function Harness({ element }: { element?: HTMLElement }) {
   )
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('the container', () => {
   it('starts with no reserved space', () => {
@@ -79,5 +83,26 @@ describe('a turn', () => {
     render(<Harness element={element} />)
 
     await expect(latest.beginTurn()).resolves.toBeUndefined()
+  })
+
+  it('waits for a timer where the environment paints no frames', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('requestAnimationFrame', undefined)
+
+    const element = document.createElement('div')
+
+    render(<Harness element={element} />)
+
+    const settled = vi.fn()
+
+    void latest.beginTurn().then(settled)
+
+    await Promise.resolve()
+
+    expect(settled).not.toHaveBeenCalled()
+
+    await vi.runAllTimersAsync()
+
+    expect(settled).toHaveBeenCalledOnce()
   })
 })

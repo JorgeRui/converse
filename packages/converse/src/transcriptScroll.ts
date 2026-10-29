@@ -61,7 +61,7 @@ function scrollPaddingTop(element: HTMLElement): number | null {
 /**
  * Let the browser resolve a CSS length, such as a `calc()` mixing units, against a percentage base.
  */
-function resolveHeight(value: string, base: number): number | null {
+function resolveHeight(value: string, base: number): number {
   const frame = document.createElement('div')
   const probe = document.createElement('div')
 
@@ -72,7 +72,7 @@ function resolveHeight(value: string, base: number): number | null {
   frame.append(probe)
   document.body.append(frame)
 
-  const height = probe.style.height === '' ? null : probe.getBoundingClientRect().height
+  const height = probe.getBoundingClientRect().height
 
   frame.remove()
 
@@ -220,7 +220,8 @@ export class TranscriptScroll implements TranscriptScrollController {
 
     await afterRender()
 
-    if (this.watched !== element) {
+    // Re-attaching the same element hands it back to the bottom, which `hold()` must never mark as held.
+    if (this.watched !== element || this.mode.kind !== 'anchored') {
       return
     }
 
@@ -342,12 +343,7 @@ export class TranscriptScroll implements TranscriptScrollController {
    * Hold the position the glide arrived at.
    */
   protected hold(top: number): void {
-    // A frame lands a turn late, and whatever re-attached or released in the meantime owns the mode now.
-    if (this.mode.kind !== 'anchored') {
-      return
-    }
-
-    this.mode = { ...this.mode, held: top }
+    this.mode = { ...(this.mode as Extract<ScrollMode, { kind: 'anchored' }>), held: top }
   }
 
   /**
@@ -364,9 +360,7 @@ export class TranscriptScroll implements TranscriptScrollController {
    * Measure the transcript again once media inside it has loaded.
    */
   protected remeasure = (): void => {
-    if (this.watched) {
-      this.reserve(this.watched)
-    }
+    this.reserve(this.watched as HTMLElement)
   }
 
   /**

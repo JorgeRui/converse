@@ -6,10 +6,15 @@ import type { ChatConnection, ChatFilePart, ChatFileRequest, ChatMessagePart } f
 type FileFetcher = NonNullable<ChatConnection['fetchFile']>
 
 /**
+ * A file part with a URL to fetch or preview it from.
+ */
+type StoredFilePart = ChatFilePart & { url: string }
+
+/**
  * A file a turn sends, and the part its message renders it as.
  */
 export type ChatUpload = {
-  part: ChatFilePart
+  part: StoredFilePart
   // A file the browser holds resolves at once, while one rebuilt from the transcript is fetched when the turn is sent.
   file: (signal: AbortSignal) => Promise<File>
 }
@@ -29,9 +34,7 @@ export function createUploads(files: readonly File[]): ChatUpload[] {
  */
 export function releaseUploads(uploads: ChatUpload[]): void {
   for (const upload of uploads) {
-    if (upload.part.url !== null) {
-      URL.revokeObjectURL(upload.part.url)
-    }
+    URL.revokeObjectURL(upload.part.url)
   }
 }
 
@@ -39,9 +42,14 @@ export function releaseUploads(uploads: ChatUpload[]): void {
  * Get the uploads a rendered message carried, so a turn rebuilt from the transcript sends its files again.
  */
 export function uploadsFromParts(parts: ChatMessagePart[], fetcher: FileFetcher = fetchSameOrigin): ChatUpload[] {
-  return parts.flatMap((part) =>
-    part.type === 'file' && part.url !== null ? [{ part, file: fetchOnce({ ...part, url: part.url }, fetcher) }] : [],
-  )
+  return parts.filter(isStoredFile).map((part) => ({ part, file: fetchOnce(part, fetcher) }))
+}
+
+/**
+ * Determine if a part is a file with a URL to fetch it from.
+ */
+function isStoredFile(part: ChatMessagePart): part is StoredFilePart {
+  return part.type === 'file' && part.url !== null
 }
 
 /**
@@ -54,7 +62,7 @@ function fetchSameOrigin({ url, signal }: ChatFileRequest): Promise<Response> {
 /**
  * Fetch a stored file once, letting a later send try again after a fetch that failed.
  */
-function fetchOnce(part: ChatFilePart & { url: string }, fetcher: FileFetcher): ChatUpload['file'] {
+function fetchOnce(part: StoredFilePart, fetcher: FileFetcher): ChatUpload['file'] {
   let fetching: Promise<File> | null = null
 
   return (signal) => {
@@ -72,11 +80,7 @@ function fetchOnce(part: ChatFilePart & { url: string }, fetcher: FileFetcher): 
 /**
  * Fetch a stored file from the URL its part renders it from.
  */
-async function fetchFile(
-  part: ChatFilePart & { url: string },
-  fetcher: FileFetcher,
-  signal: AbortSignal,
-): Promise<File> {
+async function fetchFile(part: StoredFilePart, fetcher: FileFetcher, signal: AbortSignal): Promise<File> {
   const response = await fetcher({ url: part.url, signal })
 
   if (!response.ok) {

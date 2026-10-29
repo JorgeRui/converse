@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createUserMessage } from '../src/message'
+import { Transcript } from '../src/transcript'
+import type { AgUiInterrupt, AgUiMessage, ToolCallResultEvent } from '../src/types'
+import { createUploads } from '../src/upload'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const twoCalls: AgUiMessage = {
+  id: 'assistant-1',
+  role: 'assistant',
+  content: '',
+  toolCalls: [
+    { id: 'call-1', type: 'function', function: { name: 'SaveNote', arguments: '{}' } },
+    { id: 'call-2', type: 'function', function: { name: 'DeleteNote', arguments: '{}' } },
+  ],
+}
+
+const pausedOnSecond: AgUiInterrupt = { id: 'call-2', reason: 'approval_required', toolCallId: 'call-2' }
+
+function transcriptOf(messages: AgUiMessage[], interrupts: AgUiInterrupt[] = []): Transcript {
+  return new Transcript({ source: () => ({ endpoint: '/chat', threadId: 'conv-1', messages, interrupts }) })
+}
+
+function resultFor(messageId: string, toolCallId: string): ToolCallResultEvent {
+  return { type: 'TOOL_CALL_RESULT', messageId, toolCallId, content: 'ok' }
+}
+
+describe('a snapshot', () => {
+  it('releases the previews of the turns it replaces, keeping the ones still in flight', () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const transcript = transcriptOf([])
+    const [preview] = createUploads([new File(['1'], 'old.png', { type: 'image/png' })])
+    const replaced = transcript.openTurn([preview])
+    const kept = transcript.openTurn(createUploads([new File(['2'], 'new.png', { type: 'image/png' })]))
+
+    replaced.messages = [createUserMessage('user-1', 'Old')]
+    kept.messages = [createUserMessage('user-2', 'New')]
+
+    transcript.adoptSnapshot([], [kept])
+
+    expect(revoke.mock.calls).toEqual([[preview.part.url]])
+    expect(transcript.messages().map((message) => message.id)).toEqual(['user-2'])
+  })
+
+  it('leaves the payload’s transcript alone when interrupts close no snapshot', () => {
+    const transcript = transcriptOf([twoCalls])
+
+    transcript.closeSnapshot([pausedOnSecond])
+
+    expect(transcript.hasSnapshot()).toBe(false)
+    expect(transcript.stored()[0].status).toBe('complete')
+  })
+})
+
+describe('approvals', () => {
+  it('marks only the paused call of an answered message as responded', () => {
+    const transcript = transcriptOf([twoCalls], [pausedOnSecond])
+
+    transcript.markAnswered('assistant-1')
+
+    expect(transcript.messages()[0].toolCalls.map((call) => call.state)).toEqual(['error', 'approval_responded'])
+  })
+
+  it('keeps the approvals the server still has pending when a replayed call resolves', () => {
+    const transcript = transcriptOf([twoCalls], [pausedOnSecond])
+    const pending = [{ id: 'call-2', tool: 'DeleteNote', arguments: {} }]
+
+    transcript.restoreApprovals('assistant-1', pending)
+    transcript.recordResolvedCall(resultFor('result-1', 'call-1'))
+
+    expect(transcript.messages()[0]).toMatchObject({ status: 'awaiting_approval', approvals: pending })
+  })
+})
+
+describe('replayed results', () => {
+  it('settles only the call a replayed result answers', () => {
+    const transcript = transcriptOf([twoCalls])
+
+    transcript.recordResolvedCall(resultFor('result-1', 'call-1'))
+
+    expect(transcript.messages()[0].toolCalls.map((call) => [call.state, call.result])).toEqual([
+      ['complete', 'ok'],
+      ['error', null],
+    ])
+  })
+
+  it('records a result for a call the transcript does not carry without touching it', () => {
+    const transcript = transcriptOf([twoCalls])
+
+    transcript.recordResolvedCall(resultFor('result-9', 'call-9'))
+
+    expect(transcript.messages()[0].toolCalls.map((call) => call.state)).toEqual(['error', 'error'])
+  })
+})

@@ -19,6 +19,7 @@ import {
   turnEvents,
   transcriptOf,
   settleAttach,
+  attachable,
 } from './chatHarness'
 
 afterEach(() => {
@@ -632,6 +633,237 @@ describe('the thread follower', () => {
     expect(onToolResult).toHaveBeenCalledWith(
       expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Added milk.' }),
     )
+  })
+
+  it('leaves a send not yet accepted to follow the thread itself once it is', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+
+    const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-7', offset: 3 })
+    const sending = chat.send('Hello')
+
+    await chat.store.sync()
+
+    expect(server.follows).toHaveLength(1)
+
+    accept()
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    expect(server.follows.map((request) => request.offset)).toEqual([3, 3])
+
+    server.write(4, [{ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-7' }])
+    await sending
+
+    expect(chat.status).toBe('ready')
+  })
+
+  it('lets go of its turn when it stops reading the thread before the run settles there', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+
+    server.accept({ threadId: 'conv-1', runId: 'run-7', offset: 3 })
+
+    const sending = chat.send('Hello')
+
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    chat.store.detach()
+    await sending
+
+    expect(chat.status).toBe('ready')
+    expect(server.cancelled).toEqual([])
+    expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'Canceled.' })
+  })
+
+  it('reports a generic message for a follow that fails with something other than an error', async () => {
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), {
+      connection: attachable(async () => {
+        throw 'gone'
+      }),
+    })
+
+    await chat.store.attach()
+
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe('The chat stream failed.')
+  })
+
+  it('ignores whatever a read it stopped following still delivers', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    const stale = server.follower()
+
+    chat.store.detach()
+
+    emitFrames(
+      stale,
+      [
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-late' },
+        { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-late', delta: 'Late' },
+      ],
+      4,
+    )
+    stale.onUpToDate?.({ offset: 9, live: true })
+
+    expect(chat.messages).toEqual([])
+    expect(chat.status).toBe('ready')
+    expect(chat.store.getState().session).toEqual({ threadId: 'conv-1', offset: 3 })
+  })
+
+  it('holds the composer for a run a later read finds live before it has written anything', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    server.upToDate(3, true)
+
+    expect(chat.status).toBe('streaming')
+    expect(chat.store.getState().busy).toBe(true)
+
+    server.upToDate(3)
+
+    expect(chat.status).toBe('ready')
+  })
+
+  it('reports no finish for another tab’s run the page stops reading as that run ends', async () => {
+    const server = threadServer()
+    const onFinish = vi.fn()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), {
+      connection: server.connection,
+      onFinish,
+      onEvent: (event) => {
+        if (event.type === 'RUN_FINISHED') {
+          chat.store.detach()
+        }
+      },
+    })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    server.write(4, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'Theirs' },
+      { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-other' },
+    ])
+
+    expect(chat.status).toBe('ready')
+    expect(transcriptOf(chat.messages)).toEqual([['assistant', 'Theirs']])
+    expect(onFinish).not.toHaveBeenCalled()
+  })
+
+  it('leaves the status to its own turn when it stops reading another tab’s run mid-turn', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-mine', offset: 3 })
+    const sending = chat.send('Mine')
+
+    await settle()
+
+    server.write(1, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'Theirs' },
+    ])
+
+    accept()
+    await vi.waitFor(() => expect(transcriptOf(chat.messages)[0]).toEqual(['assistant', 'Theirs']))
+
+    chat.store.detach()
+
+    expect(chat.streaming).toBe(true)
+
+    await sending
+
+    expect(chat.status).toBe('ready')
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['assistant', 'Theirs'],
+      ['user', 'Mine'],
+      ['assistant', ''],
+    ])
+    expect(chat.messages[2].error).toBe('Canceled.')
+  })
+
+  it('keeps the error of another tab’s run off the store while its own turn is on the wire', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-mine', offset: 3 })
+    const sending = chat.send('Mine')
+
+    await settle()
+
+    server.write(1, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'RUN_ERROR', message: 'Theirs failed.' },
+    ])
+
+    accept()
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    server.write(4, [
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-mine', delta: 'Ours' },
+      { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-mine' },
+    ])
+    await sending
+
+    expect(chat.status).toBe('ready')
+    expect(chat.error).toBeNull()
+    expect(chat.messages.map(({ content, error }) => [content, error])).toEqual([
+      ['', 'Theirs failed.'],
+      ['Mine', null],
+      ['Ours', null],
+    ])
+  })
+
+  it('renders once a prompt the stream starts twice', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+    const other = turnEvents('run-other', { id: 'other-user', text: 'Hello' }, 'Live')
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    server.write(4, [other.prompt[0], ...other.prompt, ...other.answer])
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'Hello'],
+      ['assistant', 'Live'],
+    ])
+  })
+
+  it('renders every prompt a collected turn carries, each in a message of its own', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+    const first = turnEvents('run-other', { id: 'other-user-1', text: 'First' }, 'Both')
+    const second = turnEvents('run-other', { id: 'other-user-2', text: 'Second' }, 'Both')
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    server.write(4, [...first.prompt, ...second.prompt, ...first.answer, first.finished])
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'First'],
+      ['user', 'Second'],
+      ['assistant', 'Both'],
+    ])
   })
 })
 
