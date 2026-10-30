@@ -193,8 +193,12 @@ class ConverseServiceProvider extends ServiceProvider
         ], 'converse-bots');
 
         $this->publishesMigrations([
-            __DIR__.'/../database/migrations' => database_path('migrations'),
+            __DIR__.'/../database/migrations/0001_01_01_000000_create_converse_tables.php' => database_path('migrations/0001_01_01_000000_create_converse_tables.php'),
         ], 'converse-migrations');
+
+        $this->publishesMigrations([
+            __DIR__.'/../database/migrations/0001_01_01_000001_create_converse_web_tables.php' => database_path('migrations/0001_01_01_000001_create_converse_web_tables.php'),
+        ], 'converse-web-migrations');
     }
 
     protected function registerCommands(): void

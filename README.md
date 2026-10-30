@@ -1553,14 +1553,22 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 In addition to chat platforms, Converse may serve a chat within your own application's pages. A web chat consists of a bot on the `web` connection and the `Chat` component from the `@laravel/converse-react` or `@laravel/converse-vue` package.
 
-The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page along with the components it renders, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
+The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes the web chat migration, publishes a chat page along with the components it renders, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
 
 The chat page is published to `resources/js/pages`, and its components to `resources/js/components/converse`, where you may customize them like any other component in your application. The command never overwrites a file you have already published unless you pass the `--force` option.
 
 <a name="rendering-the-chat"></a>
 ### Rendering the Chat
 
-To set up the chat yourself, first add the `web` connection to your bot:
+To set up the chat yourself, first publish and run the web chat migration, which creates the tables that store each web turn and its events:
+
+```shell
+php artisan vendor:publish --tag=converse-web-migrations
+
+php artisan migrate
+```
+
+Next, add the `web` connection to your bot:
 
 ```php
 use App\Ai\Agents\Assistant;
@@ -2627,7 +2635,7 @@ The `webhookUrl` method asks for your application's public URL and returns the b
 
 Converse keeps threads and web chat events for the number of days in the `CONVERSE_STORAGE_RETENTION` environment variable, which defaults to 60. A thread, along with its messages and stored attachments, becomes prunable once it has had no activity for that many days and has no subscription. Converse does not prune the conversations that the AI SDK stores for your agents.
 
-The `Thread` and `ThreadEvent` models are [prunable](/docs/{{version}}/eloquent#pruning-models). However, since the `model:prune` command finds only the models in your application's `app/Models` directory, you should pass Converse's models to the command when scheduling it in your application's `routes/console.php` file:
+The `Thread` and `ThreadEvent` models are [prunable](/docs/{{version}}/eloquent#pruning-models). However, since the `model:prune` command finds only the models in your application's `app/Models` directory, you should pass Converse's models to the command when scheduling it in your application's `routes/console.php` file. If your application does not use the [web chat](#web-chat), you should pass only the `Thread` model:
 
 ```php
 use Illuminate\Support\Facades\Schedule;
