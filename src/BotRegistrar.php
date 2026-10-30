@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
@@ -15,6 +16,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
@@ -91,6 +93,20 @@ class BotRegistrar
         return $this->userResolver instanceof Closure
             ? ($this->userResolver)($request, $driver->connection())
             : (Container::getInstance()->make(AuthManager::class)->userResolver())($driver->options()->guard());
+    }
+
+    /** @internal */
+    public function terminalUser(Authenticatable $user, TerminalDriver $driver): ?object
+    {
+        if (! $this->userResolver instanceof Closure) {
+            return $user;
+        }
+
+        $request = Request::create('/');
+
+        $request->setUserResolver(fn (): Authenticatable => $user);
+
+        return ($this->userResolver)($request, $driver->connection());
     }
 
     public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
