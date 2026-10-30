@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
@@ -301,6 +302,18 @@ it('prunes a stale web thread and its events with the one scheduled call the rea
 
     expect(ThreadEvent::query()->count())->toBe(0)
         ->and(ThreadModel::query()->count())->toBe(0);
+});
+
+it('prunes an idle thread when the web chat tables were never migrated', function (): void {
+    Converse::incoming('demo', inboundText());
+    age(40);
+
+    Schema::drop('converse_thread_events');
+    Schema::drop('converse_runs');
+
+    prune();
+
+    expect(ThreadModel::query()->count())->toBe(0);
 });
 
 class PruningTestThread extends ThreadModel
