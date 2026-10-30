@@ -126,7 +126,7 @@ $fake->assertSent('Deploying...');
 ## Give agents their user and memory
 
 - Give an agent on the `web` connection, or any agent that uses tool approvals, the AI SDK's `RemembersConversations` trait.
-- No user is signed in while a turn runs, so `auth()->user()` returns `null` in agents and tools. Accept `?User $participant` in the `Converse::agent()` closure and pass it into the agent. `$participant` is `null` for guests and on other connections.
+- No user is signed in while a turn runs, so `auth()->user()` returns `null` in agents and tools. Accept `?User $participant` in the `Converse::agent()` closure and pass it into the agent. `$participant` is `null` for guests and on other connections, except `converse:chat --user`.
 
 ## Send content every platform can show
 

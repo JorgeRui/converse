@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -238,24 +237,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
 
     protected function user(?object $user): User
     {
-        if ($user === null) {
-            return User::anonymous();
-        }
-
-        if (method_exists($user, 'toConverseUser')) {
-            return $user->toConverseUser();
-        }
-
-        $id = ($user instanceof Authenticatable ? $user->getAuthIdentifier() : null) ?? Conversation::participantKey($user);
-
-        return new User(id: (string) $id, name: $this->userName($user));
-    }
-
-    protected function userName(object $user): ?string
-    {
-        $name = data_get($user, 'name');
-
-        return is_string($name) ? $name : null;
+        return $user === null ? User::anonymous() : User::fromParticipant($user);
     }
 
     /** @internal */

@@ -45,6 +45,7 @@ use function Laravel\Prompts\title;
                           {prompt? : Send a single message, print the reply, and leave}
                           {--connection=terminal : The connection to talk through}
                           {--thread= : Resume an earlier conversation by its id}
+                          {--user= : Chat as the application user with this id}
                           {--tools=full : How tool calls are shown: full, collapsed, or hidden}
                           {--reasoning=collapsed : How reasoning is shown: full, collapsed, or hidden}
                           {--context= : The model context window in tokens, to show how much of it each reply used}', aliases: ['agent:chat'])]
@@ -110,6 +111,14 @@ class ChatCommand extends Command
 
         if (! $driver instanceof TerminalDriver) {
             $this->components->error("Connection [{$connection}] does not use the [terminal] driver.");
+
+            return static::FAILURE;
+        }
+
+        try {
+            $driver->actingAs(filled($this->option('user')) ? $registrar->terminalUser($bot, $connection, (string) $this->option('user')) : null);
+        } catch (ConverseException $converseException) {
+            $this->components->error($converseException->getMessage());
 
             return static::FAILURE;
         }

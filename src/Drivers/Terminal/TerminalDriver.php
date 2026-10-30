@@ -12,6 +12,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\Drivers\SuppliesParticipant;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
@@ -22,7 +23,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDirectMessagesAsMentions
+class TerminalDriver extends Driver implements SuppliesParticipant, SupportsUpdateStatuses, TreatsDirectMessagesAsMentions
 {
     public const string CONNECTION = 'terminal';
 
@@ -32,6 +33,8 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
 
     /** @var Collection<int, TerminalAction> */
     protected Collection $actions;
+
+    protected ?object $participant = null;
 
     /**
      * @param  array<string, mixed>  $config
@@ -55,7 +58,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
             data_get($payload, 'thread') === null ? null : (string) data_get($payload, 'thread'),
             directMessage: true,
         );
-        $user = new User((string) data_get($payload, 'user', static::USER));
+        $user = data_get($payload, 'user') === null ? $this->user() : new User((string) data_get($payload, 'user'));
 
         if (data_get($payload, 'action.id') !== null) {
             yield new Action(
@@ -86,6 +89,21 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
             sentAt: Date::now()->toDateTimeImmutable(),
         )->withDirectMessage()
             ->withId((string) data_get($payload, 'id', (string) Str::uuid()));
+    }
+
+    public function actingAs(?object $participant): void
+    {
+        $this->participant = $participant;
+    }
+
+    public function participant(): ?object
+    {
+        return $this->participant;
+    }
+
+    protected function user(): User
+    {
+        return $this->participant === null ? new User(static::USER) : User::fromParticipant($this->participant);
     }
 
     /**

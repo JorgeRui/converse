@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Closure;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
@@ -20,6 +21,7 @@ use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Testing\ConverseFake;
@@ -91,6 +93,42 @@ class BotRegistrar
         return $this->userResolver instanceof Closure
             ? ($this->userResolver)($request, $driver->connection())
             : (Container::getInstance()->make(AuthManager::class)->userResolver())($driver->options()->guard());
+    }
+
+    /** @internal */
+    public function terminalUser(string $bot, string $connection, string $id): object
+    {
+        $auth = Container::getInstance()->make(AuthManager::class);
+        $guard = $this->terminalGuard($bot) ?? $auth->getDefaultDriver();
+        $config = config("auth.guards.{$guard}");
+
+        if (! is_array($config)) {
+            throw new ConverseException("Auth guard [{$guard}] is not defined.");
+        }
+
+        $user = $auth->createUserProvider(is_string($config['provider'] ?? null) ? $config['provider'] : null)?->retrieveById($id);
+
+        if (! $user instanceof Authenticatable) {
+            throw new ConverseException("User [{$id}] could not be found.");
+        }
+
+        if (! $this->userResolver instanceof Closure) {
+            return $user;
+        }
+
+        $request = Request::create('/');
+
+        $request->setUserResolver(fn (?string $name = null): ?Authenticatable => ($name ?? $auth->getDefaultDriver()) === $guard ? $user : null);
+
+        return ($this->userResolver)($request, $connection)
+            ?? throw new ConverseException("The user resolver did not resolve user [{$id}] for the [{$connection}] connection.");
+    }
+
+    protected function terminalGuard(string $bot): ?string
+    {
+        $connection = $this->get($bot)->getConnections()->first(WebDriver::isWebConnection(...));
+
+        return $connection === null ? null : $this->webConnection($bot, $connection)->options()->guard();
     }
 
     public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps

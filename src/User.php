@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use JsonSerializable;
+use Laravel\Ai\Models\Conversation;
 
 /** @implements Arrayable<string, mixed> */
 class User implements Arrayable, JsonSerializable
@@ -22,6 +24,18 @@ class User implements Arrayable, JsonSerializable
     public static function anonymous(): static
     {
         return new static('');
+    }
+
+    public static function fromParticipant(object $participant): static
+    {
+        if (method_exists($participant, 'toConverseUser')) {
+            return $participant->toConverseUser();
+        }
+
+        $id = ($participant instanceof Authenticatable ? $participant->getAuthIdentifier() : null) ?? Conversation::participantKey($participant);
+        $name = data_get($participant, 'name');
+
+        return new static((string) $id, is_string($name) ? $name : null);
     }
 
     public function id(): string
