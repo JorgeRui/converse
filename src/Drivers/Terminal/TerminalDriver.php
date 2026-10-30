@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Terminal;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
-use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -93,11 +91,9 @@ class TerminalDriver extends Driver implements SuppliesParticipant, SupportsUpda
             ->withId((string) data_get($payload, 'id', (string) Str::uuid()));
     }
 
-    public function actingAs(?object $participant): static
+    public function actingAs(?object $participant): void
     {
         $this->participant = $participant;
-
-        return $this;
     }
 
     public function participant(): ?object
@@ -105,25 +101,9 @@ class TerminalDriver extends Driver implements SuppliesParticipant, SupportsUpda
         return $this->participant;
     }
 
-    public function guard(): ?string
-    {
-        return is_string($this->config['guard'] ?? null) ? $this->config['guard'] : null;
-    }
-
     protected function user(): User
     {
-        if ($this->participant === null) {
-            return new User(static::USER);
-        }
-
-        if (method_exists($this->participant, 'toConverseUser')) {
-            return $this->participant->toConverseUser();
-        }
-
-        $id = ($this->participant instanceof Authenticatable ? $this->participant->getAuthIdentifier() : null) ?? Conversation::participantKey($this->participant);
-        $name = data_get($this->participant, 'name');
-
-        return new User((string) $id, is_string($name) ? $name : null);
+        return $this->participant === null ? new User(static::USER) : User::fromParticipant($this->participant);
     }
 
     /**

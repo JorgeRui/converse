@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Console;
 
-use Illuminate\Auth\AuthManager;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -117,17 +115,12 @@ class ChatCommand extends Command
             return static::FAILURE;
         }
 
-        if (filled($this->option('user'))) {
-            $user = $this->user($driver, (string) $this->option('user'));
-            $participant = $user instanceof Authenticatable ? $registrar->terminalUser($user, $driver) : null;
+        try {
+            $driver->actingAs(filled($this->option('user')) ? $registrar->terminalUser($bot, $connection, (string) $this->option('user')) : null);
+        } catch (ConverseException $converseException) {
+            $this->components->error($converseException->getMessage());
 
-            if ($participant === null) {
-                $this->components->error("User [{$this->option('user')}] could not be found.");
-
-                return static::FAILURE;
-            }
-
-            $driver->actingAs($participant);
+            return static::FAILURE;
         }
 
         $tools = TerminalDisplay::tryFrom((string) $this->option('tools'));
@@ -195,15 +188,6 @@ class ChatCommand extends Command
         $this->identify();
 
         return static::SUCCESS;
-    }
-
-    protected function user(TerminalDriver $driver, string $id): ?Authenticatable
-    {
-        $auth = $this->laravel->make(AuthManager::class);
-
-        $provider = config('auth.guards.'.($driver->guard() ?? $auth->getDefaultDriver()).'.provider');
-
-        return $auth->createUserProvider(is_string($provider) ? $provider : null)?->retrieveById($id);
     }
 
     protected function onlyBot(BotRegistrar $registrar): ?string

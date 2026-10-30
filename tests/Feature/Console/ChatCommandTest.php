@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Console\Signals;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Hashing\BcryptHasher;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +34,8 @@ use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
+use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Prompts\Key;
 use Laravel\Prompts\Prompt;
 
@@ -268,17 +269,31 @@ it('fails when no application user has the given id', function (): void {
         ->assertFailed();
 });
 
-it('retrieves the application user through the guard of the terminal connection', function (): void {
+it("retrieves the application user through the guard of the bot's web connection", function (): void {
     terminalUsers('users', [7 => 'Taylor']);
     terminalUsers('admins', [7 => 'Admin']);
 
     config([
         'auth.guards.admin' => ['driver' => 'session', 'provider' => 'admins'],
-        'converse.connections.terminal' => ['driver' => 'terminal', 'guard' => 'admin'],
+        'converse.connections.web.guard' => 'admin',
     ]);
+
+    Converse::bot('support')->connections(['slack', 'web']);
 
     expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami', '--user' => '7']))->toBe(0)
         ->and(Artisan::output())->toContain('You are 7 (Admin).');
+});
+
+it("fails when the guard of the bot's web connection is not defined", function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    config(['converse.connections.web.guard' => 'missing']);
+
+    Converse::bot('support')->connections(['slack', 'web']);
+
+    $this->artisan('converse:chat support --user=7')
+        ->expectsOutputToContain('Auth guard [missing] is not defined.')
+        ->assertFailed();
 });
 
 it('resolves the application user through the custom user resolver', function (): void {
@@ -292,14 +307,65 @@ it('resolves the application user through the custom user resolver', function ()
         ->and(Artisan::output())->toContain('You are member-7 (Member).');
 });
 
+it('hands the custom user resolver the user only on the guard it was retrieved through', function (): void {
+    terminalUsers('admins', [7 => 'Admin']);
+
+    config([
+        'auth.guards.admin' => ['driver' => 'session', 'provider' => 'admins'],
+        'converse.connections.web.guard' => 'admin',
+    ]);
+
+    Converse::bot('support')->connections(['slack', 'web']);
+
+    Converse::resolveUsersUsing(fn (HttpRequest $request): GenericUser => new GenericUser([
+        'id' => $request->user('admin')?->getAuthIdentifier(),
+        'name' => $request->user() === null ? 'Admin only' : 'Everyone',
+    ]));
+
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami', '--user' => '7']))->toBe(0)
+        ->and(Artisan::output())->toContain('You are 7 (Admin only).');
+});
+
 it('fails when the custom user resolver resolves nobody', function (): void {
     terminalUsers('users', [7 => 'Taylor']);
 
     Converse::resolveUsersUsing(fn (): null => null);
 
     $this->artisan('converse:chat support --user=7')
-        ->expectsOutputToContain('User [7] could not be found.')
+        ->expectsOutputToContain('The user resolver did not resolve user [7] for the [terminal] connection.')
         ->assertFailed();
+});
+
+it('chats anonymously again once the user option is left out', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami', '--user' => '7']);
+
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami']))->toBe(0)
+        ->and(Artisan::output())->toContain('You are you ().');
+});
+
+it('runs the agent conversation as the application user through an approval', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    MemoryAgent::$participants = [];
+    $resolved = [];
+
+    Converse::agent('concierge', function (?object $participant) use (&$resolved): ApprovalAgent {
+        $resolved[] = $participant?->getAuthIdentifier();
+
+        return new ApprovalAgent;
+    });
+
+    $this->artisan('converse:chat concierge --user=7')
+        ->expectsQuestion('You', 'Delete the deployment')
+        ->expectsQuestion('Choose an action', '0')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('Deployment deleted.')
+        ->assertSuccessful();
+
+    expect($resolved)->toBe([7, 7])
+        ->and(collect(MemoryAgent::$participants)->map->getAuthIdentifier()->all())->toBe([7, 7]);
 });
 
 it('hands the application user to the agent as its participant', function (?string $user, ?int $expected): void {
@@ -655,25 +721,15 @@ class LookupOrder implements Tool
 /** @param  array<int, string>  $names */
 function terminalUsers(string $provider, array $names): void
 {
-    Auth::provider($provider, fn (): TerminalUsers => new TerminalUsers($names));
+    $users = Mockery::mock(UserProvider::class);
+
+    $users->shouldReceive('retrieveById')->andReturnUsing(fn (mixed $id): ?GenericUser => isset($names[(int) $id])
+        ? new GenericUser(['id' => (int) $id, 'name' => $names[(int) $id]])
+        : null);
+
+    Auth::provider($provider, fn (): UserProvider => $users);
 
     config(["auth.providers.{$provider}" => ['driver' => $provider]]);
-}
-
-class TerminalUsers extends EloquentUserProvider
-{
-    /** @param  array<int, string>  $names */
-    public function __construct(protected array $names)
-    {
-        parent::__construct(new BcryptHasher, GenericUser::class);
-    }
-
-    public function retrieveById($identifier): ?Authenticatable
-    {
-        $name = $this->names[(int) $identifier] ?? null;
-
-        return $name === null ? null : new GenericUser(['id' => (int) $identifier, 'name' => $name]);
-    }
 }
 
 class MentionBot implements HandlesMentions

@@ -80,7 +80,9 @@ it('accepts a channel, thread, user, and message id from the payload', function 
 });
 
 it('attributes every event to the application user it acts as', function (): void {
-    $driver = terminalDriver()->actingAs(new GenericUser(['id' => 7, 'name' => 'Taylor']));
+    $driver = terminalDriver();
+
+    $driver->actingAs(new GenericUser(['id' => 7, 'name' => 'Taylor']));
 
     $events = collect([
         ['text' => 'Hello'],
@@ -94,14 +96,22 @@ it('attributes every event to the application user it acts as', function (): voi
 });
 
 it('leaves the name empty when the application user has none', function (): void {
-    [$event] = iterator_to_array(terminalDriver()->actingAs(new GenericUser(['id' => 7]))->events(['text' => 'Hello']));
+    $driver = terminalDriver();
+
+    $driver->actingAs(new GenericUser(['id' => 7]));
+
+    [$event] = iterator_to_array($driver->events(['text' => 'Hello']));
 
     expect($event->user()->id())->toBe('7')
         ->and($event->user()->name())->toBeNull();
 });
 
 it('lets the application user describe itself', function (): void {
-    [$event] = iterator_to_array(terminalDriver()->actingAs(new NamedWebUser(['id' => 7]))->events(['text' => 'Hello']));
+    $driver = terminalDriver();
+
+    $driver->actingAs(new NamedWebUser(['id' => 7]));
+
+    [$event] = iterator_to_array($driver->events(['text' => 'Hello']));
 
     expect($event->user()->id())->toBe('user-7')
         ->and($event->user()->name())->toBe('Test User');
@@ -115,21 +125,18 @@ it('identifies a participant that is not an authenticatable user by its key', fu
         public string $name = 'Member';
     };
 
-    [$event] = iterator_to_array(terminalDriver()->actingAs($participant)->events(['text' => 'Hello']));
+    $driver = terminalDriver();
+
+    $driver->actingAs($participant);
+
+    [$event] = iterator_to_array($driver->events(['text' => 'Hello']));
 
     expect($event->user()->id())->toBe('42')
         ->and($event->user()->name())->toBe('Member');
 });
 
 it('acts as nobody until told otherwise', function (): void {
-    expect(terminalDriver()->participant())->toBeNull()
-        ->and(terminalDriver()->guard())->toBeNull();
-});
-
-it('reads the guard from the connection', function (): void {
-    config(['converse.connections.terminal' => ['driver' => 'terminal', 'guard' => 'admin']]);
-
-    expect(terminalDriver()->guard())->toBe('admin');
+    expect(terminalDriver()->participant())->toBeNull();
 });
 
 it('turns a leading slash into a command event', function (): void {

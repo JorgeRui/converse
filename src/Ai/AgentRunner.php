@@ -179,7 +179,7 @@ class AgentRunner
 
         $decisions = $continuation->approval()->decisions($approved);
 
-        $agent->continue($continuation->conversationId(), as: $this->conversations->agentParticipant($thread));
+        $agent->continue($continuation->conversationId(), as: $this->participant($thread) ?? $this->conversations->agentParticipant($thread));
 
         $delivered = false;
         $remember = $this->rememberConversation($thread, $delivered);
@@ -235,15 +235,20 @@ class AgentRunner
 
         $agent->continueOrStart(
             $this->conversations->agentConversation($thread),
-            $this->conversations->agentParticipant($thread),
+            $this->participant($thread) ?? $this->conversations->agentParticipant($thread),
         );
     }
 
     protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
     {
+        return $this->agents->resolve($bot, $message, $thread, $this->participant($thread));
+    }
+
+    protected function participant(Thread $thread): ?object
+    {
         $driver = $thread->driver();
 
-        return $this->agents->resolve($bot, $message, $thread, $driver instanceof SuppliesParticipant ? $driver->participant() : null);
+        return $driver instanceof SuppliesParticipant ? $driver->participant() : null;
     }
 
     /**
