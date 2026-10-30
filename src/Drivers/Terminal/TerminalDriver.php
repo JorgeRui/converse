@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Terminal;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\Drivers\SuppliesParticipant;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
@@ -22,7 +25,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDirectMessagesAsMentions
+class TerminalDriver extends Driver implements SuppliesParticipant, SupportsUpdateStatuses, TreatsDirectMessagesAsMentions
 {
     public const string CONNECTION = 'terminal';
 
@@ -32,6 +35,8 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
 
     /** @var Collection<int, TerminalAction> */
     protected Collection $actions;
+
+    protected ?object $participant = null;
 
     /**
      * @param  array<string, mixed>  $config
@@ -55,7 +60,7 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
             data_get($payload, 'thread') === null ? null : (string) data_get($payload, 'thread'),
             directMessage: true,
         );
-        $user = new User((string) data_get($payload, 'user', static::USER));
+        $user = data_get($payload, 'user') === null ? $this->user() : new User((string) data_get($payload, 'user'));
 
         if (data_get($payload, 'action.id') !== null) {
             yield new Action(
@@ -86,6 +91,39 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDir
             sentAt: Date::now()->toDateTimeImmutable(),
         )->withDirectMessage()
             ->withId((string) data_get($payload, 'id', (string) Str::uuid()));
+    }
+
+    public function actingAs(?object $participant): static
+    {
+        $this->participant = $participant;
+
+        return $this;
+    }
+
+    public function participant(): ?object
+    {
+        return $this->participant;
+    }
+
+    public function guard(): ?string
+    {
+        return is_string($this->config['guard'] ?? null) ? $this->config['guard'] : null;
+    }
+
+    protected function user(): User
+    {
+        if ($this->participant === null) {
+            return new User(static::USER);
+        }
+
+        if (method_exists($this->participant, 'toConverseUser')) {
+            return $this->participant->toConverseUser();
+        }
+
+        $id = ($this->participant instanceof Authenticatable ? $this->participant->getAuthIdentifier() : null) ?? Conversation::participantKey($this->participant);
+        $name = data_get($this->participant, 'name');
+
+        return new User((string) $id, is_string($name) ? $name : null);
     }
 
     /**

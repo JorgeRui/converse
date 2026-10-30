@@ -488,6 +488,21 @@ You may omit the bot's name when your application registers only one bot. In add
 php artisan converse:chat support "Where is my order?"
 ```
 
+By default, you chat as an anonymous user. To chat as one of your application's users instead, you may pass the user's ID to the `--user` option. The command retrieves the user through the user provider of your application's default guard, passes it through your [user resolver](#identifying-web-users) when one is defined, and exits with an error when no user is found. Each message, slash command, and action then belongs to that user, and an agent bot's closure receives the user as its [`$participant`](#agent-bots). The user applies only to the current session, so you may resume a conversation with `--thread` as a different user:
+
+```shell
+php artisan converse:chat support --user=1
+```
+
+To retrieve the user through another guard's provider, you may define a `terminal` connection with a `guard` option in your application's `config/converse.php` file:
+
+```php
+'terminal' => [
+    'driver' => 'terminal',
+    'guard' => 'admin',
+],
+```
+
 <a name="debouncing-messages"></a>
 ### Debouncing Messages
 
@@ -636,7 +651,9 @@ Converse::agent('assistant', fn (?User $participant) => new Assistant($participa
 ```
 
 > [!WARNING]
-> Web turns run on your queue, where no user is authenticated, so `auth()->user()` will return `null` within your agent and its tools. Instead, you should pass the `$participant` to your agent. The `$participant` will be `null` for [guests](#allowing-guests) and on other connections.
+> Web turns run on your queue, where no user is authenticated, so `auth()->user()` will return `null` within your agent and its tools. Instead, you should pass the `$participant` to your agent. The `$participant` will be `null` for [guests](#allowing-guests).
+
+When [chatting from the terminal](#chatting-from-the-terminal), the `$participant` is the user resolved for the `converse:chat` command's `--user` option, or `null` when you do not pass one. On Slack, Telegram, and GitHub, the `$participant` is always `null`, so your application should map the platform user returned by the message's `user` method to one of its own users.
 
 <a name="agent-tools"></a>
 ### Agent Tools
@@ -2380,7 +2397,7 @@ public function boot(): void
 }
 ```
 
-The resolver should return an Eloquent model or an object with an `id` property. Since the resolver determines whose chat a request may access, it should return only a user that the request is allowed to chat as. Converse ignores the `guard` option once a resolver is defined, so you should retrieve the user from the guard you need, such as `$request->user('admin')`.
+The resolver should return an Eloquent model or an object with an `id` property. Since the resolver determines whose chat a request may access, it should return only a user that the request is allowed to chat as. Converse ignores the `guard` option once a resolver is defined, so you should retrieve the user from the guard you need, such as `$request->user('admin')`. When [chatting from the terminal](#chatting-from-the-terminal) with the `--user` option, Converse also invokes the resolver, passing a request whose `user` method returns the user retrieved for the given ID, along with the name of the terminal connection.
 
 On the `web` connection, the `user` method of each bot event returns the resolved user, built from the user's identifier and `name` attribute. You may customize the user that is provided to your bots by defining a `toConverseUser` method on your `User` model, or on the model returned by your resolver:
 

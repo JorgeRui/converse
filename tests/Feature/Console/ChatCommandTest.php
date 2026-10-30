@@ -2,9 +2,15 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Console\Signals;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Hashing\BcryptHasher;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
@@ -59,6 +65,12 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
             posix_kill(getmypid(), SIGINT);
 
             $message->thread()->send('Too late.');
+
+            return;
+        }
+
+        if ($message->text() === 'whoami') {
+            $message->thread()->send("You are {$message->user()->id()} ({$message->user()->name()}).");
 
             return;
         }
@@ -237,6 +249,78 @@ it('fails when the connection does not use the terminal driver', function (): vo
         ->expectsOutputToContain('Connection [slack] does not use the [terminal] driver.')
         ->assertFailed();
 });
+
+it('chats as the application user given to the user option', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    $this->artisan('converse:chat support --user=7')
+        ->expectsQuestion('You', 'whoami')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('You are 7 (Taylor).')
+        ->assertSuccessful();
+});
+
+it('fails when no application user has the given id', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    $this->artisan('converse:chat support --user=99')
+        ->expectsOutputToContain('User [99] could not be found.')
+        ->assertFailed();
+});
+
+it('retrieves the application user through the guard of the terminal connection', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+    terminalUsers('admins', [7 => 'Admin']);
+
+    config([
+        'auth.guards.admin' => ['driver' => 'session', 'provider' => 'admins'],
+        'converse.connections.terminal' => ['driver' => 'terminal', 'guard' => 'admin'],
+    ]);
+
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami', '--user' => '7']))->toBe(0)
+        ->and(Artisan::output())->toContain('You are 7 (Admin).');
+});
+
+it('resolves the application user through the custom user resolver', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    Converse::resolveUsersUsing(fn (HttpRequest $request, string $connection): ?GenericUser => $connection === 'terminal'
+        ? new GenericUser(['id' => "member-{$request->user()?->getAuthIdentifier()}", 'name' => 'Member'])
+        : null);
+
+    expect(Artisan::call('converse:chat', ['bot' => 'support', 'prompt' => 'whoami', '--user' => '7']))->toBe(0)
+        ->and(Artisan::output())->toContain('You are member-7 (Member).');
+});
+
+it('fails when the custom user resolver resolves nobody', function (): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    Converse::resolveUsersUsing(fn (): null => null);
+
+    $this->artisan('converse:chat support --user=7')
+        ->expectsOutputToContain('User [7] could not be found.')
+        ->assertFailed();
+});
+
+it('hands the application user to the agent as its participant', function (?string $user, ?int $expected): void {
+    terminalUsers('users', [7 => 'Taylor']);
+
+    $received = 'unresolved';
+
+    Converse::agent('concierge', function (?object $participant) use (&$received): OrderAgent {
+        $received = $participant instanceof Authenticatable ? $participant->getAuthIdentifier() : $participant;
+
+        return new OrderAgent;
+    });
+
+    OrderAgent::fake(['Hello.']);
+
+    expect(Artisan::call('converse:chat', array_filter(['bot' => 'concierge', 'prompt' => 'Hi', '--user' => $user])))->toBe(0)
+        ->and($received)->toBe($expected);
+})->with([
+    'as a user' => ['7', 7],
+    'anonymously' => [null, null],
+]);
 
 it('opens with a header naming the bot, its kind, and its connections', function (): void {
     $this->artisan('converse:chat support')
@@ -565,6 +649,30 @@ class LookupOrder implements Tool
     public function schema(JsonSchema $schema): array
     {
         return ['order' => $schema->string()->required()];
+    }
+}
+
+/** @param  array<int, string>  $names */
+function terminalUsers(string $provider, array $names): void
+{
+    Auth::provider($provider, fn (): TerminalUsers => new TerminalUsers($names));
+
+    config(["auth.providers.{$provider}" => ['driver' => $provider]]);
+}
+
+class TerminalUsers extends EloquentUserProvider
+{
+    /** @param  array<int, string>  $names */
+    public function __construct(protected array $names)
+    {
+        parent::__construct(new BcryptHasher, GenericUser::class);
+    }
+
+    public function retrieveById($identifier): ?Authenticatable
+    {
+        $name = $this->names[(int) $identifier] ?? null;
+
+        return $name === null ? null : new GenericUser(['id' => (int) $identifier, 'name' => $name]);
     }
 }
 

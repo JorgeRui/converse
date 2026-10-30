@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -16,6 +17,7 @@ use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\Tests\Fixtures\NamedWebUser;
 use Laravel\Converse\Thread;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -75,6 +77,59 @@ it('accepts a channel, thread, user, and message id from the payload', function 
         ->and($event->thread()->id())->toBe('session-1')
         ->and($event->user()->id())->toBe('nuno')
         ->and($event->id())->toBe('message-1');
+});
+
+it('attributes every event to the application user it acts as', function (): void {
+    $driver = terminalDriver()->actingAs(new GenericUser(['id' => 7, 'name' => 'Taylor']));
+
+    $events = collect([
+        ['text' => 'Hello'],
+        ['text' => '/refund 1042'],
+        ['action' => ['id' => 'approve', 'value' => 'token']],
+    ])->map(fn (array $payload): Message|Command|Action => collect($driver->events($payload))->first());
+
+    expect($driver->participant())->toBeInstanceOf(GenericUser::class)
+        ->and($events->map(fn (Message|Command|Action $event): array => [$event->user()->id(), $event->user()->name()])->all())
+        ->toBe(array_fill(0, 3, ['7', 'Taylor']));
+});
+
+it('leaves the name empty when the application user has none', function (): void {
+    [$event] = iterator_to_array(terminalDriver()->actingAs(new GenericUser(['id' => 7]))->events(['text' => 'Hello']));
+
+    expect($event->user()->id())->toBe('7')
+        ->and($event->user()->name())->toBeNull();
+});
+
+it('lets the application user describe itself', function (): void {
+    [$event] = iterator_to_array(terminalDriver()->actingAs(new NamedWebUser(['id' => 7]))->events(['text' => 'Hello']));
+
+    expect($event->user()->id())->toBe('user-7')
+        ->and($event->user()->name())->toBe('Test User');
+});
+
+it('identifies a participant that is not an authenticatable user by its key', function (): void {
+    $participant = new class
+    {
+        public int $id = 42;
+
+        public string $name = 'Member';
+    };
+
+    [$event] = iterator_to_array(terminalDriver()->actingAs($participant)->events(['text' => 'Hello']));
+
+    expect($event->user()->id())->toBe('42')
+        ->and($event->user()->name())->toBe('Member');
+});
+
+it('acts as nobody until told otherwise', function (): void {
+    expect(terminalDriver()->participant())->toBeNull()
+        ->and(terminalDriver()->guard())->toBeNull();
+});
+
+it('reads the guard from the connection', function (): void {
+    config(['converse.connections.terminal' => ['driver' => 'terminal', 'guard' => 'admin']]);
+
+    expect(terminalDriver()->guard())->toBe('admin');
 });
 
 it('turns a leading slash into a command event', function (): void {

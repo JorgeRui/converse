@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Console;
 
+use Illuminate\Auth\AuthManager;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -45,6 +47,7 @@ use function Laravel\Prompts\title;
                           {prompt? : Send a single message, print the reply, and leave}
                           {--connection=terminal : The connection to talk through}
                           {--thread= : Resume an earlier conversation by its id}
+                          {--user= : Chat as the application user with this id}
                           {--tools=full : How tool calls are shown: full, collapsed, or hidden}
                           {--reasoning=collapsed : How reasoning is shown: full, collapsed, or hidden}
                           {--context= : The model context window in tokens, to show how much of it each reply used}', aliases: ['agent:chat'])]
@@ -114,6 +117,19 @@ class ChatCommand extends Command
             return static::FAILURE;
         }
 
+        if (filled($this->option('user'))) {
+            $user = $this->user($driver, (string) $this->option('user'));
+            $participant = $user instanceof Authenticatable ? $registrar->terminalUser($user, $driver) : null;
+
+            if ($participant === null) {
+                $this->components->error("User [{$this->option('user')}] could not be found.");
+
+                return static::FAILURE;
+            }
+
+            $driver->actingAs($participant);
+        }
+
         $tools = TerminalDisplay::tryFrom((string) $this->option('tools'));
         $reasoning = TerminalDisplay::tryFrom((string) $this->option('reasoning'));
 
@@ -179,6 +195,15 @@ class ChatCommand extends Command
         $this->identify();
 
         return static::SUCCESS;
+    }
+
+    protected function user(TerminalDriver $driver, string $id): ?Authenticatable
+    {
+        $auth = $this->laravel->make(AuthManager::class);
+
+        $provider = config('auth.guards.'.($driver->guard() ?? $auth->getDefaultDriver()).'.provider');
+
+        return $auth->createUserProvider(is_string($provider) ? $provider : null)?->retrieveById($id);
     }
 
     protected function onlyBot(BotRegistrar $registrar): ?string

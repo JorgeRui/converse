@@ -23,6 +23,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Contracts\Drivers\SuppliesParticipant;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
@@ -240,7 +241,9 @@ class AgentRunner
 
     protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
     {
-        return $this->agents->resolve($bot, $message, $thread);
+        $driver = $thread->driver();
+
+        return $this->agents->resolve($bot, $message, $thread, $driver instanceof SuppliesParticipant ? $driver->participant() : null);
     }
 
     /**
