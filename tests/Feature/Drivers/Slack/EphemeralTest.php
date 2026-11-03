@@ -7,6 +7,8 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
@@ -48,6 +50,12 @@ it('posts an ephemeral reply into a fresh thread once the bot has replied', func
     Converse::incoming('support', $mention);
 
     expect(slackRequests('chat.postEphemeral')->sole()['thread_ts'])->toBe('1700000000.000100');
+});
+
+it('posts an ephemeral message to a channel without a thread', function (): void {
+    Converse::connection('slack')->sendEphemeralMessage(new Thread('slack', 'C123'), 'Only you can see this.', new User('U123'));
+
+    expect(slackRequests('chat.postEphemeral')->sole()->data())->not->toHaveKey('thread_ts');
 });
 
 it('sends an ephemeral reply in a direct message as a regular message', function (): void {
