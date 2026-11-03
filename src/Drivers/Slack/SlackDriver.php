@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Container\Container;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -28,6 +29,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
@@ -537,11 +539,23 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
     public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($thread, $content), Arr::whereNotNull([
-            'thread_ts' => $thread->id(),
+            'thread_ts' => $this->hasReplies($thread) ? $thread->id() : null,
             'user' => $to->id(),
         ])));
 
         return new SentMessage($thread, (string) ($result['message_ts'] ?? ''), $result);
+    }
+
+    /** @see https://docs.slack.dev/reference/methods/chat.postEphemeral */
+    protected function hasReplies(Thread $thread): bool
+    {
+        if ($thread->id() === null) {
+            return false;
+        }
+
+        $latest = Container::getInstance()->make(ConversationStore::class)->messages($thread, 1)->first();
+
+        return $latest?->id() !== $thread->id();
     }
 
     public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage

@@ -39,6 +39,18 @@ it('sends native ephemeral messages to the thread user', function (): void {
         ->and($driver->sent)->toBeEmpty();
 });
 
+it('sends ephemeral messages in a direct message as regular messages', function (): void {
+    $driver = new NativeEphemeralThreadDriver(['name' => 'slack']);
+    bindConnection($driver, 'slack');
+    $thread = new Thread('slack', 'D1', 'T1', new User('U1'), directMessage: true);
+
+    $thread->sendEphemeral('Private');
+
+    expect($driver->ephemeral)->toBeEmpty()
+        ->and($driver->sent)->toHaveCount(1)
+        ->and($driver->sent[0]['thread'])->toEqual($thread);
+});
+
 it('falls back to a direct message when ephemeral messages are unsupported', function (): void {
     $driver = new DirectMessageThreadDriver(['name' => 'telegram']);
     bindConnection($driver, 'telegram');

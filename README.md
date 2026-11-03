@@ -1173,7 +1173,7 @@ To mention a user, you may include the result of the `mention` method in a `Mark
 $thread->send(Markdown::make('Reviewed by '.$thread->mention($message->user())));
 ```
 
-The `sendEphemeral` method sends a message that is visible only to the user who triggered the event. On platforms without ephemeral messages, Converse will send the user a direct message instead. Outside of a turn, you should pass the recipient as the second argument:
+The `sendEphemeral` method sends a message that is visible only to the user who triggered the event. On platforms without ephemeral messages, Converse will send the user a direct message instead. Within a direct message, which only the user can already see, Converse sends a regular message. Outside of a turn, you should pass the recipient as the second argument:
 
 ```php
 $message->thread()->sendEphemeral('Only you can see this message.');
