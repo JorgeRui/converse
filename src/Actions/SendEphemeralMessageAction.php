@@ -24,15 +24,15 @@ class SendEphemeralMessageAction extends Action
 
     public function handle(Thread $thread, Card|Markdown|string $content): SentMessage
     {
+        if ($thread->isDirectMessage()) {
+            return $this->sendMessageAction->handle($thread, $content);
+        }
+
         $driver = $this->optionalDriverFor($thread, SupportsSendEphemeralMessages::class);
         $user = $thread->user();
 
         if ($user instanceof User && $driver instanceof SupportsSendEphemeralMessages) {
             return $this->send($thread, fn (): SentMessage => $driver->sendEphemeralMessage($thread, $content, $user));
-        }
-
-        if ($thread->isDirectMessage()) {
-            return $this->sendMessageAction->handle($thread, $content);
         }
 
         if (! $user instanceof User) {
