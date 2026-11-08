@@ -137,7 +137,7 @@ it('hands the handler the name the signed in user provides', function (): void {
 it('ends a handler that throws with a masked error', function (): void {
     Exceptions::fake();
 
-    DirectMessageHandler::$callback = fn () => throw new RuntimeException('The secret database password.');
+    DirectMessageHandler::$callback = fn (): never => throw new RuntimeException('The secret database password.');
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 

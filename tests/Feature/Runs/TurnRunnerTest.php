@@ -82,7 +82,7 @@ it('ends a turn that throws midway with a masked error and fails the run', funct
 it('starts the run before the error when a turn throws before writing anything', function (): void {
     Exceptions::fake();
 
-    $status = $this->runner->run(turnThatRuns(fn () => throw new RuntimeException('Nope.')), 'run-1', 30, 30);
+    $status = $this->runner->run(turnThatRuns(fn (): never => throw new RuntimeException('Nope.')), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(threadEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -103,7 +103,7 @@ it('adds no second error when the turn already ended the run', function (): void
 it('does not report a provider error, which already reached the user', function (): void {
     Exceptions::fake();
 
-    $this->runner->run(turnThatRuns(fn () => throw new StreamErrorException), 'run-1', 30, 30);
+    $this->runner->run(turnThatRuns(fn (): never => throw new StreamErrorException), 'run-1', 30, 30);
 
     Exceptions::assertNothingReported();
 });

@@ -266,7 +266,7 @@ class ChatCommand extends Command
         $this->context = null;
         $startedAt = microtime(true);
 
-        $this->trap(fn (): array => [SIGINT], fn () => throw new InterruptedException('The reply was stopped.'));
+        $this->trap(fn (): array => [SIGINT], fn (): never => throw new InterruptedException('The reply was stopped.'));
 
         try {
             $registrar->incoming($bot, $event);

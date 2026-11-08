@@ -39,7 +39,7 @@ it('releases the thread when the scope throws', function (): void {
     $context = app(ThreadContext::class);
 
     try {
-        $context->for(threadId(), fn () => throw new RuntimeException('failed'));
+        $context->for(threadId(), fn (): never => throw new RuntimeException('failed'));
     } catch (RuntimeException) {
     }
 
