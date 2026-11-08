@@ -6,7 +6,7 @@
     - [Webhooks](#webhooks)
     - [Queues](#queues)
     - [Rate Limits](#rate-limits)
-    - [Database and Cache](#database-and-cache)
+    - [Database, Cache, and Storage](#database-and-cache)
 - [Platforms](#platforms)
     - [Slack](#slack)
     - [Telegram](#telegram)
@@ -191,7 +191,7 @@ try {
 ```
 
 <a name="database-and-cache"></a>
-### Database and Cache
+### Database, Cache, and Storage
 
 Converse stores threads and their messages using your application's default database connection. In addition, Converse uses your application's default cache store to coordinate your bots' replies, such as by locking each thread while the bot is answering it. Therefore, the cache store must support [atomic locks](/docs/{{version}}/cache#atomic-locks), and queue workers running on more than one server should all use the same cache store. You may use another database connection or cache store by setting the `CONVERSE_DB_CONNECTION` and `CONVERSE_CACHE_STORE` environment variables:
 
@@ -199,6 +199,8 @@ Converse stores threads and their messages using your application's default data
 CONVERSE_DB_CONNECTION=pgsql
 CONVERSE_CACHE_STORE=redis
 ```
+
+Converse stores the [files your users send](#attachments) on your application's default filesystem disk. Since the queue worker stores a file while handling the message, and the web server may later serve it to the browser, the disk must be reachable from both. When your queue workers run on separate servers from your web server, as they do on [Laravel Cloud](https://cloud.laravel.com), you should store attachments on object storage, such as an S3 bucket attached to your application.
 
 <a name="platforms"></a>
 ## Platforms
@@ -1534,7 +1536,7 @@ foreach ($message->unavailableAttachments() as $attachment) {
 Since GitHub does not send attachments to your bot, the `attachments` method always returns an empty collection on GitHub.
 
 > [!WARNING]
-> Since your users upload these files, Converse will refuse to store them on a publicly accessible disk.
+> Since your users upload these files, Converse will refuse to store them on a publicly accessible disk. In addition, when your queue workers run on separate servers from your web server, you should store them on [object storage](#database-and-cache), such as an S3 bucket, so that both reach the same files.
 
 You may send a file by passing an `Attachment` instance and an optional caption to the `sendAttachment` method:
 
@@ -2205,7 +2207,7 @@ send("Here is the receipt.", { files: [file] });
 
 The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link works only for the thread's owner and expires after one day by default, or after the number of seconds in the `url_ttl` option of the `attachments` configuration array. The browser shows images, audio, and video from a signed link in place, while it downloads other files.
 
-Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
+Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt. Since the browser downloads a stored file from your web server while the queue worker stored it, the attachment disk should be [object storage](#database-and-cache), such as an S3 bucket, when the two run on separate servers.
 
 The server applies the same [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`. Only a message may carry files, so a request that answers an [approval](#approving-tools-in-the-browser) or sends a slash command with files is rejected the same way.
 
