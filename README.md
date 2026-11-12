@@ -2498,7 +2498,7 @@ const { messages, send, status } = useChat(() => props.chat);
 </script>
 ```
 
-In Vue, you should pass the payload as a getter, so that partial reloads and older pages of messages update the transcript. The [React](https://github.com/laravel/converse/tree/0.x/packages/react#readme) and [Vue](https://github.com/laravel/converse/tree/0.x/packages/vue#readme) packages document every option `useChat` accepts.
+In Vue, you should pass the payload as a getter, so that partial reloads and older pages of messages update the transcript. The [React](https://github.com/laravel/converse/tree/1.x/packages/react#readme) and [Vue](https://github.com/laravel/converse/tree/1.x/packages/vue#readme) packages document every option `useChat` accepts.
 
 <a name="custom-drivers"></a>
 ## Custom Drivers
