@@ -158,11 +158,11 @@ class AccountLinker
 
     public function code(Model $account, string $connection): LinkCode
     {
-        $this->registrar->connection($connection);
-
         $code = static::CODE_PREFIX.Str::random(static::CODE_LENGTH);
 
-        $this->cache->put($this->codeKey($connection, $code), ['type' => $account->getMorphClass(), 'id' => $account->getKey()], $this->ttl());
+        if (! $this->registrar->connection($connection) instanceof AuthorizesAccounts) {
+            $this->cache->put($this->codeKey($connection, $code), ['type' => $account->getMorphClass(), 'id' => $account->getKey()], $this->ttl());
+        }
 
         return new LinkCode($code, $connection, $this->codeUrl($connection, $code), CarbonImmutable::now()->addSeconds($this->ttl()));
     }

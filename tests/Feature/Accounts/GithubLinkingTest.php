@@ -227,7 +227,11 @@ it('trusts the author id in the webhook over a cached lookup', function (): void
 it('points app created codes at the oauth flow', function (): void {
     fakeGithubAccounts();
 
-    expect(Converse::linkCode($this->account, 'github')->url())->toBe(route('converse.accounts.authorize', ['connection' => 'github']));
+    $code = Converse::linkCode($this->account, 'github');
+    $key = 'laravel_converse:account-code:'.hash('sha256', implode(':', ['', 'github', rawurlencode($code->code())]));
+
+    expect($code->url())->toBe(route('converse.accounts.authorize', ['connection' => 'github']))
+        ->and(cache()->store(config('converse.cache.store'))->has($key))->toBeFalse();
 });
 
 it('does not offer oauth for connections that cannot authorize accounts', function (): void {
