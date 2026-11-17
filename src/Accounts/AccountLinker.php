@@ -35,9 +35,13 @@ class AccountLinker
 
     public const string CODE_PREFIX = 'link-';
 
-    protected const string CODE_PATTERN = '/^link-[A-Za-z0-9]{24}$/';
+    protected const int CODE_LENGTH = 24;
 
-    protected const string EXPOSED_CODE_PATTERN = '/link-[A-Za-z0-9]{24}/';
+    protected const string RAW_CODE_PATTERN = self::CODE_PREFIX.'[A-Za-z0-9]{'.self::CODE_LENGTH.'}';
+
+    protected const string CODE_PATTERN = '/^'.self::RAW_CODE_PATTERN.'$/';
+
+    protected const string EXPOSED_CODE_PATTERN = '/'.self::RAW_CODE_PATTERN.'/';
 
     protected const int CLAIM_LOCK_SECONDS = 10;
 
@@ -156,7 +160,7 @@ class AccountLinker
     {
         $this->registrar->connection($connection);
 
-        $code = static::CODE_PREFIX.Str::random(24);
+        $code = static::CODE_PREFIX.Str::random(static::CODE_LENGTH);
 
         $this->cache->put($this->codeKey($connection, $code), ['type' => $account->getMorphClass(), 'id' => $account->getKey()], $this->ttl());
 
