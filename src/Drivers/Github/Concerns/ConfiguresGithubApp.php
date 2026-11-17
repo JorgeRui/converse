@@ -49,11 +49,13 @@ trait ConfiguresGithubApp
 
         $created = $this->createApp($setup);
 
-        $setup->writeEnvironment([
+        $setup->writeEnvironment(array_filter([
             'app_id' => (string) $created['id'],
             'private_key' => Str::replace("\n", '\n', trim((string) $created['pem'])),
             'webhook_secret' => (string) $created['webhook_secret'],
-        ]);
+            'client_id' => (string) ($created['client_id'] ?? ''),
+            'client_secret' => (string) ($created['client_secret'] ?? ''),
+        ], fn (string $value): bool => $value !== ''));
 
         $setup->finish("{$created['name']} is ready", [
             'Install it here: '.Element::link("{$created['html_url']}/installations/new"),
@@ -155,6 +157,7 @@ trait ConfiguresGithubApp
                 'url' => $setup->url(),
                 'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
                 'redirect_url' => $page,
+                'callback_urls' => [$setup->url().route('converse.accounts.callback', ['connection' => $this->connection()], false)],
                 'public' => false,
                 'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
                 'default_events' => ['issues', 'issue_comment', 'pull_request', 'pull_request_review_comment'],

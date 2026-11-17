@@ -8,6 +8,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Pipeline\Pipeline;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\ActionCallback;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentRunner;
@@ -23,7 +24,7 @@ use Ramsey\Uuid\Uuid;
 
 class EventRouter
 {
-    public function __construct(protected Container $container, protected AgentRunner $agents, protected CallbackRegistry $callbacks) {}
+    public function __construct(protected Container $container, protected AgentRunner $agents, protected CallbackRegistry $callbacks, protected AccountLinker $accounts) {}
 
     /**
      * @param  Collection<int, Message>  $others
@@ -32,7 +33,7 @@ class EventRouter
     {
         $event = $event->withThread($thread);
 
-        if ($event->user()->isSelf()) {
+        if ($event->user()->isSelf() || $this->accounts->redeem($event)) {
             return;
         }
 

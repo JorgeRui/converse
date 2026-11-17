@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Date;
 use JsonSerializable;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Concerns\NeutralizesContext;
+use Laravel\Converse\BotEvents\Concerns\ResolvesLinkedAccount;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
@@ -21,6 +22,7 @@ use Laravel\Converse\User;
 class Message implements Arrayable, BotEvent, JsonSerializable
 {
     use NeutralizesContext;
+    use ResolvesLinkedAccount;
 
     /** @var Collection<int, static> */
     protected Collection $others;

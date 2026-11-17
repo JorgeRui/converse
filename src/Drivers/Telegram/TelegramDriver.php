@@ -22,6 +22,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\ProvidesDeepLinks;
 use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
@@ -49,7 +50,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ProvidesDeepLinks, ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     use ConfiguresTelegramBot;
     use RetriesRateLimits;
@@ -370,6 +371,13 @@ class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, 
             Str::lower((string) $requestException->response()->json('description')),
             ['method not found', 'unsupported', 'rich_message', 'parse entities', "can't find end"],
         );
+    }
+
+    public function deepLink(string $payload): ?string
+    {
+        $username = $this->botUsername();
+
+        return $username === '' ? null : "https://t.me/{$username}?start=".rawurlencode($payload);
     }
 
     public function openDirectMessage(string $recipient): Thread

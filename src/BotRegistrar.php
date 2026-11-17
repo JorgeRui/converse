@@ -8,9 +8,13 @@ use Closure;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Accounts\AccountLinker;
+use Laravel\Converse\Accounts\LinkCode;
+use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\BotEvent;
@@ -24,6 +28,7 @@ use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
+use Laravel\Converse\Models\LinkedAccount;
 use Laravel\Converse\Testing\ConverseFake;
 
 class BotRegistrar
@@ -129,6 +134,34 @@ class BotRegistrar
         $connection = $this->get($bot)->getConnections()->first(WebDriver::isWebConnection(...));
 
         return $connection === null ? null : $this->webConnection($bot, $connection)->options()->guard();
+    }
+
+    /**
+     * @param  Closure(PendingLink, Request): mixed  $view
+     */
+    public function linkAccountView(Closure $view): void
+    {
+        $this->accounts()->viewUsing($view);
+    }
+
+    public function linkCode(Model $account, string $connection): LinkCode
+    {
+        return $this->accounts()->code($account, $connection);
+    }
+
+    public function linkAccount(string $connection, User|string $user, Model $account): LinkedAccount
+    {
+        return $this->accounts()->link($connection, $user instanceof User ? $user : new User($user), $account);
+    }
+
+    public function linkedAccount(string $connection, User|string $user): ?Model
+    {
+        return $this->accounts()->account($connection, $user instanceof User ? $user : new User($user));
+    }
+
+    protected function accounts(): AccountLinker
+    {
+        return Container::getInstance()->make(AccountLinker::class);
     }
 
     public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps

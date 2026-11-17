@@ -20,7 +20,7 @@ Converse documents these features:
 - Connect Slack, Telegram, and GitHub, and learn how each one differs: "Slack", "Telegram", "GitHub", "Creating a GitHub App", "GitHub Platform Differences"
 - Register bots, chat with them in the terminal, debounce bursts, and filter events with middleware: "Defining Bots", "Chatting From the Terminal", "Debouncing Messages", "Middleware"
 - Answer with a Laravel AI SDK agent, give it thread tools, require tool approval, and start turns on a schedule or from code: "Agent Bots", "Agent Tools", "Using the Current Thread in Tools", "Tool Approvals", "Scheduled Turns", "Prompting Agents"
-- Answer with handler classes, read bot events, map platform users to application users, subscribe to threads, read batched messages, and mix handlers with agents: "Creating Handlers", "Bot Events", "Identifying Platform Users", "Subscriptions", "Batched Messages", "Combining Agents and Handlers"
+- Answer with handler classes, read bot events, link platform accounts to application users, subscribe to threads, read batched messages, and mix handlers with agents: "Creating Handlers", "Bot Events", "Linking Platform Accounts", "Requiring Linked Accounts", "Linking Accounts From Your Application", "Subscriptions", "Batched Messages", "Combining Agents and Handlers"
 - Send, edit, delete, and react to messages, show typing, store thread state, read history, reach channels and direct messages, and check platform support: "Sending Messages", "Editing, Deleting, and Reacting", "Typing Indicators", "Thread Metadata", "Message History", "Channels and Direct Messages", "Capabilities"
 - Send cards with buttons, menus, and links, forward clicks to another application, and send raw platform payloads: "Cards", "Handling Button Clicks", "Menus", "Link Buttons", "Raw Platform Payloads"
 - Receive and send files: "Attachments"
@@ -127,6 +127,7 @@ $fake->assertSent('Deploying...');
 
 - Give an agent on the `web` connection, or any agent that uses tool approvals, the AI SDK's `RemembersConversations` trait.
 - No user is signed in while a turn runs, so `auth()->user()` returns `null` in agents and tools. Accept `?User $participant` in the `Converse::agent()` closure and pass it into the agent. `$participant` is `null` for guests and on other connections, except `converse:chat --user`.
+- On Slack, Telegram, and GitHub, `$message->account()` returns the application user who linked that platform account. Add `RequireLinkedAccount` middleware to answer only linked users, and register `Converse::linkAccountView()` for the confirmation page. Never post a link from `PendingLink` in a public thread; the middleware already sends it privately.
 
 ## Send content every platform can show
 

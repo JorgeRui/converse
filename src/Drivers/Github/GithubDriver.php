@@ -25,6 +25,7 @@ use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
+use Laravel\Converse\Contracts\Drivers\AuthorizesAccounts;
 use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
@@ -38,6 +39,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Github\Concerns\AuthorizesGithubAccounts;
 use Laravel\Converse\Drivers\Github\Concerns\ConfiguresGithubApp;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
@@ -49,8 +51,9 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
+class GithubDriver extends Driver implements AuthorizesAccounts, ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
+    use AuthorizesGithubAccounts;
     use BuildsCacheKeys;
     use ConfiguresGithubApp;
     use RetriesRateLimits;
@@ -475,6 +478,10 @@ class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Su
     protected function user(array $data): User
     {
         $login = (string) ($data['login'] ?? '');
+
+        if ($login !== '' && isset($data['id'])) {
+            $this->rememberAccountKey($login, (string) $data['id']);
+        }
 
         return new User(
             id: $login,

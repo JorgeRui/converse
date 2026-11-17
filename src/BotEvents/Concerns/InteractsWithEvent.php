@@ -9,6 +9,8 @@ use Laravel\Converse\User;
 
 trait InteractsWithEvent
 {
+    use ResolvesLinkedAccount;
+
     public function thread(): Thread
     {
         return $this->thread;
