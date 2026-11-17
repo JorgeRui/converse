@@ -119,6 +119,11 @@ class AccountLinker
         return $this->cache->add($this->cacheKey('account-prompt', null, $event->thread()->encode(), $event->user()->id()), true, $this->ttl());
     }
 
+    public function firstConfirmation(PendingLink $link): bool
+    {
+        return $this->cache->add($this->cacheKey('account-linked', null, $link->token()), true, $this->ttl());
+    }
+
     public function linkUrl(PendingLink $link): string
     {
         return $this->registrar->connection($link->connection()) instanceof AuthorizesAccounts

@@ -6,6 +6,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Accounts\PendingLink;
@@ -14,6 +15,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Events\AccountLinked;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\FinishAccountLink;
 use Laravel\Converse\Models\LinkedAccount;
 use Laravel\Converse\Tests\Fixtures\AppAccount;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
@@ -203,4 +205,30 @@ it('explains how to register the confirmation view when none is registered', fun
 
     expect(fn () => $this->actingAs($this->account)->get("/converse/accounts/link/{$token}"))
         ->toThrow(ConverseException::class, 'Converse::linkAccountView()');
+});
+
+it('confirms the link once when the replay is retried', function (): void {
+    Queue::fake([FinishAccountLink::class]);
+
+    Converse::incoming('support', slackEvent('app_mention'));
+
+    $token = sentLinkToken(slackRequests('chat.postEphemeral')->sole());
+
+    $this->actingAs($this->account)->post("/converse/accounts/link/{$token}");
+
+    $job = Queue::pushed(FinishAccountLink::class)->sole();
+    $handle = MessageHandler::$callback;
+
+    MessageHandler::$callback = fn (): never => throw new RuntimeException('Replay failed.');
+
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class, 'Replay failed.');
+
+    MessageHandler::$callback = $handle;
+
+    app()->call([$job, 'handle']);
+
+    $confirmations = slackRequests('chat.postEphemeral')->filter(fn (ClientRequest $request): bool => $request['text'] === 'Your account is connected.');
+
+    expect($confirmations)->toHaveCount(1)
+        ->and($this->handled)->toHaveCount(1);
 });

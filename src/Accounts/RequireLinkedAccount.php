@@ -74,7 +74,9 @@ class RequireLinkedAccount
             return;
         }
 
-        $thread->send($this->directMessagePrompt());
+        if ($this->linker->firstPublicPrompt($event)) {
+            $thread->send($this->directMessagePrompt());
+        }
     }
 
     protected function promptPrivately(Message|Command|Action $event): bool

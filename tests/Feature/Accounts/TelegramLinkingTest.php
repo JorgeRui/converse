@@ -88,6 +88,27 @@ it('asks for a direct message when the bot cannot message the user privately', f
         ->and(json_encode($sent[1], JSON_UNESCAPED_SLASHES))->not->toContain('/converse/accounts/link/');
 });
 
+it('asks a group for a direct message only once per user', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::sequence()
+        ->push(['ok' => false, 'error_code' => 403, 'description' => "Forbidden: bot can't initiate conversation with a user"], 403)
+        ->push(['ok' => true, 'result' => ['message_id' => 8]])
+        ->push(['ok' => false, 'error_code' => 403, 'description' => "Forbidden: bot can't initiate conversation with a user"], 403)
+        ->push(['ok' => true, 'result' => ['message_id' => 9]])
+        ->push(['ok' => false, 'error_code' => 403, 'description' => "Forbidden: bot can't initiate conversation with a user"], 403)
+        ->push(['ok' => true, 'result' => ['message_id' => 10]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram')->middleware(RequireLinkedAccount::class);
+
+    foreach ([501, 502, 503] as $id) {
+        telegramIncoming(telegramUpdate(['message_id' => $id, 'chat' => ['id' => -1001, 'type' => 'group', 'title' => 'Team'], 'text' => "@converse_bot hello {$id}"]));
+    }
+
+    $public = collect(telegramSent())->filter(fn (array $sent): bool => $sent['chat_id'] === '-1001');
+
+    expect($public)->toHaveCount(1)
+        ->and($public->sole()['text'])->toContain('Send me a direct message');
+});
+
 it('links an account from a deep link code the app created', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 

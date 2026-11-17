@@ -40,9 +40,11 @@ class FinishAccountLink implements ShouldQueue
     {
         $link = $this->link();
 
-        $link->isEphemeral()
-            ? $link->thread()->sendEphemeral($linker->linkedMessage(), $link->user())
-            : $link->thread()->send($linker->linkedMessage());
+        if ($linker->firstConfirmation($link)) {
+            $link->isEphemeral()
+                ? $link->thread()->sendEphemeral($linker->linkedMessage(), $link->user())
+                : $link->thread()->send($linker->linkedMessage());
+        }
 
         $row = $link->messageId() === null ? null : MessageModel::query()->with('thread')->find($link->messageId());
 
