@@ -161,9 +161,9 @@ return [
     | Linked Accounts
     |--------------------------------------------------------------------------
     |
-    | Chat users may link their platform account to an account in your app. A
-    | link or code expires after "ttl" seconds, its routes use "middleware",
-    | and the browser is sent to "redirect" once the account is linked.
+    | Chat users may link their platform account to a user in your application.
+    | A link or code expires after "ttl" seconds, the link's routes use this
+    | "middleware", and "redirect" is where the browser goes once linked.
     |
     */
 

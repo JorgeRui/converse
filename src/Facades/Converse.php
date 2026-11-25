@@ -29,6 +29,7 @@ use Laravel\Converse\User;
  * @method static void linkAccountView(Closure $view)
  * @method static LinkCode linkCode(Model $account, string $connection)
  * @method static LinkedAccount linkAccount(string $connection, User|string $user, Model $account)
+ * @method static bool unlinkAccount(string $connection, User|string $user)
  * @method static Model|null linkedAccount(string $connection, User|string $user)
  * @method static ChatProps chat(string $bot, bool $new = false, ?string $connection = null)
  * @method static bool has(string $name)

@@ -76,13 +76,13 @@ trait ConfiguresGithubApp
 
         $setup->finish("{$app['name']} is ready", array_filter([
             "Mention @{$app['slug']} in an issue to try it.",
-            $this->token('client_id') === '' || $this->token('client_secret') === '' ? $this->accountLinkingHint($setup) : null,
-        ]));
+            $this->token('client_id') === '' || $this->token('client_secret') === '' ? $this->accountLinkingHint($setup) : '',
+        ], fn (string $step): bool => $step !== ''));
     }
 
     protected function accountLinkingHint(Setup $setup): string
     {
-        return "To link accounts, set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, then add [{$this->accountCallbackUrl($setup)}] as a callback URL in the app's settings.";
+        return "To link accounts, set {$setup->variable('client_id')} and {$setup->variable('client_secret')}, then add [{$this->accountCallbackUrl($setup)}] as a callback URL in the app's settings.";
     }
 
     protected function accountCallbackUrl(Setup $setup): string

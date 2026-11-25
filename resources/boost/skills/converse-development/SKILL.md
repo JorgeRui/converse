@@ -127,7 +127,7 @@ $fake->assertSent('Deploying...');
 
 - Give an agent on the `web` connection, or any agent that uses tool approvals, the AI SDK's `RemembersConversations` trait.
 - No user is signed in while a turn runs, so `auth()->user()` returns `null` in agents and tools. Accept `?User $participant` in the `Converse::agent()` closure and pass it into the agent. `$participant` is `null` for guests and on other connections, except `converse:chat --user`.
-- On Slack, Telegram, and GitHub, `$message->account()` returns the application user who linked that platform account. Add `RequireLinkedAccount` middleware to answer only linked users, and register `Converse::linkAccountView()` for the confirmation page. Never post a link from `PendingLink` in a public thread; the middleware already sends it privately.
+- On Slack, Telegram, and GitHub, `$message->account()` returns the application user who linked that platform account. Add `RequireLinkedAccount` middleware to answer only linked users, and register `Converse::linkAccountView()` for the confirmation page. The middleware sends the link privately on Slack and Telegram and posts a GitHub sign-in link on GitHub; show `Converse::linkCode()` codes only to the signed-in user.
 
 ## Send content every platform can show
 

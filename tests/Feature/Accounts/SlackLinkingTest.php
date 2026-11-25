@@ -12,11 +12,15 @@ use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\Accounts\RequireLinkedAccount;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageUpdated;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Events\AccountLinked;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\FinishAccountLink;
 use Laravel\Converse\Models\LinkedAccount;
+use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Tests\Fixtures\AppAccount;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Thread;
@@ -188,11 +192,44 @@ it('lets a linked user straight through', function (): void {
         ->and(slackRequests('chat.postEphemeral'))->toBeEmpty();
 });
 
-it('moves a platform identity to the account that confirms a newer link', function (): void {
-    Converse::linkAccount('slack', 'U123', AppAccount::query()->create(['name' => 'Previous']));
+it('unlinks a platform account', function (): void {
     Converse::linkAccount('slack', 'U123', $this->account);
 
-    expect(LinkedAccount::query()->sole()->account->is($this->account))->toBeTrue();
+    expect(Converse::unlinkAccount('slack', 'U123'))->toBeTrue()
+        ->and(Converse::unlinkAccount('slack', 'U123'))->toBeFalse()
+        ->and(Converse::linkedAccount('slack', 'U123'))->toBeNull();
+});
+
+it('offers the same link until the user links', function (): void {
+    Converse::incoming('support', slackEvent('direct_message'));
+    Converse::incoming('support', slackEvent('direct_message')->withId('1700000000.000900'));
+
+    $sent = slackRequests('chat.postMessage');
+
+    expect($sent)->toHaveCount(2)
+        ->and(sentLinkToken($sent->last()))->toBe(sentLinkToken($sent->first()));
+});
+
+it('links an account from a code sent in a direct message', function (): void {
+    $code = Converse::linkCode($this->account, 'slack');
+
+    expect($code->url())->toBeNull();
+
+    Converse::incoming('support', slackEvent('direct_message')->withText($code->code()));
+
+    expect(Converse::linkedAccount('slack', 'U123')?->is($this->account))->toBeTrue()
+        ->and(slackRequests('chat.postMessage')->sole()['text'])->toBe('Your account is connected.')
+        ->and($this->handled)->toBeEmpty();
+});
+
+it('never moves a linked platform account with a code', function (): void {
+    $previous = AppAccount::query()->create(['name' => 'Previous']);
+
+    Converse::linkAccount('slack', 'U123', $previous);
+    Converse::incoming('support', slackEvent('direct_message')->withText(Converse::linkCode($this->account, 'slack')->code()));
+
+    expect(Converse::linkedAccount('slack', 'U123')?->is($previous))->toBeTrue()
+        ->and(slackRequests('chat.postMessage')->sole()['text'])->toContain('already connected to a different account');
 });
 
 it('explains how to register the confirmation view when none is registered', function (): void {
@@ -231,4 +268,38 @@ it('confirms the link once when the replay is retried', function (): void {
 
     expect($confirmations)->toHaveCount(1)
         ->and($this->handled)->toHaveCount(1);
+});
+
+it('leaves a held message alone when it can no longer be replayed', function (Closure $prepare, int $pending): void {
+    Queue::fake([FinishAccountLink::class]);
+
+    Converse::incoming('support', slackEvent('app_mention'));
+
+    $this->actingAs($this->account)->post('/converse/accounts/link/'.sentLinkToken(slackRequests('chat.postEphemeral')->sole()));
+
+    $job = Queue::pushed(FinishAccountLink::class)->sole();
+
+    $prepare($job);
+
+    app()->call([$job, 'handle']);
+
+    expect($this->handled)->toBeEmpty()
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe($pending);
+})->with([
+    'the message was pruned' => [fn () => MessageModel::query()->forceDelete(), 0],
+    'a turn is already scheduled' => [fn (FinishAccountLink $job) => app(ThreadCoordinator::class)->markScheduled($job->link()->thread(), 60), 1],
+]);
+
+it('does not redeem a code from a bot or an edited message', function (): void {
+    $code = Converse::linkCode($this->account, 'slack')->code();
+    $message = slackEvent('direct_message')->withText($code);
+
+    Converse::incoming('support', Message::make($message->thread(), $code, new User('B999', isBot: true), new DateTimeImmutable)->withDirectMessage());
+    Converse::incoming('support', new MessageUpdated($message));
+
+    expect(LinkedAccount::query()->count())->toBe(0);
+
+    Converse::incoming('support', $message);
+
+    expect(Converse::linkedAccount('slack', 'U123')?->is($this->account))->toBeTrue();
 });

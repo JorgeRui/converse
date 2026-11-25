@@ -46,6 +46,11 @@ class LinkedAccount extends Model
         return $this->morphTo();
     }
 
+    public function isOwnedBy(Model $account): bool
+    {
+        return $this->account_type === $account->getMorphClass() && (string) $this->account_id === (string) $account->getKey();
+    }
+
     public function user(): User
     {
         return User::fromStoredArray($this->external_user ?? ['id' => $this->external_id]);

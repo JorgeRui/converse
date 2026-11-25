@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Contracts\BotEvent;
@@ -33,7 +34,7 @@ class AccountLinker
 {
     use BuildsCacheKeys;
 
-    public const string CODE_PREFIX = 'link-';
+    protected const string CODE_PREFIX = 'link-';
 
     protected const int CODE_LENGTH = 24;
 
@@ -68,10 +69,11 @@ class AccountLinker
     {
         $key = $this->key($connection, $user);
 
-        if ($key === null) {
-            return null;
-        }
+        return $key === null ? null : $this->linked($connection, $key);
+    }
 
+    public function linked(string $connection, string $key): ?LinkedAccount
+    {
         return LinkedAccount::query()->where('connection', $connection)->where('external_id', $key)->first();
     }
 
@@ -96,8 +98,20 @@ class AccountLinker
         return $linked;
     }
 
+    public function unlink(string $connection, User $user): bool
+    {
+        return $this->find($connection, $user)?->delete() === true;
+    }
+
     public function request(BotEvent $event, Thread $thread, bool $ephemeral = false): PendingLink
     {
+        $outstanding = $this->cache->get($this->requestKey($event));
+        $link = is_string($outstanding) ? $this->pending($outstanding) : null;
+
+        if ($link instanceof PendingLink) {
+            return $link;
+        }
+
         $link = new PendingLink(
             token: Str::random(40),
             bot: (string) $event->thread()->bot(),
@@ -110,6 +124,7 @@ class AccountLinker
         );
 
         $this->cache->put($this->linkKey($link->token()), $link->toStoredArray(), $this->ttl());
+        $this->cache->put($this->requestKey($event), $link->token(), $this->ttl());
 
         return $link;
     }
@@ -174,45 +189,65 @@ class AccountLinker
 
     public function redeem(BotEvent $event): bool
     {
-        $text = match (true) {
-            $event instanceof Command => $event->text(),
-            $event instanceof Message && ! $event->isScheduled() => $event->text(),
-            default => '',
-        };
-
         if (! $event->isDirectMessage()) {
-            preg_match_all(static::EXPOSED_CODE_PATTERN, $text, $exposed);
-
-            foreach ($exposed[0] as $code) {
-                foreach (array_keys((array) config('converse.connections', [])) as $name) {
-                    $this->cache->forget($this->codeKey((string) $name, $code));
-                }
-            }
+            $this->revokeExposed($event);
 
             return false;
         }
 
-        $code = Str::trim($text);
+        $code = Str::trim($this->text($event));
         $connection = $event->thread()->connection();
 
-        if (($event instanceof Command && $event->name() !== 'start') || preg_match(static::CODE_PATTERN, $code) !== 1) {
+        if ($event instanceof MessageUpdated || ($event instanceof Command && $event->name() !== 'start') || preg_match(static::CODE_PATTERN, $code) !== 1) {
+            return false;
+        }
+
+        $key = $this->key($connection, $event->user());
+
+        if ($key === null) {
             return false;
         }
 
         $payload = $this->pull($this->codeKey($connection, $code));
         $account = is_array($payload) ? $this->resolveAccount($payload) : null;
 
-        if (! $account instanceof Model) {
-            $event->thread()->send($this->find($connection, $event->user()) instanceof LinkedAccount ? $this->linkedMessage() : $this->expiredMessage());
-
-            return true;
-        }
-
-        $this->link($connection, $event->user(), $account);
-
-        $event->thread()->send($this->linkedMessage());
+        $event->thread()->send(match (true) {
+            ! $account instanceof Model => $this->cache->get($this->redeemedKey($connection, $code)) === $key ? $this->linkedMessage() : $this->expiredMessage(),
+            $this->linked($connection, $key)?->isOwnedBy($account) === false => $this->conflictMessage(),
+            default => $this->linkWithCode($connection, $code, $event->user(), $account),
+        });
 
         return true;
+    }
+
+    protected function revokeExposed(BotEvent $event): void
+    {
+        preg_match_all(static::EXPOSED_CODE_PATTERN, $this->text($event), $exposed);
+
+        foreach ($exposed[0] as $code) {
+            foreach (array_keys((array) config('converse.connections', [])) as $name) {
+                $this->cache->forget($this->codeKey((string) $name, $code));
+            }
+        }
+    }
+
+    protected function linkWithCode(string $connection, string $code, User $user, Model $account): string
+    {
+        $linked = $this->link($connection, $user, $account);
+
+        $this->cache->put($this->redeemedKey($connection, $code), $linked->external_id, $this->ttl());
+
+        return $this->linkedMessage();
+    }
+
+    protected function text(BotEvent $event): string
+    {
+        return match (true) {
+            $event instanceof Command => $event->text(),
+            $event instanceof MessageUpdated => $event->message()->text(),
+            $event instanceof Message && ! $event->isScheduled() => $event->text(),
+            default => '',
+        };
     }
 
     /**
@@ -240,6 +275,11 @@ class AccountLinker
     public function expiredMessage(): string
     {
         return 'That link code is invalid or has expired. Please request a new one.';
+    }
+
+    public function conflictMessage(): string
+    {
+        return 'This chat account is already connected to a different account. Disconnect it before connecting another.';
     }
 
     protected function describe(string $connection, User $user): User
@@ -305,5 +345,15 @@ class AccountLinker
     protected function codeKey(string $connection, string $code): string
     {
         return $this->cacheKey('account-code', null, $connection, $code);
+    }
+
+    protected function redeemedKey(string $connection, string $code): string
+    {
+        return $this->cacheKey('account-code-redeemed', null, $connection, $code);
+    }
+
+    protected function requestKey(BotEvent $event): string
+    {
+        return $this->cacheKey('account-request', null, $event->thread()->encode(), $event->user()->id());
     }
 }

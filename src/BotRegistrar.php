@@ -154,6 +154,11 @@ class BotRegistrar
         return $this->accounts()->link($connection, $user instanceof User ? $user : new User($user), $account);
     }
 
+    public function unlinkAccount(string $connection, User|string $user): bool
+    {
+        return $this->accounts()->unlink($connection, $user instanceof User ? $user : new User($user));
+    }
+
     public function linkedAccount(string $connection, User|string $user): ?Model
     {
         return $this->accounts()->account($connection, $user instanceof User ? $user : new User($user));

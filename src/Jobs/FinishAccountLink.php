@@ -11,11 +11,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
-use Laravel\Converse\Models\Message as MessageModel;
-use Laravel\Converse\Routing\EventRouter;
 
 class FinishAccountLink implements ShouldQueue
 {
@@ -37,7 +34,7 @@ class FinishAccountLink implements ShouldQueue
         return PendingLink::fromStoredArray($this->link);
     }
 
-    public function handle(AccountLinker $linker, BotRegistrar $registrar, ThreadCoordinator $coordinator, EventRouter $router): void
+    public function handle(AccountLinker $linker, BotRegistrar $registrar, ConcurrencyManager $concurrency): void
     {
         $link = $this->link();
 
@@ -47,16 +44,8 @@ class FinishAccountLink implements ShouldQueue
                 : $link->thread()->send($linker->linkedMessage());
         }
 
-        $row = $link->messageId() === null ? null : ConverseManager::messageModel()::query()->with('thread')->find($link->messageId());
-
-        if (! $row instanceof MessageModel || ! $registrar->has($link->bot())) {
-            return;
+        if ($link->messageId() !== null && $registrar->has($link->bot())) {
+            $concurrency->requeue($registrar->get($link->bot()), $link->messageId());
         }
-
-        $bot = $registrar->get($link->bot());
-        $message = $row->toEvent();
-        $thread = $message->thread()->withBot($bot->name())->withUser($message->user())->withDirectMessage($message->isDirectMessage());
-
-        $coordinator->withThreadLock($thread, fn () => $router->route($bot, $message, $thread));
     }
 }

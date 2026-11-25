@@ -574,7 +574,7 @@ Converse::agent('support', SupportAgent::class)
     });
 ```
 
-When Converse [batches](#batched-messages) messages that arrive mid-turn into the next turn, your middleware receives only the newest message in the batch, while an agent still receives every message.
+When Converse [batches](#batched-messages) messages that arrive mid-turn into the next turn, your middleware runs once for each message in the batch. A message your middleware drops is left out of the turn, and the newest message that passes drives it.
 
 Middleware also runs for [scheduled](#scheduled-turns) and [prompted](#prompting-agents) turns, where the user is anonymous, so `EnsureUserIsEmployee` above would drop them. Check `$event->isScheduled()` if you want to let those turns through.
 
@@ -1062,7 +1062,7 @@ Converse::agent('support', SupportAgent::class)
     ->middleware(RequireLinkedAccount::class);
 ```
 
-The middleware drops events from people without a linked account and sends them a link instead. Anyone who opens the link becomes the owner of the platform account, so the middleware only sends it where the sender alone can see it: in the direct message the user wrote from, as an ephemeral message on Slack, or by direct message on Telegram. When the bot cannot message a Telegram user first, it asks them to send it a direct message. The middleware does not apply to web chat or the terminal, where the [connection's guard and guest settings](#web-chat) decide who may chat, and the `account` method returns `null` there.
+The middleware drops events from people without a linked account and sends them a link instead. Anyone who opens the link becomes the owner of the platform account, so the middleware only sends it where the sender alone can see it: in the direct message the user wrote from, as an ephemeral message on Slack, or by direct message on Telegram. When the bot cannot message a Telegram user first, it asks them to send it a direct message. Until the user links, the bot keeps offering the same link. Events from other bots and from Telegram channels cannot be linked, so the middleware drops them without sending a link. The middleware does not apply to web chat or the terminal, where the [connection's guard and guest settings](#web-chat) decide who may chat, and the `account` method returns `null` there.
 
 The link opens a confirmation page in your application, behind the `web` and `auth` middleware. Like [Laravel Fortify](/docs/{{version}}/fortify), Converse does not ship this page, so you should tell Converse how to render it using the `linkAccountView` method, typically in the `boot` method of your application's `AppServiceProvider`. The closure receives a `PendingLink` that describes the platform account:
 
@@ -1116,9 +1116,9 @@ $code->code(); // link-...
 $code->url();  // https://t.me/your_bot?start=link-...
 ```
 
-When a user sends the code to your bot in a direct message, Converse links their platform account to your user and replies that the account is connected. Anyone who sends the code first gets linked, so you should show it only to the signed-in user. Each code works once, and a code posted in a channel or group the bot can read stops working right away. On Telegram, the `url` method returns a link that opens a chat with your bot and sends the code for the user. On GitHub, it returns the URL that signs the user in with GitHub. On Slack, `url` returns `null`, so you should show the code and ask the user to send it to your bot in a direct message.
+When a user sends the code to your bot in a direct message, Converse links their platform account to your user and replies that the account is connected. Anyone who sends the code first gets linked, so you should show it only to the signed-in user. Each code works once, and a code posted in a channel or group the bot can read stops working right away. A code never moves a platform account that is already linked to a different user, so that user must unlink it first. On Telegram, the `url` method returns a link that opens a chat with your bot and sends the code for the user. On GitHub, it returns the URL that signs the user in with GitHub. On Slack, `url` returns `null`, so you should show the code and ask the user to send it to your bot in a direct message.
 
-To link or look up an account yourself, use the `linkAccount` and `linkedAccount` methods. Every link is stored as a `Laravel\Converse\Models\LinkedAccount` model, so you may add a relationship to your `User` model to list or remove a user's links:
+To link, look up, or unlink an account yourself, use the `linkAccount`, `linkedAccount`, and `unlinkAccount` methods. Every link is stored as a `Laravel\Converse\Models\LinkedAccount` model, so you may add a relationship to your `User` model to list or remove a user's links:
 
 ```php
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -1128,6 +1128,8 @@ use Laravel\Converse\Models\LinkedAccount;
 Converse::linkAccount('slack', 'U0123456789', $user);
 
 Converse::linkedAccount('slack', 'U0123456789'); // App\Models\User
+
+Converse::unlinkAccount('slack', 'U0123456789');
 
 /**
  * Get the user's linked chat accounts.

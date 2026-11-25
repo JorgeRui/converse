@@ -109,7 +109,7 @@ class TelegramDriver extends Driver implements KeysAccounts, ProvidesDeepLinks, 
     protected function messageEvents(array $message, ?string $eventId): iterable
     {
         $thread = $this->thread($message);
-        $user = $this->user($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
+        $user = $this->user($this->sender($message));
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
         $isDirectMessage = $this->isPrivateChat($message['chat'] ?? null);
 
@@ -372,6 +372,17 @@ class TelegramDriver extends Driver implements KeysAccounts, ProvidesDeepLinks, 
             Str::lower((string) $requestException->response()->json('description')),
             ['method not found', 'unsupported', 'rich_message', 'parse entities', "can't find end"],
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    protected function sender(array $message): array
+    {
+        $chat = $message['sender_chat'] ?? $message['chat'] ?? [];
+
+        return ($message['is_automatic_forward'] ?? false) === true ? $chat : ($message['from'] ?? $chat);
     }
 
     public function accountKey(User $user): ?string

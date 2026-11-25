@@ -77,6 +77,8 @@ interface ConversationStore
 
     public function completeUserMessage(Message $message): void;
 
+    public function requeueUserMessage(int $id): ?Message;
+
     /**
      * @return LazyCollection<int, Message>
      */

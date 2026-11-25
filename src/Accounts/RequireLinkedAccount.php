@@ -36,12 +36,17 @@ class RequireLinkedAccount
         }
 
         $connection = $event->thread()->connection();
+        $key = $this->linker->key($connection, $event->user());
 
-        if ($this->linker->find($connection, $event->user()) instanceof LinkedAccount) {
+        if ($key === null) {
+            return null;
+        }
+
+        if ($this->linker->linked($connection, $key) instanceof LinkedAccount) {
             return $next($event);
         }
 
-        if ($this->linker->key($connection, $event->user()) !== null && ($event instanceof Message || $event instanceof Command || $event instanceof Action)) {
+        if ($event instanceof Message || $event instanceof Command || $event instanceof Action) {
             $this->prompt($event);
         }
 
@@ -55,20 +60,20 @@ class RequireLinkedAccount
 
         if ($driver instanceof AuthorizesAccounts && ! $event->isDirectMessage()) {
             if ($this->linker->firstPublicPrompt($event)) {
-                $thread->send($this->card($event, $thread));
+                $thread->send($this->card($this->linkUrl($event, $thread)));
             }
 
             return;
         }
 
         if ($event->isDirectMessage()) {
-            $thread->send($this->card($event, $thread));
+            $thread->send($this->card($this->linkUrl($event, $thread)));
 
             return;
         }
 
         if ($driver instanceof SupportsSendEphemeralMessages) {
-            $thread->sendEphemeral($this->card($event, $thread, ephemeral: true), $event->user());
+            $thread->sendEphemeral($this->card($this->linkUrl($event, $thread, ephemeral: true)), $event->user());
 
             return;
         }
@@ -89,7 +94,7 @@ class RequireLinkedAccount
         try {
             $direct = $this->registrar->directMessage($thread->connection(), $event->user(), $thread->bot());
 
-            $direct->send($this->card($event, $direct));
+            $direct->send($this->card($this->linkUrl($event, $direct)));
         } catch (DriverException) {
             return false;
         }
@@ -97,10 +102,13 @@ class RequireLinkedAccount
         return true;
     }
 
-    protected function card(BotEvent $event, Thread $thread, bool $ephemeral = false): Card
+    protected function linkUrl(BotEvent $event, Thread $thread, bool $ephemeral = false): string
     {
-        $url = $this->linker->linkUrl($this->linker->request($event, $thread, $ephemeral));
+        return $this->linker->linkUrl($this->linker->request($event, $thread, $ephemeral));
+    }
 
+    protected function card(string $url): Card
+    {
         return Card::make('Connect your account')
             ->add(Text::make('Connect your '.config('app.name').' account to keep chatting.'))
             ->add(Actions::make(LinkButton::make('Connect account', $url)));

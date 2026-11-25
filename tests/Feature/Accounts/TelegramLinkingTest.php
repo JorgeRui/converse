@@ -10,6 +10,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\LinkedAccount;
 use Laravel\Converse\Tests\Fixtures\AppAccount;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 
 /**
@@ -191,6 +192,64 @@ it('tells a linked user their account is connected when a code is sent again', f
 
     expect(LinkedAccount::query()->count())->toBe(1)
         ->and(telegramSent()[1]['text'])->toContain('Your account is connected');
+});
+
+it('tells a linked user that an unknown code is invalid', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram');
+    Converse::linkAccount('telegram', '12345', $this->account);
+
+    telegramIncoming(telegramUpdate(['text' => 'link-'.str_repeat('a', 24)]));
+
+    expect(telegramSent()[0]['text'])->toContain('invalid or has expired');
+});
+
+it('burns a code posted in a group the bot is not addressed in', function (string $update): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', DirectMessageHandler::class)->connection('telegram');
+
+    $code = Converse::linkCode($this->account, 'telegram');
+    $payload = telegramUpdate(['chat' => ['id' => -1001, 'type' => 'group', 'title' => 'Team'], 'text' => "my code is {$code->code()}"]);
+
+    telegramIncoming($update === 'message' ? $payload : [$update => [...$payload['message'], 'edit_date' => 1700000100], 'update_id' => 2]);
+    telegramIncoming(telegramUpdate(['message_id' => 64, 'from' => ['id' => 999], 'chat' => ['id' => 999], 'text' => $code->code()]));
+
+    expect(LinkedAccount::query()->count())->toBe(0)
+        ->and(collect(telegramSent())->last()['text'])->toContain('invalid or has expired');
+})->with(['message', 'edited_message']);
+
+it('does not offer a link to a channel post forwarded into its discussion group', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram')->middleware(RequireLinkedAccount::class);
+
+    telegramIncoming(telegramUpdate([
+        'from' => ['id' => 777000, 'is_bot' => false, 'first_name' => 'Telegram'],
+        'sender_chat' => ['id' => -100123, 'type' => 'channel', 'title' => 'News'],
+        'chat' => ['id' => -1001, 'type' => 'supergroup', 'title' => 'Discussion'],
+        'is_automatic_forward' => true,
+    ]));
+
+    expect($this->handled)->toBeEmpty()
+        ->and(telegramSent())->toBeEmpty();
+});
+
+it('confirms by direct message and answers the held group message', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram')->middleware(RequireLinkedAccount::class);
+    Converse::linkAccountView(fn (): string => 'confirm');
+
+    telegramIncoming(telegramUpdate(['chat' => ['id' => -1001, 'type' => 'group', 'title' => 'Team'], 'text' => '@converse_bot hello']));
+
+    $token = Str::match('#/converse/accounts/link/([A-Za-z0-9]+)#', (string) json_encode(telegramSent()[0], JSON_UNESCAPED_SLASHES));
+
+    $this->actingAs($this->account)->post("/converse/accounts/link/{$token}")->assertRedirect('/');
+
+    expect(telegramSent()[1])->toMatchArray(['chat_id' => '12345', 'text' => 'Your account is connected.'])
+        ->and($this->handled->all())->toBe(['@converse_bot hello']);
 });
 
 it('does not offer a link to a channel post', function (): void {

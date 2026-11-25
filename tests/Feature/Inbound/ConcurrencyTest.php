@@ -79,6 +79,25 @@ it('collects queued messages into one turn', function (): void {
         ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(3);
 });
 
+it('leaves messages the middleware drops out of a batched turn', function (string $dropped, array $handled, array $others): void {
+    Bus::fake([ProcessPendingMessages::class]);
+
+    $this->bot->middleware(fn (Message $message, Closure $next): mixed => $message->text() === $dropped ? null : $next($message));
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Third', '3'));
+
+    turn('demo', $this->thread);
+
+    expect($this->handled)->toBe($handled)
+        ->and($this->others[0])->toBe($others)
+        ->and(MessageModel::query()->where('status', MessageStatus::Completed)->count())->toBe(3);
+})->with([
+    'an earlier message' => ['Second', ['Third'], ['First']],
+    'the newest message' => ['Third', ['Second'], ['First']],
+]);
+
 it('collects a batch in send order when workers append out of order', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 

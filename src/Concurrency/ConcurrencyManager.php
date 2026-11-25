@@ -7,6 +7,7 @@ namespace Laravel\Converse\Concurrency;
 use Closure;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Collection;
+use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Message;
@@ -37,6 +38,7 @@ class ConcurrencyManager
         protected ConversationStore $conversations,
         protected EventRouter $router,
         protected Dispatcher $bus,
+        protected AccountLinker $accounts,
     ) {}
 
     /**
@@ -44,6 +46,10 @@ class ConcurrencyManager
      */
     public function dispatch(Bot $bot, BotEvent $event, ?Closure $stage = null): void
     {
+        if ($this->accounts->redeem($event->withThread($this->threadFor($bot, $event)))) {
+            return;
+        }
+
         if ($event instanceof Message) {
             $this->enqueue($bot, $event, $stage);
 
@@ -106,6 +112,31 @@ class ConcurrencyManager
         }
 
         $this->queue($job);
+    }
+
+    public function requeue(Bot $bot, int $messageId): void
+    {
+        $message = $this->conversations->requeueUserMessage($messageId);
+
+        if (! $message instanceof Message) {
+            return;
+        }
+
+        $thread = $message->thread()->withBot($bot->name());
+
+        $scheduled = $this->coordinator->withConcurrencyLock($thread, function () use ($thread): bool {
+            if ($this->coordinator->isScheduled($thread)) {
+                return false;
+            }
+
+            $this->coordinator->markScheduled($thread, 0);
+
+            return true;
+        });
+
+        if ($scheduled === true) {
+            $this->queue(new ProcessPendingMessages($thread));
+        }
     }
 
     public function processPending(Thread $thread, int $settled, bool $synchronous = false): void
@@ -206,7 +237,7 @@ class ConcurrencyManager
             [$message, $others] = $this->driving($batch);
 
             try {
-                $this->route($bot, $message, $others);
+                $this->route($bot, $batch);
             } catch (SteeredException) {
                 continue;
             } catch (InterruptedException $interruptedException) {
@@ -286,11 +317,22 @@ class ConcurrencyManager
     }
 
     /**
-     * @param  Collection<int, Message>  $others
+     * @param  Collection<int, Message>  $batch
      */
-    protected function route(Bot $bot, Message $message, Collection $others): void
+    protected function route(Bot $bot, Collection $batch): void
     {
-        $this->router->route($bot, $message, $this->threadFor($bot, $message), $others);
+        $admitted = $batch
+            ->map(fn (Message $message): ?BotEvent => $this->router->throughMiddleware($bot, $message->withThread($this->threadFor($bot, $message))))
+            ->filter(fn (?BotEvent $event): bool => $event instanceof Message)
+            ->values();
+
+        if ($admitted->isEmpty()) {
+            return;
+        }
+
+        [$message, $others] = $this->driving($admitted);
+
+        $this->router->deliver($bot, $message, $this->threadFor($bot, $message), $others);
     }
 
     protected function threadFor(Bot $bot, BotEvent $event): Thread

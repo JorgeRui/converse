@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Accounts\RequireLinkedAccount;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Exceptions\DriverException;
@@ -54,6 +55,13 @@ function githubCommentBodies(): array
         ->map(fn (ClientRequest $request): string => (string) $request['body'])
         ->values()
         ->all();
+}
+
+function authorizationState(TestResponse $response): string
+{
+    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    return (string) $query['state'];
 }
 
 function authorizeLinkFrom(string $body): string
@@ -121,9 +129,8 @@ it('redirects to github with a state bound to the session', function (): void {
         ->and($query)->toMatchArray([
             'client_id' => 'Iv1.client',
             'redirect_uri' => route('converse.accounts.callback', ['connection' => 'github']),
-            'state' => session('converse.accounts.authorization.state'),
         ])
-        ->and(session('converse.accounts.authorization.link'))->toBe('abc');
+        ->and($query['state'])->toHaveLength(40);
 });
 
 it('links the oauth user by their numeric id and finishes the pending link', function (): void {
@@ -133,9 +140,9 @@ it('links the oauth user by their numeric id and finishes the pending link', fun
 
     $token = authorizeLinkFrom(githubCommentBodies()[0]);
 
-    $this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}");
+    $state = authorizationState($this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}"));
 
-    $this->get('/converse/accounts/github/callback?code=oauth-code&state='.session('converse.accounts.authorization.state'))
+    $this->get("/converse/accounts/github/callback?code=oauth-code&state={$state}")
         ->assertRedirect('/');
 
     expect(LinkedAccount::query()->sole()->only(['connection', 'external_id']))->toBe(['connection' => 'github', 'external_id' => '101'])
@@ -157,8 +164,8 @@ it('does not finish a pending link for a different github user', function (): vo
 
     $token = authorizeLinkFrom(githubCommentBodies()[0]);
 
-    $this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}");
-    $this->get('/converse/accounts/github/callback?code=oauth-code&state='.session('converse.accounts.authorization.state'))->assertRedirect('/');
+    $state = authorizationState($this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}"));
+    $this->get("/converse/accounts/github/callback?code=oauth-code&state={$state}")->assertRedirect('/');
 
     expect(LinkedAccount::query()->sole()->external_id)->toBe('303')
         ->and($this->handled)->toBeEmpty()
@@ -179,8 +186,8 @@ it('refuses to confirm a public github link without oauth', function (): void {
     expect(LinkedAccount::query()->count())->toBe(0)
         ->and($this->handled)->toBeEmpty();
 
-    $this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}");
-    $this->get('/converse/accounts/github/callback?code=oauth-code&state='.session('converse.accounts.authorization.state'));
+    $state = authorizationState($this->actingAs($this->account)->get("/converse/accounts/github/authorize?link={$token}"));
+    $this->get("/converse/accounts/github/callback?code=oauth-code&state={$state}");
 
     expect(LinkedAccount::query()->sole()->account->is($this->account))->toBeTrue()
         ->and($this->handled->all())->toBe([['@converse can you help?', $this->account->getKey()]]);
@@ -199,9 +206,9 @@ it('rejects a callback whose state does not match the session', function (): voi
 it('rejects a callback that carries no oauth code', function (): void {
     fakeGithubAccounts();
 
-    $this->actingAs($this->account)->get('/converse/accounts/github/authorize');
+    $state = authorizationState($this->actingAs($this->account)->get('/converse/accounts/github/authorize'));
 
-    $this->get('/converse/accounts/github/callback?error=access_denied&state='.session('converse.accounts.authorization.state'))->assertForbidden();
+    $this->get("/converse/accounts/github/callback?error=access_denied&state={$state}")->assertForbidden();
 
     expect(LinkedAccount::query()->count())->toBe(0);
 });
@@ -237,10 +244,14 @@ it('trusts the author id in the webhook over a cached lookup', function (): void
     expect($this->handled->all())->toBe([['@converse it is me again', $this->account->getKey()]]);
 });
 
-it('points app created codes at the oauth flow', function (): void {
+it('links the signed in user from an app created code', function (): void {
     fakeGithubAccounts();
 
-    expect(Converse::linkCode($this->account, 'github')->url())->toBe(route('converse.accounts.authorize', ['connection' => 'github']));
+    $state = authorizationState($this->actingAs($this->account)->get((string) Converse::linkCode($this->account, 'github')->url()));
+
+    $this->get("/converse/accounts/github/callback?code=oauth-code&state={$state}")->assertRedirect('/');
+
+    expect(Converse::linkedAccount('github', 'janedoe')?->is($this->account))->toBeTrue();
 });
 
 it('does not offer oauth for connections that cannot authorize accounts', function (): void {

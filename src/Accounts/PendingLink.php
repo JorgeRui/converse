@@ -39,7 +39,7 @@ class PendingLink
 
     public function platform(): string
     {
-        return $this->thread->driver()->platform();
+        return $this->thread->platform();
     }
 
     public function user(): User

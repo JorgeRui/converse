@@ -410,6 +410,19 @@ class DatabaseConversationStore implements ConversationStore
         return $threadRow instanceof ThreadModel && $this->pendingQuery($threadRow)->exists();
     }
 
+    public function requeueUserMessage(int $id): ?Message
+    {
+        $row = ConverseManager::messageModel()::query()->with('thread')->where('role', MessageRole::User)->find($id);
+
+        if (! $row instanceof MessageModel) {
+            return null;
+        }
+
+        $row->forceFill(['status' => MessageStatus::Pending])->save();
+
+        return $row->toEvent();
+    }
+
     public function completeUserMessage(Message $message): void
     {
         if ($message->storageId() === null) {

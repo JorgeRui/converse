@@ -285,6 +285,8 @@ it('points the existing github app at the new url without touching its credentia
     config()->set('converse.connections.github.app_id', '42');
     config()->set('converse.connections.github.private_key', githubPrivateKey());
     config()->set('converse.connections.github.webhook_secret', 'existing-secret');
+    config()->set('converse.connections.github.client_id', 'Iv1.acme');
+    config()->set('converse.connections.github.client_secret', 'acme-client-secret');
 
     File::append($this->environment.'/.env', 'GITHUB_PRIVATE_KEY="'.githubPrivateKey()."\"\nGITHUB_WEBHOOK_SECRET=existing-secret\n");
 
@@ -294,6 +296,7 @@ it('points the existing github app at the new url without touching its credentia
         ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
+        ->doesntExpectOutputToContain('To link accounts')
         ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
         ->assertSuccessful();
 
@@ -308,6 +311,7 @@ it('points the existing github app at the new url without touching its credentia
 });
 
 it('saves a webhook secret for an existing app that has none', function (): void {
+    config()->set('converse.connections.github.client_id', 'Iv1.acme');
     config()->set('converse.connections.github.app_id', '42');
     config()->set('converse.connections.github.private_key', githubPrivateKey());
     config()->set('converse.connections.github.webhook_secret');
