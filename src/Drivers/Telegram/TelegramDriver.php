@@ -22,6 +22,8 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\KeysAccounts;
+use Laravel\Converse\Contracts\Drivers\ProvidesDeepLinks;
 use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
@@ -49,7 +51,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements KeysAccounts, ProvidesDeepLinks, ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     use ConfiguresTelegramBot;
     use RetriesRateLimits;
@@ -107,7 +109,7 @@ class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, 
     protected function messageEvents(array $message, ?string $eventId): iterable
     {
         $thread = $this->thread($message);
-        $user = $this->user($message['from'] ?? $message['sender_chat'] ?? $message['chat'] ?? []);
+        $user = $this->user($this->sender($message));
         $text = (string) ($message['text'] ?? $message['caption'] ?? '');
         $isDirectMessage = $this->isPrivateChat($message['chat'] ?? null);
 
@@ -370,6 +372,29 @@ class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, 
             Str::lower((string) $requestException->response()->json('description')),
             ['method not found', 'unsupported', 'rich_message', 'parse entities', "can't find end"],
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    protected function sender(array $message): array
+    {
+        $chat = $message['sender_chat'] ?? $message['chat'] ?? [];
+
+        return ($message['is_automatic_forward'] ?? false) === true ? $chat : ($message['from'] ?? $chat);
+    }
+
+    public function accountKey(User $user): ?string
+    {
+        return Str::startsWith($user->id(), '-') ? null : $user->id();
+    }
+
+    public function deepLink(string $payload): ?string
+    {
+        $username = $this->botUsername();
+
+        return $username === '' ? null : "https://t.me/{$username}?start=".rawurlencode($payload);
     }
 
     public function openDirectMessage(string $recipient): Thread

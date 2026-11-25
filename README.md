@@ -24,7 +24,7 @@
 - [Handlers](#handlers)
     - [Creating Handlers](#creating-handlers)
     - [Bot Events](#bot-events)
-    - [Identifying Platform Users](#identifying-platform-users)
+    - [Linking Platform Accounts](#linking-platform-accounts)
     - [Subscriptions](#subscriptions)
     - [Batched Messages](#batched-messages)
     - [Combining Agents and Handlers](#combining-agents-and-handlers)
@@ -366,7 +366,7 @@ The fastest way to connect a GitHub bot is `converse:setup`. Make sure you've [r
 php artisan converse:setup github
 ```
 
-The command opens a GitHub page prefilled with the permissions, events, and webhook URL your bot needs. Once you confirm on GitHub, the command writes `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, and `GITHUB_WEBHOOK_SECRET` to `.env` and prints a link to install the app.
+The command opens a GitHub page prefilled with the permissions, events, and webhook URL your bot needs. Once you confirm on GitHub, the command writes `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET` to `.env` and prints a link to install the app.
 
 <a name="configuring-github-manually"></a>
 #### Configuring GitHub Manually
@@ -574,7 +574,7 @@ Converse::agent('support', SupportAgent::class)
     });
 ```
 
-When Converse [batches](#batched-messages) messages that arrive mid-turn into the next turn, your middleware receives only the newest message in the batch, while an agent still receives every message.
+When Converse [batches](#batched-messages) messages that arrive mid-turn into the next turn, your middleware runs once for each message in the batch. A message your middleware drops is left out of the turn, and the newest message that passes drives it.
 
 Middleware also runs for [scheduled](#scheduled-turns) and [prompted](#prompting-agents) turns, where the user is anonymous, so `EnsureUserIsEmployee` above would drop them. Check `$event->isScheduled()` if you want to let those turns through.
 
@@ -1012,64 +1012,132 @@ public function handleReaction(Reaction $reaction): void
 }
 ```
 
-<a name="identifying-platform-users"></a>
-### Identifying Platform Users
+<a name="linking-platform-accounts"></a>
+### Linking Platform Accounts
 
-Every platform assigns its own user ID, such as `U0123456789` on Slack or a login on GitHub, so the same person has a different ID on each platform. To map a platform sender to one of your application's `User` records, store each platform ID on a related model such as `ConnectedAccount` and look it up by connection name and platform user ID:
+Every platform assigns its own user ID, such as `U0123456789` on Slack, so the same person has a different ID on each platform. Converse can link each platform account to one of your application's users. First, publish and run the migration that stores the links:
 
-```php
-use Laravel\Converse\Contracts\BotEvent;
+```shell
+php artisan vendor:publish --tag=converse-account-migrations
 
-/**
- * Find the user who sent the given bot event.
- */
-public static function userFor(BotEvent $event): ?User
-{
-    if ($event->user()->isAnonymous()) {
-        return null;
-    }
-
-    return static::query()
-        ->where('connection', $event->thread()->connection())
-        ->where('platform_user_id', $event->user()->id())
-        ->first()
-        ?->user;
-}
+php artisan migrate
 ```
 
-You can then use a [middleware](#middleware) to drop events from unlinked users and send them a temporary signed link to connect their account. Because a [`LinkButton`](#link-buttons) opens a URL directly in the browser without hitting your bot, signing the connection name and platform ID into the URL lets the user claim their platform account after signing in:
+The migration stores the application user in a `morphs` column. If your users have UUID or ULID keys, change it to `uuidMorphs` or `ulidMorphs` in the published migration before migrating.
+
+Once a platform account is linked, the `account` method of a [bot event](#bot-events) returns the application user who owns it, or `null` if nobody has linked the account yet:
 
 ```php
-use Illuminate\Support\Facades\URL;
-use Laravel\Converse\Cards\Actions;
-use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\LinkButton;
+public function handleMessage(Message $message): void
+{
+    $user = $message->account();
 
-$url = URL::temporarySignedRoute('accounts.connect', now()->addMinutes(30), [
-    'connection' => $event->thread()->connection(),
-    'id' => $event->user()->id(),
-]);
-
-$event->thread()->sendEphemeral(
-    Card::make('Connect your account')
-        ->withChildren(Actions::make(LinkButton::make('Sign in', $url)))
-        ->withFallback("Sign in to connect your account: {$url}"),
-    $event->user(),
-);
+    // ...
+}
 ```
 
 Because an agent bot closure can accept both the web chat's [`$participant`](#agent-bots) and the incoming `$message`, one bot definition can resolve the application user across every connection:
 
 ```php
 use App\Ai\Agents\SupportAgent;
-use App\Models\ConnectedAccount;
 use App\Models\User;
-use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Facades\Converse;
 
-Converse::agent('support', fn (?User $participant, BotEvent $message) => new SupportAgent(
-    $participant ?? ConnectedAccount::userFor($message),
+Converse::agent('support', fn (?User $participant, Message $message) => new SupportAgent(
+    $participant ?? $message->account(),
 ))->connection('web', 'slack', 'telegram');
+```
+
+<a name="requiring-linked-accounts"></a>
+#### Requiring Linked Accounts
+
+To answer only people who have linked their account, add the `RequireLinkedAccount` [middleware](#middleware) to your bot:
+
+```php
+use Laravel\Converse\Accounts\RequireLinkedAccount;
+
+Converse::agent('support', SupportAgent::class)
+    ->connection('slack', 'telegram', 'github')
+    ->middleware(RequireLinkedAccount::class);
+```
+
+The middleware drops events from people without a linked account and sends them a link instead. Anyone who opens the link becomes the owner of the platform account, so the middleware only sends it where the sender alone can see it: in the direct message the user wrote from, as an ephemeral message on Slack, or by direct message on Telegram. When the bot cannot message a Telegram user first, it asks them to send it a direct message. Until the user links, the bot keeps offering the same link. Events from other bots and from Telegram channels cannot be linked, so the middleware drops them without sending a link. The middleware does not apply to web chat or the terminal, where the [connection's guard and guest settings](#web-chat) decide who may chat, and the `account` method returns `null` there.
+
+The link opens a confirmation page in your application, behind the `web` and `auth` middleware. Like [Laravel Fortify](/docs/{{version}}/fortify), Converse does not ship this page, so you should tell Converse how to render it using the `linkAccountView` method, typically in the `boot` method of your application's `AppServiceProvider`. The closure receives a `PendingLink` that describes the platform account:
+
+```php
+use Laravel\Converse\Accounts\PendingLink;
+use Laravel\Converse\Facades\Converse;
+
+Converse::linkAccountView(fn (PendingLink $link) => view('accounts.link', [
+    'platform' => $link->platform(),
+    'handle' => $link->user()->username() ?? $link->user()->id(),
+    'action' => $link->url(),
+]));
+```
+
+The page should ask the signed-in user to confirm, and submit a `POST` request to the link's `url`. Someone may send a user their own link and ask them to open it, and confirming would let that person's chat account act as the user. So the page should name the platform and the account's handle, and tell the user to continue only if they asked the bot for the link. Display names may be faked, so show the handle rather than the name:
+
+```blade
+<form method="POST" action="{{ $action }}">
+    @csrf
+
+    <p>Connect the {{ $platform }} account <strong>{{ $handle }}</strong> to your account?</p>
+
+    <p>Only continue if you asked the bot for this link yourself.</p>
+
+    <button type="submit">Connect</button>
+</form>
+```
+
+Once the user confirms, Converse links the account, dispatches the `Laravel\Converse\Events\AccountLinked` event, and redirects the browser to `/`, flashing the connection name to the session as `converse.linked`. The bot then tells the user the account is connected and answers the message the user sent before linking, so they do not need to send it again. You may change the redirect path, the middleware that guards these routes, and how many seconds a link stays valid in the `accounts` section of the `config/converse.php` configuration file.
+
+On GitHub, every comment is public, so the bot instead posts a link that signs the user in with GitHub. Signing in proves who owns the GitHub account, so a stranger who opens the link can only link their own account. To support this, add the GitHub App's client ID and client secret to your `.env` file, and add `https://example.com/converse/accounts/github/callback` as the app's callback URL. The `converse:setup` command does both for you when it creates the app. For an app that already exists, generate a client secret and add the callback URL in the app's settings on GitHub, and if you have published the `config/converse.php` configuration file, add the `client_id` and `client_secret` options to its `github` connection:
+
+```ini
+GITHUB_CLIENT_ID=Iv1.0123456789abcdef
+GITHUB_CLIENT_SECRET=your-client-secret
+```
+
+GitHub logins may change, and a new user may later take a login that someone else gave up. For this reason, Converse links each GitHub account by its numeric ID, which it reads from each comment's webhook, so a link never follows a login to a new owner.
+
+<a name="linking-accounts-from-your-application"></a>
+#### Linking Accounts From Your Application
+
+Users may also start linking from your application, such as from a settings page. The `linkCode` method creates a short-lived code for the given user and connection:
+
+```php
+use Laravel\Converse\Facades\Converse;
+
+$code = Converse::linkCode($request->user(), 'telegram');
+
+$code->code(); // link-...
+$code->url();  // https://t.me/your_bot?start=link-...
+```
+
+When a user sends the code to your bot in a direct message, Converse links their platform account to your user and replies that the account is connected. Anyone who sends the code first gets linked, so you should show it only to the signed-in user. Each code works once, and a code posted in a channel or group the bot can read stops working right away. A code never moves a platform account that is already linked to a different user, so that user must unlink it first. On Telegram, the `url` method returns a link that opens a chat with your bot and sends the code for the user. On GitHub, it returns the URL that signs the user in with GitHub. On Slack, `url` returns `null`, so you should show the code and ask the user to send it to your bot in a direct message.
+
+To link, look up, or unlink an account yourself, use the `linkAccount`, `linkedAccount`, and `unlinkAccount` methods. Every link is stored as a `Laravel\Converse\Models\LinkedAccount` model, so you may add a relationship to your `User` model to list or remove a user's links:
+
+```php
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\LinkedAccount;
+
+Converse::linkAccount('slack', 'U0123456789', $user);
+
+Converse::linkedAccount('slack', 'U0123456789'); // App\Models\User
+
+Converse::unlinkAccount('slack', 'U0123456789');
+
+/**
+ * Get the user's linked chat accounts.
+ */
+public function linkedAccounts(): MorphMany
+{
+    return $this->morphMany(LinkedAccount::class, 'account');
+}
 ```
 
 <a name="subscriptions"></a>

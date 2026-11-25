@@ -156,7 +156,7 @@ class Setup
         return (string) config("converse.connections.{$this->connection}.{$key}");
     }
 
-    protected function variable(string $key): string
+    public function variable(string $key): string
     {
         return Str::upper(str_replace('-', '_', Str::snake($this->connection)).'_'.$key);
     }

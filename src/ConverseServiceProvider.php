@@ -13,6 +13,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
@@ -30,6 +31,8 @@ use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\WebTransport;
+use Laravel\Converse\Http\Controllers\Accounts\AuthorizeAccountController;
+use Laravel\Converse\Http\Controllers\Accounts\LinkAccountController;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatFileController;
@@ -61,6 +64,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(ScheduleRegistrar::class);
         $this->app->singleton(ThreadContext::class);
+        $this->app->singleton(AccountLinker::class);
         $this->app->singleton(AttachmentDownloader::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
@@ -68,7 +72,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
 
-        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class, VerifyCallbackSignature::class])
+        $this->app->when([AccountLinker::class, ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class, VerifyCallbackSignature::class])
             ->needs(Repository::class)
             ->give(fn (Application $app): Repository => $app->make('cache')->store(config('converse.cache.store')));
     }
@@ -144,6 +148,8 @@ class ConverseServiceProvider extends ServiceProvider
             $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
         }
 
+        $this->registerAccountRoutes();
+
         Route::name('converse.webhook')->match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class);
     }
 
@@ -161,6 +167,19 @@ class ConverseServiceProvider extends ServiceProvider
                 Route::name('stream')->get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'));
                 Route::name('cancel')->post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection);
                 Route::name('file')->get('{thread}/files/{path}', WebChatFileController::class)->defaults('connection', $connection);
+            });
+    }
+
+    protected function registerAccountRoutes(): void
+    {
+        Route::prefix('converse/accounts')
+            ->name('converse.accounts.')
+            ->middleware((array) config('converse.accounts.middleware', ['web', 'auth']))
+            ->group(function (): void {
+                Route::name('link')->get('link/{token}', [LinkAccountController::class, 'show']);
+                Route::name('link.store')->post('link/{token}', [LinkAccountController::class, 'store']);
+                Route::name('authorize')->get('{connection}/authorize', [AuthorizeAccountController::class, 'redirect']);
+                Route::name('callback')->get('{connection}/callback', [AuthorizeAccountController::class, 'callback']);
             });
     }
 
@@ -199,6 +218,10 @@ class ConverseServiceProvider extends ServiceProvider
         $this->publishesMigrations([
             __DIR__.'/../database/migrations/0001_01_01_000001_create_converse_web_tables.php' => database_path('migrations/0001_01_01_000001_create_converse_web_tables.php'),
         ], 'converse-web-migrations');
+
+        $this->publishesMigrations([
+            __DIR__.'/../database/migrations/0001_01_01_000002_create_converse_account_tables.php' => database_path('migrations/0001_01_01_000002_create_converse_account_tables.php'),
+        ], 'converse-account-migrations');
     }
 
     protected function registerCommands(): void

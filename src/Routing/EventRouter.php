@@ -42,6 +42,16 @@ class EventRouter
             ->then(fn (BotEvent $event) => $this->dispatch($bot, $event, $thread, $others));
     }
 
+    /**
+     * @internal
+     *
+     * @param  Collection<int, Message>  $others
+     */
+    public function deliver(Bot $bot, BotEvent $event, Thread $thread, Collection $others = new Collection): void
+    {
+        $this->dispatch($bot, $event->withThread($thread), $thread, $others);
+    }
+
     /** @internal */
     public function throughMiddleware(Bot $bot, BotEvent $event): ?BotEvent
     {

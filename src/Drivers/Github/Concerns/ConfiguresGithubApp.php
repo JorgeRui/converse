@@ -49,11 +49,13 @@ trait ConfiguresGithubApp
 
         $created = $this->createApp($setup);
 
-        $setup->writeEnvironment([
+        $setup->writeEnvironment(array_filter([
             'app_id' => (string) $created['id'],
             'private_key' => Str::replace("\n", '\n', trim((string) $created['pem'])),
             'webhook_secret' => (string) $created['webhook_secret'],
-        ]);
+            'client_id' => (string) ($created['client_id'] ?? ''),
+            'client_secret' => (string) ($created['client_secret'] ?? ''),
+        ], fn (string $value): bool => $value !== ''));
 
         $setup->finish("{$created['name']} is ready", [
             'Install it here: '.Element::link("{$created['html_url']}/installations/new"),
@@ -72,7 +74,20 @@ trait ConfiguresGithubApp
 
         $this->sendAsApp('PATCH', 'app/hook/config', ['url' => $url, 'content_type' => 'json', 'secret' => $setup->webhookSecret()]);
 
-        $setup->finish("{$app['name']} is ready", "Mention @{$app['slug']} in an issue to try it.");
+        $setup->finish("{$app['name']} is ready", array_filter([
+            "Mention @{$app['slug']} in an issue to try it.",
+            $this->token('client_id') === '' || $this->token('client_secret') === '' ? $this->accountLinkingHint($setup) : '',
+        ], fn (string $step): bool => $step !== ''));
+    }
+
+    protected function accountLinkingHint(Setup $setup): string
+    {
+        return "To link accounts, set {$setup->variable('client_id')} and {$setup->variable('client_secret')}, then add [{$this->accountCallbackUrl($setup)}] as a callback URL in the app's settings.";
+    }
+
+    protected function accountCallbackUrl(Setup $setup): string
+    {
+        return $setup->url().route('converse.accounts.callback', ['connection' => $this->connection()], false);
     }
 
     /**
@@ -155,6 +170,7 @@ trait ConfiguresGithubApp
                 'url' => $setup->url(),
                 'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
                 'redirect_url' => $page,
+                'callback_urls' => [$this->accountCallbackUrl($setup)],
                 'public' => false,
                 'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
                 'default_events' => ['issues', 'issue_comment', 'pull_request', 'pull_request_review_comment'],

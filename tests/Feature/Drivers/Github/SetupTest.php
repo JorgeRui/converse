@@ -96,6 +96,8 @@ function fakeGithub(array $responses = []): void
             'name' => 'Acme Support',
             'pem' => githubPrivateKey(),
             'webhook_secret' => 'hook-secret',
+            'client_id' => 'Iv1.acme',
+            'client_secret' => 'acme-client-secret',
             'html_url' => 'https://github.com/apps/acme-support',
         ], 201),
         '*/app' => Http::response(['name' => 'Acme Support', 'slug' => 'acme-support']),
@@ -124,12 +126,15 @@ it('creates a github app from a manifest', function (): void {
             'url' => 'https://bots.example.com',
             'hook_attributes' => ['url' => 'https://bots.example.com/converse/support/github', 'active' => true],
             'redirect_url' => $browser->url,
+            'callback_urls' => ['https://bots.example.com/converse/accounts/github/callback'],
             'public' => false,
         ])
         ->and(Dotenv::parse(File::get($this->environment.'/.env')))->toMatchArray([
             'GITHUB_APP_ID' => '42',
             'GITHUB_PRIVATE_KEY' => Str::replace("\n", '\n', trim(githubPrivateKey())),
             'GITHUB_WEBHOOK_SECRET' => 'hook-secret',
+            'GITHUB_CLIENT_ID' => 'Iv1.acme',
+            'GITHUB_CLIENT_SECRET' => 'acme-client-secret',
         ])
         ->and(@stream_socket_client('tcp://'.parse_url($browser->url, PHP_URL_HOST).':'.parse_url($browser->url, PHP_URL_PORT)))->toBeFalse();
 
@@ -280,6 +285,8 @@ it('points the existing github app at the new url without touching its credentia
     config()->set('converse.connections.github.app_id', '42');
     config()->set('converse.connections.github.private_key', githubPrivateKey());
     config()->set('converse.connections.github.webhook_secret', 'existing-secret');
+    config()->set('converse.connections.github.client_id', 'Iv1.acme');
+    config()->set('converse.connections.github.client_secret', 'acme-client-secret');
 
     File::append($this->environment.'/.env', 'GITHUB_PRIVATE_KEY="'.githubPrivateKey()."\"\nGITHUB_WEBHOOK_SECRET=existing-secret\n");
 
@@ -289,6 +296,7 @@ it('points the existing github app at the new url without touching its credentia
         ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
         ->doesntExpectOutputToContain('Saved')
+        ->doesntExpectOutputToContain('To link accounts')
         ->expectsOutputToContain('Mention @acme-support in an issue to try it.')
         ->assertSuccessful();
 
@@ -303,6 +311,7 @@ it('points the existing github app at the new url without touching its credentia
 });
 
 it('saves a webhook secret for an existing app that has none', function (): void {
+    config()->set('converse.connections.github.client_id', 'Iv1.acme');
     config()->set('converse.connections.github.app_id', '42');
     config()->set('converse.connections.github.private_key', githubPrivateKey());
     config()->set('converse.connections.github.webhook_secret');
@@ -312,6 +321,7 @@ it('saves a webhook secret for an existing app that has none', function (): void
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->expectsOutputToContain('To link accounts, set GITHUB_CLIENT_ID')
         ->assertSuccessful();
 
     $secret = Dotenv::parse(File::get($this->environment.'/.env'))['GITHUB_WEBHOOK_SECRET'];

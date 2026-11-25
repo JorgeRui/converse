@@ -35,6 +35,8 @@ return [
             'app_id' => env('GITHUB_APP_ID'),
             'private_key' => env('GITHUB_PRIVATE_KEY'),
             'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
+            'client_id' => env('GITHUB_CLIENT_ID'),
+            'client_secret' => env('GITHUB_CLIENT_SECRET'),
         ],
 
         'web' => [
@@ -152,6 +154,23 @@ return [
     'callbacks' => [
         'signing_secret' => env('CONVERSE_CALLBACKS_SIGNING_SECRET', ''),
         'ttl' => env('CONVERSE_CALLBACKS_TTL', 2592000),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Linked Accounts
+    |--------------------------------------------------------------------------
+    |
+    | Chat users may link their platform account to a user in your application.
+    | A link or code expires after "ttl" seconds, the link's routes use this
+    | "middleware", and "redirect" is where the browser goes once linked.
+    |
+    */
+
+    'accounts' => [
+        'middleware' => ['web', 'auth'],
+        'redirect' => env('CONVERSE_ACCOUNTS_REDIRECT', '/'),
+        'ttl' => env('CONVERSE_ACCOUNTS_TTL', 900),
     ],
 
     /*
