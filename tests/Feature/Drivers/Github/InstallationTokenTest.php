@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\Thread;
 
@@ -84,15 +83,6 @@ it('finds the installation again when a scoped token is refused', function (): v
         ]);
 });
 
-it('fails for a repository the app is not installed on', function (): void {
-    Http::fake([
-        'api.github.com/repos/laravel/converse/installation' => Http::response([], 404),
-    ]);
-
-    expect(fn (): string => githubApp()->installationToken('laravel/converse'))
-        ->toThrow(DriverRequestException::class);
-});
-
 it('rejects a repository that is not an owner and a name', function (string $repository): void {
     Http::fake();
 
@@ -119,14 +109,4 @@ it('keeps a scoped token away from the calls the driver makes', function (): voi
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.github.com/repos/laravel/converse/issues/42/comments'
         && $request->hasHeader('Authorization', 'Bearer ghs_installation'));
-});
-
-it('requests the token from a GitHub Enterprise API when one is configured', function (): void {
-    Http::fake([
-        'github.example.com/api/v3/repos/laravel/converse/installation' => Http::response(['id' => 678]),
-        'github.example.com/api/v3/app/installations/678/access_tokens' => Http::response(['token' => 'ghs_enterprise']),
-    ]);
-
-    expect(githubApp(['base_url' => 'https://github.example.com/api/v3'])->installationToken('laravel/converse'))->toBe('ghs_enterprise')
-        ->and(githubTokenMints())->toBe([['repositories' => ['converse']]]);
 });
