@@ -419,6 +419,30 @@ On GitHub, an event's [user](#bot-events) `id` method returns the author's GitHu
 
 Your bot may add and remove the eight reactions GitHub supports, which map to these `Emoji` enum cases: `ThumbsUp`, `ThumbsDown`, `Laugh`, `Thinking`, `Heart`, `Party`, `Rocket`, and `Eyes`. GitHub doesn't deliver reaction events to your bot, and while your bot may edit an issue or pull request body, it can't delete it. To check which other features GitHub supports, check out the [capabilities](#capabilities) table.
 
+<a name="github-installation-tokens"></a>
+#### GitHub Installation Tokens
+
+Sometimes another GitHub client, such as GitHub's MCP server, should act as your bot. Instead of signing a GitHub App token yourself, you may ask the GitHub driver for an installation access token using the `installationToken` method. Since `Converse::connection` may return any driver, check for the `GithubDriver` before calling it:
+
+```php
+use Laravel\Converse\Drivers\Github\GithubDriver;
+use Laravel\Converse\Facades\Converse;
+
+$github = Converse::connection('github');
+
+if ($github instanceof GithubDriver) {
+    $token = $github->installationToken('laravel/converse');
+}
+```
+
+By default, the token can only reach the repository you name, which makes it safe to hand to an agent's tools. If the client needs every repository your GitHub App's installation serves, set the `scoped` argument to `false`. Converse then returns the same token it uses for its own GitHub requests:
+
+```php
+$token = $github->installationToken('laravel/converse', scoped: false);
+```
+
+GitHub installation tokens expire after an hour. Converse caches each token and replaces it before it expires, so you should call `installationToken` each time you need a token instead of storing the value yourself.
+
 <a name="defining-bots"></a>
 ## Defining Bots
 

@@ -45,6 +45,7 @@ use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Exceptions\InvalidCardException;
+use Laravel\Converse\Exceptions\InvalidIdentifierException;
 use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -618,15 +619,28 @@ class GithubDriver extends Driver implements AuthorizesAccounts, ProvidesSetup, 
             ->contains(fn (mixed $error): bool => is_array($error) && Str::startsWith((string) ($error['message'] ?? ''), 'Body is too long'));
     }
 
-    protected function accessToken(string $path, bool $retry = true): string
+    public function installationToken(string $repository, bool $scoped = true): string
+    {
+        if (preg_match('#^[^/\s]+/[^/\s]+$#D', $repository) !== 1) {
+            throw new InvalidIdentifierException("Invalid GitHub repository [{$repository}].");
+        }
+
+        return $this->accessToken($this->repositoryPath($repository), scope: $scoped ? $repository : null);
+    }
+
+    protected function accessToken(string $path, bool $retry = true, ?string $scope = null): string
     {
         $installation = $this->installationId($path);
 
         try {
             return $this->cache()->remember(
-                $this->tokenCacheKey($installation),
+                $this->tokenCacheKey($installation, $scope),
                 static::TOKEN_TTL,
-                fn (): string => (string) $this->sendAsApp('POST', "app/installations/{$installation}/access_tokens")->json('token', '')
+                fn (): string => (string) $this->sendAsApp(
+                    'POST',
+                    "app/installations/{$installation}/access_tokens",
+                    $scope === null ? [] : ['repositories' => [Str::after($scope, '/')]],
+                )->json('token', '')
                     ?: throw new DriverException("GitHub did not issue an access token for the installation [{$installation}]."),
             );
         } catch (DriverRequestException $driverRequestException) {
@@ -636,16 +650,18 @@ class GithubDriver extends Driver implements AuthorizesAccounts, ProvidesSetup, 
 
             $this->forgetInstallation($path);
 
-            return $this->accessToken($path, false);
+            return $this->accessToken($path, false, $scope);
         }
     }
 
     protected function forgetInstallation(string $path): void
     {
-        $installation = $this->cache()->pull($this->installationCacheKey($this->repositoryOf($path)));
+        $repository = $this->repositoryOf($path);
+        $installation = $this->cache()->pull($this->installationCacheKey($repository));
 
         if (is_string($installation)) {
             $this->cache()->forget($this->tokenCacheKey($installation));
+            $this->cache()->forget($this->tokenCacheKey($installation, $repository));
         }
     }
 
@@ -654,9 +670,9 @@ class GithubDriver extends Driver implements AuthorizesAccounts, ProvidesSetup, 
         return preg_match('#^repos/([^/]+/[^/]+)#', $path, $matches) === 1 ? $matches[1] : '';
     }
 
-    protected function tokenCacheKey(string $installation): string
+    protected function tokenCacheKey(string $installation, ?string $scope = null): string
     {
-        return $this->cacheKey('github-token', null, $this->connection(), $this->token('app_id'), $installation);
+        return $this->cacheKey('github-token', null, $this->connection(), $this->token('app_id'), $installation, ...array_filter([$scope]));
     }
 
     protected function installationId(string $path): string
