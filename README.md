@@ -1023,6 +1023,8 @@ php artisan vendor:publish --tag=converse-account-migrations
 php artisan migrate
 ```
 
+The migration stores the application user in a `morphs` column. If your users have UUID or ULID keys, change it to `uuidMorphs` or `ulidMorphs` in the published migration before migrating.
+
 Once a platform account is linked, the `account` method of a [bot event](#bot-events) returns the application user who owns it, or `null` if nobody has linked the account yet:
 
 ```php
@@ -1060,7 +1062,7 @@ Converse::agent('support', SupportAgent::class)
     ->middleware(RequireLinkedAccount::class);
 ```
 
-The middleware drops events from people without a linked account and sends them a link instead. Anyone who opens the link becomes the owner of the platform account, so the middleware only sends it where the sender alone can see it: in the direct message the user wrote from, as an ephemeral message on Slack, or by direct message on Telegram. When the bot cannot message a Telegram user first, it asks them to send it a direct message. Web chat users are already signed in, so the middleware lets them through.
+The middleware drops events from people without a linked account and sends them a link instead. Anyone who opens the link becomes the owner of the platform account, so the middleware only sends it where the sender alone can see it: in the direct message the user wrote from, as an ephemeral message on Slack, or by direct message on Telegram. When the bot cannot message a Telegram user first, it asks them to send it a direct message. The middleware does not apply to web chat or the terminal, where the [connection's guard and guest settings](#web-chat) decide who may chat, and the `account` method returns `null` there.
 
 The link opens a confirmation page in your application, behind the `web` and `auth` middleware. Like [Laravel Fortify](/docs/{{version}}/fortify), Converse does not ship this page, so you should tell Converse how to render it using the `linkAccountView` method, typically in the `boot` method of your application's `AppServiceProvider`. The closure receives a `PendingLink` that describes the platform account:
 
@@ -1091,7 +1093,7 @@ The page should ask the signed-in user to confirm, and submit a `POST` request t
 
 Once the user confirms, Converse links the account, dispatches the `Laravel\Converse\Events\AccountLinked` event, and redirects the browser to `/`, flashing the connection name to the session as `converse.linked`. The bot then tells the user the account is connected and answers the message the user sent before linking, so they do not need to send it again. You may change the redirect path, the middleware that guards these routes, and how many seconds a link stays valid in the `accounts` section of the `config/converse.php` configuration file.
 
-On GitHub, every comment is public, so the bot instead posts a link that signs the user in with GitHub. Signing in proves who owns the GitHub account, so a stranger who opens the link can only link their own account. To support this, add the GitHub App's client ID and client secret to your `.env` file, and add `https://example.com/converse/accounts/github/callback` as the app's callback URL. The `converse:setup` command does both for you:
+On GitHub, every comment is public, so the bot instead posts a link that signs the user in with GitHub. Signing in proves who owns the GitHub account, so a stranger who opens the link can only link their own account. To support this, add the GitHub App's client ID and client secret to your `.env` file, and add `https://example.com/converse/accounts/github/callback` as the app's callback URL. The `converse:setup` command does both for you when it creates the app. For an app that already exists, generate a client secret and add the callback URL in the app's settings on GitHub, and if you have published the `config/converse.php` configuration file, add the `client_id` and `client_secret` options to its `github` connection:
 
 ```ini
 GITHUB_CLIENT_ID=Iv1.0123456789abcdef

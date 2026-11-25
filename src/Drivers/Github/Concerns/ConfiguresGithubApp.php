@@ -74,7 +74,20 @@ trait ConfiguresGithubApp
 
         $this->sendAsApp('PATCH', 'app/hook/config', ['url' => $url, 'content_type' => 'json', 'secret' => $setup->webhookSecret()]);
 
-        $setup->finish("{$app['name']} is ready", "Mention @{$app['slug']} in an issue to try it.");
+        $setup->finish("{$app['name']} is ready", array_filter([
+            "Mention @{$app['slug']} in an issue to try it.",
+            $this->token('client_id') === '' || $this->token('client_secret') === '' ? $this->accountLinkingHint($setup) : null,
+        ]));
+    }
+
+    protected function accountLinkingHint(Setup $setup): string
+    {
+        return "To link accounts, set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, then add [{$this->accountCallbackUrl($setup)}] as a callback URL in the app's settings.";
+    }
+
+    protected function accountCallbackUrl(Setup $setup): string
+    {
+        return $setup->url().route('converse.accounts.callback', ['connection' => $this->connection()], false);
     }
 
     /**
@@ -157,7 +170,7 @@ trait ConfiguresGithubApp
                 'url' => $setup->url(),
                 'hook_attributes' => ['url' => $setup->webhookUrl(), 'active' => true],
                 'redirect_url' => $page,
-                'callback_urls' => [$setup->url().route('converse.accounts.callback', ['connection' => $this->connection()], false)],
+                'callback_urls' => [$this->accountCallbackUrl($setup)],
                 'public' => false,
                 'default_permissions' => ['issues' => 'write', 'pull_requests' => 'write', 'metadata' => 'read'],
                 'default_events' => ['issues', 'issue_comment', 'pull_request', 'pull_request_review_comment'],

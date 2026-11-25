@@ -317,6 +317,7 @@ it('saves a webhook secret for an existing app that has none', function (): void
     $this->artisan('converse:setup', ['connection' => 'github'])
         ->expectsConfirmation('Continue setup with Acme Support?', 'yes')
         ->expectsQuestion('What is the public URL of your application?', 'https://tunnel.example.com')
+        ->expectsOutputToContain('To link accounts, set GITHUB_CLIENT_ID')
         ->assertSuccessful();
 
     $secret = Dotenv::parse(File::get($this->environment.'/.env'))['GITHUB_WEBHOOK_SECRET'];

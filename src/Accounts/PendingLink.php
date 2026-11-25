@@ -39,7 +39,7 @@ class PendingLink
 
     public function platform(): string
     {
-        return (string) config("converse.connections.{$this->connection}.driver", $this->connection);
+        return $this->thread->driver()->platform();
     }
 
     public function user(): User

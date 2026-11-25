@@ -179,6 +179,35 @@ it('burns a code posted outside a direct message', function (): void {
         ->and(collect(telegramSent())->last()['text'])->toContain('invalid or has expired');
 });
 
+it('tells a linked user their account is connected when a code is sent again', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram');
+
+    $code = Converse::linkCode($this->account, 'telegram');
+
+    telegramIncoming(telegramUpdate(['text' => $code->code()]));
+    telegramIncoming(telegramUpdate(['message_id' => 63, 'text' => $code->code()]));
+
+    expect(LinkedAccount::query()->count())->toBe(1)
+        ->and(telegramSent()[1]['text'])->toContain('Your account is connected');
+});
+
+it('does not offer a link to a channel post', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
+
+    Converse::bot('support', MessageHandler::class)->connection('telegram')->middleware(RequireLinkedAccount::class);
+
+    $payload = telegramUpdate(['chat' => ['id' => -100123, 'type' => 'channel', 'title' => 'News'], 'sender_chat' => ['id' => -100123, 'type' => 'channel', 'title' => 'News']]);
+    $payload['channel_post'] = $payload['message'];
+    unset($payload['message'], $payload['channel_post']['from']);
+
+    telegramIncoming($payload);
+
+    expect($this->handled)->toBeEmpty()
+        ->and(telegramSent())->toBeEmpty();
+});
+
 it('reports a code as expired once its account is gone', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 

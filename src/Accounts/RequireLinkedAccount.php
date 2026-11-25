@@ -21,6 +21,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Models\LinkedAccount;
+use Laravel\Converse\Thread;
 
 class RequireLinkedAccount
 {
@@ -34,11 +35,13 @@ class RequireLinkedAccount
             return $next($event);
         }
 
-        if ($this->linker->find($event->thread()->connection(), $event->user()) instanceof LinkedAccount) {
+        $connection = $event->thread()->connection();
+
+        if ($this->linker->find($connection, $event->user()) instanceof LinkedAccount) {
             return $next($event);
         }
 
-        if (! $event->user()->isBot() && ($event instanceof Message || $event instanceof Command || $event instanceof Action)) {
+        if ($this->linker->key($connection, $event->user()) !== null && ($event instanceof Message || $event instanceof Command || $event instanceof Action)) {
             $this->prompt($event);
         }
 
@@ -52,20 +55,20 @@ class RequireLinkedAccount
 
         if ($driver instanceof AuthorizesAccounts && ! $event->isDirectMessage()) {
             if ($this->linker->firstPublicPrompt($event)) {
-                $thread->send($this->card($this->linker->linkUrl($this->linker->request($event, $thread))));
+                $thread->send($this->card($event, $thread));
             }
 
             return;
         }
 
         if ($event->isDirectMessage()) {
-            $thread->send($this->card($this->linker->linkUrl($this->linker->request($event, $thread))));
+            $thread->send($this->card($event, $thread));
 
             return;
         }
 
         if ($driver instanceof SupportsSendEphemeralMessages) {
-            $thread->sendEphemeral($this->card($this->linker->linkUrl($this->linker->request($event, $thread, ephemeral: true))), $event->user());
+            $thread->sendEphemeral($this->card($event, $thread, ephemeral: true), $event->user());
 
             return;
         }
@@ -86,7 +89,7 @@ class RequireLinkedAccount
         try {
             $direct = $this->registrar->directMessage($thread->connection(), $event->user(), $thread->bot());
 
-            $direct->send($this->card($this->linker->linkUrl($this->linker->request($event, $direct))));
+            $direct->send($this->card($event, $direct));
         } catch (DriverException) {
             return false;
         }
@@ -94,8 +97,10 @@ class RequireLinkedAccount
         return true;
     }
 
-    protected function card(string $url): Card
+    protected function card(BotEvent $event, Thread $thread, bool $ephemeral = false): Card
     {
+        $url = $this->linker->linkUrl($this->linker->request($event, $thread, $ephemeral));
+
         return Card::make('Connect your account')
             ->add(Text::make('Connect your '.config('app.name').' account to keep chatting.'))
             ->add(Actions::make(LinkButton::make('Connect account', $url)));

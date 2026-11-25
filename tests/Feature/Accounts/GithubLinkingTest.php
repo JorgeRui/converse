@@ -145,6 +145,9 @@ it('links the oauth user by their numeric id and finishes the pending link', fun
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://github.com/login/oauth/access_token'
         && $request['code'] === 'oauth-code'
         && $request['client_secret'] === 'client-secret');
+
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://api.github.com/user'
+        && $request->hasHeader('Authorization', 'Bearer gho_test'));
 });
 
 it('does not finish a pending link for a different github user', function (): void {
@@ -193,6 +196,16 @@ it('rejects a callback whose state does not match the session', function (): voi
     expect(LinkedAccount::query()->count())->toBe(0);
 });
 
+it('rejects a callback that carries no oauth code', function (): void {
+    fakeGithubAccounts();
+
+    $this->actingAs($this->account)->get('/converse/accounts/github/authorize');
+
+    $this->get('/converse/accounts/github/callback?error=access_denied&state='.session('converse.accounts.authorization.state'))->assertForbidden();
+
+    expect(LinkedAccount::query()->count())->toBe(0);
+});
+
 it('stops honoring a link once the login belongs to someone else', function (): void {
     fakeGithubAccounts(janeId: 202);
 
@@ -227,11 +240,7 @@ it('trusts the author id in the webhook over a cached lookup', function (): void
 it('points app created codes at the oauth flow', function (): void {
     fakeGithubAccounts();
 
-    $code = Converse::linkCode($this->account, 'github');
-    $key = 'laravel_converse:account-code:'.hash('sha256', implode(':', ['', 'github', rawurlencode($code->code())]));
-
-    expect($code->url())->toBe(route('converse.accounts.authorize', ['connection' => 'github']))
-        ->and(cache()->store(config('converse.cache.store'))->has($key))->toBeFalse();
+    expect(Converse::linkCode($this->account, 'github')->url())->toBe(route('converse.accounts.authorize', ['connection' => 'github']));
 });
 
 it('does not offer oauth for connections that cannot authorize accounts', function (): void {

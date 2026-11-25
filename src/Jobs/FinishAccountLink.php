@@ -12,6 +12,7 @@ use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Routing\EventRouter;
@@ -46,7 +47,7 @@ class FinishAccountLink implements ShouldQueue
                 : $link->thread()->send($linker->linkedMessage());
         }
 
-        $row = $link->messageId() === null ? null : MessageModel::query()->with('thread')->find($link->messageId());
+        $row = $link->messageId() === null ? null : ConverseManager::messageModel()::query()->with('thread')->find($link->messageId());
 
         if (! $row instanceof MessageModel || ! $registrar->has($link->bot())) {
             return;

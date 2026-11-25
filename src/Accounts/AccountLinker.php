@@ -203,7 +203,7 @@ class AccountLinker
         $account = is_array($payload) ? $this->resolveAccount($payload) : null;
 
         if (! $account instanceof Model) {
-            $event->thread()->send($this->expiredMessage());
+            $event->thread()->send($this->find($connection, $event->user()) instanceof LinkedAccount ? $this->linkedMessage() : $this->expiredMessage());
 
             return true;
         }
