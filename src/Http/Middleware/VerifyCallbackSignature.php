@@ -7,6 +7,7 @@ namespace Laravel\Converse\Http\Middleware;
 use Closure;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Support\CallbackSigner;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,7 +27,7 @@ class VerifyCallbackSignature
         $nonce = (string) $request->header('Converse-Nonce');
         $tolerance = (int) $tolerance;
 
-        abort_unless(ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= $tolerance, 403);
+        abort_unless(ctype_digit($timestamp) && abs(Date::now()->getTimestamp() - (int) $timestamp) <= $tolerance, 403);
 
         abort_unless($this->signer->verify(
             (string) $request->header('Converse-Signature'),

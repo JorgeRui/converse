@@ -8,6 +8,8 @@ use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Support\CallbackSigner;
 
 beforeEach(function (): void {
+    $this->freezeTime();
+
     config()->set('converse.callbacks.signing_secret', 'callback-secret');
 
     Route::post('/callbacks', fn (): string => 'ok')->middleware('converse.signed');
@@ -16,7 +18,7 @@ beforeEach(function (): void {
 
 function deliverSignedCallback(string $uri = '/callbacks', array $overrides = [], string $body = '{"type":"action"}', ?int $signedAt = null, ?string $nonce = null)
 {
-    $timestamp = (string) ($signedAt ?? time());
+    $timestamp = (string) ($signedAt ?? now()->getTimestamp());
     $nonce ??= Str::random(32);
     $signature = new CallbackSigner()->sign($timestamp, $nonce, $body);
 
@@ -36,14 +38,14 @@ it('accepts a correctly signed request', function (): void {
 });
 
 it('rejects a request signed with another secret', function (): void {
-    $forged = new CallbackSigner()->sign((string) time(), 'nonce-1', '{"type":"action"}');
+    $forged = new CallbackSigner()->sign((string) now()->getTimestamp(), 'nonce-1', '{"type":"action"}');
     config()->set('converse.callbacks.signing_secret', 'other-secret');
 
     deliverSignedCallback(overrides: ['Converse-Signature' => $forged])->assertForbidden();
 });
 
 it('rejects a request whose body was altered after signing', function (): void {
-    $signed = new CallbackSigner()->sign((string) time(), 'nonce-1', '{"type":"action"}');
+    $signed = new CallbackSigner()->sign((string) now()->getTimestamp(), 'nonce-1', '{"type":"action"}');
 
     deliverSignedCallback(overrides: ['Converse-Signature' => $signed], body: '{"type":"tampered"}')->assertForbidden();
 });
@@ -53,20 +55,20 @@ it('rejects a request without signature headers', function (): void {
 });
 
 it('rejects a replayed request outside the default tolerance', function (): void {
-    deliverSignedCallback(signedAt: time() - 301)->assertForbidden();
+    deliverSignedCallback(signedAt: now()->getTimestamp() - 301)->assertForbidden();
 });
 
 it('rejects a request timestamped in the future', function (): void {
-    deliverSignedCallback(signedAt: time() + 301)->assertForbidden();
+    deliverSignedCallback(signedAt: now()->getTimestamp() + 301)->assertForbidden();
 });
 
 it('accepts a request inside the default tolerance', function (): void {
-    deliverSignedCallback(signedAt: time() - 290)->assertOk();
+    deliverSignedCallback(signedAt: now()->getTimestamp() - 290)->assertOk();
 });
 
 it('applies the tolerance given as a middleware parameter', function (): void {
-    deliverSignedCallback('/strict-callbacks', signedAt: time() - 30)->assertForbidden();
-    deliverSignedCallback('/strict-callbacks', signedAt: time() - 5)->assertOk();
+    deliverSignedCallback('/strict-callbacks', signedAt: now()->getTimestamp() - 30)->assertForbidden();
+    deliverSignedCallback('/strict-callbacks', signedAt: now()->getTimestamp() - 5)->assertOk();
 });
 
 it('rejects a timestamp that is not a number', function (): void {
@@ -86,5 +88,5 @@ it('does not remember the nonce of a request that failed verification', function
 it('refuses to sign or verify without a secret', function (): void {
     config()->set('converse.callbacks.signing_secret', '');
 
-    new CallbackSigner()->sign((string) time(), 'nonce-1', '{}');
+    new CallbackSigner()->sign((string) now()->getTimestamp(), 'nonce-1', '{}');
 })->throws(InvalidActionCallbackException::class, 'converse.callbacks.signing_secret');
