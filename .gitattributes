@@ -4,7 +4,6 @@
 *.php diff=php
 
 /.agents export-ignore
-/.claude export-ignore
 /.github export-ignore
 /art export-ignore
 /packages export-ignore
@@ -17,7 +16,6 @@
 .oxlintrc.json export-ignore
 AGENTS.md export-ignore
 CHANGELOG.md export-ignore
-CLAUDE.md export-ignore
 package.json export-ignore
 phpstan.neon.dist export-ignore
 phpunit.xml.dist export-ignore

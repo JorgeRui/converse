@@ -1,8 +1,7 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/converse/compare/v0.1.0...1.x)
+## [Unreleased](https://github.com/laravel/converse/compare/v1.0.0...1.x)
 
+## v1.0.0
 
-## v0.1.0 (2026-xx-xx)
-
-Initial pre-release.
+Initial release.
