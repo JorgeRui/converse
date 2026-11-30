@@ -1,6 +1,6 @@
 <p align="center">
-    <img alt="Laravel Converse Logo Light Mode" src="/art/logo-light-mode.png#gh-light-mode-only"/>
-    <img alt="Laravel Converse Logo Dark Mode" src="/art/logo-dark-mode.png#gh-dark-mode-only"/>
+    <img alt="Laravel Converse Logo Light Mode" src="/art/logo-light-mode.png#gh-light-mode-only" width="420"/>
+    <img alt="Laravel Converse Logo Dark Mode" src="/art/logo-dark-mode.png#gh-dark-mode-only" width="420"/>
 </p>
 
 <p align="center">
