@@ -1,6 +1,11 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/converse/compare/v1.0.0...1.x)
+## [Unreleased](https://github.com/laravel/converse/compare/v1.0.1...1.x)
+
+## [v1.0.1](https://github.com/laravel/converse/compare/v1.0.0...v1.0.1) - 2026-12-01
+
+- fix: frontend skills into `converse-development` by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/converse/pull/92
+- chore: light and dark mode logos to the `README.md` by [@nunomaduro](https://github.com/nunomaduro) in https://github.com/laravel/converse/pull/91
 
 ## v1.0.0
 
