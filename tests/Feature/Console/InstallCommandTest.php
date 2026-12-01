@@ -419,6 +419,34 @@ it('tells the developer what to run when the Node installation fails', function 
         ->assertSuccessful();
 });
 
+it('refreshes the Boost skills once the Node dependencies are installed', function (): void {
+    $runs = 0;
+    Artisan::command('boost:update', function () use (&$runs): void {
+        $runs++;
+    });
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+
+    install();
+
+    expect($runs)->toBe(1);
+});
+
+it('leaves the Boost skills alone when the Node dependencies are not installed', function (bool $fails): void {
+    $runs = 0;
+    Artisan::command('boost:update', function () use (&$runs): void {
+        $runs++;
+    });
+    Process::fake(['*' => Process::result(exitCode: $fails ? 1 : 0)]);
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+
+    install(node: $fails);
+
+    expect($runs)->toBe(0);
+})->with([
+    'declined' => [false],
+    'failed' => [true],
+]);
+
 it('registers the assistant agent without scaffolding the web chat when told to', function (): void {
     packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
 

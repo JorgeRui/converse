@@ -323,6 +323,17 @@ class InstallCommand extends Command
         }
 
         $this->components->info('Node dependencies installed successfully.');
+
+        $this->refreshBoostSkills();
+    }
+
+    protected function refreshBoostSkills(): void
+    {
+        if ($this->getApplication()?->has('boost:update') !== true) {
+            return;
+        }
+
+        $this->call('boost:update');
     }
 
     protected function framework(): ?string
