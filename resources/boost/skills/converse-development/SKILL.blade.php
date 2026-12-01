@@ -1,10 +1,19 @@
 ---
 name: converse-development
-description: Laravel Converse chat bots on Slack, Telegram, GitHub, and the server side of the web chat. Use when work touches `routes/bot.php`, the `Converse` facade, a `Laravel\Converse` class, `config/converse.php`, or a `converse:*` or `make:bot` command, or when a Converse bot ignores messages, replies twice, or fails webhook verification. For the Vue or React chat page, use converse-vue or converse-react. For an AI SDK agent that no bot answers through, use ai-sdk-development.
+description: >-
+  Laravel Converse chat bots on Slack, Telegram, GitHub, and the server side of the web chat. Use when work touches `routes/bot.php`, the `Converse` facade, a `Laravel\Converse` class, `config/converse.php`, or a `converse:*` or `make:bot` command, or when a Converse bot ignores messages, replies twice, or fails webhook verification.
+@if ($assist->hasPackage('@laravel/converse-vue'))
+  Also use when a Vue page renders a `Converse::chat()` payload or imports from `@laravel/converse-vue`.
+@endif
+@if ($assist->hasPackage('@laravel/converse-react'))
+  Also use when a React page renders a `Converse::chat()` payload or imports from `@laravel/converse-react`.
+@endif
+  For an AI SDK agent that no bot answers through, use ai-sdk-development.
 license: MIT
 metadata:
   author: laravel
 ---
+@verbatim
 
 # Converse development
 
@@ -41,7 +50,7 @@ Each kind of work has one entry point:
 - Start an agent turn from an application event → `->thread(...)->prompt('...', key: '...')`
 - Run an agent turn on a schedule → `->schedule('prompt', 'name')->in($connection, '#channel')` and a frequency method
 - Act on the current thread from an agent tool → resolve `Laravel\Converse\ThreadContext` and call `thread()`
-- Serve a chat in the application's own pages → the `web` connection and `Converse::chat()`, then the `converse-vue` or `converse-react` skill for the page
+- Serve a chat in the application's own pages → the `web` connection and `Converse::chat()`, then `references/chat-page.md` for the page
 - Support a platform that Converse does not ship → `Converse::extend()` and a class that extends `Laravel\Converse\Drivers\Driver`
 
 ## Register, answer, and test a bot
@@ -95,6 +104,10 @@ Converse::incoming('deploy', Message::make(
 $fake->assertSent('Deploying...');
 ```
 
+## Build the chat page
+
+Read `references/chat-page.md` before you change a chat page or a client of the `web` connection.
+
 ## Artisan commands
 
 - `make:bot` creates a handler in `app/Bots`, or with `--agent`, an agent that already uses `RemembersConversations`.
@@ -102,7 +115,7 @@ $fake->assertSent('Deploying...');
 - `converse:chat` chats with a bot in the terminal, with no platform, deployment, or queue worker.
 - `converse:list` lists the registered bots and their connections.
 - `converse:schedule:list` and `converse:schedule:run` list scheduled turns and dispatch one now.
-- `converse:webhook-secret` writes a webhook secret to `.env`, and `converse:webhook-register` registers the webhook URL with platforms that accept it through an API, such as Telegram. Run `converse:webhook-register` in every environment the bot runs in.
+- `converse:setup {connection?}` connects a chat platform to one of your bots. Pass `--bot` to choose the bot that answers on the connection.
 
 ## Keep delivery working
 
@@ -148,3 +161,4 @@ $fake->assertSent('Deploying...');
 A fake's string assertions match substrings, and they match cards by fallback text. To check exact content or the target thread, pass a closure.
 
 The change is verified when every changed routing branch, platform fallback, and web response status has a passing test at the boundary that owns it.
+@endverbatim
