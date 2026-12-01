@@ -104,14 +104,10 @@ Converse::incoming('deploy', Message::make(
 $fake->assertSent('Deploying...');
 ```
 
-@endverbatim
-@if ($assist->hasPackage('@laravel/converse-vue') || $assist->hasPackage('@laravel/converse-react'))
 ## Build the chat page
 
-The page renders the `Converse::chat()` payload through the installed frontend package. Read `references/chat-page.md` before you change the page.
+Read `references/chat-page.md` before you change a chat page or a client of the `web` connection.
 
-@endif
-@verbatim
 ## Artisan commands
 
 - `make:bot` creates a handler in `app/Bots`, or with `--agent`, an agent that already uses `RemembersConversations`.
