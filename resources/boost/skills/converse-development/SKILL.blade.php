@@ -50,7 +50,7 @@ Each kind of work has one entry point:
 - Start an agent turn from an application event → `->thread(...)->prompt('...', key: '...')`
 - Run an agent turn on a schedule → `->schedule('prompt', 'name')->in($connection, '#channel')` and a frequency method
 - Act on the current thread from an agent tool → resolve `Laravel\Converse\ThreadContext` and call `thread()`
-- Serve a chat in the application's own pages → the `web` connection and `Converse::chat()`
+- Serve a chat in the application's own pages → the `web` connection and `Converse::chat()`, then `references/chat-page.md` for the page
 - Support a platform that Converse does not ship → `Converse::extend()` and a class that extends `Laravel\Converse\Drivers\Driver`
 
 ## Register, answer, and test a bot
