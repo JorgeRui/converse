@@ -16,7 +16,7 @@ Laravel Converse provides a unified API for building chat bots that communicate 
 
 ## Official Documentation
 
-Documentation for Converse can be found on the [Laravel website](https://laravel.com/docs/converse).
+Documentation for Converse can be found on the [Laravel website](https://laravel.com/php/docs/converse).
 
 ## Contributing
 
