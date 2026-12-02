@@ -146,6 +146,7 @@ Read `references/chat-page.md` before you change a chat page or a client of the 
 
 - Cards and their elements are immutable. Chain `with*`, `primary`, and similar methods, or assign the result.
 - GitHub escapes a plain string. To format text or mention a user, send `Markdown::make(...)`.
+- Converse's own replies, approval cards, account link prompts, and web chat errors come from the `converse::messages` translations. Run `php artisan vendor:publish --tag=converse-lang` and translate `lang/vendor/converse/{locale}/messages.php`. Queued turns use the application's default locale. Keep `approve` and `reject` in the GitHub reply hint, since text replies are matched in English.
 - Platforms support different features. Before you edit, delete, react, send an attachment, or send an ephemeral or direct message, check `$thread->supports(Capability::...)`, or catch `UnsupportedCapabilityException`.
 - A `Button` with `withCallbackUrl()` requires `CONVERSE_CALLBACKS_SIGNING_SECRET`.
 

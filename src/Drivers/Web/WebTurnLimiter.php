@@ -100,7 +100,7 @@ class WebTurnLimiter
     protected function tooManyRunning(): JsonResponse
     {
         return $this->noStore([
-            'message' => 'Too many answers are running at once. Try again once one has finished.',
+            'message' => __('converse::messages.web.concurrent_turns'),
             'code' => 'concurrent_turn_limit',
         ], 429);
     }
@@ -108,7 +108,7 @@ class WebTurnLimiter
     protected function tooManyAtOnce(): JsonResponse
     {
         return $this->noStore([
-            'message' => 'Too many messages. Try again in 1 second.',
+            'message' => __('converse::messages.web.rate_limited'),
             'code' => 'rate_limited',
             'retryAfter' => 1,
         ], 429)->header('Retry-After', '1');

@@ -43,7 +43,7 @@ class Actions implements CardElement
 
     public function fallbackText(): string
     {
-        return 'Choose an action';
+        return __('converse::messages.cards.choose_action');
     }
 
     public function validate(): void

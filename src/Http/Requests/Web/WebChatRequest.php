@@ -92,7 +92,7 @@ class WebChatRequest extends FormRequest
             },
             function (Validator $validator): void {
                 if ($validator->errors()->isEmpty() && $this->sendsCommandWithAttachments()) {
-                    $validator->errors()->add('files', 'A command may not carry attachments.');
+                    $validator->errors()->add('files', __('converse::messages.web.command_attachments'));
                 }
             },
             function (Validator $validator): void {
@@ -227,12 +227,12 @@ class WebChatRequest extends FormRequest
 
     protected function tooLarge(UploadPolicy $policy): string
     {
-        return 'The attachment may not be larger than '.Number::fileSize($policy->maxBytes()).'.';
+        return __('converse::messages.web.attachment_too_large', ['size' => Number::fileSize($policy->maxBytes())]);
     }
 
     protected function tooManyAttachments(UploadPolicy $policy): string
     {
-        return 'The turn may carry at most '.$policy->maxFiles().' '.Str::plural('attachment', $policy->maxFiles()).'.';
+        return trans_choice('converse::messages.web.too_many_attachments', $policy->maxFiles());
     }
 
     /**
@@ -244,7 +244,7 @@ class WebChatRequest extends FormRequest
             if (! $policy->permits((int) $value->getSize())) {
                 $fail($this->tooLarge($policy));
             } elseif (! $policy->allows($value->getMimeType())) {
-                $fail('The attachment type is not allowed.');
+                $fail('converse::messages.web.attachment_type')->translate();
             }
         };
     }
@@ -258,9 +258,9 @@ class WebChatRequest extends FormRequest
             $mimeType = is_string($value) ? $value : null;
 
             if (! $policy->allows($mimeType)) {
-                $fail('The attachment type is not allowed.');
+                $fail('converse::messages.web.attachment_type')->translate();
             } elseif (! $this->matchesPartType($attribute, '.source.mimeType', $mimeType)) {
-                $fail('The attachment type does not match the kind of attachment.');
+                $fail('converse::messages.web.attachment_mismatch')->translate();
             }
         };
     }
@@ -288,7 +288,7 @@ class WebChatRequest extends FormRequest
             $mimeType = new finfo(FILEINFO_MIME_TYPE)->buffer($contents) ?: null;
 
             if (! $policy->allows($mimeType) || ! $this->matchesPartType($attribute, '.source.value', $mimeType)) {
-                $fail('The attachment contents are not an allowed type.');
+                $fail('converse::messages.web.attachment_contents')->translate();
             }
         };
     }

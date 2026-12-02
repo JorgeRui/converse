@@ -83,6 +83,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->registerMiddleware();
         $this->registerRoutes();
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'converse');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'converse');
         $this->registerBots();
         $this->registerSchedules();
 
@@ -210,6 +211,10 @@ class ConverseServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../routes/bot.php' => base_path('routes/bot.php'),
         ], 'converse-bots');
+
+        $this->publishes([
+            __DIR__.'/../lang' => $this->app->langPath('vendor/converse'),
+        ], 'converse-lang');
 
         $this->publishesMigrations([
             __DIR__.'/../database/migrations/0001_01_01_000000_create_converse_tables.php' => database_path('migrations/0001_01_01_000000_create_converse_tables.php'),

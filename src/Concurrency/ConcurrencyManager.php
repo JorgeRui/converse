@@ -294,7 +294,7 @@ class ConcurrencyManager
 
         if ($retryAfter === null) {
             rescue(function () use ($bot, $message): void {
-                $this->threadFor($bot, $message)->send(static::FAILURE_MESSAGE);
+                $this->threadFor($bot, $message)->send(__('converse::messages.turns.failed'));
             }, report: false);
         }
 

@@ -269,17 +269,17 @@ class AccountLinker
 
     public function linkedMessage(): string
     {
-        return 'Your account is connected.';
+        return __('converse::messages.accounts.linked');
     }
 
     public function expiredMessage(): string
     {
-        return 'That link code is invalid or has expired. Please request a new one.';
+        return __('converse::messages.accounts.expired');
     }
 
     public function conflictMessage(): string
     {
-        return 'This chat account is already connected to a different account. Disconnect it before connecting another.';
+        return __('converse::messages.accounts.conflict');
     }
 
     protected function describe(string $connection, User $user): User

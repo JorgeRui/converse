@@ -143,7 +143,7 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
     /** @return array<int, array<string, mixed>> */
     public function renderImage(Image $image): array
     {
-        return [['type' => 'image', 'image_url' => $image->url(), 'alt_text' => $image->alt() ?? 'Card image']];
+        return [['type' => 'image', 'image_url' => $image->url(), 'alt_text' => $image->alt() ?? __('converse::messages.cards.image')]];
     }
 
     /** @return array<int, array<string, mixed>> */

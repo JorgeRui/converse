@@ -437,7 +437,7 @@ class GithubDriver extends Driver implements AuthorizesAccounts, ProvidesSetup, 
 
         return $card->withChildren(...$card->children()
             ->reject(fn (CardElement $element): bool => $element instanceof Actions)
-            ->push(Text::make('Reply `approve` or `reject` to answer.')));
+            ->push(Text::make(__('converse::messages.approvals.reply_hint'))));
     }
 
     protected function body(Card|Markdown|string $content): string

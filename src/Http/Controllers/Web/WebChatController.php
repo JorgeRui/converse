@@ -57,7 +57,7 @@ class WebChatController
         );
 
         if (! $this->factory->answers($bot, $event, $thread, $request->chat())) {
-            return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
+            return $this->noStore(['message' => __('converse::messages.web.unanswered')], 422);
         }
 
         $options->assertQueueOutlastsTurn();
@@ -90,7 +90,7 @@ class WebChatController
             $passed = $this->writers->writingTo($thread, $held, fn (): ?BotEvent => $this->router->throughMiddleware($bot, $event));
 
             if (! $passed instanceof BotEvent && $held->events() === []) {
-                return $this->noStore(['message' => 'This bot does not accept that message.'], 422);
+                return $this->noStore(['message' => __('converse::messages.web.not_accepted')], 422);
             }
 
             $dropped = ! $passed instanceof BotEvent;
@@ -197,7 +197,7 @@ class WebChatController
     protected function duplicate(WebChatRequest $request): JsonResponse
     {
         return $this->noStore([
-            'message' => 'This message was already sent.',
+            'message' => __('converse::messages.web.duplicate'),
             'threadId' => $request->threadId(),
             'runId' => null,
             'offset' => $this->runs->lastEventSequence($request->thread()),
