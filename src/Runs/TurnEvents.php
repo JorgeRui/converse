@@ -54,7 +54,7 @@ class TurnEvents
      */
     public static function error(): array
     {
-        return ['type' => 'RUN_ERROR', 'message' => __('converse::messages.web.error')];
+        return ['type' => 'RUN_ERROR', 'message' => 'An error occurred.'];
     }
 
     /**
@@ -62,7 +62,7 @@ class TurnEvents
      */
     public static function timedOut(): array
     {
-        return ['type' => 'RUN_ERROR', 'message' => __('converse::messages.web.timed_out')];
+        return ['type' => 'RUN_ERROR', 'message' => 'The response took too long and was stopped.'];
     }
 
     /**

@@ -50,8 +50,8 @@ it('registers the webhook route under a name the application can resolve without
         ->and(Route::getRoutes()->getByName('converse.web.cancel'))->not->toBeNull();
 });
 
-it('registers the publishable config, routes stub, and translations', function (): void {
-    expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-bots', 'converse-lang']);
+it('registers the publishable config and routes stub', function (): void {
+    expect(ServiceProvider::$publishGroups)->toHaveKeys(['converse-config', 'converse-bots']);
 });
 
 it('loads bot definitions from routes/bot.php broadcasting-style', function (): void {

@@ -162,8 +162,8 @@ class AgentRunner
 
         if (! $continuation instanceof ApprovalContinuation) {
             $this->notify($thread, $this->conversations->pendingApproval($thread) === $token
-                ? __('converse::messages.approvals.not_requester')
-                : __('converse::messages.approvals.invalid'));
+                ? __('Only the person who asked can answer this approval request.')
+                : __('This approval request is invalid or has expired.'));
 
             return;
         }
@@ -172,7 +172,7 @@ class AgentRunner
         $agent = $this->agentFor($bot, $message, $thread);
 
         if (! AgentResolver::remembers($agent)) {
-            $this->notify($thread, __('converse::messages.approvals.not_resumable'));
+            $this->notify($thread, 'This agent cannot resume approval requests.');
 
             return;
         }
@@ -363,7 +363,7 @@ class AgentRunner
             return;
         }
 
-        $thread->send(__('converse::messages.approvals.not_run'));
+        $thread->send(__(static::REJECTED));
     }
 
     protected function requestApproval(Message $message, Thread $thread, ?StreamedAgentResponse $response): bool
@@ -395,7 +395,7 @@ class AgentRunner
         }
 
         if ($conversationId === null) {
-            $thread->send(__('converse::messages.approvals.requires_memory'));
+            $thread->send('Tool approval requires durable Laravel AI memory.');
 
             return false;
         }
@@ -407,7 +407,7 @@ class AgentRunner
         try {
             $card = $thread->requestApproval($approval);
         } catch (InvalidCardException) {
-            $thread->send(__('converse::messages.approvals.too_large'));
+            $thread->send(__(static::TOO_LARGE));
 
             return false;
         }

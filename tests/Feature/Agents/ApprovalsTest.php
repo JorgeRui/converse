@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Lang;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
@@ -154,55 +154,36 @@ it('acknowledges a rejection that the agent leaves unexplained', function (): vo
 });
 
 it('uses the application translations for approvals', function (): void {
-    $translations = lang_path('vendor/converse/pt_BR/messages.php');
+    Lang::addJsonPath(__DIR__.'/../../Fixtures/lang');
 
-    File::ensureDirectoryExists(dirname($translations));
-    File::put($translations, <<<'PHP'
-    <?php
+    app()->setLocale('pt_BR');
 
-    return [
-        'approvals' => [
-            'required' => 'Aprovação necessária',
-            'approve' => 'Aprovar',
-            'reject' => 'Rejeitar',
-            'rejected' => 'Ferramenta rejeitada',
-            'not_run' => 'A ferramenta foi rejeitada e não foi executada.',
-        ],
-    ];
-    PHP);
+    Converse::agent('support', SilentApprovalAgent::class)->connection('telegram');
 
-    try {
-        app()->setLocale('pt_BR');
+    Converse::incoming('support', Message::make(
+        new Thread('telegram', 'C1', 'T1'),
+        'olá',
+        new User('U1'),
+        new DateTimeImmutable,
+    )->withDirectMessage());
 
-        Converse::agent('support', SilentApprovalAgent::class)->connection('telegram');
+    $card = $this->converse->sent()[0]['content'];
+    [$approve, $reject] = $card->children()[1]->children();
 
-        Converse::incoming('support', Message::make(
-            new Thread('telegram', 'C1', 'T1'),
-            'olá',
-            new User('U1'),
-            new DateTimeImmutable,
-        )->withDirectMessage());
+    Converse::incoming('support', new Action(
+        thread: new Thread('telegram', 'C1', 'T1'),
+        actionId: Approval::REJECT_ACTION,
+        user: new User('U1'),
+        value: $reject->value(),
+    ));
 
-        $card = $this->converse->sent()[0]['content'];
-        [$approve, $reject] = $card->children()[1]->children();
+    $this->converse->assertSent('A ferramenta foi rejeitada e não foi executada.');
 
-        Converse::incoming('support', new Action(
-            thread: new Thread('telegram', 'C1', 'T1'),
-            actionId: Approval::REJECT_ACTION,
-            user: new User('U1'),
-            value: $reject->value(),
-        ));
-
-        $this->converse->assertSent('A ferramenta foi rejeitada e não foi executada.');
-
-        expect($card->title())->toBe('Aprovação necessária')
-            ->and($approve->label())->toBe('Aprovar')
-            ->and($reject->label())->toBe('Rejeitar')
-            ->and($card->children()[0]->fallbackText())->toStartWith('Tool: ')
-            ->and($this->converse->edited()[0]['content']->title())->toBe('Ferramenta rejeitada');
-    } finally {
-        File::deleteDirectory(lang_path('vendor/converse'));
-    }
+    expect($card->title())->toBe('Aprovação necessária')
+        ->and($approve->label())->toBe('Aprovar')
+        ->and($reject->label())->toBe('Rejeitar')
+        ->and($card->children()[0]->fallbackText())->toStartWith('Tool: ')
+        ->and($this->converse->edited()[0]['content']->title())->toBe('Ferramenta rejeitada');
 });
 
 class SilentApprovalAgent extends ApprovalAgent

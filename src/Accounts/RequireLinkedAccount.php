@@ -109,13 +109,13 @@ class RequireLinkedAccount
 
     protected function card(string $url): Card
     {
-        return Card::make(__('converse::messages.accounts.title'))
-            ->add(Text::make(__('converse::messages.accounts.prompt', ['app' => config('app.name')])))
-            ->add(Actions::make(LinkButton::make(__('converse::messages.accounts.button'), $url)));
+        return Card::make('Connect your account')
+            ->add(Text::make('Connect your '.config('app.name').' account to keep chatting.'))
+            ->add(Actions::make(LinkButton::make('Connect account', $url)));
     }
 
     protected function directMessagePrompt(): string
     {
-        return __('converse::messages.accounts.direct_message', ['app' => config('app.name')]);
+        return 'Send me a direct message to connect your '.config('app.name').' account.';
     }
 }

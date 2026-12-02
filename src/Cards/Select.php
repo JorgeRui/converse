@@ -77,7 +77,7 @@ class Select implements ActionElement
 
     public function fallbackText(): string
     {
-        return $this->label ?? __('converse::messages.cards.choose_option');
+        return $this->label ?? 'Choose an option';
     }
 
     public function validate(): void

@@ -50,7 +50,7 @@ class Approval implements Arrayable, JsonSerializable
 
     public function summary(): string
     {
-        return __('converse::messages.approvals.required');
+        return __('Approval required');
     }
 
     /**
@@ -71,9 +71,9 @@ class Approval implements Arrayable, JsonSerializable
         $approved = array_filter($decisions);
 
         return match (count($approved)) {
-            count($decisions) => __('converse::messages.approvals.approved'),
-            0 => __('converse::messages.approvals.rejected'),
-            default => __('converse::messages.approvals.resolved'),
+            count($decisions) => __('Approved tool request'),
+            0 => __('Rejected tool request'),
+            default => __('Resolved tool request'),
         };
     }
 
