@@ -42,14 +42,13 @@ it('accepts a request signed with the app secret', function (): void {
 });
 
 it('rejects forged signatures and missing secrets', function (): void {
-    expect($this->driver->verify(whatsappSignedRequest(secret: 'wrong')))->toBeFalse();
-
-    expect((new WhatsAppDriver([
-        'name' => 'whatsapp',
-        'driver' => 'whatsapp',
-        'app_secret' => '',
-        'verify_token' => 'verify-me',
-    ]))->verify(whatsappSignedRequest()))->toBeFalse();
+    expect($this->driver->verify(whatsappSignedRequest(secret: 'wrong')))->toBeFalse()
+        ->and(new WhatsAppDriver([
+            'name' => 'whatsapp',
+            'driver' => 'whatsapp',
+            'app_secret' => '',
+            'verify_token' => 'verify-me',
+        ])->verify(whatsappSignedRequest()))->toBeFalse();
 });
 
 it('answers Meta verify challenges inline without queueing', function (): void {

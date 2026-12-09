@@ -61,7 +61,14 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'edit-message',
         'update-status',
     ]],
-    'whatsapp' => [new WhatsAppDriver(['name' => 'whatsapp']), []],
+    'whatsapp' => [new WhatsAppDriver(['name' => 'whatsapp']), [
+        'add-reaction',
+        'download-attachment',
+        'open-direct-message',
+        'remove-reaction',
+        'send-attachment',
+        'update-status',
+    ]],
 ]);
 
 it('labels every capability for unsupported operation messages', function (): void {
